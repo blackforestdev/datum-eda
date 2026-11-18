@@ -458,9 +458,13 @@ SL-050: The target native library is persistent SQLite storage containing the
 actual reusable engineering JSON, asset/revision identity, exact relationships,
 history and query projections. It is not an index over authoritative external
 library files. One engine-owned resolver/DesignModel and canonical typed mutation
-route govern semantics. Section 9 defines the SQL/JSON authority, meaningful
-geometry/process composition, writer/recovery protocol and project snapshot
-boundary. Existing file libraries and the in-memory PoolIndex are compatibility
+route govern semantics. The [native SQL library implementation contract](#9-native-sql-library-implementation-target)
+defines the SQL/JSON authority, meaningful geometry/process composition,
+writer/recovery protocol and project snapshot boundary. Code agents start with its
+[logical SQL schema](#9b-logical-sql-schema-and-invariants),
+[typed payloads](#9j-closed-wire-types-geometry-and-process-grammar) and
+[operations and durable recovery](#9l-requests-outcomes-and-durable-publication-details).
+Existing file libraries and the in-memory PoolIndex are compatibility
 and migration inputs, not fulfillment of this requirement. Project design/journal
 persistence is not wholesale replaced by this library amendment.
 
