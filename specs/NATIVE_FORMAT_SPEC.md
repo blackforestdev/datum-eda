@@ -203,10 +203,12 @@ unfilled evidence emit no copper.
 
 ### 5.3 Cross-File References
 
-- Legacy cross-file references use UUID identity. The declared library V2/project
-  manifest-V3 target qualifies library identity by exact revision, owned feature
-  path and source/instance occurrence context under SHARED_LIBRARY_ASSET_SPEC
-  section 9.D/K/M. UUID-to-latest lookup is not a target resolution mechanism.
+- Core project cross-file references retain UUID identity, with managed library
+  revisions pinned by the existing ProjectLibraryLockV1 contract. Global library
+  SQL does not require a new project format; section 9.0 defines acquisition.
+  Conditional project-V3/occurrence contracts in section 9.D/K/M add exact feature
+  and occurrence contexts only after their scope is justified and selected.
+  UUID-to-latest lookup never replaces a pinned library revision.
 - Human-readable names are attributes, not reference keys.
 - Legacy JSON file references retain their UUID contracts. V3 database-backed
   library sources use the declared LibrarySourceLocatorV2 and retained exact
@@ -226,7 +228,8 @@ Schema-version compatibility is reported by `project validate <dir>`.
 This JSON-root rule applies to native JSON documents, not opaque models or the
 explicitly declared SQLite library store. The latter declares application_id,
 user_version and store_metadata schema/UUID/profile under section 9.A/B of the
-shared library specification; project manifest-V3 declares its typed store locator.
+shared library specification. Core project files stay in their supported V1/V2
+formats; a typed project-store locator is only part of the conditional V3 design.
 Do not parse SQLite bytes as a JSON shard or infer schema from a filename.
 
 ### 6.1 `project.json`
@@ -1039,13 +1042,15 @@ Atomic save expectations:
 - a save should not leave partially written JSON files on normal success
 - crash safety may use temp-file plus rename semantics
 
-For the persistent library/project-V3 target, SHARED_LIBRARY_ASSET_SPEC section
-9.F/G/L controls engine-owned writer serialization, SQL durability, canonical
-project leases and staged adoption recovery. Native SQL is host-local with
-verified foreign keys and DELETE/FULL durability on writable stores; no network-WAL or
-cross-SQL/files atomic transaction is assumed. A live SQLite main-file copy and
-file-level merge are not the backup or contribution protocol. Use the specified
-coherent leased backup/restore and versioned logical exchange.
+For core native library storage, section 9.F/L controls serialized SQL writes
+and DELETE/FULL durability with verified foreign keys. Section 9.0/SL-021–024
+retains the existing project lease, retained files, lock and canonical journal
+adoption/recovery. The SQL library and a project need no shared commit transaction.
+Section 9.G/M and V3 project-store backup apply only to the conditional retention
+extension after separate selection. No network-WAL or cross-SQL/files atomicity
+is assumed. Library SQL backups use coherent SQLite snapshots; core projects
+retain coherent native-file backups. Raw live-file copies/file merges are not
+substitutes for the appropriate backup or contribution protocol.
 
 ---
 
@@ -1211,9 +1216,17 @@ This target does not authorize migration or reclassify historical native evidenc
 
 ### Persistent SQL library target — project manifest V3
 
-Owner-directed PM066 correction, task `dat-library-database-architecture-study-t9fj`:
-SHARED_LIBRARY_ASSET_SPEC section 9 supersedes the earlier manifest-V2-only
-destination for newly adopted native database libraries. Project manifest schema
+**Conditional extension, not a core delivery prerequisite.** Owner-approved
+PM066/SL-065–068 rollout (task `dat-library-core-rollout-xj3h`) uses existing project
+formats, library lock and retained immutable files for the core library store.
+Section 9.0 is the normative SQL-to-current-project bridge; full current-library
+migration does not require project SQLite, V3 or simultaneous project revisions.
+The following earlier reviewed V3 design is retained as a candidate if the relevant
+extension is independently justified/selected; selecting a subset requires its
+final format and interfaces to be reconciled before implementation.
+
+Earlier PM066 correction, task `dat-library-database-architecture-study-t9fj`:
+SHARED_LIBRARY_ASSET_SPEC section 9 defines the candidate project-store profile. Project manifest schema
 version 3 adds required `library_store` with path `library/library.sqlite`, stable
 store UUID, store schema version 1, profile `datum-library-json-v2` and binding
 schema version 2. Its exact closed record is section 9.A4; ComponentInstance shard

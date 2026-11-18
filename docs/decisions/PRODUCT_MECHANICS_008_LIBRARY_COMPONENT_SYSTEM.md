@@ -67,13 +67,15 @@ a second target land-pattern authority. Layer-specific copper, custom contours,
 holes, mask and paste retain distinct typed meanings. Standards basis supplies
 declared construction inputs, not universal inferred defaults.
 
-The new project revision-context model permits exact revisions to coexist across
-occurrences with disclosed project-local object bindings; portable IDs do not
-change to hide a conflict. Project-retained content and accepted exact engineering
-snapshots remain available offline. Viewport interaction consumes resident prepared
-geometry, not live library resolution on every redraw. Library mutation and
-accepted project adoption remain different engine-owned transactions with the
-explicit durable retention/project-journal recovery boundary in section 9.
+The core SQLite library retains multiple immutable revisions and uses the current
+project-owned retained content, exact pins, native snapshots and per-project
+revision-conflict rules. The proposed occurrence-specific coexistence model and
+project-local SQLite retention are independent conditional extensions under
+PM066/SL-065–068, not storage migration prerequisites. Portable IDs never change
+to hide a conflict. Viewport interaction consumes resident prepared geometry;
+library mutation and accepted project adoption remain different engine-owned
+transactions. Section 9.0 defines the core bridge, while the V3/context contracts
+retain candidate extension semantics for later selection and affected review.
 
 Library objects are `DomainObject`s in the unified `DesignModel`, not private
 library-file records. Each library object has a persisted `ObjectId = Uuid`,

@@ -5,14 +5,16 @@ Authority: [PM066](../docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LI
 Task: `dat-shared-library-spec-vvtz`. All requirements below describe target behavior.
 
 Architecture correction task: `dat-library-database-architecture-study-t9fj`.
+Owner-approved rollout amendment: `dat-library-core-rollout-xj3h`.
 The owner directs a persistent SQLite native library containing engineering JSON
 and its reusable relationships, with native symbol/footprint editors and resolved
 placed engineering snapshots. SQLite as an index of authoritative external JSON
 is not the destination. Section 9 is the implementation contract for that target
-and takes precedence over earlier V1-only storage/materialization restrictions.
-Sections 2–3 retain the exact V1 interchange and manifest-V2 compatibility profile;
-their eight-kind and single-active-revision limits do not constrain the declared
-V2 interchange/project-manifest-V3 target. Existing projects retain their actual
+and its rollout applicability in section 9.0 controls delivery dependencies.
+Sections 2–3 retain the exact V1 interchange and manifest-V2 project contracts
+used by the core delivery. Their current per-project revision constraint remains
+until a separately justified extension changes it. The V2 interchange and
+project-manifest-V3 designs are capability-specific targets, not core prerequisites. Existing projects retain their actual
 format until explicit adoption. No current code capability or migration completion
 is established by this amendment.
 
@@ -468,6 +470,15 @@ Existing file libraries and the in-memory PoolIndex are compatibility
 and migration inputs, not fulfillment of this requirement. Project design/journal
 persistence is not wholesale replaced by this library amendment.
 
+Core storage delivery preserves existing project formats, project-local retained
+content, journaled adoption and one active revision per asset ID within each
+project closure. The library catalog retains multiple immutable revisions;
+projects deliberately select their exact revisions under those existing rules.
+Project-local SQLite retention and simultaneous use of different revisions of
+one asset within a project are independently justified conditional extensions.
+Their proposed contracts do not block core completion. Section 9.0 defines the
+core project bridge; SL-065–068 define rollout and completion boundaries.
+
 SL-051: Search indexes identify the database generation and exact revisions they represent. Build
 or update transactionally into a complete generation; readers see the prior valid
 generation or the new complete one, never a partial rebuild labeled current.
@@ -533,6 +544,38 @@ models, mappings and unmanaged bindings. Preserve exact engineering meaning,
 identity and unknown fields; classify actual unsupported coverage rather than
 silently dropping data. Section 9.I fixes restart, cutover, recovery and completion.
 
+SL-065: The committed core rollout is (1) a bounded real-workflow proving slice,
+then (2) full current-library migration and integration through existing designer
+workflows. Both use the persistent native SQLite store and existing project
+retention/adoption semantics. The first slice establishes feasibility and guards;
+it never counts as full migration or creates a new project format implicitly.
+Preserve supported symbol/footprint authoring, component selection, exact
+revisions, history, inspection/exchange and offline behavior. Disputed UI is not
+an architectural prerequisite. Current raw payloads/kinds can migrate without
+conversion to every new geometry/process payload in section 9.J.
+
+SL-066: Project-local SQLite retention is conditional. After the core baseline,
+assess a concrete limitation of existing project-owned retained records/blobs,
+expected designer benefit, compatibility/recovery and maintenance costs, resource
+implications and simpler alternatives. Record an adopt/defer/drop disposition
+before selecting implementation. Section 9.A4–A6/G/M retains a candidate design,
+not an inevitable next phase or mandatory project migration.
+
+SL-067: Same-asset simultaneous project revisions are a separate conditional
+capability. Establish a concrete designer need beyond catalog history and
+independent project pins, assess resolver/identity/editor/check/output/history
+impact and alternatives, then record adopt/defer/drop before implementation.
+Neither this assessment nor its adoption is a prerequisite for core completion
+or for assessing project retention; selecting one extension does not select the
+other or automatically ratify their previously coupled V3 design.
+
+SL-068: A conditional assessment records evidence and a bounded decision, not a
+new numerical campaign or automatic execution grant. If an extension is selected,
+reconcile its final independent format, interfaces, dependencies and acceptance
+before implementation; adapt the retained candidate contracts where needed.
+Resource/latency claims remain evidence-derived. Future phase selection follows
+PM059; this rollout authorizes specification/planning records only.
+
 ## 8. Decisions retained outside this amendment
 
 The following are explicit boundaries, not invitations for agents to choose:
@@ -563,10 +606,83 @@ version-barrier and ordinary workflow proof before claiming support.
 
 ## 9. Native SQL library implementation target
 
-This section is normative target architecture under PM066, not a claim of current
-implementation. It supersedes conflicting earlier V1-only target assumptions;
-legacy formats retain their original declared semantics. Sections J–N make the
-wire types, contextual native projection, operations and validation cases explicit.
+This section defines the core target and conditional extension designs under
+PM066, not current runtime support. Section 9.0 controls applicability: SQL
+library authority supersedes index-only storage, while existing project contracts
+remain the core baseline. Candidate V3/occurrence contracts supersede old project
+constraints only after the relevant extension is justified, selected and reviewed.
+Sections J–N retain explicit technical designs and validation cases without making
+all of them prerequisites for the core delivery.
+
+### 9.0. Rollout applicability and core project bridge
+
+**Core completion:** SL-065 and section 9.I. Native SQLite is authoritative for
+library payloads, exact revisions/relationships/history and query projections.
+Existing project manifest V1/V2, portable V1 bytes, retained immutable content,
+projection checks, guarded adoption and per-project one-active-revision rule
+remain supported. This is a permanent usable baseline, not an index-only fallback.
+
+| Contract | Core applicability |
+| --- | --- |
+| A1–A3, B, E–F and L library writes/durability | Required for the supported native payload/profile set; V1 payloads and exact records can be stored without V2 conversion |
+| C/J engineering composition and new payload kinds | Preserve current supported engineering semantics; new kinds/shape capabilities have their own explicit scope and are not required merely to migrate existing payloads |
+| H resident engineering/render/check/output behavior | Required using existing qualified project snapshots; no library SQL reads or dependency re-resolution solely for camera redraw |
+| I search, library backup, full inventory/cutover and compatibility | Required for core completion; project backup retains current native files and their journal/lock/blob basis |
+| A4–A6, G, M and B project-retention relations | Conditional project SQLite design; no core manifest-V3 upgrade, SQL adoption receipt or second project store is required |
+| D/K contextual coexistence and related V2 bindings/local-ID projection | Conditional simultaneous-revision design; existing per-project conflict refusal remains until selected extension support |
+| K/L V2 project receipts, Prepare/AcceptAdoption and AdoptFormatV3 | Candidate extension contracts; ordinary core project adoption uses the existing qualified native protocol |
+
+For B, workspace/installed stores implement content/record/revision/dependency,
+collection/head, property/search and library-transaction ownership as applicable.
+Project-specific local_ids/resolved_snapshots/adoption_receipts relations and the
+project_retention role are reserved for the conditional extension, not required
+empty tables or an advertised supported role in the core store. Unsupported
+roles/profiles refuse; future schema support is explicitly versioned/reviewed.
+Catalog history can retain many revisions while each core project closure selects
+one exact revision per asset ID. New V2 geometry/process objects or fields must
+never be silently flattened into a V1 project/export; unsupported acquisition
+refuses or uses a separately scoped, explicitly reviewed conversion.
+
+The core library service opens an explicit engine-owned SQL provider by store
+identity and physical locator; path/name is not asset identity. It supplies search,
+authoring, exact closure and preview through the shared engine service. Existing
+Project.pools entries continue to mean their declared native source directories;
+a database filename is not smuggled in as a pool shard or a second project source.
+Deferred pool-ranking/placement decisions remain deferred.
+
+**Core acquisition/adoption protocol:**
+
+1. Read and verify the selected exact V1-compatible closure from a coherent SQL
+   library generation. The provider returns verified envelope/provenance/payload
+   bytes through the existing inventory/verifier interface; a current mutable
+   head or a search row never replaces the selected ref.
+2. Preview with the existing project/model/catalog guards and semantic impact
+   checks. Unsupported payloads, dependencies or conflicting active revisions
+   refuse truthfully. Cancel/refusal changes no authored project state.
+3. Stage the exact immutable records/blobs into the project's existing
+   library/objects and library/blobs paths using the canonical staging route.
+   A manifest-V1 project separately accepts the existing manifest-V2/lock baseline
+   when managed adoption requires it; a V2 project stays V2. No V3 adoption is
+   triggered by opening the SQL catalog or choosing an asset.
+4. Commit native pool materialization, component bindings and ProjectLibraryLockV1
+   together through the existing typed project journal/recovery path (SL-021–024).
+   Preserve source qualification, engineering projection, pad/net identities,
+   frozen process evidence and actual existing unsupported-ECO boundaries.
+   The global library head is not part of this project transaction; no SQL write
+   or held SQL transaction is required to make project adoption durable.
+5. Undo/Redo, replay, Save/reopen and offline use resolve the retained project
+   closure and native pre/postimages. Project lifetime and reproducibility do
+   not depend on the global library remaining present. Library edits/Undo and
+   project adoption/Undo retain separate existing engine-owned histories.
+
+Core library backup uses a coherent SQLite backup/snapshot and verifies exact
+records/content and committed library generation. Core project backup uses its
+existing coherent native files, journal/revision authority, lock and retained
+objects/blobs under the project lease, including undo/history roots. The V3 SQL
+project-backup protocol below applies only to the conditional retention extension.
+Storage migration preserves current domain payloads and their unknown fields;
+it does not silently repair or redesign legacy Package/Footprint/map content.
+A future geometry/model convergence is a separately reviewable engineering change.
 
 ### 9.A. Authority and format boundaries
 
@@ -574,7 +690,7 @@ A1. A native shared library is a SQLite store containing its authored engineerin
 
 A2. Store schema V1 identifies itself with SQLite application_id `0x44544c42` (ASCII DTLB), user_version `1` and a store_metadata row with stable store UUID, role `workspace|installed|project_retention`, schema version and active supported encoding profiles. Reusing a legacy PoolIndex file as a native library without explicit conversion refuses. Foreign-key enforcement is enabled and verified on every connection. Use parameter binding and validated read/write APIs; user expressions are not executable SQL. Installed stores open read-only; edits create revisions in a writable workspace without changing portable asset identity.
 
-A3. Database schema version, portable envelope version, domain payload version, generation algorithm version and project manifest version are separate. Store V1 supports legacy portable profile `datum-library-json-v1` without rewriting its sealed bytes and new `datum-library-json-v2`. V2 retains SL-016 exact payload and canonical metadata rules, with domain-separated metadata prefixes `datum.library.<type>.v2\n`; new metadata fields/kinds require declared V2. A V1 record retains its V1 prefix/digest even inside a V2 collection. Inventory identifies record type/profile/version so hashes are never interpreted under another profile. Exact metadata/blob bytes are retained and exported unchanged.
+A3. Database schema version, portable envelope version, domain payload version, generation algorithm version and project manifest version are separate. Core Store V1 supports portable profile `datum-library-json-v1` without rewriting sealed bytes; new core revisions of current supported payloads use that profile. `datum-library-json-v2` is a separately declared capability for the new payload/extension contracts, not a compulsory core conversion. V2 retains SL-016 exact payload and canonical metadata rules, with domain-separated metadata prefixes `datum.library.<type>.v2\n`; new metadata fields/kinds require declared V2. A V1 record retains its V1 prefix/digest even inside a V2 collection. Inventory identifies record type/profile/version so hashes are never interpreted under another profile. Exact metadata/blob bytes are retained and exported unchanged.
 
 A4. Project manifest target V3 declares `library_store:{path:"library/library.sqlite", store_uuid:UUID, schema_version:1, profile:"datum-library-json-v2", binding_schema_version:2}`. This declaration is authored format metadata, not a bare existence check. Existing manifest V1/V2, V1 exchange, BoardRoot profiles and legacy locks remain read-compatible under their original rules; opening/saving does not adopt V3. Unsupported readers refuse before any write. V3 adoption is a separate explicit forward-only format transaction with a coherent baseline and recovery proof. It changes neither placed engineering geometry nor library revision selection by itself.
 
@@ -634,6 +750,8 @@ C9. Standards-driven construction records actual standard/document revision, app
 
 ### 9.D. Revision context and native object resolution
 
+**Rollout scope:** Conditional simultaneous-project-revision candidate. Core resolution retains SL-024 conflict refusal and the section 9.0 bridge; catalog history remains multiversion.
+
 D1. A revision context contains selected component root revision, selected physical choice, and the verified dependency graph digest. Edge resolution is keyed by `(owner exact revision, schema-owned reference slot)`, not by bare target UUID. This permits two slots/occurrences to pin different revisions of the same asset without shadowing. Required forward dependency cycles refuse; contextual owner back-references remain validated contextual links, not self-referential content hashes.
 
 D2. Project component identity is source/instance-qualified: project UUID, source-shard identity, hierarchy instance path and ComponentInstance UUID. A binding pins its revision context and exact snapshot. Library handles are `(exact asset revision, owned feature path)` within that occurrence. Bare UUID lookup is allowed only with an unambiguous explicit revision context; ambiguous lookup returns a typed error and never chooses latest.
@@ -662,6 +780,8 @@ One engine writer queue per store plus interprocess SQLite locking/generation ch
 
 ### 9.G. Project adoption and cross-store recovery state machine
 
+**Rollout scope:** Conditional project SQLite retention candidate. Core adoption uses section 9.0/SL-021–024 and requires no project SQL transaction or receipt.
+
 The canonical project journal/revision authority owns adoption commitment, not a separately mutable SQL status flag. Reuse the existing project lease and authenticated expected-model/transaction-tip guards.
 
 1. `PREVIEW`: obtain exact before context and candidate closure; compute semantic/mapping/geometry/process diff, affected placed users and check invalidation. No authored changes.
@@ -684,6 +804,11 @@ GC must retain every closure/snapshot/local-ID mapping referenced by the canonic
 
 ### 9.H. Runtime, checks and rendering
 
+**Core applicability:** existing native qualified/frozen project records and
+resident geometry satisfy this boundary. New SnapshotV2/ContextV2 persistence
+is conditional; it is not required to preserve the no-per-redraw-query behavior
+or existing exact source/process/history semantics.
+
 Resolved snapshots contain exact local geometry, stable feature/electrical mappings, process results and raw selected basis, stackup/profile/source pins, construction/resolver versions and relevant transform semantics. Persistent shared project snapshots are keyed by content/context; per-occurrence pose/net/text/selection remain separate. Native symbol/footprint editor views work on authoring definitions; board/schematic views use their accepted snapshots.
 
 Camera redraw/pan/zoom uses resident prepared scene data. Require zero library SQL reads, zero library dependency-graph re-resolution and zero exact geometry regeneration solely because camera position changes. Rebuild camera-dependent presentation/culling as necessary; this requirement does not forbid camera-dependent drawing work. Moves/rotations change instance transform/spatial bounds without resolving library heads. Explicit placement/load/update prepares missing exact geometry in bounded jobs.
@@ -702,7 +827,7 @@ Migration proceeds source-snapshot -> private destination -> complete validation
 
 Destination schema and import checkpoint transactions are idempotent. Every batch is durable but private until complete cutover; stale source snapshot refuses/resumes against a new explicit plan. Preserve originals/coherent backup. V3 project adoption retains existing component/pad/wire/net/pose/history identity and records all local binding changes; V1/V2 existing projects remain usable under their declared formats until explicit migration. A single resistor demonstration is one proving slice, not full-library completion.
 
-Implementation completion requires actual persistent SQL acquisition/search/edit/history/backup/recovery, both native editors and component-first selection, exact project snapshots and multirevision contexts, explicit update/undo/offline reopen, supported checks/CAM and complete full-catalog migration accounting. A delivered increment states its exact subset; no index-only fallback, empty lock, compile pass or metadata UI is labeled completion. Accepted revision/inspection/exchange workflows retain compatible behavior or have an explicit reviewed compatibility disposition. Disputed product UI is neither silently mandated nor deleted by storage migration.
+Core storage completion requires actual persistent SQL acquisition/search/edit/history/backup/recovery, preserved supported native symbol/footprint editing and component-first selection, existing qualified project snapshots/adoption/Undo/Redo/offline reopen, supported check/output semantics and complete current-library migration with explicit usable/unavailable coverage. Full migration includes every supported current asset and relationship; retained refusals remain visibly unavailable rather than falsely converted. Conditional project SQLite retention, manifest V3 and simultaneous project revisions are not core acceptance requirements. Their separate completion criteria apply only after the relevant adopt disposition and scoped implementation selection. A delivered proving increment states its subset; no index-only fallback, empty lock, compile pass, archived-but-unusable payload or metadata UI is labeled core completion. Accepted revision/inspection/exchange workflows retain compatible behavior or have an explicit reviewed compatibility disposition. Disputed product UI is neither silently mandated nor deleted by storage migration.
 
 Performance validation compares representative cold/warm library and design tasks, records data/machine/build/cache conditions, and separates SQL/decode/resolve/geometry/scene/GPU costs and disk/RAM/VRAM peaks. Architectural no-per-redraw-query and bounded-resource requirements are directly testable. No invented numerical threshold or new mandatory global campaign is introduced. Numeric release claims require the existing external-budget/provenance rules and actual evidence.
 
@@ -802,6 +927,8 @@ Part `retained_details_ref` retains the exact existing native Part descriptive/m
 
 ### 9.K. Portable V2 records, contexts and adoption receipts
 
+**Rollout scope:** V2 capability and conditional extension contracts. Core V1 records/closure/lock retain sections 2–3; these new contexts/receipts do not block their use.
+
 All hashes use SHA-256. `H(type,version,obj)` is SHA256 of UTF-8 `datum.library.` + type + `.v` + decimal version followed by exactly one byte 0A, then SL-016 canonical metadata bytes. This notation means a real LF byte, not two backslash/n characters. Raw blob digests hash bytes alone. Canonical object keys and designated sets follow SL-016; arrays below marked ordered retain their order. Envelopes, inventories and receipts reject duplicate keys, unknown required fields and non-finite/lossy numeric parsing.
 
 ```text
@@ -886,6 +1013,8 @@ For native materialization, retain portable payload bytes unchanged. Build a con
 
 ### 9.L. Requests, outcomes and durable publication details
 
+**Rollout scope:** Core applicability: library WriteRequest/Intent/PreviewResult/WriteResult and library durability/idempotency/backup. New PrepareAdoption/AcceptAdoption/AdoptFormatV3, project SQL retention/receipts and V3 backup are conditional; core projects use section 9.0.
+
 ```text
 WriteRequest = {request_id:Uuid,target_store:Uuid,
   expected_generation:NonnegativeInt,actor:Actor,purpose:String,intent:Intent}
@@ -941,6 +1070,8 @@ Restore verifies the backup manifest, store identity and canonical project autho
 
 ### 9.M. Native binding owner, operation and profile transition
 
+**Rollout scope:** Conditional V3/occurrence candidate. No core source-locator cutover, ComponentInstance-V2 rewrite or new format adoption is required; existing project preimages and source ownership remain authoritative.
+
 M1. Managed project library definitions are resolved from `library/library.sqlite`, registered in the one DesignModel through typed `LibrarySourceLocatorV2={store_uuid:Uuid,asset:Ref,feature_path:[Uuid],local_object_id:Uuid}`. This is a declared database-backed source locator, not a fictitious pool JSON file. Local UUID registration uses K/D projection rules; reads/query results expose both locator and portable ref. A compatibility export of pool shards is not active native authority. Existing unmanaged pool shards retain their real legacy source locator until explicitly migrated.
 
 M2. ComponentInstance shard target schema V2 retains the complete existing PersistedComponentInstance fields and adds required `revision_context_bindings:[BindingV2]`, sorted/unique by occurrence. Its enclosing record is `{schema_version:2,component_instance:<existing fields plus revision_context_bindings>}`. The component UUID in each binding agrees with its owner; source/instance paths distinguish repeated hierarchy occurrences. Existing library_bindings/part_ref become the contextual local-object projection for a managed occurrence, not independent UUID-to-latest authority. If one legacy singleton field cannot express different occurrence contexts, V2 consumers use revision_context_bindings and return an explicit ambiguity on an unqualified legacy query. No arbitrary first occurrence wins. Untouched schema-V1 unmanaged components keep legacy semantics; inspection reports coverage rather than assigning empty contexts as migrated assets.
@@ -960,6 +1091,17 @@ V2 snapshot capability identifier is `datum.process.snapshot.v2`, required in Sn
 ### 9.N. Concrete implementation acceptance scenarios
 
 These scenarios define behavior, not a new global qualification campaign or invented numerical bar. They are exercised through ordinary engine/UI/CLI workflows at the implementation phase; no execution occurred in this study.
+
+Applicability: cases 1, 5–9 apply to the supported core baseline through section
+9.0; core case 7 uses existing retained-file/project-journal interruption points,
+and core case 8 backs up current-format retained files. Their V3 SQL-receipt,
+source-owner-cutover and dual-revision variants belong to the relevant conditional
+extension. Case 4 is conditional simultaneous-revision proof; case 10's V3
+adoption/coexistence conversions are conditional, while legacy no-write opening
+and supported V1 exchange remain core. Cases 2–3 qualify newly selected geometry
+capabilities independently of storage completion; they do not require all new
+shape types to migrate already supported current payloads. Once selected,
+extension-specific proof cannot be supplied by the core result.
 
 1. Create a generic resistor component family with one electrical/symbol definition and multiple explicitly mapped chip/through-hole physical choices. Search/select a value+choice, place it, edit Properties, transfer to board, save/reopen offline. Verify one source-qualified component identity, correct map, net-bearing pads and preserved symbol/footprint choices without manual graph assembly.
 2. Compose a fine-pitch array/perimeter footprint from repeated padstacks plus an explicit thermal land. Change pitch/row/group placement while preserving pad identities. Copper can be continuous while paste has several apertures. Compare localize-one-pad versus revise-shared-pad operations; unrelated users remain unchanged until selected updates.

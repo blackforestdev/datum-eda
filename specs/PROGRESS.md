@@ -14,7 +14,7 @@
 <!-- ACTIVE FRONTIER:START -->
 > Generated from `specs/active_frontier.json` by `scripts/project_status.py`; do not hand-edit.
 
-**Explicit idle:** Owner-canceled campaign closed; no successor milestone has been selected. Separately authorized routine Rust delivery remains unaffected.
+**Explicit idle:** Owner-approved core-first native SQLite library rollout is specified: LIBRARY-CORE-PROOF then LIBRARY-CORE-MIGRATION. Project SQL retention and simultaneous project revisions have independent deferred value assessments. Product implementation remains paused/unselected; this record does not erase the planned development direction or select an execution task.
 
 <details>
 <summary>Completed history (21 landed records)</summary>
@@ -457,6 +457,18 @@
 
 </details>
 
+- **Prove the native SQLite library through an ordinary workflow** (`LIBRARY-CORE-PROOF`; `dat-library-sql-core-proof-5d13`).
+   Owner-approved rollout core stage A (SL-065/section 9.0): actual payload/revision/dependency authoring and search in SQLite, then existing project retention/adoption/history/offline proof on a real component family. Current project formats and one-active-revision constraint remain. This proves a slice, not full migration. Product execution is paused/unselected; scope, acceptance and execution grant must be selected before code or runtime work. *state `specified`; authorization `owner_decision`.*
+   *Dependencies:* `dat-library-core-rollout-xj3h`. *Unblocks:* dat-library-sql-core-migration-b3av. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
+- **Complete current-library migration and workflow integration** (`LIBRARY-CORE-MIGRATION`; `dat-library-sql-core-migration-b3av`).
+   Owner-approved rollout core stage B after the proving slice: full supported current-library migration, complete explicit inventory/refusal accounting and preserved authoring/search/selection/revision/adoption/check/output/offline behavior. Use the current-format bridge; no project SQL, V3 or simultaneous-project-revision prerequisite. Product execution remains unselected/paused. *state `specified`; authorization `owner_decision`.*
+   *Dependencies:* `dat-library-sql-core-proof-5d13`. *Unblocks:* dat-library-project-sql-value-pakv, dat-library-project-multirev-value-ck03. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
+- **Evaluate the value of project-local SQLite retention** (`LIBRARY-PROJECT-SQL-EVALUATION`; `dat-library-project-sql-value-pakv`).
+   Conditional independent assessment after the core baseline (SL-066): concrete existing limitation/designer benefit, narrower alternatives, recovery/compatibility/resource/maintenance cost; record adopt/defer/drop. No inevitable implementation or mandatory V3 upgrade. Does not block core completion or multirevision assessment. *state `deferred`; authorization `none`; parallel lane.*
+   *Dependencies:* `dat-library-sql-core-migration-b3av`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
+- **Evaluate simultaneous same-asset revisions in one project** (`LIBRARY-PROJECT-MULTIREV-EVALUATION`; `dat-library-project-multirev-value-ck03`).
+   Conditional independent assessment after the core baseline (SL-067): real designer need beyond catalog history/independent project pins, identity/resolver/editor/check/output/history effects and alternatives; record adopt/defer/drop. Does not require selecting project SQL retention or commit implementation. *state `deferred`; authorization `none`; parallel lane.*
+   *Dependencies:* `dat-library-sql-core-migration-b3av`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
 <!-- ACTIVE FRONTIER:END -->
 
 **Historical routine GUI implementation — `dat-single-component-picker-b5xf`:**
@@ -1982,23 +1994,36 @@ Bounded writer prerequisite history is retained; live selection and execution au
   conversion, adoption, publishing, GUI qualification or completion of the
   shared-library target.
 
-- [x] **Persistent native library database specification correction** —
-  `dat-library-database-architecture-study-t9fj`, directly owner-authorized
-  research and specification delivery, 2026-11-18. The reviewed target now stores
-  native engineering JSON, reusable definitions, exact revisions and relationships
-  in SQLite. [SHARED_LIBRARY_ASSET_SPEC](SHARED_LIBRARY_ASSET_SPEC.md) section 9
-  fixes typed shape/process/context/operation records, durable library writes,
-  project-retained snapshots and sole-journal adoption/recovery, explicit source
-  ownership, offline compatibility and full-catalog migration requirements.
-  PM066, PM008/008A, Native Format and Library Authoring are reconciled. Actual
-  independent semantic/implementer-determinacy review and workflow/migration audit
-  passed the frozen candidate; required governance integration is reviewed with
-  delivery. This is an implementation-ready specification, not implemented code,
-  measured performance or completed migration. Dependency/order: the specification
-  unblocks a later explicitly selected implementation assignment under these
-  contracts; product code, builds and migration remain paused. This routine
-  correction preserves the generated Frontier's explicit idle and selects no
-  implementation successor.
+- [x] **Owner-approved core-first library rollout** —
+  `dat-library-core-rollout-xj3h`; specification/governance/roadmap amendment,
+  independently reviewed target; implementation paused. PM066 and SL-065–068/section 9.0 distinguish the committed
+  persistent SQL library delivery from independently conditional project-retention
+  and simultaneous-project-revision features. Core projects keep their supported
+  manifest V1/V2, exact lock/retained files, native adoption/history/offline and
+  one-active-revision-per-asset behavior. A SQL provider supplies verified exact
+  V1-compatible bytes; no V3/project database or new geometry conversion is needed
+  just to migrate current supported content. Unsupported new payloads refuse
+  explicitly; they are not relabeled as migrated usable assets.
+  Ordered core stages: `dat-library-sql-core-proof-5d13` proves an actual family/workflow,
+  then `dat-library-sql-core-migration-b3av` completes current-library migration and supported
+  workflow integration. The proving slice never establishes full migration.
+  Conditional assessments `dat-library-project-sql-value-pakv` and
+  `dat-library-project-multirev-value-ck03` depend on the core baseline independently and
+  record adopt/defer/drop; neither commits implementation or blocks core completion.
+  Existing structured Frontier records/projection and Beads dependencies carry
+  these states. This amendment does not select an execution task or claim runtime,
+  resource/performance, migration, standards or owner/HUMAN acceptance.
+
+- [x] **Persistent native library specification baseline** —
+  `dat-library-database-architecture-study-t9fj`, owner-directed 2026-11-18,
+  landed `8b723d9c`; direct SL-050 navigation follow-up landed `59c5aa2c`.
+  [SHARED_LIBRARY_ASSET_SPEC](SHARED_LIBRARY_ASSET_SPEC.md) retains the reviewed
+  SQL authority, typed payload/operation and candidate V3/context contracts.
+  The current core-first amendment above supersedes their previously coupled
+  completion scope; project SQL retention and simultaneous revisions are conditional
+  extensions, not required core prerequisites. Historical review/proof retains its
+  exact candidate and scope; no product implementation follows from specification
+  completion. Future execution requires explicit selection/grant under PM059.
 
 - [x] **Historical shared engineering library specification** — `dat-shared-library-spec-vvtz`,
   owner-directed specification work under PM066 and

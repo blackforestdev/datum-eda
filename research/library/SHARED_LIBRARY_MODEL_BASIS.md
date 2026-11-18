@@ -173,3 +173,38 @@ must account for unavailable/refused, legacy and unmanaged data with explicit
 coverage/refusal, preserving semantics rather than claiming success from row counts.
 Implementation must qualify actual shapes/consumers and recovery; this research
 does not certify code or manufacture new source-rights obligations.
+
+
+## Owner-approved core-first rollout — 2026-11-18
+
+Task `dat-library-core-rollout-xj3h`. After reviewing runtime resource overhead
+and implementation complexity, the owner approved updating the specification,
+governance, roadmap and tracker to pursue the core storage change first and
+require separate justification for project-local SQLite retention and simultaneous
+same-asset revisions inside one project. This is a scope/dependency disposition,
+not a measured resource result or authorization to resume product implementation.
+
+The earlier reviewed joint V3 design above remains technical candidate evidence;
+its project SQL/context conclusions are superseded as mandatory core dependencies.
+The core keeps persistent SQL library authority, native payload/revision identity,
+query/history/durability and full current-library migration. Existing supported
+project manifest V1/V2, V1 exchange/lock, retained immutable files, typed adoption,
+Undo/Redo, frozen engineering snapshots and offline behavior provide the project
+baseline through section 9.0. Catalog history still stores many revisions; the
+current one-active-revision-per-asset constraint is specifically per project.
+
+A proving family precedes full migration and is not completion. Current payloads
+and unknown fields migrate without compulsory V2 geometry/process conversion.
+V2-only definitions must not be silently flattened or relabeled for a V1 project;
+unsupported acquisition is explicit and cannot be counted as migration success.
+The core provider preserves verified portable bytes and hands them to the existing
+canonical project retention/materialization path; it never writes a competing
+project head or reinterprets a SQL path as a native pool directory.
+
+Both extension assessments follow the core baseline but remain independent:
+concrete designer need, limitations of current behavior, narrower alternatives,
+recovery/compatibility, resources and permanent maintenance cost inform an
+adopt/defer/drop decision. There is no new compulsory benchmark campaign or
+numerical threshold. Choosing one extension does not automatically choose the
+other or its old coupled V3 schema. The governing decision and SL-065–068 record
+this disposition; roadmap phases and task dependencies implement its wayfinding.

@@ -115,10 +115,13 @@ Technical object/model counters remain local edit guards, not a substitute for
 portable content-qualified references. This does not change Symbol/Unit/Entity
 ownership or silently rebind existing component instances.
 
-The 2026-11-18 correction in section 9 adds declared V2 geometry/process records,
-persistent SQLite payload authority, exact occurrence-qualified revision contexts,
-native symbol/footprint editor semantics and project-retained snapshots. Unit/
-Symbol/Entity electrical ownership remains as described above. Existing UUID-only
-materialization, file-based history and supported shape enums are implementation
-inputs to adapt, not limits on the target. New profiles require explicit format
-adoption and reader refusal/recovery/undo proof; no current support is claimed.
+The 2026-11-18 correction makes native library payload authority persistent
+SQLite. The owner-approved core-first rollout in PM066/section 9.0 preserves
+existing supported payloads, project-owned retained snapshots and one active
+revision per asset ID in each project closure. Unit/Symbol/Entity electrical
+ownership remains unchanged. New geometry/process types have their own capability
+scope. Occurrence-specific multirevision contexts and project SQLite retention
+are independent conditional extensions, with their retained V3 designs requiring
+an adopt disposition, selected scope and affected specification review before
+implementation. New profiles still need explicit adoption and reader/refusal/
+recovery/undo proof; no current support follows from this target amendment.

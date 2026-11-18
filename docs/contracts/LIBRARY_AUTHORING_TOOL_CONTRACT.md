@@ -28,9 +28,12 @@ SHARED_LIBRARY_ASSET_SPEC section 9 is the normative typed library data/store,
 editor request/result, transaction/recovery and project-adoption contract. Native
 symbol/footprint editors are thin personas of the shared editor backbone over
 engine-owned SQLite authoring operations. They are not direct SQL clients/private
-writers. Legacy schema/tool examples below retain their declared historical scope;
-new meaningful geometry/process kinds and exact occurrence contexts follow the
-new profile rather than the earlier fixed kind/materialized-file limits.
+writers. Section 9.0/SL-065–068 controls the owner-approved core-first rollout: preserve
+supported current payloads, project formats/retention, guarded adoption and the
+current per-project revision constraint. New geometry/process capabilities have
+separate scope; project SQLite retention and simultaneous project revisions are
+conditional extensions. Their V3/context designs are not core prerequisites.
+Existing supported tool behavior and historical proof keep their actual scope.
 
 Scope: native authoring and editing of every library `DomainObject` in
 the Decision 008 set — `Symbol`, `Footprint`, `Package`, `Padstack`,
@@ -1540,9 +1543,11 @@ fields.
 
 ### Tool 1 — `library.author` (create/edit ALL library DomainObjects)
 
-For the persistent target, section 9.E/J/L defines closed geometry/process/asset
-payloads, guarded create/revise/derive/head intents, immutable input content and
-structured outcomes. Editor actions compile to these shared semantic intents;
+For the core persistent library, section 9.E/F/L defines guarded library
+create/revise/derive/head intents, exact immutable input content and structured
+outcomes over the supported current payload/profile set. Section 9.J's new
+geometry/process payloads apply only to separately scoped capability support;
+they are not compulsory conversions for existing content. Editor actions compile to these shared semantic intents;
 there is no new tool per shape or table. Local owned-feature editing, revising a
 shared definition and deriving an independent asset have distinct scope and
 where-used presentation. Geometry dimensions remain independent of footprint pad
@@ -1716,13 +1721,15 @@ guardrail that a routine field edit lacks.
 
 ### Tool 3 — `library.bind` / `library.update_binding` (ComponentInstance join + ECO propagation)
 
-The persistent target uses exact source/instance-qualified revision contexts,
-project-local ID projections and retained engineering snapshots under section
-9.D/G/K/M. PrepareAdoption/AcceptAdoption binds an exact preview/request hash and
-complete ID plan. SQL retention precedes the sole canonical project-journal
-commit; it cannot independently apply a library update. Runtime camera redraw
-uses prepared resident geometry, not queries for latest library definitions.
-Legacy UUID/object-revision examples below cannot substitute for these new refs.
+The core target uses section 9.0 and SL-021–024: fetch a verified exact closure
+from the SQL library, retain its V1-compatible bytes in the existing project
+objects/blobs and commit pool materialization, exact lock and bindings through
+the canonical native project journal. Preserve preview/Cancel, stale guards,
+Undo/Redo/offline behavior and one active revision per asset ID per closure.
+Opening the SQL library does not adopt project V3 or update placed users.
+Section 9.D/G/K/M's new contexts, local-ID projections and SQL receipts are
+conditional extension contracts; they do not displace the core route. Runtime
+camera redraw uses resident geometry under either supported project format.
 
 The `ComponentInstance` electrical-to-physical join and proposal-first
 library update.
