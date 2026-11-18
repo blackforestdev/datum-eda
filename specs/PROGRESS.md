@@ -1949,6 +1949,17 @@ Bounded writer prerequisite history is retained; live selection and execution au
 
 ## Shared library asset specification target
 
+- [x] **Ordinary local work and current PM authority** — bounded maintenance
+  task `dat-datum-work-product-spec-correction-swpi` clarifies that normal Datum
+  work-product authoring, inspection, local copying/export and QA use the existing
+  execution grant, with test-copy selection by the PM. Optional provenance fields
+  do not impose a clearance workflow. Concrete outside-material questions and
+  publication decisions retain their affected scope. PM059's current manager
+  witness and machine appointment identify session
+  `01a1ed29-fac2-7ff1-be9a-524032737844`, retaining the standing scope and distinct
+  review requirements. This corrects specification and authority records; it adds
+  no runtime feature or compliance certification.
+
 - [x] **Offline managed candidate export** — bounded task
   `dat-library-offline-candidate-export-18nq` adds
   `artifact export-library-candidate PROJECT --output-dir DIRECTORY` through the

@@ -161,7 +161,7 @@ session requires its own verified appointment. Only one standing project manager
 may be active, preventing ambiguous final authority.
 
 <!-- EVIDENCE:PM059:STANDING-PROJECT-MANAGER -->
-{"owner_appointed":true,"session":"01a1e60c-ff3d-70b2-bae9-c5b4aa5e926c","task_keys":["*"],"decision_kinds":["review_provisioning","review_receipt","continuation","objective_acceptance","owner_reserved","decision_classification"]}
+{"owner_appointed":true,"session":"01a1ed29-fac2-7ff1-be9a-524032737844","task_keys":["*"],"decision_kinds":["review_provisioning","review_receipt","continuation","objective_acceptance","owner_reserved","decision_classification"]}
 
 The owner replaced the previous manager in the current session: “you are the new
 PM” and “welcome to your promotion.” This changes the named manager, retaining
@@ -179,6 +179,16 @@ The standing appointment continues at the same boundaries; owner-created Cotty
 V4 session `01a1e613-f258-71a1-b3ae-1e84e7fa2e6e` is the coordinated QA/spec
 collaborator, with no parallel implementation grant. Continuation and transfer
 are recorded in `dat-symbol-physical-assignment-qa013-chxu`.
+
+On 2026-11-18 UTC the owner confirmed current Cotty session
+`01a1ed29-fac2-7ff1-be9a-524032737844`: “you are the program PM. you determine
+what needs to be coppied.” This replaces the current manager identity while
+retaining the standing scope, decision kinds and owner-retained boundaries above.
+Independent QA is current Cotty V4 session
+`01a1ed2c-59e6-7383-9a04-c6e710634357`; implementation and review remain distinct.
+The existing task `dat-datum-work-product-spec-correction-swpi` records the
+appointment synchronization and ordinary local-work clarification. Historical
+appointments and evidence retain their actual actors.
 
 The owner also directed ongoing waste reduction using Toyota Production System
 thinking. Keep that attention bounded within the existing overhead limit: remove
