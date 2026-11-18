@@ -19269,11 +19269,11 @@
       "key": "LIBRARY-CORE-PROOF",
       "issue_id": "dat-library-sql-core-proof-5d13",
       "title": "Prove the native SQLite library through an ordinary workflow",
-      "summary": "Owner-approved rollout core stage A (SL-065/section 9.0): actual payload/revision/dependency authoring and search in SQLite, then existing project retention/adoption/history/offline proof on a real component family. Current project formats and one-active-revision constraint remain. This proves a slice, not full migration. Product execution is paused/unselected; scope, acceptance and execution grant must be selected before code or runtime work.",
+      "summary": "Fresh owner instruction resumes the owner-approved core proving slice: author/search a real native family in persistent SQLite, then exact acquisition/adoption/history/offline through existing project formats. Full migration and conditional extensions remain outside this phase.",
       "order": 131,
-      "state": "specified",
-      "authorization": "owner_decision",
-      "canonical_next": false,
+      "state": "in_progress",
+      "authorization": "execution",
+      "canonical_next": true,
       "parallel": false,
       "dependencies": [
         "dat-library-core-rollout-xj3h"
@@ -19289,7 +19289,88 @@
       ],
       "work_purpose": {
         "kind": "product_delivery",
-        "rationale": "Specified core product proving stage from the owner-approved rollout; no execution claim, test campaign or implicit successor selection."
+        "rationale": "Deliver the owner-resumed core proving slice under PM059; preserve current project formats and exact-revision adoption while making SQLite authoritative for the selected native family."
+      },
+      "completion": {
+        "outcome": "A designer can author/search a real native component family in the persistent SQL library and deliberately adopt it through existing project retention, preserving exact engineering content, history and offline reopening. No new project SQL/V3 or simultaneous revision support is required.",
+        "execution_policy": {
+          "max_in_progress_steps": 1,
+          "dependency_independence_authorizes_parallelism": false
+        },
+        "presentation_policy": {
+          "mode": "human_summary",
+          "preserve_step_order": true,
+          "preserve_step_numbering": true,
+          "allow_regrouping": false,
+          "allow_supplementation": false,
+          "allow_inferred_concurrency": false
+        },
+        "steps": [
+          {
+            "id": "SQL-C01",
+            "kind": "execution",
+            "status": "in_progress",
+            "action": "A designer can author/search a real native component family in the persistent SQL library and deliberately adopt it through existing project retention, preserving exact engineering content, history and offline reopening. No new project SQL/V3 or simultaneous revision support is required.",
+            "depends_on": [],
+            "requirement_refs": [
+              {
+                "path": "specs/SHARED_LIBRARY_ASSET_SPEC.md",
+                "marker": "SQL-C01"
+              }
+            ],
+            "completion_evidence": []
+          }
+        ],
+        "canonical_next_step_id": "SQL-C01",
+        "post_completion": {
+          "effects": [
+            "Core SQL proving slice delivered; full-library migration remains a separately selected successor."
+          ],
+          "unblocks_issue_ids": [
+            "dat-library-sql-core-migration-b3av"
+          ],
+          "selection": "explicit_frontier_update",
+          "authorizes_successor": false,
+          "selects_successor": false
+        }
+      },
+      "feature_delivery": {
+        "ordinary_workflow": [
+          "Author and search a real native component family in persistent SQLite, including an edited successor and retained history.",
+          "Acquire the chosen exact revision through existing project retention and deliberate adoption; verify Undo/Redo, Save/reopen and offline reopening without the source catalog."
+        ],
+        "safety_requirements": [
+          "Preserve exact native engineering payloads, asset/revision/dependency identities and unknown fields; stale or corrupt/incomplete source refuses without authored project changes.",
+          "Library writes use the canonical engine mutation/history route and coherent generation/transaction guards; library Undo retains immutable revisions.",
+          "Project adoption preserves existing manifest V1/V2, retained objects/blobs, lock and canonical journal, with one active revision per asset ID; no project SQL/V3 or simultaneous-revision support."
+        ],
+        "qualification_followups": [
+          "This real-family proving slice is partial; full current-library inventory/migration and broader qualification remain separately tracked. No unmeasured runtime resource guarantee."
+        ],
+        "prerequisite_reasons": {
+          "issue:dat-library-core-rollout-xj3h": "The landed owner-approved core-first specification defines the preserved project boundary and independent conditional extensions."
+        },
+        "development_ready": false,
+        "ordinary_evidence": []
+      },
+      "claim": {
+        "agent": "codex",
+        "harness": "codex-cli",
+        "session": "01a1ed2e-9e76-70c3-9aca-471be7d31aae",
+        "claimed_at": "2026-11-18T20:47:34.470979+00:00",
+        "heartbeat_at": "2026-11-18T20:47:34.470979+00:00",
+        "expires_at": "2026-11-19T04:47:34.470979+00:00",
+        "scope": [
+          "crates/engine/src",
+          "crates/cli/src",
+          "crates/engine-daemon/src",
+          "crates/verb-registry/src",
+          "crates/engine/tests",
+          "crates/cli/tests",
+          ".datum/scratch/library-sql-core-proof"
+        ],
+        "worktree": "/home/bfadmin/Documents/datum-eda",
+        "head": "b206e82a5ac049abdd27f752748609a3147705f5"
       }
     },
     {
@@ -19422,11 +19503,6 @@
   "policy_decision": "docs/decisions/PRODUCT_MECHANICS_025_PROJECT_STATE_AUTHORITY.md",
   "schema_version": 7,
   "selection": {
-    "mode": "idle",
-    "reason": "Owner-approved core-first native SQLite library rollout is specified: LIBRARY-CORE-PROOF then LIBRARY-CORE-MIGRATION. Project SQL retention and simultaneous project revisions have independent deferred value assessments. Product implementation remains paused/unselected; this record does not erase the planned development direction or select an execution task.",
-    "source_ref": {
-      "path": "docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md",
-      "marker": "OWNER:LIBRARY-CORE-FIRST-ROLLOUT-20261118"
-    }
+    "mode": "selected"
   }
 }

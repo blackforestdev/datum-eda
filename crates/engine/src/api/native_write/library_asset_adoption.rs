@@ -30,8 +30,8 @@ use crate::{
 };
 
 mod adoption;
-mod capture;
-mod catalog;
+pub(crate) mod capture;
+pub(crate) mod catalog;
 pub(crate) use adoption::{AdoptionPlan, AdoptionRequest, prepare_adoption};
 
 /// Every edit names its exact current catalog basis. Native capture is explicit
@@ -51,7 +51,7 @@ pub(crate) enum CandidateChange {
 
 impl CandidateChange {
     /// A missing payload expresses an explicit declaration-only intent.
-    pub(super) fn revision(
+    pub(crate) fn revision(
         base: AssetRevisionRef,
         payload: Option<String>,
         has_provenance: bool,

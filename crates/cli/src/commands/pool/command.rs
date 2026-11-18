@@ -1,9 +1,32 @@
-//! Library search and attribution for the native symbols distributed with Datum.
+//! Engine-owned library access and existing compatibility pool commands.
 use crate::*;
 
 impl PoolCommands {
     pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
         match self {
+            Self::Store {
+                path,
+                request,
+                project,
+                preview,
+                apply,
+            } => {
+                let input = std::fs::File::open(&request).with_context(|| {
+                    format!("cannot open library request {}", request.display())
+                })?;
+                let request = serde_json::from_reader(std::io::BufReader::new(input))
+                    .with_context(|| "invalid library request JSON")?;
+                let result = if let Some(project) = project {
+                    super::store_project::prepare_project(&path, &project, request, preview, apply)?
+                } else {
+                    eda_engine::api::Engine::library_store_request_with_source(
+                        &path,
+                        request,
+                        cli_commit_source()?,
+                    )?
+                };
+                Ok((render_output(format, &result), 0))
+            }
             Self::Search { query, libraries } => {
                 let results = search_pool(&query, &libraries)?;
                 Ok((render_output(format, &results), 0))

@@ -22,6 +22,7 @@ use persistence_helpers::{
     deterministic_net_class_uuid, net_class_sidecar_payload, persist_net_class_sidecar,
     persist_package_assignment_sidecar, persist_part_assignment_sidecar, persist_rule_sidecar,
 };
+mod library_store;
 mod native_project_reads;
 mod project_surface;
 mod query_surface;

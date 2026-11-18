@@ -544,6 +544,7 @@ models, mappings and unmanaged bindings. Preserve exact engineering meaning,
 identity and unknown fields; classify actual unsupported coverage rather than
 silently dropping data. Section 9.I fixes restart, cutover, recovery and completion.
 
+<!-- REQ:LIBRARY-CORE-PROOF:SQL-C01 -->
 SL-065: The committed core rollout is (1) a bounded real-workflow proving slice,
 then (2) full current-library migration and integration through existing designer
 workflows. Both use the persistent native SQLite store and existing project

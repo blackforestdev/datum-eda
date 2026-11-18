@@ -9,6 +9,26 @@ pub(crate) enum ReplacementPolicyArg {
 
 #[derive(Subcommand)]
 pub(crate) enum PoolCommands {
+    /// Read or author a persistent native library through the engine service
+    #[command(
+        after_help = "Store requests use a JSON object with an action: initialize, import, inspect, search, get, history, revise, undo, redo, or backup. Every request identifies store_id; writes also identify request_id and expected_generation (except initialize).\n\nExample search request:\n  {\"action\":\"search\",\"store_id\":\"<store UUID>\",\"query\":\"resistor\",\"offset\":0,\"limit\":20}\n\nWith --project, requests prepare existing project proposals. Use --preview to inspect without creating a proposal. Acquisition uses {\"action\":\"acquire\",\"request\":{\"store_id\":...,\"expected_generation\":...,\"expected_catalog\":...,\"roots\":[...]}}; the positional path supplies its source. Acquisition retains candidates; a separate adopt_selection proposal changes the active revision. Existing adopt_profile and adopt_selection requests use the engine library-change schema. For a placed physical component, inspect its existing correspondence first with --project --preview and {\"action\":\"inspect_geometry_selection\",\"request\":{\"expected_catalog\":...,\"selected\":...}}; pass the returned physical_geometry into adopt_selection. Inspection supplies review inputs, never a commit certificate. Without --preview or --apply, project changes create a draft proposal. Explicit --apply uses the existing manual CLI native commit path and rejects Tool/Assistant origin; it never silently falls back from a proposal failure. Reviewed physical proposals currently refuse their metadata wrapper, so manual physical adoption uses explicit --apply after correspondence and preview review. Review other proposals through the proposal commands."
+    )]
+    Store {
+        /// Native library SQLite file; separate from project pool directories
+        path: PathBuf,
+        /// Engine library request JSON (queries or guarded workspace writes)
+        #[arg(long)]
+        request: PathBuf,
+        /// Prepare a project library proposal instead of a store request
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Inspect the prepared project change without creating a proposal
+        #[arg(long, requires = "project")]
+        preview: bool,
+        /// Apply a manual project change through the canonical native journal
+        #[arg(long, requires = "project", conflicts_with = "preview")]
+        apply: bool,
+    },
     /// Print the shipped symbol library's attribution, license and design exception
     License,
     /// Search for parts

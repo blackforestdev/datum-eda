@@ -53,6 +53,7 @@ pub mod library_definition;
 pub mod library_footprint;
 pub mod library_gui;
 pub mod library_pin_pad_map;
+pub mod library_store;
 pub mod manufacturing;
 pub mod output_jobs;
 pub mod process;

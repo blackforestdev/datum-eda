@@ -109,11 +109,19 @@ these specification/planning amendments, not product implementation resumption.
    project on the same evidence basis. This is distinct from catalog history or
    different projects retaining different exact revisions.
 
-Recorded roadmap/task links (all execution remains unselected):
+Subsequently, after verified administrative reconciliation and a clean working
+tree, the owner instructed: “working tree is now clean we cn now proceed.”
+The standing PM selected `dat-library-sql-core-proof-5d13` for execution under
+the existing core scope and acceptance. This resumes the proving slice only;
+full migration and both conditional assessments require separate selection.
+Actual execution ownership and results are recorded in that existing task and
+the structured Frontier. Resumption supplies no runtime proof or acceptance.
+
+Recorded roadmap/task links:
 
 | Stage | Tracker record | Dependency / state |
 | --- | --- | --- |
-| Core proving slice | `dat-library-sql-core-proof-5d13` | Rollout amendment `dat-library-core-rollout-xj3h`; specified, no execution grant |
+| Core proving slice | `dat-library-sql-core-proof-5d13` | Rollout amendment `dat-library-core-rollout-xj3h`; subsequently selected for execution under the fresh owner continuation above |
 | Full current-library migration | `dat-library-sql-core-migration-b3av` | Proving slice; specified, no execution grant |
 | Project SQLite value assessment | `dat-library-project-sql-value-pakv` | Core migration baseline; independently deferred |
 | Simultaneous project revisions value assessment | `dat-library-project-multirev-value-ck03` | Core migration baseline; independently deferred |
@@ -123,8 +131,10 @@ is a prerequisite or an automatic implementation obligation. Selecting one
 extension does not select the other. Previously reviewed joint V3 designs remain
 technical candidates and must be reconciled to whichever independent scope is
 actually selected. Full migration remains required; a proving slice is partial.
-No current code/proof is reclassified by this amendment. Existing execution
-pauses and PM059 scheduling/acceptance boundaries remain; no successor is started.
+No prior code/proof is reclassified by this amendment. The later continuation
+above selects only the core proving slice. Other execution pauses and PM059
+scheduling/acceptance boundaries remain; no migration or conditional successor
+starts from completion of the proving slice.
 
 ## Required product behavior
 

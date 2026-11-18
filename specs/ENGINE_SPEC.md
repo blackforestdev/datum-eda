@@ -1653,6 +1653,37 @@ explanations live on `CheckFinding`.
 | `get_scoped_component_replacement_plan` | Scoped preview using policy + filter |
 | `edit_scoped_component_replacement_plan` | Apply exclusions / overrides to a preview |
 
+#### `api/library_store.rs` — Native library workspace service
+
+| Method | Notes |
+|--------|-------|
+| `library_store_request` | Tool-origin adapter for explicit V1 SQLite store reads; direct automated workspace writes refuse |
+| `library_store_request_with_source` | Trusted transport supplies actual `CommitSource`; store UUID, resource policy, exact revisions and guarded transactions remain engine-owned; direct Tool/Assistant workspace writes refuse until reviewed workspace-proposal support exists |
+
+The CLI exposes these requests through `pool store PATH --request FILE`.
+With `--project`, the engine's `native_write::library_store::prepare_acquisition`
+or existing library-change builder prepares the existing project proposal;
+`--preview` creates no proposal. Acquisition retains candidates, while separate
+guarded adoption changes active project revisions. The read-only
+`inspect_geometry_selection` request requires `--preview` and returns the existing
+physical correspondence and planned updates for review. Its returned intent is
+checked again by ordinary adoption; inspection supplies no commit certificate.
+Explicit `--apply` uses the existing manual CLI native commit path and refuses
+Tool/Assistant origin. It never silently falls back from a failed proposal.
+The existing physical proposal wrapper currently refuses its appended metadata
+operation (`dat-physical-library-proposal-metadata-aarb`); manual physical adoption
+uses the explicit native route with the same geometry and journal guards.
+This is the bounded core
+proving implementation under SL-065, with existing manifest V1/V2 and project
+history semantics; full-library migration and conditional extensions remain
+outside its readiness claim. Candidate compilation and ordinary workflow proof
+are tracked in `dat-library-sql-core-proof-5d13`.
+
+Exact-content requests currently verify a complete store snapshot bounded by the
+configured host policy. This proof of one family does not establish resource use
+for a large catalog; full current-library cutover must limit SQL resolution to
+the selected closure rather than merely increasing those limits.
+
 #### `api/query_surface.rs` — Read-only queries and checks
 
 | Method | Notes |

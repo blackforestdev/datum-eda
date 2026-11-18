@@ -14,8 +14,6 @@
 <!-- ACTIVE FRONTIER:START -->
 > Generated from `specs/active_frontier.json` by `scripts/project_status.py`; do not hand-edit.
 
-**Explicit idle:** Owner-approved core-first native SQLite library rollout is specified: LIBRARY-CORE-PROOF then LIBRARY-CORE-MIGRATION. Project SQL retention and simultaneous project revisions have independent deferred value assessments. Product implementation remains paused/unselected; this record does not erase the planned development direction or select an execution task.
-
 <details>
 <summary>Completed history (21 landed records)</summary>
 
@@ -458,8 +456,9 @@
 </details>
 
 - **Prove the native SQLite library through an ordinary workflow** (`LIBRARY-CORE-PROOF`; `dat-library-sql-core-proof-5d13`).
-   Owner-approved rollout core stage A (SL-065/section 9.0): actual payload/revision/dependency authoring and search in SQLite, then existing project retention/adoption/history/offline proof on a real component family. Current project formats and one-active-revision constraint remain. This proves a slice, not full migration. Product execution is paused/unselected; scope, acceptance and execution grant must be selected before code or runtime work. *state `specified`; authorization `owner_decision`.*
+   Fresh owner instruction resumes the owner-approved core proving slice: author/search a real native family in persistent SQLite, then exact acquisition/adoption/history/offline through existing project formats. Full migration and conditional extensions remain outside this phase. *state `in_progress`; authorization `execution`; **CANONICAL NEXT**.*
    *Dependencies:* `dat-library-core-rollout-xj3h`. *Unblocks:* dat-library-sql-core-migration-b3av. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
+   *Completion plan:* `python3 scripts/project_status.py details`.
 - **Complete current-library migration and workflow integration** (`LIBRARY-CORE-MIGRATION`; `dat-library-sql-core-migration-b3av`).
    Owner-approved rollout core stage B after the proving slice: full supported current-library migration, complete explicit inventory/refusal accounting and preserved authoring/search/selection/revision/adoption/check/output/offline behavior. Use the current-format bridge; no project SQL, V3 or simultaneous-project-revision prerequisite. Product execution remains unselected/paused. *state `specified`; authorization `owner_decision`.*
    *Dependencies:* `dat-library-sql-core-proof-5d13`. *Unblocks:* dat-library-project-sql-value-pakv, dat-library-project-multirev-value-ck03. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
@@ -2007,7 +2006,10 @@ Bounded writer prerequisite history is retained; live selection and execution au
 
 - [x] **Owner-approved core-first library rollout** —
   `dat-library-core-rollout-xj3h`; specification/governance/roadmap amendment,
-  independently reviewed target; implementation paused. PM066 and SL-065–068/section 9.0 distinguish the committed
+  independently reviewed target. Implementation was paused at amendment delivery;
+  the owner's subsequent clean-tree continuation selects the bounded core proving
+  slice `dat-library-sql-core-proof-5d13`, now in progress without a readiness claim.
+  PM066 and SL-065–068/section 9.0 distinguish the committed
   persistent SQL library delivery from independently conditional project-retention
   and simultaneous-project-revision features. Core projects keep their supported
   manifest V1/V2, exact lock/retained files, native adoption/history/offline and

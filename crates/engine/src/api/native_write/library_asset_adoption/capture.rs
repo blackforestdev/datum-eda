@@ -2,16 +2,16 @@
 use super::*;
 use std::io::Read;
 
-pub(super) struct Draft {
-    pub(super) selected: AssetRevisionRef,
-    pub(super) roots: Vec<AssetRevisionRef>,
-    pub(super) references: Vec<AssetRevisionRef>,
-    pub(super) content: Vec<LibraryContent>,
-    pub(super) changed: Vec<AssetRevisionRef>,
+pub(crate) struct Draft {
+    pub(crate) selected: AssetRevisionRef,
+    pub(crate) roots: Vec<AssetRevisionRef>,
+    pub(crate) references: Vec<AssetRevisionRef>,
+    pub(crate) content: Vec<LibraryContent>,
+    pub(crate) changed: Vec<AssetRevisionRef>,
 }
 
 struct Builder<'a> {
-    context: &'a NativeWriteContext<'a>,
+    context: Option<&'a NativeWriteContext<'a>>,
     assets: &'a BTreeMap<AssetRevisionRef, VerifiedAsset>,
     provenance: &'a WriteProvenance,
     changed_at: Option<String>,
@@ -27,7 +27,7 @@ struct Builder<'a> {
     source_ids: Option<BTreeMap<Uuid, usize>>,
 }
 
-pub(super) fn capture(
+pub(crate) fn capture(
     context: &NativeWriteContext<'_>,
     snapshot: &LibraryAssetSnapshot,
     provenance: &WriteProvenance,
@@ -44,8 +44,37 @@ pub(super) fn capture(
     )
 }
 
-pub(super) fn capture_inventory(
+pub(crate) fn capture_inventory(
     context: &NativeWriteContext<'_>,
+    catalog_roots: &[AssetRevisionRef],
+    assets: &BTreeMap<AssetRevisionRef, VerifiedAsset>,
+    provenance: &WriteProvenance,
+    request: CandidateRequest,
+    limits: LibraryAssetLimits,
+) -> Result<Draft, EngineError> {
+    build_inventory(
+        Some(context),
+        catalog_roots,
+        assets,
+        provenance,
+        request,
+        limits,
+    )
+}
+
+/// SQL authoring revises only retained definitions; it has no hidden project source.
+pub(crate) fn revise_inventory(
+    catalog_roots: &[AssetRevisionRef],
+    assets: &BTreeMap<AssetRevisionRef, VerifiedAsset>,
+    provenance: &WriteProvenance,
+    request: CandidateRequest,
+    limits: LibraryAssetLimits,
+) -> Result<Draft, EngineError> {
+    build_inventory(None, catalog_roots, assets, provenance, request, limits)
+}
+
+fn build_inventory(
+    context: Option<&NativeWriteContext<'_>>,
     catalog_roots: &[AssetRevisionRef],
     assets: &BTreeMap<AssetRevisionRef, VerifiedAsset>,
     provenance: &WriteProvenance,
@@ -150,6 +179,7 @@ impl Builder<'_> {
         }
         let source = self
             .context
+            .ok_or_else(|| refusal("SQL authoring dependency is not retained"))?
             .model
             .objects
             .get(&id)
@@ -405,9 +435,11 @@ impl Builder<'_> {
         id: Uuid,
         kind: AssetKind,
     ) -> Result<(Value, Vec<u8>), EngineError> {
+        let context = self
+            .context
+            .ok_or_else(|| refusal("SQL authoring cannot read project sources"))?;
         if self.source_ids.is_none() {
-            let sources: Vec<_> = self
-                .context
+            let sources: Vec<_> = context
                 .model
                 .source_shards
                 .iter()
@@ -425,7 +457,7 @@ impl Builder<'_> {
                     .checked_sub(total)
                     .ok_or_else(|| refusal("native inventory read budget exhausted"))?;
                 let bytes = read_owned(
-                    self.context.project_root,
+                    context.project_root,
                     &source.relative_path,
                     self.limits.blob_bytes.min(remaining),
                 )?;
@@ -454,8 +486,7 @@ impl Builder<'_> {
                 .ok_or_else(|| refusal("owned detail is not a pool kind"))?,
             id
         );
-        let shards: Vec<_> = self
-            .context
+        let shards: Vec<_> = context
             .model
             .source_shards
             .iter()
@@ -464,10 +495,10 @@ impl Builder<'_> {
         let [shard] = shards.as_slice() else {
             return Err(refusal("native source path is absent or ambiguous"));
         };
-        if self.context.model.objects[&id].source_shard_id != shard.shard_id {
+        if context.model.objects[&id].source_shard_id != shard.shard_id {
             return Err(refusal("native source registry differs"));
         }
-        let raw = read_owned(self.context.project_root, &relative, self.limits.blob_bytes)?;
+        let raw = read_owned(context.project_root, &relative, self.limits.blob_bytes)?;
         use sha2::{Digest, Sha256};
         if format!("{:x}", Sha256::digest(&raw)) != shard.content_hash {
             return Err(refusal(
@@ -482,7 +513,7 @@ impl Builder<'_> {
     }
 }
 
-pub(super) fn read_owned(
+pub(crate) fn read_owned(
     root: &std::path::Path,
     relative: &str,
     limit: usize,

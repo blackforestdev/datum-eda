@@ -28,13 +28,31 @@ pub(super) fn load(
     limits: LibraryAssetLimits,
     used: &mut usize,
 ) -> Result<LibraryReleaseSnapshot, EngineError> {
-    let bytes = read_charge(
-        root,
-        &record_path(prefix, &catalog.manifest_ref),
-        pending,
+    load_with(catalog, extra_refs, limits, used, |path, limit, used| {
+        read_charge(
+            root,
+            &format!("{prefix}{path}"),
+            pending,
+            limit,
+            used,
+            limits.total_bytes,
+        )
+    })
+}
+
+/// The same inventory/engineering verifier serves file exchange and SQL bytes.
+/// Providers must bound and charge each returned allocation before reading it.
+pub(crate) fn load_with(
+    catalog: &LibraryDiscovery,
+    extra_refs: &[AssetRevisionRef],
+    limits: LibraryAssetLimits,
+    used: &mut usize,
+    mut read: impl FnMut(&str, usize, &mut usize) -> Result<Vec<u8>, EngineError>,
+) -> Result<LibraryReleaseSnapshot, EngineError> {
+    let bytes = read(
+        &record_path("", &catalog.manifest_ref),
         limits.metadata_bytes,
         used,
-        limits.total_bytes,
     )?;
     let manifest: LibraryReleaseManifest = decode_metadata(&bytes, limits.metadata_bytes)?;
     catalog.verify_manifest(&manifest)?;
@@ -48,27 +66,13 @@ pub(super) fn load(
     for entry in &manifest.objects {
         objects.insert(
             entry.digest.clone(),
-            read_charge(
-                root,
-                &record_path(prefix, &entry.digest),
-                pending,
-                limits.metadata_bytes,
-                used,
-                limits.total_bytes,
-            )?,
+            read(&record_path("", &entry.digest), limits.metadata_bytes, used)?,
         );
     }
     for entry in &manifest.blobs {
         blobs.insert(
             entry.digest.clone(),
-            read_charge(
-                root,
-                &payload_path(prefix, &entry.digest),
-                pending,
-                limits.blob_bytes,
-                used,
-                limits.total_bytes,
-            )?,
+            read(&payload_path("", &entry.digest), limits.blob_bytes, used)?,
         );
     }
     manifest.verify_inventory(&objects, &blobs, limits.metadata_bytes)?;
@@ -102,36 +106,27 @@ pub(super) fn load(
         }
         let record = match objects.get(&reference.revision_id) {
             Some(bytes) => Cow::Borrowed(bytes.as_slice()),
-            None => Cow::Owned(read_charge(
-                root,
-                &record_path(prefix, &reference.revision_id),
-                pending,
+            None => Cow::Owned(read(
+                &record_path("", &reference.revision_id),
                 limits.metadata_bytes,
                 used,
-                limits.total_bytes,
             )?),
         };
         let revision: AssetRevision = decode_metadata(&record, limits.metadata_bytes)?;
         let provenance = match objects.get(&revision.provenance_ref) {
             Some(bytes) => Cow::Borrowed(bytes.as_slice()),
-            None => Cow::Owned(read_charge(
-                root,
-                &record_path(prefix, &revision.provenance_ref),
-                pending,
+            None => Cow::Owned(read(
+                &record_path("", &revision.provenance_ref),
                 limits.metadata_bytes,
                 used,
-                limits.total_bytes,
             )?),
         };
         let payload = match blobs.get(&revision.payload_ref) {
             Some(bytes) => Cow::Borrowed(bytes.as_slice()),
-            None => Cow::Owned(read_charge(
-                root,
-                &payload_path(prefix, &revision.payload_ref),
-                pending,
+            None => Cow::Owned(read(
+                &payload_path("", &revision.payload_ref),
                 limits.blob_bytes,
                 used,
-                limits.total_bytes,
             )?),
         };
         // VerifiedPayload retains its own raw Box<[u8]>. Inventory buffers are
@@ -198,7 +193,7 @@ pub(crate) fn read_candidate(
 }
 
 /// Retain the discovery bytes from the same bounded verification snapshot.
-pub(super) fn read_candidate_bytes(
+pub(crate) fn read_candidate_bytes(
     root: &Path,
 ) -> Result<(LibraryDiscovery, LibraryReleaseSnapshot, Vec<u8>), EngineError> {
     let metadata = std::fs::symlink_metadata(root)?;

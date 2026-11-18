@@ -10,7 +10,7 @@ pub(super) fn candidate_state(
     candidate_state_from_manifest(snapshot.manifest(), previous, provenance, draft)
 }
 
-pub(super) fn candidate_state_from_manifest(
+pub(crate) fn candidate_state_from_manifest(
     previous_manifest: &LibraryReleaseManifest,
     previous: &LibraryStateValues,
     provenance: &WriteProvenance,
