@@ -1,0 +1,126 @@
+{
+  "kind": "ordinary_application",
+  "issue_id": "dat-library-sql-core-proof-5d13",
+  "source_commit": "a27e879488c60e6dfe81bce66cc44de51795dcee",
+  "source_pins": {
+    "path": ".datum/scratch/library-sql-core-proof/source-pins-5.json",
+    "sha256": "e246d397109eaa2a518a6159b8332ae50ac2acf654ac37ea6ce88249a76e1084"
+  },
+  "build": {
+    "path": ".datum/scratch/library-sql-core-proof/cli-release-build-3-result.json",
+    "sha256": "fd3d6c408c01c8f67b1ec68078b77449254d72cf15079f2a9826ef57522a81fe"
+  },
+  "build_source_state": "Built before landing from b206e82a plus exact pinned source delta; all21 Rust files match the actual source landing above. No postcommit rebuild or embedded-version claim.",
+  "launch_command": "unshare --user --map-root-user --net --fork python3 .datum/scratch/library-sql-core-proof/complete-history-offline.py",
+  "observation": "Automated public CLI QA on a fresh copy of real native data; no new GUI or literal human observation. Each native commit persists before the next cold CLI process; prior unchanged explicit GUI Save behavior is reused.",
+  "workflow_results": {
+    "Author and search a real native component family in persistent SQLite, including an edited successor and retained history.": true,
+    "Acquire the chosen exact revision through existing project retention and deliberate adoption; verify Undo/Redo, Save/reopen and offline reopening without the source catalog.": true
+  },
+  "safety_results": {
+    "Preserve exact native engineering payloads, asset/revision/dependency identities and unknown fields; stale or corrupt/incomplete source refuses without authored project changes.": true,
+    "Library writes use the canonical engine mutation/history route and coherent generation/transaction guards; library Undo retains immutable revisions.": true,
+    "Project adoption preserves existing manifest V1/V2, retained objects/blobs, lock and canonical journal, with one active revision per asset ID; no project SQL/V3 or simultaneous-revision support.": true
+  },
+  "ordinary_runs": {
+    "store-run-2": {
+      "path": ".datum/scratch/library-sql-core-proof/store-run-2/result.json",
+      "sha256": "b11d55a325b7bd98e82226263e7e7409838fb25558ec2486e5a56f5970c5702b"
+    },
+    "physical-store-run-1": {
+      "path": ".datum/scratch/library-sql-core-proof/physical-store-run-1/result.json",
+      "sha256": "f0be8bf9c40856627375b7b2f3259b66a8aa8e53e2888de7165330d514da56b4"
+    },
+    "origin-run-1": {
+      "path": ".datum/scratch/library-sql-core-proof/origin-run-1/result.json",
+      "sha256": "595f9bf8db41d3138374f5a26346511957f7f5f47990acee79cfd2a552dee6d9"
+    },
+    "project-run-5": {
+      "path": ".datum/scratch/library-sql-core-proof/project-run-5/result.json",
+      "sha256": "3316de0715127253b0b5ae0a79cf8c68bce9508f59bca424b39faee61b8eb307"
+    }
+  },
+  "supporting_runs": {
+    "store-run-1": {
+      "path": ".datum/scratch/library-sql-core-proof/store-run-1/result.json",
+      "sha256": "ad1940883882d46e95ac3ad2e7ef9e56af9fcb3fb0275d087e26d86fca0c1df4"
+    },
+    "project-run-1": {
+      "path": ".datum/scratch/library-sql-core-proof/project-run-1/result.json",
+      "sha256": "585d0c6a0d0c26bd3a4c9040b0dd3694a7094e67c39f44260a52dbda380c7747"
+    },
+    "project-run-2": {
+      "path": ".datum/scratch/library-sql-core-proof/project-run-2/result.json",
+      "sha256": "a1af00855ecf50cf384d3150f06c3d8e81d0054f3f3fe895b608c14f4fc25510"
+    },
+    "project-run-3": {
+      "path": ".datum/scratch/library-sql-core-proof/project-run-3/result.json",
+      "sha256": "7af6c33585d077aec40cfce18589ba3a6854fa361c19ed50e176ce9d858026c2"
+    },
+    "project-run-4": {
+      "path": ".datum/scratch/library-sql-core-proof/project-run-4/result.json",
+      "sha256": "2ca1e29ffc570e2833eafc8f4d2d5e47992a4a7d44eb12ce963023418adb83b8"
+    }
+  },
+  "focused_tests": {
+    "existing_library": {
+      "passed": 69,
+      "log": {
+        "path": ".datum/scratch/library-sql-core-proof/engine-tests-1.log",
+        "sha256": "a26db8e07d696b04d41f7e65046a3cf91aee570416323e92406f9e00ac57aa5b"
+      },
+      "source_state": "pins2 unchanged legacy paths; initial5new failures retained, not a whole-batch PASS"
+    },
+    "new_sql": {
+      "passed": 5,
+      "log": {
+        "path": ".datum/scratch/library-sql-core-proof/engine-tests-3.log",
+        "sha256": "efc4ba26c763d85bf6913dba7c689897042279828a587f420fd54ba188f54ffc"
+      },
+      "source_state": "pins3 strict canonical text fix; later source changes only automated admission/CLI adapters, independently reviewed and exercised by current origin/native project runs"
+    }
+  },
+  "independent_review": {
+    "reviewer_session": "01a1ed2c-59e6-7383-9a04-c6e710634357",
+    "source": {
+      "path": ".datum/scratch/library-sql-core-proof/QA-SOURCE-REVIEW.json",
+      "sha256": "ee7f879a9108159275eff27490d0a260e7f81d3edabfda7cc5853514d3e141df"
+    },
+    "actual_delivery": {
+      "path": ".datum/scratch/library-sql-core-proof/QA-DELIVERY-REVIEW.json",
+      "sha256": "39af41c2e35402fc9ac330a8868927014e0923dae221cea1822b8a735548784b"
+    },
+    "source_index": {
+      "path": ".datum/scratch/library-sql-core-proof/QA-SOURCE-INDEX-REVIEW.json",
+      "sha256": "395c078fd6cf3576b5f297a5e96f4491f4836a0c182d06dd7f2c169b53d38d5f"
+    }
+  },
+  "preservation": {
+    "accepted_original_canonical_files": 436,
+    "accepted_original_journal_records": 51,
+    "accepted_original_unchanged": true,
+    "owned_final_canonical_files": 527,
+    "owned_final_journal_records": 62,
+    "sql_input_files_byte_verified": 83,
+    "active_assets": 12,
+    "physical_placements": 2,
+    "exact_portable_lock_and_engineering_undo_redo": true,
+    "technical_anchors": "34Undo and34Redo certification leaves checked individually against actual canonical transactions and current public resolver. Generic same-binding refresh is not the claimed family.",
+    "manifest_v2_unchanged": true,
+    "sql_and_portable_source_paths_unavailable_for_offline_cold_queries": true
+  },
+  "limits": [
+    "Bounded manual headless core proving slice; full current-library migration remains open and requires separate selection.",
+    "Exact-content reads currently verify a complete configured store snapshot; large-catalog resource behavior is not established.",
+    "Part-name project ECO and physical proposal-wrapper application remain unsupported; wrapper defect dat-physical-library-proposal-metadata-aarb is separate intake. Explicit manual native apply never silently replaces a failed proposal.",
+    "No project SQL/V3, simultaneous project revisions, new GUI/HUMAN, general ECO/proposal-wrapper, manufacturing/standards, numerical resource or production qualification."
+  ],
+  "retained_failure_dispositions": [
+    "Initial five SQL cases failed first import of noncanonically initialized catalog; all4catalog writes corrected through the existing strict encoder, decoder unchanged.",
+    "One preflight refused retained build cap before compilation; exact completed owned unit artifacts retired through the normal checked tool, evidence/runtime/QA retained and40GiB cap unchanged.",
+    "Initial export setup correctly refused a group-writable scratch parent; corrected only the new owned output parent to0700.",
+    "Existing project guards refused nongeometry Part-name ECO and incomplete physical correspondence; active state unchanged.",
+    "Accepted-proposal wrapper refused appended SetProposalMetadata; tracked separately, active lock/padstack/board unchanged.",
+    "Whole-board equality assertion included technical history anchors; preserved failed assertion and qualified only the exact witnessed certification leaves without source/policy change."
+  ]
+}

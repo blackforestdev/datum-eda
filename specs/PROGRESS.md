@@ -14,6 +14,8 @@
 <!-- ACTIVE FRONTIER:START -->
 > Generated from `specs/active_frontier.json` by `scripts/project_status.py`; do not hand-edit.
 
+**Explicit idle:** Core SQL proving slice LIBRARY-CORE-PROOF is delivered with actual source/runtime proof. Full current-library migration remains planned but unselected; independent project-retention and simultaneous-revision assessments stay deferred. No successor or new campaign starts automatically from this phase acceptance.
+
 <details>
 <summary>Completed history (21 landed records)</summary>
 
@@ -441,7 +443,7 @@
    PM-admitted ongoing maintenance record. Each bounded correction uses an amended narrow path lease and linked incidental intake; retain individual independent reviews and source landing references. No broad repository reservation. Rejustify continuation at GP-CM05A. Admission supplies no product authority or successor rights. *state `ready`; authorization `none`; parallel lane.*
    *Dependencies:* none. *Unblocks:* none. *Governing:* `CLAUDE.md`, `docs/PROJECT_STATE_POLICY.md`, `docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md`.
 <details>
-<summary>Completed history (3 landed records)</summary>
+<summary>Completed history (4 landed records)</summary>
 
 - **Guard native-edit daemon lifecycle against abnormal GUI-exit orphans** (`NATIVE-EDIT-DAEMON-ABNORMAL-EXIT-GUARD`; `dat-typb`).
    GUI-owned native-edit companions now follow the retained process lifetime pipe and exit naturally after an abnormal GUI exit, including idle accept and partial/idle client reads, while already-dispatched canonical operations finish. Delivered at7457f090; guarded process regressions3/3PASS and actual Wayland/Vulkan GUI crash observed natural daemon exit before cleanup. Actual independent audit source/runtime PASS and PM-Agent-01 lane acceptance recorded in dat-typb with source/binary/artifact hashes. Existing normal Drop preserved; historical orphans untouched. Capture artifact k6pr remains separate intake; full qualification and successor work unclaimed. Lease released; GP-CM05E remains canonical. *state `landed`; authorization `none`; parallel lane.*
@@ -452,13 +454,12 @@
 - **Dispatch the advertised Ctrl+- Zoom Out shortcut from board/workspace focus** (`ADVERTISED-ZOOM-OUT-SHORTCUT-DISPATCH`; `dat-advertised-zoom-shortcut-icbx`).
    Advertised Ctrl+- now invokes existing shared Zoom Out from workspace focus, landed in385cc2c0; terminal input routing preserved.15focused tests and strict daemon Clippy passed; native Board zoom directly observed, terminal discrimination accepted from actual focus/input plus production exclusion. Both raw native runs remain failed; no direct fresh negative camera sample claimed. Source-pinned bounded availability recorded and lease released; full qualification remains separate. *state `landed`; authorization `none`; parallel lane.*
    *Dependencies:* none. *Unblocks:* none. *Governing:* `CLAUDE.md`, `docs/AGENT_OPERATIONAL_PROCEDURES.md`, `docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md`, `docs/gui/DATUM_GUI_MENU_BINDINGS.md`.
+- **Prove the native SQLite library through an ordinary workflow** (`LIBRARY-CORE-PROOF`; `dat-library-sql-core-proof-5d13`).
+   Delivered the bounded manual native SQLite family proof: actual SQL payloads/revisions/dependencies/search/history and exact existing-project acquisition/adoption, geometry/lock Undo/Redo and isolated offline cold reopening. Full migration remains planned and unselected; current snapshot/resource and unsupported ECO/proposal-wrapper limits are recorded. *state `landed`; authorization `none`.*
+   *Dependencies:* `dat-library-core-rollout-xj3h`. *Unblocks:* dat-library-sql-core-migration-b3av. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
 
 </details>
 
-- **Prove the native SQLite library through an ordinary workflow** (`LIBRARY-CORE-PROOF`; `dat-library-sql-core-proof-5d13`).
-   Fresh owner instruction resumes the owner-approved core proving slice: author/search a real native family in persistent SQLite, then exact acquisition/adoption/history/offline through existing project formats. Full migration and conditional extensions remain outside this phase. *state `in_progress`; authorization `execution`; **CANONICAL NEXT**.*
-   *Dependencies:* `dat-library-core-rollout-xj3h`. *Unblocks:* dat-library-sql-core-migration-b3av. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
-   *Completion plan:* `python3 scripts/project_status.py details`.
 - **Complete current-library migration and workflow integration** (`LIBRARY-CORE-MIGRATION`; `dat-library-sql-core-migration-b3av`).
    Owner-approved rollout core stage B after the proving slice: full supported current-library migration, complete explicit inventory/refusal accounting and preserved authoring/search/selection/revision/adoption/check/output/offline behavior. Use the current-format bridge; no project SQL, V3 or simultaneous-project-revision prerequisite. Product execution remains unselected/paused. *state `specified`; authorization `owner_decision`.*
    *Dependencies:* `dat-library-sql-core-proof-5d13`. *Unblocks:* dat-library-project-sql-value-pakv, dat-library-project-multirev-value-ck03. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
@@ -2007,8 +2008,11 @@ Bounded writer prerequisite history is retained; live selection and execution au
 - [x] **Owner-approved core-first library rollout** —
   `dat-library-core-rollout-xj3h`; specification/governance/roadmap amendment,
   independently reviewed target. Implementation was paused at amendment delivery;
-  the owner's subsequent clean-tree continuation selects the bounded core proving
-  slice `dat-library-sql-core-proof-5d13`, now in progress without a readiness claim.
+  the owner's subsequent clean-tree continuation selected the bounded core proving
+  slice `dat-library-sql-core-proof-5d13`, delivered in `a27e8794` with a
+  [source-bound ordinary CLI receipt](../docs/reviews/library-sql-core-proof.json).
+  Availability covers the manual headless family workflow, exact project
+  engineering/lock history and offline reopening; full migration remains open.
   PM066 and SL-065–068/section 9.0 distinguish the committed
   persistent SQL library delivery from independently conditional project-retention
   and simultaneous-project-revision features. Core projects keep their supported

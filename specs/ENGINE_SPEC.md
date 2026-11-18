@@ -1676,8 +1676,10 @@ uses the explicit native route with the same geometry and journal guards.
 This is the bounded core
 proving implementation under SL-065, with existing manifest V1/V2 and project
 history semantics; full-library migration and conditional extensions remain
-outside its readiness claim. Candidate compilation and ordinary workflow proof
-are tracked in `dat-library-sql-core-proof-5d13`.
+outside its readiness claim. The actual source-bound
+[ordinary CLI proof](../docs/reviews/library-sql-core-proof.json) records the
+delivered slice under `dat-library-sql-core-proof-5d13`, including retained
+refusals, exact engineering/lock restoration and qualified history anchors.
 
 Exact-content requests currently verify a complete store snapshot bounded by the
 configured host policy. This proof of one family does not establish resource use
