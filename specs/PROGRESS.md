@@ -14,6 +14,8 @@
 <!-- ACTIVE FRONTIER:START -->
 > Generated from `specs/active_frontier.json` by `scripts/project_status.py`; do not hand-edit.
 
+**Explicit idle:** Core library migration/integration b3av is landed and independently accepted. Its claim is released; conditional extensions require their own explicit disposition and selection.
+
 <details>
 <summary>Completed history (21 landed records)</summary>
 
@@ -441,7 +443,7 @@
    PM-admitted ongoing maintenance record. Each bounded correction uses an amended narrow path lease and linked incidental intake; retain individual independent reviews and source landing references. No broad repository reservation. Rejustify continuation at GP-CM05A. Admission supplies no product authority or successor rights. *state `ready`; authorization `none`; parallel lane.*
    *Dependencies:* none. *Unblocks:* none. *Governing:* `CLAUDE.md`, `docs/PROJECT_STATE_POLICY.md`, `docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md`.
 <details>
-<summary>Completed history (4 landed records)</summary>
+<summary>Completed history (5 landed records)</summary>
 
 - **Guard native-edit daemon lifecycle against abnormal GUI-exit orphans** (`NATIVE-EDIT-DAEMON-ABNORMAL-EXIT-GUARD`; `dat-typb`).
    GUI-owned native-edit companions now follow the retained process lifetime pipe and exit naturally after an abnormal GUI exit, including idle accept and partial/idle client reads, while already-dispatched canonical operations finish. Delivered at7457f090; guarded process regressions3/3PASS and actual Wayland/Vulkan GUI crash observed natural daemon exit before cleanup. Actual independent audit source/runtime PASS and PM-Agent-01 lane acceptance recorded in dat-typb with source/binary/artifact hashes. Existing normal Drop preserved; historical orphans untouched. Capture artifact k6pr remains separate intake; full qualification and successor work unclaimed. Lease released; GP-CM05E remains canonical. *state `landed`; authorization `none`; parallel lane.*
@@ -454,14 +456,13 @@
    *Dependencies:* none. *Unblocks:* none. *Governing:* `CLAUDE.md`, `docs/AGENT_OPERATIONAL_PROCEDURES.md`, `docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md`, `docs/gui/DATUM_GUI_MENU_BINDINGS.md`.
 - **Prove the native SQLite library through an ordinary workflow** (`LIBRARY-CORE-PROOF`; `dat-library-sql-core-proof-5d13`).
    Delivered the bounded manual native SQLite family proof: actual SQL payloads/revisions/dependencies/search/history and exact existing-project acquisition/adoption, geometry/lock Undo/Redo and isolated offline cold reopening. Full migration remains planned and unselected; current snapshot/resource and unsupported ECO/proposal-wrapper limits are recorded. *state `landed`; authorization `none`.*
-   *Dependencies:* `dat-library-core-rollout-xj3h`. *Unblocks:* dat-library-sql-core-migration-b3av. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
+   *Dependencies:* `dat-library-core-rollout-xj3h`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
+- **Complete current-library migration and workflow integration** (`LIBRARY-CORE-MIGRATION`; `dat-library-sql-core-migration-b3av`).
+   Delivered at a20281b638ea1f8d23ddbaf97fae76fc4ddf86f0 with actual independent source/runtime/visual and native identity/history review: full current-source migration/accounting, ordinary SQL Library author/search/revise/history and existing two-placement Project retention/adoption/Cancel/Undo/Redo/Save/cold/offline. Core development available through the source-pinned ordinary record; existing connectivity errors correctly refuse output publication. Full qualification and conditional Project SQL/V3/simultaneous-revision assessments remain separate and unselected. *state `landed`; authorization `none`.*
+   *Dependencies:* `dat-library-sql-core-proof-5d13`. *Unblocks:* dat-library-project-sql-value-pakv, dat-library-project-multirev-value-ck03. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
 
 </details>
 
-- **Complete current-library migration and workflow integration** (`LIBRARY-CORE-MIGRATION`; `dat-library-sql-core-migration-b3av`).
-   Fresh owner authorizes complete full-library migration/workflow integration in the recommended order: selected-closure SQL reads, exhaustive current source migration/accounting with safe cutover, then ordinary native Library Editor/component workflows and offline interface proof. Existing project formats and explicit unsupported boundaries remain. *state `in_progress`; authorization `execution`; **CANONICAL NEXT**.*
-   *Dependencies:* `dat-library-sql-core-proof-5d13`. *Unblocks:* dat-library-project-sql-value-pakv, dat-library-project-multirev-value-ck03. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
-   *Completion plan:* `python3 scripts/project_status.py details`.
 - **Evaluate the value of project-local SQLite retention** (`LIBRARY-PROJECT-SQL-EVALUATION`; `dat-library-project-sql-value-pakv`).
    Conditional independent assessment after the core baseline (SL-066): concrete existing limitation/designer benefit, narrower alternatives, recovery/compatibility/resource/maintenance cost; record adopt/defer/drop. No inevitable implementation or mandatory V3 upgrade. Does not block core completion or multirevision assessment. *state `deferred`; authorization `none`; parallel lane.*
    *Dependencies:* `dat-library-sql-core-migration-b3av`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.

@@ -19278,9 +19278,7 @@
       "dependencies": [
         "dat-library-core-rollout-xj3h"
       ],
-      "unblocks": [
-        "dat-library-sql-core-migration-b3av"
-      ],
+      "unblocks": [],
       "governing_docs": [
         "docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md",
         "specs/SHARED_LIBRARY_ASSET_SPEC.md",
@@ -19329,11 +19327,9 @@
         "canonical_next_step_id": null,
         "post_completion": {
           "effects": [
-            "Core SQL proving slice delivered; full-library migration remains a separately selected successor."
+            "Core SQL proving slice delivered previously; its formerly unblocked migration successor dat-library-sql-core-migration-b3av is now landed and closed at a20281b638ea1f8d23ddbaf97fae76fc4ddf86f0. Historical proving evidence remains unchanged."
           ],
-          "unblocks_issue_ids": [
-            "dat-library-sql-core-migration-b3av"
-          ],
+          "unblocks_issue_ids": [],
           "selection": "explicit_frontier_update",
           "authorizes_successor": false,
           "selects_successor": false
@@ -19366,11 +19362,11 @@
       "key": "LIBRARY-CORE-MIGRATION",
       "issue_id": "dat-library-sql-core-migration-b3av",
       "title": "Complete current-library migration and workflow integration",
-      "summary": "Fresh owner authorizes complete full-library migration/workflow integration in the recommended order: selected-closure SQL reads, exhaustive current source migration/accounting with safe cutover, then ordinary native Library Editor/component workflows and offline interface proof. Existing project formats and explicit unsupported boundaries remain.",
+      "summary": "Delivered at a20281b638ea1f8d23ddbaf97fae76fc4ddf86f0 with actual independent source/runtime/visual and native identity/history review: full current-source migration/accounting, ordinary SQL Library author/search/revise/history and existing two-placement Project retention/adoption/Cancel/Undo/Redo/Save/cold/offline. Core development available through the source-pinned ordinary record; existing connectivity errors correctly refuse output publication. Full qualification and conditional Project SQL/V3/simultaneous-revision assessments remain separate and unselected.",
       "order": 132,
-      "state": "in_progress",
-      "authorization": "execution",
-      "canonical_next": true,
+      "state": "landed",
+      "authorization": "none",
+      "canonical_next": false,
       "parallel": false,
       "dependencies": [
         "dat-library-sql-core-proof-5d13"
@@ -19388,26 +19384,6 @@
       "work_purpose": {
         "kind": "product_delivery",
         "rationale": "Deliver the owner-authorized full core library migration and ordinary workflows after the landed proving slice; no conditional project-retention or simultaneous-revision feature is required."
-      },
-      "claim": {
-        "agent": "codex",
-        "harness": "codex-cli",
-        "session": "01a1ed29-fac2-7ff1-be9a-524032737844",
-        "claimed_at": "2026-11-18T22:57:45.494955+00:00",
-        "heartbeat_at": "2026-11-19T04:54:32.239467+00:00",
-        "expires_at": "2026-11-19T12:54:32.239467+00:00",
-        "scope": [
-          "crates/engine/src",
-          "crates/cli/src",
-          "crates/gui-app/src",
-          "crates/gui-protocol/src",
-          "crates/gui-render/src",
-          "crates/engine-daemon/src",
-          "crates/verb-registry/src",
-          ".datum/scratch/library-sql-core-migration"
-        ],
-        "worktree": "/home/bfadmin/Documents/datum-eda",
-        "head": "0e3948dbb804edd25609215a3169e083cf820495"
       },
       "completion": {
         "outcome": "Every supported current library asset and relationship is migrated with preserved behavior and complete explicit inventory/status accounting; ordinary native workflows and existing project retention/adoption remain usable offline. Full core completion excludes the two independent conditional extensions.",
@@ -19469,7 +19445,7 @@
           {
             "id": "SQL-M03",
             "kind": "execution",
-            "status": "in_progress",
+            "status": "complete",
             "action": "Integrate normal native Library Editor author/search/select/revise/history and supported component adoption/check/output/offline workflows from migrated SQL through existing project retention.",
             "depends_on": [
               "SQL-M02"
@@ -19480,10 +19456,16 @@
                 "marker": "SQL-M03"
               }
             ],
-            "completion_evidence": []
+            "completion_evidence": [
+              {
+                "kind": "document",
+                "path": "specs/SHARED_LIBRARY_ASSET_SPEC.md",
+                "marker": "<!-- EVIDENCE:LIBRARY-CORE-MIGRATION:SQL-M03 -->"
+              }
+            ]
           }
         ],
-        "canonical_next_step_id": "SQL-M03",
+        "canonical_next_step_id": null,
         "post_completion": {
           "effects": [
             "Full core current-library migration and integration delivered; independent conditional extensions remain deferred until their own disposition."
@@ -19514,9 +19496,12 @@
         "prerequisite_reasons": {
           "issue:dat-library-sql-core-proof-5d13": "The landed bounded real-family SQL/provider/project proof supplies the existing safe bridge; its full-catalog read limit must be corrected before full migration."
         },
-        "development_ready": false,
-        "ordinary_evidence": []
-      }
+        "development_ready": true,
+        "ordinary_evidence": [
+          "docs/reviews/library-sql-core-migration.json"
+        ]
+      },
+      "landing_commit": "a20281b638ea1f8d23ddbaf97fae76fc4ddf86f0"
     },
     {
       "key": "LIBRARY-PROJECT-SQL-EVALUATION",
@@ -19620,6 +19605,11 @@
   "policy_decision": "docs/decisions/PRODUCT_MECHANICS_025_PROJECT_STATE_AUTHORITY.md",
   "schema_version": 7,
   "selection": {
-    "mode": "selected"
+    "mode": "idle",
+    "reason": "Core library migration/integration b3av is landed and independently accepted. Its claim is released; conditional extensions require their own explicit disposition and selection.",
+    "source_ref": {
+      "path": "specs/SHARED_LIBRARY_ASSET_SPEC.md",
+      "marker": "<!-- DISPOSITION:LIBRARY-CORE-MIGRATION:COMPLETE -->"
+    }
   }
 }

@@ -608,6 +608,17 @@ human observation, Project SQL/V3 or simultaneous-revision extension is inferred
 The source/proof and subsequent availability disposition retain their own exact
 cohorts and landing state; the conditional assessments below remain unselected.
 
+<!-- DISPOSITION:LIBRARY-CORE-MIGRATION:COMPLETE -->
+The appointed project manager accepts the independently reviewed core delivery
+landed at `a20281b638ea1f8d23ddbaf97fae76fc4ddf86f0` for
+`dat-library-sql-core-migration-b3av`. SQL-M01 through SQL-M03 are complete and the
+ordinary core workflows are available within the recorded scope. The consolidated
+ordinary-application record binds the actual landing and exact reviewed source.
+Release the completed task's execution claim and close its tracker record. Select
+explicit idle: no successor or conditional extension is authorized by completion.
+The three existing connectivity errors, truthful output refusal and all separate
+qualification/owner-live-cutover boundaries above remain.
+
 SL-066: Project-local SQLite retention is conditional. After the core baseline,
 assess a concrete limitation of existing project-owned retained records/blobs,
 expected designer benefit, compatibility/recovery and maintenance costs, resource

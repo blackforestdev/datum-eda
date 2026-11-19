@@ -440,5 +440,26 @@
     "change": "Reuse canonical daemon parser for45 infrastructure methods; exclude only the exact6 existing private transports from MCP tool-contract comparison, preserving strict186-tool parity.",
     "negative_controls": "Both unexpected underscore and dotted daemon method injections still produce runtime_only parity failures; actual baseline passes.",
     "verification": "Final focused drift battery terminal0; existing spec-parity unit suite6PASS. No product source/runtime change or replay needed."
+  },
+  "kind": "ordinary_application",
+  "source_commit": "a20281b638ea1f8d23ddbaf97fae76fc4ddf86f0",
+  "launch_command": "unshare --user --map-root-user --mount --net --fork --propagation private /usr/bin/python3 /home/bfadmin/Documents/datum-eda/.datum/scratch/library-sql-core-migration/qa/offline-native-sql-wrapper.py --inputs /home/bfadmin/Documents/datum-eda/.datum/scratch/library-sql-core-migration/qa/ACTUAL-INPUTS-4.json --output /home/bfadmin/Documents/datum-eda/.datum/scratch/library-sql-core-migration/native-sql-offline-4 --driver /home/bfadmin/Documents/datum-eda/.datum/scratch/library-sql-core-migration/qa/native-sql-driver.py",
+  "workflow_results": {
+    "Open the normal native Library Editor against the migrated current catalog; search/select and author/revise supported symbols/footprints with SQL-owned content, paged metadata and library history.": true,
+    "Use migrated native components through existing component-first selection, guarded preview/Cancel/adoption and project Undo/Redo/Save/cold/offline; run supported checks/output against retained exact engineering basis.": true
+  },
+  "safety_results": {
+    "Preserve every supported source asset/relationship/ID/unknown field and complete explicit converted/unavailable/refused inventory; no supported data loss hidden by relabeling or counting retained unusable bytes as usable migration.": true,
+    "Selected-closure and affected-user SQL operations are bounded; coherent generations, typed transactions/idempotency, read-only/profile/schema refusal, restart/cutover and verified backup/restore preserve prior valid state and originals.": true,
+    "Manual and automated surfaces share engine validators and canonical history/approval policy; stale/corrupt/incomplete/cancelled requests leave authored state unchanged; no source files masquerade as SQL authority.": true,
+    "Existing project V1/V2, native retained objects/blobs, lock/journal, geometry/process/mapping identity and offline behavior remain; no implicit project SQL/V3, simultaneous revisions, new foreign converter, dependency or provenance requirement.": true
+  },
+  "availability_disposition": {
+    "manager_session": "01a1ed29-fac2-7ff1-be9a-524032737844",
+    "source_commit": "a20281b638ea1f8d23ddbaf97fae76fc4ddf86f0",
+    "all142_reviewed_source_hashes_match_landed_blobs": true,
+    "core_development_available": true,
+    "scope": "Actual independently reviewed ordinary core workflows and preserved safety boundaries; output refusal is a passing safety behavior, not generated output or clean DRC. Full qualification and conditional extensions remain separate.",
+    "claim_release": "Completed core task; no successor selected."
   }
 }
