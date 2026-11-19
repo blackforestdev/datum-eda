@@ -1,6 +1,7 @@
 //! Local library acquisition through the same atomic native write as authoring.
 use std::path::PathBuf;
 
+pub use crate::library_assets::AssetRevisionRef;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -24,6 +25,8 @@ mod footprint;
 mod footprint_tests;
 #[path = "library_acquisition_native_part.rs"]
 pub mod native_part;
+#[path = "library_acquisition_sql.rs"]
+mod sql;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +61,9 @@ pub fn build_acquisition(
     provenance: WriteProvenance,
     request: LibraryAcquisitionRequest,
 ) -> Result<PreparedWrite, EngineError> {
+    if request.source_format == "datum_sql" {
+        return sql::build(context, provenance, request);
+    }
     if request.source_format == "datum_native_part" {
         return native_part::build(context, provenance, request);
     }

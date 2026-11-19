@@ -19,6 +19,9 @@ fn gate_key(gates: &Map<String, Value>, id: Uuid) -> Result<String, String> {
     Ok(keys[0].clone())
 }
 impl EntityDraft {
+    pub(super) fn replace_database_sources(&mut self, source: Self) {
+        self.symbols = source.symbols;
+    }
     pub fn selected_gate(&self) -> Option<&Value> {
         self.gates.get(&gate_key(&self.gates, self.gate_id?).ok()?)
     }

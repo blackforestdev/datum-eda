@@ -386,20 +386,56 @@ impl ComponentConfiguration {
             .as_ref()
             .ok_or("Open the footprint chooser")?;
         chooser.request()?;
+        if chooser.sql.is_some() {
+            return Err("Adopt the SQL footprint into this Project before accepting it".into());
+        }
         let preview = chooser
             .preview
             .as_ref()
-            .ok_or("Preview the chosen footprint")?;
+            .ok_or("Preview the chosen footprint")?
+            .clone();
+        self.accept_footprint_preview(preview)
+    }
+
+    /// An adopted SQL definition becomes a Project-owned selection, never a foreign source.
+    pub fn accept_adopted_sql_footprint(
+        &mut self,
+        library: &crate::library_browser::LibraryBrowser,
+    ) -> Result<(), String> {
+        if self.pending() {
+            return Err("Wait for the current component action".into());
+        }
+        let chooser = self
+            .footprint_chooser
+            .as_ref()
+            .ok_or("Open the footprint chooser")?;
+        if chooser.sql.is_none() || chooser.sql_needs_adoption(library) {
+            return Err("Review and adopt the exact SQL footprint before accepting it".into());
+        }
+        chooser.request()?;
+        let mut preview = chooser
+            .preview
+            .clone()
+            .ok_or("Preview the exact SQL footprint")?;
+        // This empty source denotes the already verified saved Project definition.
+        preview.source_path.clear();
+        self.accept_footprint_preview(preview)
+    }
+
+    fn accept_footprint_preview(
+        &mut self,
+        preview: LibraryAcquisitionPreview,
+    ) -> Result<(), String> {
         if preview.footprint.is_none() {
             return Err("Choose an actual physical footprint".into());
         }
-        if self.footprint_preview.as_ref() != Some(preview) {
+        if self.footprint_preview.as_ref() != Some(&preview) {
             self.mappings.clear();
             self.mapping_confirmed = false;
             self.mapping_source = None;
             self.selected_pad = None;
         }
-        self.footprint_preview = Some(preview.clone());
+        self.footprint_preview = Some(preview);
         self.footprint_chooser = None;
         self.focus = ConfigurationControl::ConfirmMapping;
         Ok(())
@@ -607,10 +643,12 @@ fn captured_object(
         .get(&id)
         .filter(|o| o.domain == "pool" && o.kind == kind)
         .ok_or("Library source identity unavailable")?;
-    let mut entries = library
-        .entries
-        .iter()
-        .filter(|e| e.id == id && e.kind == kind);
+    let projection = library
+        .database
+        .as_ref()
+        .map(|database| &database.project_entries)
+        .unwrap_or(&library.entries);
+    let mut entries = projection.iter().filter(|e| e.id == id && e.kind == kind);
     let entry = entries
         .next()
         .filter(|e| e.warning.is_none() && e.revision == Some(object.object_revision.0))
@@ -620,3 +658,7 @@ fn captured_object(
     }
     Ok(entry.raw.clone())
 }
+
+#[cfg(test)]
+#[path = "component_configuration_sql_tests.rs"]
+mod sql_tests;

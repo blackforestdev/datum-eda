@@ -180,6 +180,7 @@ pub(super) fn render_check_finding_inspector(
         }
     } else {
         HitTarget::InspectorContextScroll {
+            library_basis: None,
             total,
             visible,
             basis: datum_gui_protocol::inspector_context::InspectorActionBasis::capture(state),

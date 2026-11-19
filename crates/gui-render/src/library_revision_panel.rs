@@ -5,7 +5,8 @@ use datum_gui_protocol::library_browser::revision_workflow::RevisionControl as R
 mod provenance_form;
 
 pub(super) fn reviews_local_revision(p: &Painter<'_>, draft: &LibraryDraft) -> bool {
-    !draft.create
+    p.state.library.database.is_none()
+        && !draft.create
         && p.state
             .library
             .basis
@@ -14,6 +15,13 @@ pub(super) fn reviews_local_revision(p: &Painter<'_>, draft: &LibraryDraft) -> b
 }
 
 pub(super) fn commit_label(p: &Painter<'_>, draft: &LibraryDraft, compact: bool) -> &'static str {
+    if p.state.library.database.is_some() {
+        return if draft.preview.is_some() {
+            "Save library revision"
+        } else {
+            "Save library revision · preview required"
+        };
+    }
     match (
         reviews_local_revision(p, draft),
         compact,
@@ -29,6 +37,9 @@ pub(super) fn commit_label(p: &Painter<'_>, draft: &LibraryDraft, compact: bool)
 }
 
 pub(super) fn actions(p: &mut Painter<'_>) {
+    if p.state.library.database.is_some() {
+        return;
+    }
     for (label, control) in p.state.library.revision_entry_controls(&p.state.selection) {
         p.button(&label, C::Revision(control));
     }

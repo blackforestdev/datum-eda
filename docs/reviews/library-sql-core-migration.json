@@ -1,0 +1,444 @@
+{
+  "schema_version": 1,
+  "issue": "dat-library-sql-core-migration-b3av",
+  "frontier_key": "LIBRARY-CORE-MIGRATION",
+  "scope": "Complete current-library migration and ordinary native Library workflows through existing Project retention/adoption; conditional extensions remain separate.",
+  "source_base_commit": "0e3948dbb804edd25609215a3169e083cf820495",
+  "final_source_pins_sha256": "075d7d842ea3a44a2412a92734d93b216ca7630f4f4389a0235dadc9a820b654",
+  "candidate_source_files": {
+    ".cargo/config.toml": "2fd95f9d85f32b6bf4cc170d660db39d16dd078d707792dfbd0a188cdedcc405",
+    "Cargo.lock": "b566a5b6b876e3c1f13674105630af35e8e2294bacd0ffb6b563d0d836343c4f",
+    "Cargo.toml": "ebc10b032c7bf858854e897aa1ab9f79b6f76257023257f55b6d4be19d2332a7",
+    "crates/cli/Cargo.toml": "5cd168bb335170b9312112c27ae15c26f46dc9638b80545b516afaec64c377f9",
+    "crates/cli/src/args/pool.rs": "0d0488027bf8c3a48097474a139c467ae852267855665b47888112d6259d9edc",
+    "crates/cli/src/commands/pool/command.rs": "969b33e16e29656ecb2f6b2ef0b46bd97cbf2cc0d4583b397dd15d89a22e1741",
+    "crates/cli/src/commands/pool/migration.rs": "3b910f4c9aea23f74af65cef112ca4a603beb91e2bfa4000c6c62f6fd8ce5dca",
+    "crates/cli/src/commands/pool/mod.rs": "c495a45a269ef963e1d57ccebb92087fe4d814ed976bc4185a905cb93f64f995",
+    "crates/engine-daemon/Cargo.toml": "3b63d6535554077d46ed51fe0352723b348b97a8893180c08d630248776d1fcf",
+    "crates/engine-daemon/src/dispatch.rs": "23726b8d76cd9c33c7466f9bf56a7156c7b95079f62a2117d0b3a8fd6e6cae60",
+    "crates/engine-daemon/src/library_store.rs": "ef190f5f7ec273675c4c4d18e1696148b7e62033111d7215b25609e67ae0f64f",
+    "crates/engine/Cargo.toml": "c9644169716caa35122f5e0dd4079bbbbdf7561b93d7abc7171d8bff4ed954c3",
+    "crates/engine/src/api/native_write/library_acquisition.rs": "5125307ea7214074af282e41e209a6a05a0eb6c9b9b228ffbd41e471256f012f",
+    "crates/engine/src/api/native_write/library_acquisition_sql.rs": "38e19e52db4dd22a78b1fb72ed8e69c8114d25543866e4c597aaadc8df74e813",
+    "crates/engine/src/api/native_write/library_assets.rs": "739235cb9157867f5ab0afe074f2aa831fc4d7bf6f288ff1ce37009501392b4f",
+    "crates/engine/src/api/native_write/library_gui.rs": "6aaeb436032121b6fc75c605e5cf6ee737d2cc863c239b9fa247331bd23e1fb9",
+    "crates/engine/src/api/native_write/library_gui_electrical.rs": "0705e7e6287bab3b6350b840333f55b2ae9d0c85ff4f065bfff6179492d91866",
+    "crates/engine/src/api/native_write/library_gui_electrical_edit.rs": "fe7c8a86ae58469be313cef94649bc2156e762b0906771d24b60735cd8d24814",
+    "crates/engine/src/api/native_write/library_gui_electrical_payload.rs": "10a3fb9b4031232ea8015a2efd74163a3aec3f53225ff16801a773b5f222ac88",
+    "crates/engine/src/api/native_write/library_gui_entity.rs": "ffe556b5ea66acd17ee8a6a63978978e641b9d462eb8bafcca88b6867f582ecf",
+    "crates/engine/src/api/native_write/library_gui_entity_edit.rs": "1fea2bb53e5b25d4dc6f812c669ccab31f2a9455f85095155fe7f6f9add4818b",
+    "crates/engine/src/api/native_write/library_gui_metadata_edit.rs": "2b3367aa6759dee53f9f310e9ce19e2ddef1875c6701d897c26237eaa4d710c9",
+    "crates/engine/src/api/native_write/library_gui_package.rs": "5dca5bac0c1d384ada69ec7eaa654e032b552cc952fd1772421307b8ea9bf5e5",
+    "crates/engine/src/api/native_write/library_gui_part.rs": "58ca706c287c3351cc8b0bf06cabf008f2efa2d44f83429bb6a8735c600453cf",
+    "crates/engine/src/api/native_write/library_gui_part_edit.rs": "740e4537ca929c420cdf4bbc4b6730f8ab5bd6947839f8e49a2e5b1b091c697b",
+    "crates/engine/src/api/native_write/library_gui_part_tests.rs": "8c7b093ec4e8d9fddf5f6f69982459bc864ff37ce71e618208912652dee02589",
+    "crates/engine/src/api/native_write/library_gui_payload.rs": "1904b27ddc31770d4a5a2ea9b539f5eeef57aaa1a8ff06b3d674bee3efc3fc47",
+    "crates/engine/src/api/native_write/library_gui_pin_pad_map.rs": "84e729c11227fd335a2e9b424ea2f66b424cfe31c0e3f6a5bb487e273ace051e",
+    "crates/engine/src/api/native_write/library_gui_unit_pin_metadata.rs": "1a4475488cbbbcf3d295ea41a2f5505466d6d8c200f0b65de57d38a06e014c2b",
+    "crates/engine/src/api/native_write/library_gui_unit_pin_usage.rs": "7ffff6a4330d9d2bda347d213f27f13a800d65eb2ab534f70ef9ce8c3d65cc92",
+    "crates/engine/src/api/native_write/library_host_policy.rs": "8a2d28eb5d6c9501368e911caa6a331aac5fc927347eaf368896b6b8883bb5cf",
+    "crates/engine/src/api/native_write/library_host_policy_tests.rs": "6577359d1327a7d380bdeffa8d1df3402869f8c20fc101357021a0d2962440bd",
+    "crates/engine/src/api/native_write/library_pin_pad_map.rs": "24d81b29768ace331492c9f1908fe3b9cfdb568195d8156753ef4129b168e277",
+    "crates/engine/src/api/native_write/library_store.rs": "318fced4943702ec6eff210b5d5dd16cb2db57a1a01fecae28e5ffba648a8cf2",
+    "crates/engine/src/import/library_bundle.rs": "078159bd0c61d3e50039df900b113924b2420b9d5ebecb22fb177646120a506b",
+    "crates/engine/src/library_assets.rs": "03d8092e0588859f1a8f05038f693bbc91ff13c8784b7052b8faca7a9ec65fa8",
+    "crates/engine/src/library_assets/digest.rs": "148328c550f96647d271c71795e08a89e5a46cbc987d896403a418926fb5c036",
+    "crates/engine/src/library_assets/records.rs": "8077d53b23530055684c9e23e9dae212792e9e7cb2e53f197c5621468d520bd1",
+    "crates/engine/src/library_store.rs": "092bbc84674270412ef26fd18f416ca37b618552b45a7ba9812f3bec40ad16c1",
+    "crates/engine/src/library_store/acquisition_tests.rs": "faa37d37926fd66d80dade800197872cc6f784d1b06aec097eac0f906db78f3f",
+    "crates/engine/src/library_store/authoring.rs": "b634b421267d68e56657c3feee01d02a5e342718a8172bf8effbddf0e10d6d30",
+    "crates/engine/src/library_store/authoring_affected.rs": "9e093fc3f79b22b06910cbfb6a926e58deb226c84ca428f4bb27b494c8394d43",
+    "crates/engine/src/library_store/authoring_context_tests.rs": "a46607766b2814ba08e1eeeba4a4d4203eb85779f7ae62b5ac5f806896f138f8",
+    "crates/engine/src/library_store/authoring_identity_tests.rs": "40675b95d01028dcc452dd16f6025cc1caa3e2c641100c10066eb3177b8e507b",
+    "crates/engine/src/library_store/authoring_tests.rs": "2b46fafe6f3778ba7f00ce67e7123387e14544f706fefaf10c34fc40166dfb4b",
+    "crates/engine/src/library_store/backup.rs": "93da27531d2dd7f4049adbc5382b5fd8069a914de8d4763723079927d3a974a4",
+    "crates/engine/src/library_store/closure.rs": "31d75446b8edf5538a98c585df637de026cee507ffe751d819634fb27baa7f72",
+    "crates/engine/src/library_store/migration.rs": "104738fe4422d82d4a76a30449de5bd3095f0783b7cb6954320112a747212721",
+    "crates/engine/src/library_store/migration/adapter_identity.rs": "069e0eed307213e4b5e2e5d7e86338719ec96d73b93a5a333e12c17e032bc0c4",
+    "crates/engine/src/library_store/migration/cutover.rs": "37478ed95a20d80e0ffbe24054311a0a5eac8e4e26efc11a3987fa3aa966c64f",
+    "crates/engine/src/library_store/migration/history.rs": "e822b941b9c6c3c4dc817a3b9a77f35c89d75bfaddaa82cd53712f7fb8a225bd",
+    "crates/engine/src/library_store/migration/history/inventory.rs": "4b23047c8844d08e2cd2f73a57384132ae665f4da51f5dccc0687b8bb51c8b7e",
+    "crates/engine/src/library_store/migration/history/measure.rs": "0013b75f57ac187122ee774847e64bb47feaa5f7c19d551c0bf5819c1d26cc93",
+    "crates/engine/src/library_store/migration/history/measure/facts.rs": "6a33ae8472c8c871cc80bd8a9af67eebc466fe9779969ca5002e66908638c508",
+    "crates/engine/src/library_store/migration/history/measure/tests.rs": "b4c4dce2dae696c9e6c7f42ee6ddab71b1a4daeef37dbc4f8b41e6d68b70083c",
+    "crates/engine/src/library_store/migration/history/tests.rs": "da547279fa7272958cef957e3d3186e206d131e2e9eee8f1c9ae7424a3158da4",
+    "crates/engine/src/library_store/migration/history/verify.rs": "84e703430891c40a2f178c522f9458a4cae317694d97befac9634829f931756b",
+    "crates/engine/src/library_store/migration/history_job.rs": "e80f01816d4588612e3f6099180a3d26b12f74c2f0c85294315304ef0244321f",
+    "crates/engine/src/library_store/migration/history_job_tests.rs": "6656ece2b32997adf0f6f6997bc859bd10415b8c12b76e5e9524d59d1867e295",
+    "crates/engine/src/library_store/migration/ingest.rs": "98332b8812ca3ca571dce54faec1a0f9d1b0aa72351739631247858ea04cb97f",
+    "crates/engine/src/library_store/migration/input.rs": "74a1e0d28152061ceaf93211c76b2b116b9ee877ef6c39097b1fea978db07ff2",
+    "crates/engine/src/library_store/migration/inventory.rs": "43b0a4dadf633b5d25107395e42dee539c6525e405d9395533dc94580e39b9ec",
+    "crates/engine/src/library_store/migration/job.rs": "59c212cf8be6490c43058827ee2162b37c82f992642177ee28084fa53a501cc7",
+    "crates/engine/src/library_store/migration/manifest_measure.rs": "7c35129c96ca85d0126fc0a0436f3fd5b7f6ce4c024e48a3e8b578f9d6adc210",
+    "crates/engine/src/library_store/migration/payload.rs": "777546163104fd7978c55df47f0cf7a76f9e7ec1e005c36683afa197b5e4dc10",
+    "crates/engine/src/library_store/migration/preflight.rs": "3ec136f0873a4d855c5f021e685450740f8d6589f112409c81e6e6245349218b",
+    "crates/engine/src/library_store/migration/ready_tests.rs": "4d18c17e76bd6fb21a9264df63d505ff09971a5de699a8874c1dcf25a628d475",
+    "crates/engine/src/library_store/migration/sealing.rs": "6b32366ca28647b7d82146e869f7c626940e15d787bbd79740a34833cd1790d2",
+    "crates/engine/src/library_store/migration/tests.rs": "8977253511f39a9c94aa171a7a3ba1332e5af71ab9a323d5970d0b8e060b346d",
+    "crates/engine/src/library_store/query.rs": "00c277299def8ded2b75afb31a35a324b84cb11260c846fd3508c862730b3c50",
+    "crates/engine/src/library_store/reader.rs": "732ca25af70b9dac7ffa9c3837e5e9758e699cd141c6bb9e2054c4fe3acc79fc",
+    "crates/engine/src/library_store/schema.rs": "793da83e7c224538434176c6fd7fc8fc1da00ae9fc2cf73a148bf720f471f5f5",
+    "crates/engine/src/library_store/schema_v2.rs": "75b779a5fff935e03168a4ae7d1845987096fb14a0b46693af1ddbbbae198a44",
+    "crates/engine/src/library_store/tests.rs": "32a802aa11c633545827aaab71c0f9565ccca13a6c589db3f85a2c86f4a5b796",
+    "crates/engine/src/library_store/v2.rs": "eb4d181da4bf7715ab132b81fbb107b4a1635bab113ddb38f9ab1cde06555afa",
+    "crates/engine/src/library_store/v2/context.rs": "1d6362f4ef3ef1b308cb4ecee3c7e87debc1e334e266335fc5673049def4daa5",
+    "crates/engine/src/library_store/v2/definitions.rs": "f32df1ca64f34764a39b98ba83e3598c27ceb51e11472091d3e7815054ef61f0",
+    "crates/engine/src/library_store/v2/history.rs": "772c2a5335e02062c287e547dd61795e62874bb53295a783cc742bf63deb56cc",
+    "crates/engine/src/library_store/v2/history_metadata.rs": "1946d2b257fad19e1d8e7323a773f725257c59f0379f0330da9e97bcb34419ca",
+    "crates/engine/src/library_store/v2/identities.rs": "66d5e9dc90fd41e2745ae11d48087f3444e74315536d8446bc4c5b73f5b7bccc",
+    "crates/engine/src/library_store/v2/legacy.rs": "e9460e04d2f9de00ac887bef8d532167cdb298068d993adcb3a1f89ac7efa50a",
+    "crates/engine/src/library_store/v2/prospective.rs": "f4794a48c398ed9030db1c5de64c915b78367d038fee8ac556f51d2565e7bbd8",
+    "crates/engine/src/library_store/v2/query.rs": "ddceed2af4e7aeeea168b2c3326f933539111a918e5dc0dafa0dd4a9dc99301a",
+    "crates/engine/src/library_store/v2/search.rs": "dd9017a12a1aaa45ff13a55e8a902e548d5042829515a52aeab0a8bea3f8601e",
+    "crates/engine/src/library_store/v2/write.rs": "fd1440741ababdf04c83830dece437519cb14aca50d0c82960adbf8125ab6371",
+    "crates/engine/src/library_store/writer.rs": "6077c5271a141dd7e4501afaf288d0ba97ae4ec450e844f028a6a78b1f0b7262",
+    "crates/engine/src/library_store/writer/projection.rs": "a20ea8a0d75093a615255bb1d7dbdf1efee8154af1f4c4f407774ed5fe5edfc6",
+    "crates/engine/src/substrate/library_asset_resolver.rs": "a7cb9071d16280b1bc5ecbc00e9794cf7870cc159350fd20ac8b1de49f06e1b4",
+    "crates/engine/src/substrate/library_asset_resolver/release.rs": "6d88db54627e2775cf5d1cf0bc24ccdb2dfbf56a1b110c45e4018cc808ae8c91",
+    "crates/gui-app/Cargo.toml": "bacdf724016a32bbffcaf001c103d7f3d3af8235e24260d7e5027376ba59b6eb",
+    "crates/gui-app/src/application/production_status_refresh.rs": "64d0023093d1272182783c981adbffd1bde3c14efd73f6e97eeef87fd7bc60a8",
+    "crates/gui-app/src/editor/runtime_component_picker.rs": "11374aa4b08371ddf0f0aa3532df3dcb49de79c5340d4174988bc06dd3dbc291",
+    "crates/gui-app/src/editor/runtime_component_resolution.rs": "c06553cc069d23cca1d78052ff4cfbe20d8ff61069e714ebde1d0815b245b1b2",
+    "crates/gui-app/src/editor/runtime_library.rs": "7cf19b237972451b76e980cf17cb4f7a14321d20297b41a1c9ee2acd1282bc8d",
+    "crates/gui-app/src/editor/runtime_library_acquisition.rs": "618e7403755dd2ee3a4397af242ef5b1d2df8677c3f50a745a5699816aff7358",
+    "crates/gui-app/src/editor/runtime_library_scroll.rs": "b689241b2e428b2a21763a85e6ee04837b6219dbb859b26ec55376da358877e1",
+    "crates/gui-app/src/editor/runtime_library_sql_source.rs": "443360d42be0c529928dd53ee68f0494e5f087f14c5b4b51e7fab255a515817c",
+    "crates/gui-app/src/editor/runtime_library_text.rs": "763122d5e9d3e7662246169d80d64ac85150e7cd78e825650df9411021c2de3b",
+    "crates/gui-app/src/editor/runtime_native_edit.rs": "a75e37ece3ca374d85530cf9a6d17cf43834a309d3399b0047c3410fbe760a0d",
+    "crates/gui-app/src/editor/runtime_native_edit/actions.rs": "13b3cdf9b56bbeb1ca59463e4b6328cc6b3e3c2afc69c1dca50bfd3cd2ce04f6",
+    "crates/gui-app/src/editor/runtime_native_edit/library_database.rs": "38c76f4919f88cf1d8a5cad58d2421fdef97f72d51608087bfbf1929e7bcf1ea",
+    "crates/gui-app/src/editor/runtime_native_edit/library_database_dependencies.rs": "837f7b6a9fb390f66a4ca54d15b5abfffe4802395e8a31bc82b994794aff348c",
+    "crates/gui-app/src/editor/runtime_native_edit/library_revisions.rs": "05aa3f80a9d3002859cdcd3674089f1be424d2e2171a1d8896e7a4b52afd796b",
+    "crates/gui-app/src/editor/runtime_native_edit/library_sql_acquisition.rs": "29d93312713441edb633d36baa0110c782c53ce6635f94a6f93fc1acb709b407",
+    "crates/gui-app/src/editor/runtime_native_edit/work.rs": "b2199023b167b5bfe9c5f64d9a8d43cc39fcf2fe8bf2311ad1a7152f5a71e4a7",
+    "crates/gui-app/src/editor/runtime_schematic_library.rs": "e2370cfeebf7954d42c3ec1049c964c559209ac4314e13631f4c853f099bb93b",
+    "crates/gui-app/src/editor/runtime_selection_inspector.rs": "5821e23558b1cfe1aaca657afba4b678dbbf4e241ce2ae57cf5fc7c65761b9e0",
+    "crates/gui-app/src/windows/library_text_editor.rs": "900875a034cca94e14b18912e9a37a108726a6fc3fd2e46b5caf97daa9e41ca2",
+    "crates/gui-protocol/Cargo.toml": "ea5ce5912d6e3cece40822d379ea06e9fda75fd2506bf08b6d8b89970338f281",
+    "crates/gui-protocol/src/component_configuration.rs": "d7c3efc6822607ee8a1266090aaa8134641feb4cc808afc0a2bb3e98953b1260",
+    "crates/gui-protocol/src/component_configuration_sql_tests.rs": "1d185469e90061ebc141521cb6e2729f5f0152e3942549ff7bed1050923f98c7",
+    "crates/gui-protocol/src/inspector_context.rs": "866d6532339f5e88ec4ad8ade1ec3c423a6311c21a1c4b72bb6501a163ab843d",
+    "crates/gui-protocol/src/inspector_context/library.rs": "a095bcde2760135c171f0af0b623d61ad1504f4d23fa0efe158e74d7819776ee",
+    "crates/gui-protocol/src/library_acquisition.rs": "4220d73f56ff82870b6397ffbf9f05b5a58a3f1c6013db192ec449d158876d6d",
+    "crates/gui-protocol/src/library_authoring.rs": "5ac348050ace81bb16258fc03fd8e2e887e5f4b285c5508d854fc2c238deb9be",
+    "crates/gui-protocol/src/library_authoring/database.rs": "e3d5a647a1de7ffa462340efa61e4804e039bcb9de86c843771452403357bb2a",
+    "crates/gui-protocol/src/library_authoring/electrical.rs": "b6a037c9f8b6498b2db7d95d002cd6b94cdb1e1f085d06c72e40b3e63742a795",
+    "crates/gui-protocol/src/library_authoring/entity.rs": "b8a429857b938019025572adff65665c233a63915dca5a8d1559c19193cce01c",
+    "crates/gui-protocol/src/library_authoring/pin_pad_map.rs": "2634f7e3e7e771070b9822a083c7bcc054ae3ee7b1b6951edfc375a3b4adf23e",
+    "crates/gui-protocol/src/library_browser.rs": "0076c23ce127e8df324593f04b35edfad04f83284564ab25bc75535fe5de7ad9",
+    "crates/gui-protocol/src/library_database.rs": "6feb04f7244eaa9729e2e8d0120ad5cd8668de68b7837bfbf5756329343fb2d9",
+    "crates/gui-protocol/src/library_native_part_acquisition.rs": "616a8559ae2a3450b38f1e798bde167dc3186c38da29e3f7ca1bb98e4d1821c5",
+    "crates/gui-protocol/src/library_revision_view.rs": "73d6b4b05e9cc94ba17bf24784621ec7d1fc2caf42a3a3a62437fe7d0ebe8d5f",
+    "crates/gui-protocol/src/library_sql_acquisition.rs": "ef8c3c94c2f61f4559d76d98b092582b7b4eb10306517b03bf119dc5a35d7176",
+    "crates/gui-protocol/src/native_edit_client.rs": "512d1eeaa14cf4395cb1bac52dfdc0feb917491ac8d018cbf23e13cee26c3cba",
+    "crates/gui-protocol/src/native_library_store_client.rs": "c3fd82251a9c197af4bdddcbea46f7306d1b0cde981b3099c7b4c9ab06765356",
+    "crates/gui-render/Cargo.toml": "7b6b2163946a0da70035a29cada598b5794d541c6663c1237a19fa878098f9ab",
+    "crates/gui-render/src/component_picker.rs": "3c1389a58ff18c334f7a5970daa23c0ff397483e6c4ebd3cb72ea7f45e37ec2d",
+    "crates/gui-render/src/hit_target.rs": "a522e17904685ad3c6133a975c7d6255da75630f2ca7b9d4bcfd06864f1971e0",
+    "crates/gui-render/src/inspector_check_finding.rs": "931042e963ce90981f8701dd0364291212d3d6db928a90ccacb9e9da6fc3f77a",
+    "crates/gui-render/src/library_acquisition_panel.rs": "b9c8e0a9cdab631c744ec5ffa3ebaeb39dcd61413cf9f3d3f473e19c6e047eb2",
+    "crates/gui-render/src/library_browser_panel.rs": "690956737ac7738fb57803d98474e0c8272806abcd56479f60876639d4fa0d9e",
+    "crates/gui-render/src/library_database_dependencies.rs": "58d2f10a909c1d790ab785165d02b79124e37ef782cd7792ca9adb7002134bf0",
+    "crates/gui-render/src/library_electrical_form.rs": "70706e6c72161b0bedaae3fe30fad3cc74f6f243c062c22b6fd10ac458bd896d",
+    "crates/gui-render/src/library_inspector_panel.rs": "854679eae67da5f7b376c9ef92f8991a5f9a7eb7f20957270f49853a3d8c4bbb",
+    "crates/gui-render/src/library_revision_panel.rs": "ea79c130eaedb21de3a84ca4711b571aacea5b525d2a54dc02589d0c43f0ff0c",
+    "crates/gui-render/src/library_surface.rs": "d68244eb2475064564abb58bead1930297a3b9df4e4dd9a2801ccca549ec0947",
+    "crates/gui-render/src/render/library_overlay_tests.rs": "db178d7b693efb9cd28bbcbd01a625d690a18bbab6e5b373fc5a65d5db91293a",
+    "crates/gui-render/src/side_panels/board_authoring.rs": "eb36348c706214f12c7a8493d2352eb5b3e1929cf2eefc2ae659edd9d022206d",
+    "crates/gui-render/src/side_panels/inspector_dispatch.rs": "7fad070ce6d5d47e965af9736cd97e5a8e3a3c659b90bfe8fa444b6ddf1841dc",
+    "crates/gui-render/src/side_panels/inspector_sections.rs": "3a4038bc22dffb9ad3a8a2f00f87c6c19d9940885474afaed249a9a45f0010f1",
+    "crates/verb-registry/Cargo.toml": "647421832654e28470a4217937b50d8b0dc3f1262056ec6609794be7cf88d176"
+  },
+  "review_status": "PASS: actual independent core implementation/delivery review; landing and task availability are separate recorded transitions.",
+  "independent_reviewers": {
+    "source_runtime_visual": "01a1ed2c-59e6-7383-9a04-c6e710634357",
+    "migration_native_identity_history": "01a1def8-2ba8-7633-b878-fe8fb6f13019"
+  },
+  "manager_session": "01a1ed29-fac2-7ff1-be9a-524032737844",
+  "migration": {
+    "operational_source_entries": 37999,
+    "staged_entries": 20649,
+    "explicit_refused_entries": 17350,
+    "published_assets": 97405,
+    "managed_project_assets": 12,
+    "operational_publication_bytes": 1533595648,
+    "source_cohort": "source-pins-5.json; full run retains adapter95c3e6befc5d950a2dc3f81a8d3fe3e8c8bd2a1fcf1fe5f77b834d5ec2a0cd17",
+    "post_run_index_delta": "source-pins-6.json, independently reviewed one-index change, actual fresh12-asset job and SCAN-to-indexed-SEARCH plan; no full-catalog rerun or relabeling.",
+    "backup_restore": "All30 tables/schema/rows equal;345808 BLOB hashes/lengths and118055 record-domain hashes verified; all bytes after100-byte SQLite header identical. Header schema cookie47->48 only.",
+    "unknowns_and_history": "All35054 native Unit/Symbol payload nested values preserved after existing schema insertion/counter exclusion; all15416 footprint originals retained including explicit refusals; managed33 revisions/33 provenance/7 manifests/21 parents, all8 kinds and exact source envelopes retained."
+  },
+  "ordinary_workflows": {
+    "gui2": "Normal full SQL catalog search/page/exact inspection and truthful unavailable entry; create2-anchor Symbol from named Unit, Save/name revision, two Undo/Redo; create2-pad Footprint from named Package/Padstack, confirmed Save/cold Undo/Redo. Pins7/build3.",
+    "gui3": "Pins8/build4 fixes ordinary Search with shared editor and exact candidate acquisition. Actual Ctrl+A/replacement/caret/Delete/Backspace isolation; no-write assertions. Explicit SQLR10 andR22 candidate retentions, each separate reviewCancel, preserve all12 native pool files. Shared Padstack exact revision preview/Cancel/Apply updates both R1/R2 through native journal; ProjectUndo/Redo/Save/cold. Adopted SQL component configuration/Footprint chooser/realR3 placement ghost/EscapeCancel are no-write.",
+    "gui4": "Sole pins9 delta suppresses false unreadable-file count for SQL informational notice; actual same SQLFootprint preview/notice remain, Cancel/no-write assertion and owned teardown succeed. All other GUI3 evidence retained at its original cohort.",
+    "native_identity_history": "Independent native-file audit: original436 and89 immutable files unchanged, original51 transaction prefix preserved;2retentions/adoption/Undo/Redo/offline-check form continuous head57. All12 asset IDs/local IDs/paths,2bindings, placement/pad/net/mapping IDs preserved. Only shared Padstack payload changes; expected source-binding refresh and local counter compensation retained.39 revision/39 provenance/9 manifest/16 blob hashes,27parent/83dependency edges and9closure digests verified.",
+    "exact_shared_revision": "sha256:2581903535ee74e10947449a8d4ec1f2f9cc90fe556264d40c4f2b27a7750c09",
+    "width_nm_sequence": {
+      "original": 1225000,
+      "apply": 1025000,
+      "undo": 1225000,
+      "redo_saved_offline": 1025000
+    },
+    "final_project_revision": "ccddf08d27fd741d52cfe7aff4d73bea403a0de0e46a6eac27fe6b1800d71524",
+    "final_project_lock_sha256": "7309cc37602625b158d0750d6d6a3c980091f4bd58e3fc436a11d5599e7c6a85"
+  },
+  "offline_checks_output": {
+    "sources_unavailable": "Only owned working global/family SQL files and owned migration-source Project were renamed after GUI/service owners stopped; active workflow Project and accepted original separate. Fresh cold GUI and CLI network namespaces had no routes. All source paths restored with exact bytes/all436 migration-source canonical files unchanged.",
+    "drc": {
+      "commands": "run/list/show each exit0",
+      "persisted_run": "21253221-0098-558f-8840-b86f35a4fa6c",
+      "current_revision": "ccddf08d27fd741d52cfe7aff4d73bea403a0de0e46a6eac27fe6b1800d71524",
+      "errors": 3,
+      "warnings": 0,
+      "code": "connectivity_unconnected_pin",
+      "result": "Existing design errors retained; no clean DRC claim."
+    },
+    "output": {
+      "command": "artifact generate --include bom,pnp,drill",
+      "exit_code": 2,
+      "result": "Existing release-check gate refuses the three active connectivity errors before output creation. Artifact list exits0 with0artifacts/0runs and no output directory.",
+      "generated_output_pass": false
+    },
+    "interpretation": "Verified ordinary check/output safety semantics against the retained offline basis; this is not manufacturing qualification or successful artifact generation."
+  },
+  "verification": [
+    {
+      "scope": "Retained engine contexts/native Part/history/resource controls",
+      "source_pins": "source-pins-1.json",
+      "passed": 41,
+      "failed": 0
+    },
+    {
+      "scope": "Retained Unit identity/raw Map owner controls",
+      "source_pins": "source-pins-2.json",
+      "passed": 22,
+      "failed": 0
+    },
+    {
+      "scope": "Protocol/daemon selected transport cases",
+      "passed": 12,
+      "failed": 0
+    },
+    {
+      "scope": "Migration dependency readiness/restart/publication cases",
+      "source_pins": "source-pins-3.json",
+      "passed": 9,
+      "failed": 0
+    },
+    {
+      "scope": "Acquisition candidate basis/history/active-lock/unchanged pool/cold/conflicting selected roots",
+      "source_pins": "source-pins-8.json",
+      "passed": 1,
+      "failed": 0,
+      "seconds": 1.23
+    },
+    {
+      "scope": "Final selected GUI packages --tests/visual typecheck; no execution of those GUI tests claimed",
+      "source_pins": "source-pins-9.json",
+      "exit_code": 0,
+      "seconds": 17.4
+    },
+    {
+      "scope": "Final matching release GUI/CLI/daemon, all142 source hashes unchanged",
+      "source_pins": "source-pins-9.json",
+      "exit_code": 0
+    },
+    {
+      "scope": "Source health",
+      "source_files_checked": 4206,
+      "result": "PASS"
+    }
+  ],
+  "retained_failed_attempts": [
+    "Earlier mixed test batch283PASS/2FAIL/3ignored remains a failed batch; subsequent focused fixes retain their own executed scopes.",
+    "First migration instrumentation reader caused fail-fast writer busy; controlled SIGINT observer could not persist its exact exit/count because of a hot journal. Normal owned --resume recovered and completed; no invented interruption PASS.",
+    "Fresh migration command refused existing private checkpoint; not execution proof of a deeper destination-conflict branch.",
+    "GUI1 child recorded but outer transport failed missing positive owner-stop receipts. Fixed recorder was source-reviewed; GUI2/3/4 actual teardown succeeds; GUI1 receipts not rewritten.",
+    "First Footprint Save was interrupted before completion; cold search found0. Recreated once, confirmed completed Save/exact revision before cold history proof.",
+    "First GUI3 Search attempt clicked wrong Y while Kind loading; focused-field proof is the later settled actual input sequence.",
+    "Initial SQL Part acquisition exposed conflicting candidate roots; corrected source and focused regression plus actual GUI3 retain/review/Cancel/Apply provide affected proof.",
+    "Engine test10 first unqualified --exact filter built but ran0 tests. Actual fully-qualified10b runs1PASS; no0-test PASS inferred.",
+    "Extra offline inspection sought a persisted release profile, but release gate computes it read-only; StopIteration noted, no nonexistent check-show-release PASS.",
+    "All offline source renames restored before a verification KeyError from wrong existing snapshot field; corrected verifier rechecked SQL bytes/all436 canonical files. No missing source remains.",
+    "First focused landing battery exposed legacy progress checker excluding dotted daemon methods (39 vs actual45). Reused canonical parser and exact existing6 private transport classification. A proposed broad catalog intersection was rejected/corrected before landing; both future underscore/dotted mismatch controls remain strict."
+  ],
+  "retained_boundaries": [
+    "No new third-party dependencies or foreign converter changes; unsupported/refused entries are not usable migration.",
+    "No Project SQL/V3, simultaneous active revisions, automatic successor, provenance/rights editor requirement, publisher approval or attribution inference.",
+    "Current finite host policy is derived explicit admission headroom, not measured RSS/latency, universal fanout or automatic cap increases; startup has no source census/conversion.",
+    "No generated-output/clean DRC/standards/global resource/cross-platform/full qualification or literal human observation claim.",
+    "Working migrations/proofs are machine-local; no owner live XDG library/configuration cutover or public redistribution is implied."
+  ],
+  "local_evidence": [
+    {
+      "path": ".datum/scratch/library-sql-core-migration/migration/operational/migration-1.json",
+      "sha256": "f87b6664f75aa68b02e4189fa2e7c82e33b34c3c2a088732e26ffe8ff5f18a7c",
+      "scope": "Immutable full operational migration result at pins5",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/migration/operational/run-1.json",
+      "sha256": "935730f86947cb6efffe43388a1f5ef54fa9858dd44b19314e42b864d83522b0",
+      "scope": "Actual operational CLI run/terminal result",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/migration/managed-qa/migration-1.json",
+      "sha256": "e7020f87dca42a6191019ec445ffd3c4498ec5cac7270ad1f95ab49c71f79abb",
+      "scope": "Immutable managed native history migration",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/qa/backup-full-1.json",
+      "sha256": "98811d5ff2ffd415bbe7826ddc98156d9af0642878b596def3fae97c29b9d5a6",
+      "scope": "Actual coherent engine backup result",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/qa/member-index-after-1.json",
+      "sha256": "e1c850a8986671ae23a1032c2d740ebf28254b10e2bf535e6d3f9d7d1416d81e",
+      "scope": "Actual indexed selected member UPDATE query plan",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/host/bootstrap-1.json",
+      "sha256": "45a69add5bdd85bee9906d72f882130e9a714695651b90403a3c03abb9289f14",
+      "scope": "Measured source groups and explicit host admission formula",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/host/negative-controls-1.json",
+      "sha256": "2f83cacc224c44a43a7063c56bb37cf936a8fc3097967ebfd743c0da2e6de7bc",
+      "scope": "Existing-profile/override refusals",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/engine-acquisition-tests-10b.log",
+      "sha256": "a74f8d47b62219bf2646dac153e79c8f7d35e16a6269dbd4f417722f161c9831",
+      "scope": "Executed focused acquisition regression",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/check-10.log",
+      "sha256": "4491dfc83606b97a40641bf143d9bf7fdc291d7ea8b2dbfde4ccb1c9e2dd64ae",
+      "scope": "Final GUI typecheck",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/release-trio-build-5.json",
+      "sha256": "c314a606ec7dca0949400b729e0eb883fd8f20ba9e2b76051dd437cc9b228114",
+      "scope": "Final source-bound matching trio",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/AUDIT-RECOVERY.md",
+      "sha256": "58845ec6447393fb1046d3dd68b174704f37873d63d715c2204bbdfaf1a0bf15",
+      "scope": "Independent full migration/restore and final native identity/history audit",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/native-sql-offline-2/native/result.json",
+      "sha256": "517046e2738172011617d579e262ae63f5ce22ad5c8467374652a2e0566e39bf",
+      "scope": "Symbol/Footprint authoring and durable library history",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/native-sql-offline-3/native/result.json",
+      "sha256": "42ea259c7203ea5664b09b90480754fe9c6b38682eff5db86b4dbbd99ae44195",
+      "scope": "Real Project workflow/Cancel/history/offline captures and assertions",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/native-sql-offline-3/transport.json",
+      "sha256": "9c5dd2bdc227373bd810a0bd655540846d22a4556d8e76cc7b1359c9332b13cd",
+      "scope": "Actual GUI3 owned input/teardown receipts",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/qa/offline-check-output-1/run.json",
+      "sha256": "8e2f179059b35e2c6885c58bf65c284da4c86bc313450c262f5a30878a1e795a",
+      "scope": "Actual isolated CLI commands and honest output refusal",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/qa/offline-check-output-1/check-run.json",
+      "sha256": "d38c75e86495db83ae4cda2628a3d050835d7c0b2e5e5e5097e4727bd9fed4fe",
+      "scope": "Current persisted offline DRC",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/qa/offline-check-output-1/artifact-generate.stderr",
+      "sha256": "726e8b8d6cd0e9bef2d830d351e3ba7ec49aafb1e5eb8f282a6df85b9042d15a",
+      "scope": "Actual release-gate refusal",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/qa/offline-check-output-1/artifact-list.json",
+      "sha256": "3e5892ae62473b4ad892661b2379369873868a09908cf62ccb089b552e6efc80",
+      "scope": "No artifact publication",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/qa/offline-source-unavailability-1.json",
+      "sha256": "a601bd71c072281d4899a3b4f5ef3a9cd31ea7675f1c84a8e8d6a95443201b51",
+      "scope": "Owned source unavailability/restoration and exact bytes",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/native-sql-offline-4/native/sql-caption-fixed.png",
+      "sha256": "50d755a617156a8cb4bb2bb75d65c4de82de80ef8e05a3fe9b48fe0c750c8a86",
+      "scope": "Final affected SQL notice presentation",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/native-sql-offline-4/native/result.json",
+      "sha256": "aac46485bf0b988b3dcd5e15f48f58173744a442f6fe3cd9abd4ec41551e54b9",
+      "scope": "Final caption no-write assertion and actual owned teardown",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/native-sql-offline-4/transport.json",
+      "sha256": "fac65666d1a0d81ffbb4d02c48c4710210b7ee285d9f0105fcfed1128b884c28",
+      "scope": "Final isolated transport teardown",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/final-focused-gates.log",
+      "sha256": "d3abbeafa083eb11f1a5b0c34da166b9f58181adf772c72752c2483b4e8ac990",
+      "scope": "Retained failed first progress-count gate",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    },
+    {
+      "path": ".datum/scratch/library-sql-core-migration/final-focused-gates-3.log",
+      "sha256": "59ac15d5005f4461f197ae6a09d2de98797081d840ee352a47f8613c2b1519c4",
+      "scope": "Actual corrected final focused battery terminal0",
+      "retention": "Machine-local gitignored supporting evidence; this committed receipt preserves its identity, not the raw artifact."
+    }
+  ],
+  "independent_native_audit_snapshot": {
+    "reviewer_session": "01a1def8-2ba8-7633-b878-fe8fb6f13019",
+    "checkpoint_sha256": "58845ec6447393fb1046d3dd68b174704f37873d63d715c2204bbdfaf1a0bf15",
+    "recorded_conclusion": "## Final GUI3 native identity/history audit \u2014 no finding within scope\n\nPM-authorized read-only native JSON/journal/file audit completed after GUI3/CLI stopped. Compared qa/m03-native-workflow/project with accepted original .datum/scratch/shared-library-spec/local-implementation/native-real-physical/project and qa/m03-native-workflow/source-copy-snapshot.json. Original remains EXACT436 canonical files, digest db1352c29eb87d842c8ec7802883336a637da6c07f87655788e8816626aa2f79; no originals removed/modified. Working Project502 canonical files:423 baseline files byte-unchanged,13 expected existing paths changed,66 new (14 immutable records,51 revision records,1 check run). All89 original library immutable record/blob files byte-preserved.\n\nActual journal preserves all51 original transactions as exact JSON prefix, then two candidate-retention transactions51/52, adoption53, Undo54, Redo55, offline check56; all revision links continuous, cursor57, revision head names final transaction. Both retention operations preserve exact original lock bytes and contain only library set_state; their catalog states chain exactly into adoption. Adoption lock/state equals Redo/final saved bytes; Undo restores exact pre-adoption lock/catalog state; undo_of/redo_of point to actual adoption/Undo. Padstack operation changes width1225000\u21921025000, Undo1025000\u21921225000, Redo1225000\u21921025000. Final journal SHA25668c1b92ebb97382617f993bf37d36cd5d17b892463b2c8da59eeed7a9c74095a; final lock SHA2567309cc37602625b158d0750d6d6a3c980091f4bd58e3fc436a11d5599e7c6a85.\n\nAll12 active asset UUIDs/local IDs/source paths preserved, both instance binding IDs/paths/component asset IDs unchanged. Six active exact revision refs advance: one Footprint, two Parts, two PinPadMaps, shared Padstack f2689d3b-0f85-5dda-989e-bc6f40ac1472. Every new revision has its corresponding original exact head as parent. Only shared Padstack payload changes; other11 active payload refs unchanged. New Padstack exact revision sha256:2581903535ee74e10947449a8d4ec1f2f9cc90fe556264d40c4f2b27a7750c09, parent sha256:ca85642d43e596f942d6d952bde7a9843c8e08a498b7b3c32d8f0f33d6296b35, payload sha256:0649c58d2b8b9a28783e5ea459b21020360d1a9fdbda3f11c5b1b93f7061b72f. Both bindings reference their correct final exact Part revisions. Every active dependency exact ref matches active lock, every materialized native definition equals retained payload engineering fields except owning object_revision counters.\n\nBoard recursive comparison has42 scalar changes: two intended materialized pad width changes and two corresponding frozen-geometry width changes, all1225000\u21921025000, plus expected source-binding revision/hash/journal/materialization refresh. All other board values unchanged: placed package/pad UUIDs, net identities/assignments, positions/rotations, other dimensions, layers/process fields, tracks, mechanical/silkscreen/3D fields. Both component-instance records change only own/placed-package object_revision+3. Four electrical-identity records change only own/board-pad/component-instance object_revision+3; other electrical identities unchanged. Schematic, project/rules and all other pool files byte-identical. All original mapping/Part/Package/Footprint engineering values preserved.\n\nVerified every retained immutable domain/blob hash:39 revisions,39 provenance,9 manifests,16 blobs; all27 parent edges and83 dependency edges resolve exact retained asset IDs; all manifest inventories resolve. Recomputed all9 retained manifest closure digests and final lock closure digest with canonical metadata newline, without any same-asset divergent revisions inside each closure. Final catalog5 roots and78 object entries retains old revisions; final active closure sha256:39e0024b9a9e8fb32bf846f553f59ec62b0ba98c6bcf980a49dae444f2130343. No source/provenance resealing inferred or performed by audit.\n\nLimits: native saved-file/journal identity/history audit only, not fresh runtime/geometry-converter/manufacturing qualification or human observation. Final offline check retains3 connectivity_unconnected_pin errors; output gate refusal remains expected, no clean DRC/CAM PASS. No SQLite reads/census/readers, Cargo, GUI, product/tracker edits, cleanup or new harness/framework. All reads closed; source frozen. Next action PM combines actual GUI3/CLI proof with V4 independent final review and delivery; no new lane selected. Clear-safe.",
+    "scope": "Embedded snapshot of the actual independent audit conclusion; the mutable recovery file is supporting context, not future task authority."
+  },
+  "final_independent_delivery_review": {
+    "verdict": "PASS",
+    "reviewer_session": "01a1ed2c-59e6-7383-9a04-c6e710634357",
+    "manager_session": "01a1ed29-fac2-7ff1-be9a-524032737844",
+    "reviewed_receipt_before_verdict_sha256": "e12030372a5bd21100d8df4bdd67715ba3876b9cf12522e0f5e3888e0e48664e",
+    "shared_specification_sha256": "b1e17381e90e304afa476dea2590db40427d13ef0ac6f77b1ffacd07b8d0ace4",
+    "engine_specification_sha256": "ea5f1421477304b947bfd924d1305ceab0135aa27b6ec6268d10e82314bf45e7",
+    "scope": "Reviewed all142 current source hashes,22 supporting artifact hashes, embedded independent identity/history audit, actual native workflow/transport/offline/output-refusal evidence and two final factual specification deltas. No remaining concrete finding.",
+    "retained_limits": "No generated-output or clean-DRC PASS, owner live cutover, full qualification or conditional extension selection."
+  },
+  "candidate_source_scope": "Rust build cohort and Cargo inputs; the non-product delivery-gate correction is separately pinned below.",
+  "delivery_gate_correction": {
+    "path": "scripts/check_progress_coverage.py",
+    "sha256": "4afb36d2ecffb98b685bbb64a1a7b282fb161ba0e36c7039c9aac46eb282b01e",
+    "independent_reviewer_session": "01a1ed2c-59e6-7383-9a04-c6e710634357",
+    "verdict": "PASS",
+    "change": "Reuse canonical daemon parser for45 infrastructure methods; exclude only the exact6 existing private transports from MCP tool-contract comparison, preserving strict186-tool parity.",
+    "negative_controls": "Both unexpected underscore and dotted daemon method injections still produce runtime_only parity failures; actual baseline passes.",
+    "verification": "Final focused drift battery terminal0; existing spec-parity unit suite6PASS. No product source/runtime change or replay needed."
+  }
+}

@@ -101,6 +101,10 @@ fn names(raw: &Value, field: &str) -> Vec<MappingName> {
         .collect()
 }
 impl PinPadMapDraft {
+    pub(super) fn replace_database_sources(&mut self, source: Self) {
+        self.parts = source.parts;
+        self.footprints = source.footprints;
+    }
     pub fn part_label(&self, id: &str) -> &str {
         self.parts
             .iter()

@@ -4,6 +4,44 @@ use crate::*;
 impl PoolCommands {
     pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
         match self {
+            Self::Migrate {
+                destination,
+                resume,
+                bundled,
+                footprints,
+                native_pools,
+                projects,
+                actor,
+                purpose,
+                batch_size,
+            } => {
+                let sources =
+                    super::migration::sources(bundled, footprints, native_pools, projects)?;
+                let result = super::migration::run(
+                    &destination,
+                    resume,
+                    sources,
+                    actor,
+                    purpose,
+                    batch_size,
+                )?;
+                Ok((render_output(format, &result), 0))
+            }
+            Self::MigrationPreflight {
+                install_host_policy,
+                bundled,
+                footprints,
+                native_pools,
+                projects,
+                actor,
+                purpose,
+            } => {
+                let sources =
+                    super::migration::sources(bundled, footprints, native_pools, projects)?;
+                let result =
+                    super::migration::preflight(sources, actor, purpose, install_host_policy)?;
+                Ok((render_output(format, &result), 0))
+            }
             Self::Store {
                 path,
                 request,

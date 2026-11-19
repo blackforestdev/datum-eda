@@ -149,12 +149,10 @@ pub(super) fn get(
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     let tx = conn.transaction()?;
-    let (_, snapshot) = reader::snapshot(&tx, limits)?;
-    let asset = snapshot
-        .assets
-        .get(reference)
-        .ok_or_else(|| refusal("exact library revision not retained"))?;
-    let result = json!({"asset":reference,"revision":asset.revision(),"provenance":asset.provenance(),
+    let exact = super::closure::exact(&tx, reference, limits, &mut 0)?;
+    let asset = &exact.asset;
+    let id: String = tx.query_row("SELECT store_uuid FROM store_metadata", [], |r| r.get(0))?;
+    let result = json!({"store_id":id,"asset":reference,"kind":asset.revision().kind,"revision":asset.revision(),"provenance":asset.provenance(),
         "payload_json":std::str::from_utf8(asset.payload().raw_bytes()).map_err(|_|refusal("payload is not UTF-8"))?,"generation":generation(&tx)?});
     tx.commit()?;
     Ok(result)

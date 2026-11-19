@@ -8,6 +8,8 @@ use datum_gui_protocol::{
 pub(crate) mod acquisition;
 #[path = "runtime_library_electrical.rs"]
 mod electrical;
+#[path = "runtime_library_scroll.rs"]
+mod scrolling;
 #[path = "runtime_library_text.rs"]
 mod text_input;
 impl Runtime {
@@ -37,10 +39,11 @@ impl Runtime {
             )
         };
         self.set_application_focus(datum_gui_protocol::ApplicationFocus::Editor(id));
+        self.open_default_library_database();
         self.invalidate_frame();
     }
     pub(super) fn activate_library_pointer(&mut self, control: C) -> bool {
-        let field = matches!(control, C::Field(_))
+        let field = matches!(control, C::Field(_) | C::DatabasePath | C::Search)
             || matches!(control, C::Revision(r) if r.is_text_field());
         let pending = self.native_edit.pending();
         let handled = self.activate_library(control.clone());
@@ -66,10 +69,21 @@ impl Runtime {
         }
         self.session.workspace_mut().library.focus = Some(control.clone());
         self.session.workspace_mut().library.reveal_focus = true;
+        if self.database_library_control(&control) {
+            self.invalidate_frame();
+            return true;
+        }
         if self.activate_acquisition(&control) {
             return true;
         }
         match control {
+            C::Database
+            | C::DatabasePath
+            | C::DatabaseOpen
+            | C::DatabaseHistory
+            | C::DatabaseHistoryPage(_)
+            | C::ChooseDependency(_)
+            | C::ProjectPool => unreachable!(),
             C::Revision(control) => return self.activate_library_revision(control),
             C::Configure(_)
             | C::Acquire
@@ -135,9 +149,10 @@ impl Runtime {
                     browser.kind = index.min(7);
                     browser.result_offset = 0;
                     browser.detail_offset = 0;
-                    browser.search.clear();
+                    browser.replace_search(String::new());
                     Self::reset_library_inspector_scroll(state);
                 }
+                self.refresh_database_search();
             }
             C::Search => self.session.workspace_mut().library.search_focus = true,
             C::Result(index) => {
@@ -176,7 +191,7 @@ impl Runtime {
                     );
                     return true;
                 }
-                if !self.native_edit_available() {
+                if !self.native_edit_available() && self.workspace().library.database.is_none() {
                     self.log_console_refusal(
                         ConsoleFeedbackSource::Tool,
                         "Library authoring requires a persistent native Project",
@@ -207,6 +222,12 @@ impl Runtime {
                 match draft {
                     Ok(d) => {
                         let b = &mut self.session.workspace_mut().library;
+                        if let Some(database) = &mut b.database
+                            && let Err(reason) = database.capture_draft_basis(d.id)
+                        {
+                            b.refusal = Some(reason);
+                            return true;
+                        }
                         b.draft = Some(d);
                         b.refusal = None;
                         b.focus = Some(C::Field(0));
@@ -276,11 +297,23 @@ impl Runtime {
                 self.library_acquisition_work.cancel();
                 let b = &mut self.session.workspace_mut().library;
                 b.draft = None;
+                if let Some(database) = &mut b.database {
+                    if let Some(kind) = database.creation_kind.take()
+                        && let Some(index) =
+                            KINDS.iter().position(|(candidate, _)| *candidate == kind)
+                    {
+                        b.kind = index;
+                    }
+                    database.draft_basis = None;
+                    database.definition_preview = None;
+                    database.dependency_roots.clear();
+                }
                 b.refusal = None;
                 b.search_focus = false;
                 if let Some(origin) = origin {
                     self.resume_library_placement(origin, None);
                 }
+                self.refresh_database_search();
             }
             C::Pad(_) | C::AddPad | C::RemovePad => {
                 let index = if let C::Pad(i) = control {
@@ -378,7 +411,7 @@ impl Runtime {
         {
             return false;
         }
-        if self.native_edit.pending() {
+        if self.native_edit.pending() && !self.database_search_accepts_text() {
             return true;
         }
         if self.handle_component_picker_navigation(key) {
@@ -485,7 +518,33 @@ impl Runtime {
                         controls.push(C::Notice);
                     }
                     controls.extend([C::Preview, C::Commit, C::Cancel]);
+                    if s.library.database.is_some() {
+                        controls.extend(
+                            (0..d.fields.len())
+                                .filter(|i| d.dependency_kind(*i).is_some())
+                                .map(C::ChooseDependency),
+                        );
+                    }
                 } else {
+                    if s.library.database.is_some() {
+                        controls.extend([
+                            C::DatabasePath,
+                            C::DatabaseOpen,
+                            C::ProjectPool,
+                            C::DatabaseHistory,
+                            C::DatabaseHistoryPage(false),
+                            C::DatabaseHistoryPage(true),
+                        ]);
+                        if s.library
+                            .database
+                            .as_ref()
+                            .is_some_and(|database| database.creation_kind.is_some())
+                        {
+                            controls.push(C::Cancel);
+                        }
+                    } else {
+                        controls.push(C::Database);
+                    }
                     controls.extend(
                         s.library
                             .revision_entry_controls(&s.selection)
@@ -606,64 +665,14 @@ impl Runtime {
                 if !text_input::apply(&mut self.session.workspace_mut().library, key) {
                     return false;
                 }
+                if matches!(focus, Some(C::Search)) {
+                    self.refresh_database_search();
+                }
             }
             _ => return false,
         }
         self.invalidate_frame();
         true
-    }
-    pub(super) fn handle_library_scroll(
-        &mut self,
-        wheel: crate::app_native_events::scroll_input::VerticalWheel,
-    ) -> Option<bool> {
-        let (x, y) = self.last_cursor_pos?;
-        let (content, height, offset, preview) =
-            self.presented_hits.regions().iter().find_map(|r| {
-                if r.rect.contains(x, y) {
-                    if let HitTarget::Library(C::Scroll {
-                        content,
-                        height,
-                        offset,
-                    }) = r.target
-                    {
-                        Some((content, height, offset, false))
-                    } else if let HitTarget::Library(C::AcquirePreviewScroll {
-                        content,
-                        height,
-                        offset,
-                    }) = r.target
-                    {
-                        Some((content, height, offset, true))
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            })?;
-        let mut scroll = datum_gui_viewport::scroll::ScrollViewport::default();
-        scroll.layout(
-            datum_gui_viewport::ScreenRectPx {
-                x: 0.,
-                y: 0.,
-                width: 1.,
-                height: height as f32,
-            },
-            content as f32,
-        );
-        scroll.set_offset(offset as f32);
-        let changed = scroll.wheel(wheel.pixels(24.));
-        let b = &mut self.session.workspace_mut().library;
-        if preview {
-            b.acquisition.as_mut()?.preview_scroll_offset = scroll.offset() as usize;
-        } else {
-            b.scroll_offset = scroll.offset() as usize;
-        }
-        b.reveal_focus = false;
-        if changed {
-            self.invalidate_frame();
-        }
-        Some(changed)
     }
 }
 

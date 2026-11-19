@@ -14,8 +14,6 @@
 <!-- ACTIVE FRONTIER:START -->
 > Generated from `specs/active_frontier.json` by `scripts/project_status.py`; do not hand-edit.
 
-**Explicit idle:** Core SQL proving slice LIBRARY-CORE-PROOF is delivered with actual source/runtime proof. Full current-library migration remains planned but unselected; independent project-retention and simultaneous-revision assessments stay deferred. No successor or new campaign starts automatically from this phase acceptance.
-
 <details>
 <summary>Completed history (21 landed records)</summary>
 
@@ -461,8 +459,9 @@
 </details>
 
 - **Complete current-library migration and workflow integration** (`LIBRARY-CORE-MIGRATION`; `dat-library-sql-core-migration-b3av`).
-   Owner-approved rollout core stage B after the proving slice: full supported current-library migration, complete explicit inventory/refusal accounting and preserved authoring/search/selection/revision/adoption/check/output/offline behavior. Use the current-format bridge; no project SQL, V3 or simultaneous-project-revision prerequisite. Product execution remains unselected/paused. *state `specified`; authorization `owner_decision`.*
+   Fresh owner authorizes complete full-library migration/workflow integration in the recommended order: selected-closure SQL reads, exhaustive current source migration/accounting with safe cutover, then ordinary native Library Editor/component workflows and offline interface proof. Existing project formats and explicit unsupported boundaries remain. *state `in_progress`; authorization `execution`; **CANONICAL NEXT**.*
    *Dependencies:* `dat-library-sql-core-proof-5d13`. *Unblocks:* dat-library-project-sql-value-pakv, dat-library-project-multirev-value-ck03. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
+   *Completion plan:* `python3 scripts/project_status.py details`.
 - **Evaluate the value of project-local SQLite retention** (`LIBRARY-PROJECT-SQL-EVALUATION`; `dat-library-project-sql-value-pakv`).
    Conditional independent assessment after the core baseline (SL-066): concrete existing limitation/designer benefit, narrower alternatives, recovery/compatibility/resource/maintenance cost; record adopt/defer/drop. No inevitable implementation or mandatory V3 upgrade. Does not block core completion or multirevision assessment. *state `deferred`; authorization `none`; parallel lane.*
    *Dependencies:* `dat-library-sql-core-migration-b3av`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
@@ -1685,7 +1684,7 @@ DRC correctness: [x] `m2_quality` harness reports 0.0% FP / 0.0% FN on current D
 | run_drc | [x] | Current implementation contract |
 | explain_violation | [x] | Current implementation contract |
 
-MCP tools: M2 slice 26/26 implemented. Current MCP runtime catalog: 181
+MCP tools: M2 slice 26/26 implemented. Current MCP runtime catalog: 192
 methods (daemon-dispatched + CLI-bridged via `mcp-server/server_runtime.py`),
 locked via `specs/SPEC_PARITY.md` → `mcp_runtime_methods`.
 
@@ -1884,7 +1883,7 @@ Status: [x] Closed for scoped M4 slice [Detailed evidence](progress/contract_cov
 | Engine compiles without GUI deps | [x] | |
 | Test harness (golden file utilities) | [x] | test-harness crate |
 | Test corpus (real designs) | [ ] | tests/corpus/ empty |
-| Daemon JSON-RPC dispatch | [x] | 39 methods in `dispatch.rs`, with the 11 retired imported-board writer arms removed (Retired tombstones point at datum.pcb.*/datum.proposal.*) and the 4 terminally frozen imported-session writers fenced as hidden compatibility, with coverage in daemon tests |
+| Daemon JSON-RPC dispatch | [x] | 45 methods in `dispatch.rs`, with the 11 retired imported-board writer arms removed (Retired tombstones point at datum.pcb.*/datum.proposal.*) and the 4 terminally frozen imported-session writers fenced as hidden compatibility, with coverage in daemon tests |
 | Daemon socket transport | [x] | `main()` parses `--socket` and serves Unix socket; live smoke is environment-gated because sandboxed local runs deny socket IPC |
 | MCP Python server (tool host) | [x] | Tool definitions + stdio dispatch |
 | MCP→daemon transport | [x] | `EngineDaemonClient.call()` uses Unix socket JSON-RPC; behavioral parity remains covered separately from live socket smoke |

@@ -23,6 +23,8 @@ mod metadata_edit;
 mod package;
 #[path = "library_gui_part.rs"]
 mod part;
+#[path = "library_gui_payload.rs"]
+pub(crate) mod payload;
 #[path = "library_gui_pin_pad_map.rs"]
 mod pin_pad_map;
 #[path = "library_gui_saved_source.rs"]
@@ -131,40 +133,6 @@ pub fn build_definition(
     if request.kind == "packages" {
         return package::build(context, provenance, request, create);
     }
-    let allowed: &[&str] = match request.kind.as_str() {
-        "padstacks" => &[
-            "name",
-            "aperture",
-            "drill_nm",
-            "plated",
-            "layer_span",
-            "mask_policy",
-            "paste_policy",
-        ],
-        "footprints" => &[
-            "name",
-            "package",
-            "pads",
-            "courtyard",
-            "silkscreen",
-            "fab",
-            "process_basis",
-        ],
-        _ => {
-            return Err(refusal(
-                "This library kind is available for inspection; authoring supports Unit, Symbol, Entity, Footprint, Padstack and Package creation",
-            ));
-        }
-    };
-    if request
-        .fields
-        .keys()
-        .any(|key| !allowed.contains(&key.as_str()))
-    {
-        return Err(refusal(
-            "Library edit contains an unsupported field; identity and approval are not editable here",
-        ));
-    }
     let target = PoolLibraryObjectTarget::new("pool", &request.kind, request.object_id);
     if !create {
         let matches = context
@@ -187,7 +155,7 @@ pub fn build_definition(
             ));
         }
     }
-    let mut object = if create {
+    let object = if create {
         match request.kind.as_str() {
             "padstacks" => json!({"schema_version":1,"uuid":request.object_id,"name":""}),
             _ => {
@@ -230,76 +198,8 @@ pub fn build_definition(
             request.object_id,
         )?
     };
-    let raw = object
-        .as_object_mut()
-        .ok_or_else(|| refusal("Library payload is not an object"))?;
-    for (field, value) in request.fields {
-        if field == "aperture" {
-            // Admission applies to the submitted shape, before merging into
-            // retained raw fields; malformed edits cannot become silent no-ops.
-            let _: crate::pool::PadstackAperture = serde_json::from_value(value.clone())?;
-        }
-        // Selected pad records retain raw siblings just like their owning object.
-        if field == "pads" && !create {
-            merge_pads(raw, value)?;
-        } else if field == "aperture"
-            && let (Some(previous), Some(next)) = (
-                raw.get_mut(&field).and_then(Value::as_object_mut),
-                value.as_object(),
-            )
-        {
-            let shape = if next.contains_key("circle") {
-                "circle"
-            } else if next.contains_key("round_rect") {
-                "round_rect"
-            } else {
-                "rect"
-            };
-            if previous.contains_key(shape) {
-                if let (Some(before), Some(after)) = (
-                    previous.get_mut(shape).and_then(Value::as_object_mut),
-                    next.get(shape).and_then(Value::as_object),
-                ) {
-                    before.extend(after.clone());
-                }
-            } else {
-                for (old_shape, dimensions) in [
-                    ("circle", &["diameter_nm"][..]),
-                    ("rect", &["width_nm", "height_nm"][..]),
-                    ("round_rect", &["width_nm", "height_nm", "rratio_ppm"][..]),
-                ] {
-                    if previous
-                        .get(old_shape)
-                        .and_then(Value::as_object)
-                        .is_some_and(|fields| {
-                            fields.keys().any(|key| !dimensions.contains(&key.as_str()))
-                        })
-                    {
-                        return Err(refusal(
-                            "Changing copper shape would discard raw geometry extension fields",
-                        ));
-                    }
-                }
-                previous.remove("circle");
-                previous.remove("rect");
-                previous.remove("round_rect");
-                previous.extend(next.clone());
-            }
-        } else {
-            raw.insert(field, value);
-        }
-    }
-    if object
-        .get("name")
-        .and_then(Value::as_str)
-        .is_none_or(|n| n.trim().is_empty())
-    {
-        return Err(refusal("Library name must be non-empty"));
-    }
-    if request.kind == "padstacks" {
-        validate_padstack(&object)?;
-    } else {
-        let _: crate::pool::Footprint = serde_json::from_value(object.clone())?;
+    let object = payload::physical(&request, object, create)?;
+    if request.kind == "footprints" {
         library_definition::validate_footprint_replacement_references(context.model, &object)?;
     }
     let operation = if create {

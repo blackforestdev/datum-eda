@@ -1,0 +1,274 @@
+//! Explicit SQL candidate retention, adoption review, then ordinary placement.
+use super::*;
+use datum_gui_protocol::library_browser::{
+    acquisition::LibraryAcquisition, revision_workflow::LibraryRevisionWorkflow,
+};
+
+impl Runtime {
+    pub(crate) fn complete_sql_library_acquisition(
+        &mut self,
+        intent: &NativeEditIntent,
+        result: &Result<String, String>,
+        acquisition: Option<LibraryAcquisition>,
+        followup: Option<LibraryAcquisition>,
+    ) -> bool {
+        if matches!(intent.action, NativeEditAction::LibraryAcquire)
+            && intent
+                .library_acquisition
+                .as_ref()
+                .is_some_and(|r| r.source_format == "datum_sql")
+        {
+            if let Some(mut acquisition) = acquisition {
+                if let Err(reason) = result {
+                    acquisition.refusal = Some(reason.clone());
+                    self.session.workspace_mut().library.acquisition = Some(acquisition);
+                } else if let Err(reason) =
+                    self.review_sql_candidate(acquisition.clone(), &intent.project_root)
+                {
+                    acquisition.revision = self.workspace().scene.source_revision.clone();
+                    acquisition.refusal = Some(format!(
+                        "Candidate retained; adoption has not occurred: {reason}"
+                    ));
+                    self.session.workspace_mut().library.acquisition = Some(acquisition);
+                }
+            }
+            return true;
+        }
+        let Some(acquisition) = followup else {
+            return false;
+        };
+        if matches!(&intent.library,
+            Some(datum_gui_protocol::native_edit_client::NativeLibraryEdit::Revision { request, .. })
+                if request["action"] == "adopt_profile")
+            && result.is_ok()
+        {
+            self.return_to_sql_picker(acquisition);
+            return false;
+        }
+        let selection = match &intent.library {
+            Some(datum_gui_protocol::native_edit_client::NativeLibraryEdit::Revision {
+                request,
+                ..
+            }) if request["action"] == "adopt_selection" => Some(&request["request"]["selected"]),
+            _ => None,
+        };
+        let expected = acquisition
+            .sql
+            .as_ref()
+            .and_then(|sql| sql.selected_reference(&acquisition).ok())
+            .and_then(|reference| serde_json::to_value(reference).ok());
+        if selection.is_some() && selection == expected.as_ref() && result.is_ok() {
+            self.return_to_sql_picker(acquisition);
+        } else {
+            self.session
+                .workspace_mut()
+                .library
+                .sql_acquisition_after_review = Some(acquisition);
+        }
+        false
+    }
+
+    fn review_sql_candidate(
+        &mut self,
+        acquisition: LibraryAcquisition,
+        root: &std::path::Path,
+    ) -> Result<(), String> {
+        let reference = acquisition
+            .sql
+            .as_ref()
+            .ok_or("SQL selection unavailable")?
+            .selected_reference(&acquisition)?;
+        let reference = serde_json::to_value(reference).map_err(|e| e.to_string())?;
+        let browser = &self.workspace().library;
+        let records = browser
+            .revision_inspection
+            .as_ref()
+            .and_then(|value| value["library"]["available_assets"].as_array())
+            .ok_or("Refresh the retained exact revision inventory")?;
+        let index = records
+            .iter()
+            .position(|record| record["revision"] == reference)
+            .ok_or("Retained selected revision is absent from the refreshed catalog")?;
+        if records[index]["active"] == true {
+            self.return_to_sql_picker(acquisition);
+            return Ok(());
+        }
+        let mut review = LibraryRevisionWorkflow::review_selection(browser, root, index)?;
+        let name = acquisition
+            .preview
+            .as_ref()
+            .map(|p| p.name.as_str())
+            .unwrap_or("selected library definition");
+        review.set_purpose(format!("Adopt {name} from the SQLite library"))?;
+        let browser = &mut self.session.workspace_mut().library;
+        browser.acquisition = None;
+        browser.configuration = None;
+        browser.sql_acquisition_after_review = Some(acquisition);
+        browser.revision_workflow = Some(review);
+        browser.refusal = None;
+        self.open_library();
+        Ok(())
+    }
+
+    fn return_to_sql_picker(&mut self, mut acquisition: LibraryAcquisition) {
+        self.session
+            .workspace_mut()
+            .library
+            .sql_acquisition_after_review = None;
+        let parent = acquisition
+            .sql
+            .as_mut()
+            .and_then(|sql| sql.configuration.take());
+        if let Some(mut configuration) = parent {
+            self.refresh_sql_followup_basis(&mut acquisition);
+            if let Some(picker) = &mut configuration.picker {
+                self.refresh_sql_followup_basis(picker);
+            }
+            configuration.footprint_chooser = Some(acquisition.clone());
+            if acquisition.sql_needs_adoption(&self.workspace().library) {
+                if let Some(sql) = &mut acquisition.sql {
+                    sql.configuration = Some(configuration.clone());
+                }
+                self.session.workspace_mut().library.acquisition = Some(acquisition);
+            } else {
+                let accepted = configuration
+                    .accept_adopted_sql_footprint(&self.workspace().library)
+                    .and_then(|()| configuration.reuse_mapping(&self.workspace().library));
+                if let Err(reason) = accepted {
+                    configuration.refusal = Some(reason);
+                }
+                self.session.workspace_mut().library.acquisition = configuration.picker.clone();
+            }
+            self.session.workspace_mut().library.configuration = Some(*configuration);
+            self.invalidate_frame();
+            return;
+        }
+        if acquisition.component_picker {
+            self.restore_component_picker_after_adoption(acquisition);
+            self.sync_component_configuration();
+        } else {
+            let mut acquisition = acquisition;
+            acquisition.revision = self.workspace().scene.source_revision.clone();
+            acquisition.tip = self
+                .workspace()
+                .supervision
+                .journal
+                .accepted_transaction_tip
+                .as_ref()
+                .and_then(|tip| tip.parse().ok());
+            acquisition.refusal = None;
+            self.session.workspace_mut().library.acquisition = Some(acquisition);
+        }
+        self.invalidate_frame();
+    }
+
+    pub(super) fn cancel_sql_acquisition_review(&mut self) {
+        let acquisition = self
+            .session
+            .workspace_mut()
+            .library
+            .sql_acquisition_after_review
+            .take();
+        if let Some(mut acquisition) = acquisition {
+            if let Some(mut configuration) = acquisition
+                .sql
+                .as_mut()
+                .and_then(|sql| sql.configuration.take())
+            {
+                configuration.footprint_chooser = None;
+                if let Some(picker) = &mut configuration.picker {
+                    self.refresh_sql_followup_basis(picker);
+                }
+                self.session.workspace_mut().library.acquisition = configuration.picker.clone();
+                self.session.workspace_mut().library.configuration = Some(*configuration);
+                self.library_acquisition_work.cancel();
+                return;
+            }
+            if let Some(origin) = self.acquisition_placement_origin_for(&acquisition) {
+                self.resume_library_placement(origin, None);
+            }
+            self.session.workspace_mut().library.acquisition = None;
+            self.session.workspace_mut().library.configuration = None;
+            self.library_acquisition_work.cancel();
+        }
+    }
+
+    fn refresh_sql_followup_basis(&self, acquisition: &mut LibraryAcquisition) {
+        acquisition.revision = self.workspace().scene.source_revision.clone();
+        acquisition.tip = self
+            .workspace()
+            .supervision
+            .journal
+            .accepted_transaction_tip
+            .as_ref()
+            .and_then(|tip| tip.parse().ok());
+        acquisition.placement_confirmation = None;
+        acquisition.loading = false;
+    }
+
+    pub(crate) fn begin_sql_footprint_review_if_needed(&mut self) -> bool {
+        if !self
+            .workspace()
+            .library
+            .acquisition
+            .as_ref()
+            .is_some_and(|a| a.sql_needs_adoption(&self.workspace().library))
+        {
+            return false;
+        }
+        let parent = self.workspace().library.configuration.clone();
+        if let Some(acquisition) = &mut self.session.workspace_mut().library.acquisition
+            && let Some(sql) = &mut acquisition.sql
+            && sql.configuration.is_none()
+        {
+            sql.configuration = parent.map(Box::new);
+        }
+        self.session.workspace_mut().library.configuration = None;
+        if self
+            .workspace()
+            .library
+            .basis
+            .as_ref()
+            .is_some_and(|model| model.project.schema_version != Some(2))
+        {
+            self.start_sql_profile_review();
+        } else {
+            self.queue_native_edit(NativeEditAction::LibraryAcquire);
+        }
+        true
+    }
+
+    pub(crate) fn start_sql_profile_review(&mut self) {
+        let result = (|| -> Result<(), String> {
+            let acquisition = self
+                .workspace()
+                .library
+                .acquisition
+                .clone()
+                .ok_or("SQL acquisition closed")?;
+            let root = self
+                .workspace()
+                .backing
+                .as_ref()
+                .ok_or("Native Project unavailable")?
+                .request
+                .project_root
+                .clone();
+            let mut review =
+                LibraryRevisionWorkflow::adopt_profile(&self.workspace().library, &root)?;
+            review
+                .set_purpose("Enable exact library revision retention for this Project".into())?;
+            let browser = &mut self.session.workspace_mut().library;
+            browser.acquisition = None;
+            browser.configuration = None;
+            browser.sql_acquisition_after_review = Some(acquisition);
+            browser.revision_workflow = Some(review);
+            self.open_library();
+            Ok(())
+        })();
+        if let Err(reason) = result {
+            self.session.workspace_mut().library.refusal = Some(reason);
+        }
+        self.invalidate_frame();
+    }
+}

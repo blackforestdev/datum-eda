@@ -55,10 +55,18 @@ fn finish_owned_edit<R>(
 #[path = "runtime_native_edit/work.rs"]
 mod work;
 pub(super) use work::EditWork;
+#[path = "runtime_native_edit/library_database.rs"]
+mod library_database;
 #[path = "runtime_native_edit/library_revisions.rs"]
 mod library_revisions;
+#[path = "runtime_native_edit/library_sql_acquisition.rs"]
+mod library_sql_acquisition;
 
 impl Runtime {
+    pub(crate) fn native_library_service_owner(&self) -> Arc<Mutex<Option<NativeProjectClient>>> {
+        self.native_edit.client.clone()
+    }
+
     pub(super) fn native_edit_available(&self) -> bool {
         datum_gui_protocol::gui_menu_model::native_project_edit_available(self.workspace())
     }
@@ -133,7 +141,14 @@ impl Runtime {
             );
             return true;
         }
-        if !matches!(action, NativeEditAction::Library) && self.workspace().library.draft.is_some()
+        if !matches!(action, NativeEditAction::Library)
+            && (self.workspace().library.draft.is_some()
+                || self
+                    .workspace()
+                    .library
+                    .database
+                    .as_ref()
+                    .is_some_and(|d| d.dependency_draft.is_some()))
         {
             self.log_console_refusal(
                 ConsoleFeedbackSource::Tool,
@@ -416,6 +431,19 @@ impl Runtime {
             && answer.result.is_ok()
             && answer.next.is_some()
             && answer.selection.is_some();
+        let sql_acquisition = self
+            .workspace()
+            .library
+            .acquisition
+            .as_ref()
+            .filter(|a| a.request().is_ok_and(|r| r.source_format == "datum_sql"))
+            .cloned();
+        let sql_followup = self
+            .session
+            .workspace_mut()
+            .library
+            .sql_acquisition_after_review
+            .take();
         // A qualified refresh can follow a refused write. It must not consume
         // the acquisition or select its preview as if Import had succeeded.
         let refused_acquisition = if answer.result.is_err()
@@ -470,9 +498,21 @@ impl Runtime {
         if let (Err(reason), Some(editing)) = (&answer.result, editing) {
             self.restore_selected_schematic_edit(editing, reason);
         }
-        if acquired && let Some(acquisition) = inline_acquisition {
+        let sql_handled = self.complete_sql_library_acquisition(
+            &answer.intent,
+            &answer.result,
+            sql_acquisition,
+            sql_followup,
+        );
+        if !sql_handled
+            && acquired
+            && let Some(acquisition) = inline_acquisition
+        {
             self.restore_component_picker_after_adoption(acquisition);
-        } else if acquired && let Some(origin) = placement {
+        } else if !sql_handled
+            && acquired
+            && let Some(origin) = placement
+        {
             self.resume_library_placement(origin, placement_symbol);
         }
         match answer.result {

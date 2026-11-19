@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+#[path = "library_host_policy.rs"]
+mod host_policy;
+
 #[path = "library_asset_change_review.rs"]
 mod change_review;
 #[path = "library_asset_selection.rs"]
@@ -14,13 +17,12 @@ use super::{
 };
 
 /// Trusted process startup only. Projects, publishers and native requests cannot
-/// enable library loading or raise these limits. No production defaults are
-/// selected here; embedders and all three application binaries use this owner.
+/// enable library loading or raise these limits. An explicit override wins over
+/// the finite cached host profile; startup never inventories or converts sources.
 pub fn initialize_library_service_from_environment() -> Result<bool, EngineError> {
-    let Some(path) = std::env::var_os("DATUM_LIBRARY_RESOURCE_POLICY_FILE") else {
+    let Some(path) = host_policy::selected_path()? else {
         return Ok(false);
     };
-    let path = std::path::PathBuf::from(path);
     if !path.is_absolute() || !std::fs::metadata(&path)?.is_file() {
         return Err(refusal(
             "library host policy requires an absolute regular-file path",
@@ -29,6 +31,13 @@ pub fn initialize_library_service_from_environment() -> Result<bool, EngineError
     let limits = read_host_policy(std::io::BufReader::new(std::fs::File::open(path)?))?;
     crate::substrate::library_asset_resolver::configure_server_policy(limits)?;
     Ok(true)
+}
+
+/// Explicit local CLI bootstrap only; no library wire request can install policy.
+pub fn install_library_host_policy(
+    limits: LibraryAssetLimits,
+) -> Result<std::path::PathBuf, EngineError> {
+    host_policy::install_fresh(limits)
 }
 
 fn read_host_policy(reader: impl std::io::Read) -> Result<LibraryAssetLimits, EngineError> {
@@ -546,101 +555,6 @@ mod tests {
     use crate::substrate::ProjectResolver;
 
     #[test]
-    fn host_policy_requires_all_declared_integer_fields_and_no_extra_input() {
-        let valid = json!({"metadata_bytes":8,"blob_bytes":16,"files":3,"depth":2,"total_bytes":4});
-        let parse = |v: &Value| read_host_policy(serde_json::to_vec(v).unwrap().as_slice());
-        assert_eq!(parse(&valid).unwrap().files, 3);
-        for field in [
-            "metadata_bytes",
-            "blob_bytes",
-            "files",
-            "depth",
-            "total_bytes",
-        ] {
-            let mut missing = valid.clone();
-            missing.as_object_mut().unwrap().remove(field);
-            assert!(parse(&missing).is_err());
-            for invalid in [json!(-1), json!(1.5), json!("4"), Value::Null] {
-                let mut changed = valid.clone();
-                changed[field] = invalid;
-                assert!(parse(&changed).is_err());
-            }
-        }
-        let mut extra = valid;
-        extra["enable"] = json!(true);
-        assert!(parse(&extra).is_err());
-        assert!(read_host_policy(br#"{"metadata_bytes":1,"metadata_bytes":2,"blob_bytes":1,"files":1,"depth":1,"total_bytes":1}"#.as_slice()).is_err());
-    }
-
-    #[test]
-    fn trusted_host_policy_is_explicit_and_process_local() {
-        const CHILD: &str = "DATUM_LIBRARY_HOST_POLICY_TEST_CHILD";
-        const POLICY: &str = "DATUM_LIBRARY_RESOURCE_POLICY_FILE";
-        const NAME: &str = "api::native_write::library_assets::tests::trusted_host_policy_is_explicit_and_process_local";
-        if let Ok(mode) = std::env::var(CHILD) {
-            use crate::substrate::library_asset_resolver::server_policy;
-            match mode.as_str() {
-                "absent" => {
-                    assert!(!initialize_library_service_from_environment().unwrap());
-                    assert!(server_policy().is_err());
-                }
-                "zero" => {
-                    assert!(initialize_library_service_from_environment().is_err());
-                    assert!(server_policy().is_err());
-                }
-                "valid" => {
-                    assert!(initialize_library_service_from_environment().unwrap());
-                    assert_eq!(
-                        server_policy().unwrap(),
-                        LibraryAssetLimits {
-                            metadata_bytes: 4,
-                            blob_bytes: 4,
-                            files: 3,
-                            depth: 2,
-                            total_bytes: 4,
-                        }
-                    );
-                    assert!(initialize_library_service_from_environment().unwrap());
-                }
-                _ => panic!("unexpected child mode"),
-            }
-            return;
-        }
-        let root = temp_project_root("host_policy_control");
-        std::fs::create_dir_all(&root).unwrap();
-        for mode in ["absent", "valid", "zero"] {
-            // Schema/initialization controls only, never production budgets.
-            let path = root.join(format!("{mode}.json"));
-            std::fs::write(
-                &path,
-                serde_json::to_vec(&json!({"metadata_bytes":8,
-                "blob_bytes":16,"files":if mode=="zero" {0} else {3},
-                "depth":2,"total_bytes":4}))
-                .unwrap(),
-            )
-            .unwrap();
-            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-            command
-                .args(["--exact", NAME, "--nocapture"])
-                .env(CHILD, mode);
-            if mode == "absent" {
-                command.env_remove(POLICY);
-            } else {
-                command.env(POLICY, &path);
-            }
-            let output = command.output().unwrap();
-            assert!(
-                output.status.success()
-                    && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
-                "{mode}: {}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-        }
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
     fn edited_payload_preserves_unknown_values_and_refuses_lossy_or_ambiguous_input() {
         let raw = r#"{"unknown":9007199254740993,"fraction":0.125,"ordered":["z","a"]}"#;
         let value = edited_payload(raw, raw.len()).unwrap();
@@ -688,3 +602,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 }
+
+#[cfg(test)]
+#[path = "library_host_policy_tests.rs"]
+mod host_policy_tests;

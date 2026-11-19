@@ -1,10 +1,10 @@
 //! Manual Unit and Symbol creation through the existing canonical pool writer.
 use super::*;
-use crate::pool::{LibraryPinElectricalType, Primitive, Symbol};
+use crate::pool::LibraryPinElectricalType;
 use std::collections::HashSet;
 
 #[path = "library_gui_electrical_edit.rs"]
-mod edit;
+pub(super) mod edit;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -22,32 +22,13 @@ pub(super) fn build(
     if !create {
         return edit::build(context, provenance, request);
     }
-    let allowed: &[&str] = match request.kind.as_str() {
-        "units" => &["name", "pins"],
-        "symbols" => &["name", "unit", "drawings", "pin_anchors"],
-        _ => return Err(refusal("Expected a Unit or Symbol creation request")),
-    };
-    if request
-        .fields
-        .keys()
-        .any(|key| !allowed.contains(&key.as_str()))
-    {
-        return Err(refusal(
-            "Creation contains an unsupported field; approval is not editable here",
-        ));
-    }
-    let name = request
-        .fields
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .ok_or_else(|| refusal("Library name must be non-empty"))?;
-    let object = if request.kind == "units" {
-        unit_payload(&request, name)?
-    } else {
-        symbol_payload(context, &request, name)?
-    };
+    let object = creation(
+        &request,
+        |id, kind| {
+            super::super::schematic_library::materialized_pool_object(context.model, id, kind)
+        },
+        |id| Ok(context.model.objects.contains_key(&id)),
+    )?;
     library::build_pool_library_write(
         context.model,
         provenance,
@@ -59,7 +40,10 @@ pub(super) fn build(
     )
 }
 
-fn unit_payload(request: &LibraryDefinitionRequest, name: &str) -> Result<Value, EngineError> {
+pub(super) fn unit_payload(
+    request: &LibraryDefinitionRequest,
+    name: &str,
+) -> Result<Value, EngineError> {
     let rows = request
         .fields
         .get("pins")
@@ -90,51 +74,59 @@ fn unit_payload(request: &LibraryDefinitionRequest, name: &str) -> Result<Value,
     Ok(object)
 }
 
-fn symbol_payload(
-    context: &NativeWriteContext<'_>,
+pub(crate) fn creation(
     request: &LibraryDefinitionRequest,
-    name: &str,
+    mut read: impl FnMut(Uuid, &str) -> Result<Value, EngineError>,
+    mut occupied: impl FnMut(Uuid) -> Result<bool, EngineError>,
 ) -> Result<Value, EngineError> {
-    let unit = request
+    let allowed: &[&str] = match request.kind.as_str() {
+        "units" => &["name", "pins"],
+        "symbols" => &["name", "unit", "drawings", "pin_anchors"],
+        _ => return Err(refusal("Expected a Unit or Symbol creation request")),
+    };
+    if request
         .fields
-        .get("unit")
+        .keys()
+        .any(|key| !allowed.contains(&key.as_str()))
+    {
+        return Err(refusal(
+            "Creation contains an unsupported field; approval is not editable here",
+        ));
+    }
+    let name = request
+        .fields
+        .get("name")
         .and_then(Value::as_str)
-        .and_then(|id| Uuid::parse_str(id).ok())
-        .ok_or_else(|| refusal("Choose an existing named Unit"))?;
-    let unit_payload =
-        super::super::schematic_library::materialized_pool_object(context.model, unit, "units")?;
-    let pins = unit_payload
-        .get("pins")
-        .and_then(Value::as_object)
-        .ok_or_else(|| refusal("Selected Unit has no valid logical pin map"))?;
-    let mut object = library::pool_symbol_payload(request.object_id, unit, name);
-    for field in ["drawings", "pin_anchors"] {
-        object[field] = request
-            .fields
-            .get(field)
-            .cloned()
-            .ok_or_else(|| refusal(format!("Symbol creation requires {field}")))?;
-    }
-    let symbol: Symbol = serde_json::from_value(object.clone())?;
-    match symbol.drawings.as_slice() {
-        [Primitive::Rect { min, max, width }] if min.x < max.x && min.y < max.y && *width > 0 => {}
-        _ => {
-            return Err(refusal(
-                "Symbol body requires one rectangle with ordered corners and positive line width",
-            ));
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| refusal("Library name must be non-empty"))?;
+    let object = if request.kind == "units" {
+        let object = unit_payload(&request, name)?;
+        for key in object["pins"].as_object().unwrap().keys() {
+            let id = key
+                .parse()
+                .map_err(|_| refusal("Unit pin identity is invalid"))?;
+            if occupied(id)? {
+                return Err(refusal("New logical pin requires a fresh unowned identity"));
+            }
         }
-    }
-    let mut anchored = HashSet::new();
-    for anchor in &symbol.pin_anchors {
-        super::super::schematic_library::unit_pin(pins, anchor.pin)?;
-        admit_anchor(&mut anchored, anchor)?;
-    }
+        object
+    } else {
+        let unit: Uuid = serde_json::from_value(
+            request
+                .fields
+                .get("unit")
+                .cloned()
+                .ok_or_else(|| refusal("Choose an existing named Unit"))?,
+        )?;
+        super::payload::symbol_create(request, name, &read(unit, "units")?)?
+    };
     Ok(object)
 }
 
 // Creation and saved append share existing duplicate/stub admission only.
 // Retained mixed graphics are not subjected to the creation body template.
-fn admit_anchor(
+pub(super) fn admit_anchor(
     anchored: &mut HashSet<Uuid>,
     anchor: &crate::pool::SymbolPinAnchor,
 ) -> Result<(), EngineError> {

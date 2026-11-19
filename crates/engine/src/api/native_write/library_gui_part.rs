@@ -2,7 +2,7 @@
 use super::*;
 use crate::substrate::Operation;
 #[path = "library_gui_part_edit.rs"]
-mod edit;
+pub(super) mod edit;
 pub(super) use edit::{graph, qualify};
 
 pub(super) fn build(
@@ -27,6 +27,48 @@ pub(super) fn build(
             serde_json::from_value(configuration.clone())?,
         );
     }
+    let object = creation(&request, |id, kind| {
+        if matches!(kind, "entities" | "packages") {
+            let label = if kind == "entities" {
+                "Entity"
+            } else {
+                "Package"
+            };
+            library_definition::validate_pool_definition_reference(context.model, id, kind, label)?;
+        }
+        super::super::schematic_library::materialized_pool_object(context.model, id, kind)
+    })?;
+    let entity: Uuid = serde_json::from_value(object["entity"].clone())?;
+    let package: Uuid = serde_json::from_value(object["package"].clone())?;
+    let footprint: Option<Uuid> = serde_json::from_value(object["default_footprint"].clone())?;
+    let mut prepared = library::build_pool_library_write(
+        context.model,
+        provenance,
+        Some("pool"),
+        vec![PoolLibraryOperationSpec::Create {
+            target: PoolLibraryObjectTarget::new("pool", "parts", request.object_id),
+            object,
+        }],
+    )?;
+    let mut references = vec![entity, package];
+    references.extend(footprint);
+    references.sort();
+    references.dedup();
+    for id in references.into_iter().rev() {
+        prepared.batch.operations.insert(
+            0,
+            Operation::GuardObjectRevision {
+                object_id: id,
+                expected_object_revision: context.model.objects[&id].object_revision,
+            },
+        );
+    }
+    Ok(prepared)
+}
+pub(crate) fn creation(
+    request: &LibraryDefinitionRequest,
+    mut read: impl FnMut(Uuid, &str) -> Result<Value, EngineError>,
+) -> Result<Value, EngineError> {
     const FIELDS: &[&str] = &[
         "name",
         "manufacturer",
@@ -64,18 +106,15 @@ pub(super) fn build(
         (entity, "entities", "Entity"),
         (package, "packages", "Package"),
     ] {
-        library_definition::validate_pool_definition_reference(context.model, id, kind, label)?;
+        let _ = label;
+        read(id, kind)?;
     }
     let footprint = match request.fields.get("default_footprint") {
         None | Some(Value::Null) => None,
         Some(_) => Some(reference("default_footprint")?),
     };
     if let Some(id) = footprint {
-        let raw = super::super::schematic_library::materialized_pool_object(
-            context.model,
-            id,
-            "footprints",
-        )?;
+        let raw = read(id, "footprints")?;
         if raw
             .get("package")
             .and_then(Value::as_str)
@@ -108,30 +147,9 @@ pub(super) fn build(
     };
     object["tags"] = json!(tags);
     let _: crate::pool::Part = serde_json::from_value(object.clone())?;
-    let mut prepared = library::build_pool_library_write(
-        context.model,
-        provenance,
-        Some("pool"),
-        vec![PoolLibraryOperationSpec::Create {
-            target: PoolLibraryObjectTarget::new("pool", "parts", request.object_id),
-            object,
-        }],
-    )?;
-    let mut references = vec![entity, package];
-    references.extend(footprint);
-    references.sort();
-    references.dedup();
-    for id in references.into_iter().rev() {
-        prepared.batch.operations.insert(
-            0,
-            Operation::GuardObjectRevision {
-                object_id: id,
-                expected_object_revision: context.model.objects[&id].object_revision,
-            },
-        );
-    }
-    Ok(prepared)
+    Ok(object)
 }
+
 #[cfg(test)]
 #[path = "library_gui_part_tests.rs"]
 mod tests;

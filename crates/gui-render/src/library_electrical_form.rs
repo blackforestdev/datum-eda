@@ -84,8 +84,9 @@ pub(super) fn table(p: &mut Painter<'_>, d: &LibraryDraft, rect: RectPx) {
         }
     } else {
         p.line("Pin anchors · coordinates and stub lengths have physical units");
+        let pins = d.electrical.named_unit_pin_choices(&d.electrical_unit());
         for (index, anchor) in d.electrical.anchors.values().enumerate() {
-            p.button(&anchor_label(d, anchor), C::Anchor(index));
+            p.button(&anchor_label(&pins, anchor), C::Anchor(index));
         }
         p.button("Add anchor", C::AddAnchor);
         if d.create || d.electrical.new_anchor || d.electrical.anchor_id.is_some() {
@@ -214,13 +215,14 @@ pub(super) fn review(p: &mut Painter<'_>, d: &LibraryDraft) {
             symbol_fields::review(p, raw);
         }
         graphics::review(p, raw);
+        let pins = d.electrical.named_unit_pin_choices(&d.electrical_unit());
         for anchor in raw
             .get("pin_anchors")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
         {
-            p.line(&anchor_label(d, anchor));
+            p.line(&anchor_label(&pins, anchor));
             let designator = anchor["number"].as_str().map_or_else(
                 || "Schematic pin designator · Logical pin name".into(),
                 |number| format!("Schematic pin designator · {number:?}"),
@@ -237,27 +239,14 @@ pub(super) fn review(p: &mut Painter<'_>, d: &LibraryDraft) {
     });
 }
 
-fn anchor_label(d: &LibraryDraft, anchor: &Value) -> String {
+fn anchor_label(pins: &[(String, String)], anchor: &Value) -> String {
     let pin = anchor.get("pin").and_then(Value::as_str).unwrap_or("");
-    let name = d
-        .electrical
-        .unit_pins
+    let name = pins
         .iter()
         .find(|(id, _)| {
-            id.parse::<eda_engine::substrate::ObjectId>().ok()
-                == d.electrical_unit()
-                    .parse::<eda_engine::substrate::ObjectId>()
-                    .ok()
-        })
-        .map(|(_, pins)| pins)
-        .and_then(|pins| {
-            pins.iter().find(|(id, _)| {
-                id.parse::<eda_engine::substrate::ObjectId>()
-                    .ok()
-                    .is_some_and(|id| {
-                        pin.parse::<eda_engine::substrate::ObjectId>().ok() == Some(id)
-                    })
-            })
+            id.parse::<eda_engine::substrate::ObjectId>()
+                .ok()
+                .is_some_and(|id| pin.parse::<eda_engine::substrate::ObjectId>().ok() == Some(id))
         })
         .map(|(_, name)| name.as_str())
         .unwrap_or("Unavailable pin");

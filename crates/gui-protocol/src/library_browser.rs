@@ -4,6 +4,8 @@ use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
 
+#[path = "library_database.rs"]
+pub mod database;
 #[path = "library_map_labels.rs"]
 mod map_labels;
 pub(crate) use map_labels::display_identity;
@@ -32,6 +34,13 @@ pub const KINDS: [(&str, &str); 8] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LibraryControl {
+    Database,
+    DatabasePath,
+    DatabaseOpen,
+    DatabaseHistory,
+    DatabaseHistoryPage(bool),
+    ChooseDependency(usize),
+    ProjectPool,
     Revision(revision_workflow::RevisionControl),
     Configure(component_resolution::configuration::ConfigurationControl),
     Acquire,
@@ -157,6 +166,9 @@ pub struct LibraryLink {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LibraryBrowser {
+    pub database: Option<database::LibraryDatabase>,
+    pub database_default_checked: bool,
+    pub sql_acquisition_after_review: Option<acquisition::LibraryAcquisition>,
     pub revision_workflow: Option<revision_workflow::LibraryRevisionWorkflow>,
     pub configuration: Option<component_resolution::configuration::ComponentConfiguration>,
     pub resolution: Option<component_resolution::ComponentResolution>,
@@ -168,6 +180,7 @@ pub struct LibraryBrowser {
     pub revision_inspection_id: Uuid,
     pub kind: usize,
     pub search: String,
+    pub search_editor: crate::single_line_editor::SingleLineEditor,
     pub search_focus: bool,
     pub result_offset: usize,
     pub detail_offset: usize,
@@ -181,6 +194,13 @@ pub struct LibraryBrowser {
 }
 
 impl LibraryBrowser {
+    /// Reset a programmatic query and its shared editor together.
+    pub fn replace_search(&mut self, text: String) {
+        self.search_editor = crate::single_line_editor::SingleLineEditor::at_end(&text);
+        self.search = text;
+        self.result_offset = 0;
+    }
+
     pub fn process_inspection(
         &self,
         kind: &str,
@@ -321,6 +341,9 @@ impl LibraryBrowser {
         browser
     }
     pub fn results(&self) -> Vec<usize> {
+        if let Some(results) = self.database_results() {
+            return results;
+        }
         let query = self.search.to_lowercase();
         self.entries
             .iter()

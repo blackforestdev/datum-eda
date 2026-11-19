@@ -1,0 +1,183 @@
+//! Paged SQL metadata over the authoritative generation; no payload scans.
+use super::*;
+
+pub(crate) fn verify(conn: &Connection) -> Result<(), EngineError> {
+    let (epoch, expected, count): (u64, String, u64) = conn.query_row(
+        "SELECT generation,heads_digest,head_count FROM head_state",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    if epoch != generation(conn)? {
+        return Err(refusal("SQL catalog generation witness is stale"));
+    }
+    let (actual, actual_count) = schema_v2::refs_digest(conn, false)?;
+    if actual.as_str() != expected || count != actual_count {
+        return Err(refusal(
+            "SQL head projection is incomplete for its committed generation",
+        ));
+    }
+    let (expected_roots, expected_count): (String, u64) =
+        conn.query_row("SELECT roots_digest,root_count FROM head_state", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+    let (actual_roots, actual_count) = schema_v2::refs_digest(conn, true)?;
+    if actual_roots.as_str() != expected_roots || actual_count != expected_count {
+        return Err(refusal(
+            "SQL root projection is incomplete for its committed generation",
+        ));
+    }
+    let bad_roots:i64=conn.query_row("SELECT count(*) FROM collection_members r LEFT JOIN workspace_heads h ON h.asset_uuid=r.asset_uuid AND h.revision_digest=r.revision_digest WHERE h.asset_uuid IS NULL",[],|r|r.get(0))?;
+    if bad_roots != 0 {
+        return Err(refusal("SQL root is not its committed active revision"));
+    }
+    let bad:i64=conn.query_row("SELECT (SELECT count(*) FROM workspace_heads h LEFT JOIN search_documents s USING(asset_uuid) WHERE s.asset_uuid IS NULL OR s.revision_digest!=h.revision_digest OR s.generation!=h.generation)+(SELECT count(*) FROM search_documents s LEFT JOIN workspace_heads h USING(asset_uuid) WHERE h.asset_uuid IS NULL)",[],|r|r.get(0))?;
+    if bad != 0 {
+        return Err(refusal("SQL search projection is incomplete"));
+    }
+    Ok(())
+}
+
+pub(super) fn inspect(
+    conn: &mut Connection,
+    limits: LibraryAssetLimits,
+) -> Result<Value, EngineError> {
+    let tx = conn.transaction()?;
+    verify(&tx)?;
+    let mut result = response(&tx)?;
+    let (heads, roots, digest): (u64, u64, String) = tx.query_row(
+        "SELECT head_count,root_count,heads_digest FROM head_state",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let revisions: u64 = tx.query_row("SELECT count(*) FROM revisions", [], |r| r.get(0))?;
+    // Legacy caller compatibility uses one bounded first page. New callers use
+    // generation-qualified roots paging; no giant portable manifest is decoded.
+    let mut stmt = tx.prepare(
+        "SELECT asset_uuid,revision_digest FROM collection_members ORDER BY asset_uuid LIMIT ?1",
+    )?;
+    let mut page = Vec::new();
+    for row in stmt.query_map([limits.files as i64], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })? {
+        let (id, revision) = row?;
+        page.push(json!({"asset_id":id,"revision_id":revision}));
+    }
+    drop(stmt);
+    result["schema_version"] = json!(2);
+    result["active_assets"] = json!(heads);
+    result["retained_revisions"] = json!(revisions);
+    result["root_count"] = json!(roots);
+    result["roots"] = json!(page);
+    result["roots_complete"] = json!(roots <= limits.files as u64);
+    result["closure_digest"] = json!(digest);
+    result["catalog_scope"] = json!("retained_legacy_exchange_baseline_only");
+    tx.commit()?;
+    Ok(result)
+}
+
+pub(crate) fn search_kind(
+    conn: &mut Connection,
+    text: &str,
+    offset: usize,
+    limit: usize,
+    expected: Option<u64>,
+    kind: Option<&str>,
+    limits: LibraryAssetLimits,
+) -> Result<Value, EngineError> {
+    if limit == 0
+        || limit > limits.files
+        || limit > i64::MAX as usize
+        || offset > i64::MAX as usize
+        || text.len() > limits.metadata_bytes
+    {
+        return Err(refusal("SQL metadata page exceeds host policy"));
+    }
+    if offset != 0 && expected.is_none() {
+        return Err(refusal("continued SQL page needs its exact generation"));
+    }
+    if let Some(kind) = kind {
+        let _: crate::library_assets::AssetKind = serde_json::from_value(json!(kind))?;
+    }
+    let tx = conn.transaction()?;
+    let current = generation(&tx)?;
+    if expected.is_some_and(|g| g != current) {
+        return Err(refusal("SQL metadata generation changed; restart paging"));
+    }
+    verify(&tx)?;
+    let entries = super::search::page(&tx, text, offset, limit, kind)?;
+    let next = if entries.len() == limit {
+        Some(
+            offset
+                .checked_add(limit)
+                .ok_or_else(|| refusal("SQL page offset overflow"))?,
+        )
+    } else {
+        None
+    };
+    let mut result = response(&tx)?;
+    result["results"] = json!(entries);
+    result["next_offset"] = json!(next);
+    result["complete"] = json!(true);
+    tx.commit()?;
+    Ok(result)
+}
+
+pub(super) fn history(
+    conn: &mut Connection,
+    id: Uuid,
+    offset: usize,
+    limit: usize,
+    expected: Option<u64>,
+    limits: LibraryAssetLimits,
+) -> Result<Value, EngineError> {
+    if limit == 0 || limit > limits.files || offset > i64::MAX as usize || limit > i64::MAX as usize
+    {
+        return Err(refusal("history page exceeds host policy"));
+    }
+    if offset != 0 && expected.is_none() {
+        return Err(refusal("continued history needs generation"));
+    }
+    let tx = conn.transaction()?;
+    let generation = generation(&tx)?;
+    if expected.is_some_and(|g| g != generation) {
+        return Err(refusal("history generation changed"));
+    }
+    let mut stmt=tx.prepare("SELECT revision_digest,payload_digest,provenance_digest FROM revisions WHERE asset_uuid=?1 ORDER BY revision_digest LIMIT ?2 OFFSET ?3")?;
+    let mut entries = Vec::new();
+    let mut used = 0;
+    for row in stmt.query_map(
+        rusqlite::params![id.to_string(), limit as i64, offset as i64],
+        |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        },
+    )? {
+        let (revision, payload, provenance) = row?;
+        entries.push(super::history_metadata::entry(
+            &tx,
+            id,
+            &revision,
+            &payload,
+            &provenance,
+            limits,
+            &mut used,
+        )?);
+    }
+    drop(stmt);
+    let mut result = response(&tx)?;
+    result["next_offset"] = if entries.len() == limit {
+        json!(
+            offset
+                .checked_add(limit)
+                .ok_or_else(|| refusal("history offset overflow"))?
+        )
+    } else {
+        Value::Null
+    };
+    result["revisions"] = json!(entries);
+    tx.commit()?;
+    Ok(result)
+}

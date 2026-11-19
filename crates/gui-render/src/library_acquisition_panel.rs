@@ -68,7 +68,9 @@ pub(super) fn render(p: &mut Painter<'_>) {
             p.line("Uses this Project's saved symbol.");
         }
         p.button(
-            if a.placement_pane.is_some() && a.is_native_part() {
+            if a.sql_needs_adoption(&p.state.library) {
+                "Acquire and review"
+            } else if a.placement_pane.is_some() && a.is_native_part() {
                 "Add component"
             } else if a.placement_pane.is_some() {
                 "Place symbol"
@@ -169,8 +171,23 @@ pub(super) fn render(p: &mut Painter<'_>) {
                 C::AcquireResult(*index),
             );
         }
-        if results.len() > 4 {
+        if results.len() > 4
+            || a.sql
+                .as_ref()
+                .is_some_and(|sql| sql.offset > 0 || sql.next_offset.is_some())
+        {
             p.button("Previous results", C::AcquirePage(false));
+            p.button("Next results", C::AcquirePage(true));
+        }
+    }
+    if a.loaded
+        && a.names.is_empty()
+        && let Some(sql) = &a.sql
+    {
+        if sql.offset > 0 {
+            p.button("Previous results", C::AcquirePage(false));
+        }
+        if sql.next_offset.is_some() {
             p.button("Next results", C::AcquirePage(true));
         }
     }
@@ -189,7 +206,7 @@ pub(super) fn render(p: &mut Painter<'_>) {
         );
     }
     if !a.catalog_notices.is_empty() {
-        if !a.bundled() && !a.is_native_part() {
+        if a.sql.is_none() && !a.bundled() && !a.is_native_part() {
             p.line(&format!(
                 "{} source files could not be read",
                 a.catalog_notices.len()

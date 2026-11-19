@@ -11,9 +11,9 @@ pub(crate) const PROFILE: &str = "datum-library-json-v1";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AssetRevisionRef {
-    pub(crate) asset_id: Uuid,
-    pub(crate) revision_id: AssetDigest,
+pub struct AssetRevisionRef {
+    pub asset_id: Uuid,
+    pub revision_id: AssetDigest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

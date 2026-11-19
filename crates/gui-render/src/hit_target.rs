@@ -29,6 +29,7 @@ pub enum HitTarget {
     InspectorSectionToggle {
         section: datum_gui_protocol::inspector_context::InspectorSectionId,
         basis: Option<datum_gui_protocol::inspector_context::InspectorActionBasis>,
+        library_basis: Option<datum_gui_protocol::inspector_context::LibraryInspectorBasis>,
     },
     InspectorBindInterface(datum_gui_protocol::inspector_context::InspectorNavigationBasis),
     InspectorAssignPart(datum_gui_protocol::inspector_context::InspectorNavigationBasis),
@@ -42,6 +43,7 @@ pub enum HitTarget {
         total: usize,
         visible: usize,
         basis: Option<datum_gui_protocol::inspector_context::InspectorActionBasis>,
+        library_basis: Option<datum_gui_protocol::inspector_context::LibraryInspectorBasis>,
     },
     FocusNavigator,
     FocusInspector,

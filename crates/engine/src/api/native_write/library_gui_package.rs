@@ -17,6 +17,19 @@ pub(super) fn build(
             &["name"],
         );
     }
+    let object = creation(&request)?;
+    library::build_pool_library_write(
+        context.model,
+        provenance,
+        Some("pool"),
+        vec![PoolLibraryOperationSpec::Create {
+            target: PoolLibraryObjectTarget::new("pool", "packages", request.object_id),
+            object,
+        }],
+    )
+}
+
+pub(crate) fn creation(request: &LibraryDefinitionRequest) -> Result<Value, EngineError> {
     const FIELDS: &[&str] = &[
         "name",
         "package_family",
@@ -41,7 +54,10 @@ pub(super) fn build(
         .filter(|name| !name.trim().is_empty())
         .ok_or_else(|| refusal("Library name must be non-empty"))?;
     let mut object = library::pool_package_payload(request.object_id, name, json!({}));
-    object.as_object_mut().unwrap().extend(request.fields);
+    object
+        .as_object_mut()
+        .unwrap()
+        .extend(request.fields.clone());
     if let Some(dimensions) = object.get("body_dimensions").filter(|v| !v.is_null()) {
         let dimensions = dimensions
             .as_object()
@@ -81,15 +97,7 @@ pub(super) fn build(
     }
     // Keep the existing signed-nanometre schema; no new numeric or mounting policy.
     let _: crate::pool::Package = serde_json::from_value(object.clone())?;
-    library::build_pool_library_write(
-        context.model,
-        provenance,
-        Some("pool"),
-        vec![PoolLibraryOperationSpec::Create {
-            target: PoolLibraryObjectTarget::new("pool", "packages", request.object_id),
-            object,
-        }],
-    )
+    Ok(object)
 }
 
 #[cfg(test)]

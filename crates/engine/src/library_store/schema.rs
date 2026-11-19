@@ -9,7 +9,7 @@ const APPLICATION_ID: i64 = 0x44544c42;
 const DDL: &str = r#"
 CREATE TABLE store_metadata(singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  store_uuid TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('workspace','installed')),
- schema_version INTEGER NOT NULL CHECK(schema_version=1), profile TEXT NOT NULL,
+ schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2)), profile TEXT NOT NULL,
  generation INTEGER NOT NULL CHECK(generation>=0), catalog TEXT NOT NULL,
  initialization_id TEXT NOT NULL);
 CREATE TABLE content(digest TEXT PRIMARY KEY, media_type TEXT NOT NULL,
@@ -55,7 +55,7 @@ CREATE INDEX revision_history ON revisions(asset_uuid,revision_digest);
 pub(super) fn verify(conn: &Connection, id: Uuid, write: bool) -> Result<(), EngineError> {
     let app: i64 = conn.pragma_query_value(None, "application_id", |r| r.get(0))?;
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    if app != APPLICATION_ID || version != 1 {
+    if app != APPLICATION_ID || !matches!(version, 1 | 2) {
         return Err(refusal("unsupported native library store identity/schema"));
     }
     conn.pragma_update(None, "foreign_keys", true)?;
@@ -66,7 +66,7 @@ pub(super) fn verify(conn: &Connection, id: Uuid, write: bool) -> Result<(), Eng
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
     if actual != id.to_string()
-        || schema != 1
+        || schema != version
         || profile != PROFILE
         || foreign != 1
         || !matches!(role.as_str(), "workspace" | "installed")
@@ -95,9 +95,18 @@ pub(super) fn initialize(
     request_id: Uuid,
     id: Uuid,
     collection: Uuid,
+    requested_version: Option<u32>,
 ) -> Result<Value, EngineError> {
+    if requested_version.is_some_and(|v| !matches!(v, 1 | 2)) {
+        return Err(refusal("unsupported library initialization schema"));
+    }
     if path.exists() {
         let conn = open(path, id, true)?;
+        if requested_version.is_some_and(|v| v as i64 != schema_v2::version(&conn).unwrap_or(0)) {
+            return Err(refusal(
+                "existing library schema differs; use explicit upgrade rather than initialize",
+            ));
+        }
         let init: String =
             conn.query_row("SELECT initialization_id FROM store_metadata", [], |r| {
                 r.get(0)
@@ -174,6 +183,11 @@ pub(super) fn initialize(
                 request_id.to_string()
             ],
         )?;
+        if requested_version.unwrap_or(2) == 2 {
+            schema_v2::install_tables(&tx)?;
+            schema_v2::seal_heads(&tx, 0)?;
+            tx.pragma_update(None, "user_version", 2)?;
+        }
         tx.commit()?;
         verify(&conn, id, true)?;
         let value = response(&conn)?;

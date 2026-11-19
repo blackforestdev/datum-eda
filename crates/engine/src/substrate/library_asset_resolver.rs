@@ -110,6 +110,9 @@ impl LibraryAssetSnapshot {
     pub(crate) fn assets(&self) -> &BTreeMap<AssetRevisionRef, VerifiedAsset> {
         &self.assets
     }
+    pub(crate) fn into_assets(self) -> BTreeMap<AssetRevisionRef, VerifiedAsset> {
+        self.assets
+    }
     pub(crate) fn reviews(&self) -> &BTreeMap<AssetDigest, AssetReview> {
         &self.reviews
     }
@@ -210,7 +213,7 @@ pub(super) fn blob_path(digest: &AssetDigest) -> String {
 
 pub(crate) use super::source_shard::io::owned_path;
 
-pub(super) fn read_content(
+pub(crate) fn read_content(
     root: &Path,
     relative: &str,
     pending: &BTreeMap<String, &[u8]>,

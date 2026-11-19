@@ -32,7 +32,12 @@ pub(super) fn render_active_inspector(
                     hit_regions,
                 )?
             } else {
-                crate::side_panels::library_surface::inspector(state, rect, panel_quads, text_runs);
+                crate::side_panels::library_surface::inspector_panel::render(
+                    state,
+                    rect,
+                    panel_quads,
+                    text_runs,
+                );
                 None
             }
         } else if revision_workspace::render_evidence_inspector(state, rect, panel_quads, text_runs)

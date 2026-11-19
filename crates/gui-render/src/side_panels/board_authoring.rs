@@ -326,6 +326,7 @@ fn paint_rows(
     hits.push(HitRegion {
         rect: body,
         target: HitTarget::InspectorContextScroll {
+            library_basis: None,
             total,
             visible,
             basis: datum_gui_protocol::inspector_context::InspectorActionBasis::capture(state),

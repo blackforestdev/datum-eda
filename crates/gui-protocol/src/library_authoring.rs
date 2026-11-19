@@ -16,6 +16,7 @@ use std::{
 };
 use uuid::Uuid;
 
+mod database;
 mod electrical;
 mod entity;
 mod package;
@@ -94,10 +95,14 @@ impl LibraryDraft {
                     .into(),
             );
         }
-        if kind == "symbols" && browser.choices("units").is_empty() {
+        if kind == "symbols" && browser.database.is_none() && browser.choices("units").is_empty() {
             return Err("Create a named Unit before creating its Symbol".into());
         }
-        if kind == "footprints" && entry.is_none() && browser.choices("packages").is_empty() {
+        if kind == "footprints"
+            && browser.database.is_none()
+            && entry.is_none()
+            && browser.choices("packages").is_empty()
+        {
             return Err(
                 "Footprint creation unavailable: no existing named Package in the project pool"
                     .into(),

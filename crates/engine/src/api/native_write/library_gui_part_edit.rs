@@ -3,20 +3,21 @@ use super::*;
 use crate::substrate::{DesignModel, Operation};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) const METADATA: &[&str] = &[
+    "name",
+    "manufacturer",
+    "mpn",
+    "value",
+    "description",
+    "datasheet",
+    "tags",
+];
+
 pub(super) fn build(
     context: &NativeWriteContext<'_>,
     provenance: WriteProvenance,
     request: LibraryDefinitionRequest,
 ) -> Result<PreparedWrite, EngineError> {
-    const METADATA: &[&str] = &[
-        "name",
-        "manufacturer",
-        "mpn",
-        "value",
-        "description",
-        "datasheet",
-        "tags",
-    ];
     let (_, mut merged) = saved_source::load(context.model, request.object_id, "parts")?;
     for (key, value) in &request.fields {
         if METADATA.contains(&key.as_str()) {
@@ -43,8 +44,52 @@ pub(super) fn build(
     if request.kind != "parts" {
         return Err(refusal("Expected a saved Part"));
     }
-    let (target, mut object) = saved_source::load(context.model, request.object_id, "parts")?;
-    for (key, value) in request.fields {
+    let (target, object) = saved_source::load(context.model, request.object_id, "parts")?;
+    let object = payload(&request, object)?;
+    let part: crate::pool::Part = serde_json::from_value(object.clone())?;
+    let (mut relationship_graph, counts) = graph(context.model)?;
+    let qualified_graph = relationship_graph.clone();
+    let references = validate_relationships(
+        &object,
+        entity_edit,
+        package_edit,
+        &mut relationship_graph,
+        |id, kind| qualify(context.model, &qualified_graph, &counts, id, kind),
+        |owner, id| {
+            context.model.objects.get(&id).is_some_and(|row| {
+                context
+                    .model
+                    .objects
+                    .get(&owner)
+                    .is_some_and(|parent| row.source_shard_id == parent.source_shard_id)
+            })
+        },
+    )?;
+    preserve_users(context.model, part.uuid)?;
+    saved_source::preserve_pinned_revision(context.model, part.uuid, "parts", &object)?;
+    let mut prepared = library::build_pool_library_write(
+        context.model,
+        provenance,
+        Some("pool"),
+        vec![PoolLibraryOperationSpec::Set { target, object }],
+    )?;
+    for (id, _) in references.into_iter().rev() {
+        prepared.batch.operations.insert(
+            0,
+            Operation::GuardObjectRevision {
+                object_id: id,
+                expected_object_revision: context.model.objects[&id].object_revision,
+            },
+        );
+    }
+    Ok(prepared)
+}
+
+pub(crate) fn payload(
+    request: &LibraryDefinitionRequest,
+    mut object: Value,
+) -> Result<Value, EngineError> {
+    for (key, value) in request.fields.clone() {
         if matches!(key.as_str(), "entity" | "package") {
             let label = if key == "entity" { "Entity" } else { "Package" };
             let reference: Uuid = value
@@ -92,13 +137,25 @@ pub(super) fn build(
             object.as_object_mut().unwrap().insert(key, value);
         }
     }
+    library_definition::validate_part_identity(&object)?;
+    let _: crate::pool::Part = serde_json::from_value(object.clone())?;
+    Ok(object)
+}
+
+pub(crate) fn validate_relationships(
+    object: &Value,
+    entity_edit: bool,
+    package_edit: bool,
+    graph: &mut crate::pool::LibraryGraph,
+    mut qualified: impl FnMut(Uuid, &str) -> Result<(), EngineError>,
+    mut owned: impl FnMut(Uuid, Uuid) -> bool,
+) -> Result<BTreeSet<(Uuid, &'static str)>, EngineError> {
     let part: crate::pool::Part = serde_json::from_value(object.clone())?;
     let mut references = BTreeSet::from([(part.entity, "entities"), (part.package, "packages")]);
     references.extend(part.default_footprint.map(|id| (id, "footprints")));
     references.extend(part.default_pin_pad_map.map(|id| (id, "pin_pad_maps")));
-    let (mut graph, counts) = graph(context.model)?;
     for &(id, kind) in &references {
-        qualify(context.model, &graph, &counts, id, kind)?;
+        qualified(id, kind)?;
     }
     if package_edit {
         let package = &graph.packages[&part.package];
@@ -119,9 +176,7 @@ pub(super) fn build(
                 let id: Uuid = serde_json::from_value(row["uuid"].clone())?;
                 if key.parse::<Uuid>().ok() != Some(id)
                     || !seen.insert(id)
-                    || context.model.objects.get(&id).is_none_or(|o| {
-                        o.source_shard_id != context.model.objects[&part.package].source_shard_id
-                    })
+                    || !owned(part.package, id)
                 {
                     return Err(refusal(
                         "Package member identity is missing, foreign or ambiguous",
@@ -157,16 +212,14 @@ pub(super) fn build(
             let gate: crate::pool::Gate = serde_json::from_value(raw.clone())?;
             if key.parse::<Uuid>().ok() != Some(gate.uuid)
                 || !seen.insert(gate.uuid)
-                || context.model.objects.get(&gate.uuid).is_none_or(|owner| {
-                    owner.source_shard_id != context.model.objects[&part.entity].source_shard_id
-                })
+                || !owned(part.entity, gate.uuid)
             {
                 return Err(refusal(
                     "Entity Gate source identity is missing, foreign or ambiguous",
                 ));
             }
             for (id, kind) in [(gate.unit, "units"), (gate.symbol, "symbols")] {
-                qualify(context.model, &graph, &counts, id, kind)?;
+                qualified(id, kind)?;
                 references.insert((id, kind));
             }
             let symbol: crate::pool::Symbol =
@@ -192,12 +245,12 @@ pub(super) fn build(
     }
     // Clearing a default never erases retained nondefault Map authority.
     for map_id in maps {
-        qualify(context.model, &graph, &counts, map_id, "pin_pad_maps")?;
+        qualified(map_id, "pin_pad_maps")?;
         references.insert((map_id, "pin_pad_maps"));
         let map: crate::pool::PinPadMap =
             serde_json::from_value(graph.pin_pad_maps[&map_id].clone())?;
         if let Some(footprint) = map.footprint {
-            qualify(context.model, &graph, &counts, footprint, "footprints")?;
+            qualified(footprint, "footprints")?;
             references.insert((footprint, "footprints"));
             let source: crate::pool::Footprint =
                 serde_json::from_value(graph.footprints[&footprint].clone())?;
@@ -232,7 +285,7 @@ pub(super) fn build(
                     "Mapped Entity Gate identity differs from its source key",
                 ));
             }
-            qualify(context.model, &graph, &counts, gate.unit, "units")?;
+            qualified(gate.unit, "units")?;
             references.insert((gate.unit, "units"));
         }
     }
@@ -285,24 +338,7 @@ pub(super) fn build(
             return Err(refusal(diagnostic.message));
         }
     }
-    preserve_users(context.model, part.uuid)?;
-    saved_source::preserve_pinned_revision(context.model, part.uuid, "parts", &object)?;
-    let mut prepared = library::build_pool_library_write(
-        context.model,
-        provenance,
-        Some("pool"),
-        vec![PoolLibraryOperationSpec::Set { target, object }],
-    )?;
-    for (id, _) in references.into_iter().rev() {
-        prepared.batch.operations.insert(
-            0,
-            Operation::GuardObjectRevision {
-                object_id: id,
-                expected_object_revision: context.model.objects[&id].object_revision,
-            },
-        );
-    }
-    Ok(prepared)
+    Ok(references)
 }
 
 pub(in crate::api::native_write::library_gui) fn graph(
@@ -341,6 +377,15 @@ pub(in crate::api::native_write::library_gui) fn qualify(
     kind: &str,
 ) -> Result<(), EngineError> {
     library_definition::validate_pool_definition_reference(model, id, kind, kind)?;
+    qualify_graph(graph, counts, id, kind)
+}
+
+pub(crate) fn qualify_graph(
+    graph: &crate::pool::LibraryGraph,
+    counts: &BTreeMap<Uuid, usize>,
+    id: Uuid,
+    kind: &str,
+) -> Result<(), EngineError> {
     if counts.get(&id) != Some(&1) {
         return Err(refusal(
             "Part relationship reference is missing or ambiguous",

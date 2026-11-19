@@ -42,8 +42,12 @@ impl NativePartAcquisitionPreview {
                 else {
                     return false;
                 };
-                let mut matches = library
-                    .entries
+                let entries = library
+                    .database
+                    .as_ref()
+                    .map(|database| &database.project_entries)
+                    .unwrap_or(&library.entries);
+                let mut matches = entries
                     .iter()
                     .filter(|entry| entry.kind == kind && entry.id == id);
                 matches

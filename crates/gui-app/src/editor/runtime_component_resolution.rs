@@ -251,31 +251,52 @@ impl Runtime {
                     configuration.begin_footprint_choice(revision, tip)?;
                     configuration.focus = F::ChooseFootprint;
                     configuration.return_scroll_offset = offset;
-                    let acquisition = configuration.footprint_chooser.clone();
-                    self.session.workspace_mut().library.acquisition = acquisition;
+                    let mut acquisition = configuration
+                        .footprint_chooser
+                        .clone()
+                        .ok_or("Footprint chooser unavailable")?;
+                    let parent = configuration.clone();
+                    self.prepare_sql_acquisition(&mut acquisition);
+                    if let Some(sql) = &mut acquisition.sql {
+                        sql.configuration = Some(Box::new(parent));
+                    }
+                    self.session
+                        .workspace_mut()
+                        .library
+                        .configuration
+                        .as_mut()
+                        .unwrap()
+                        .footprint_chooser = Some(acquisition.clone());
+                    self.session.workspace_mut().library.acquisition = Some(acquisition);
                     self.session.workspace_mut().library.scroll_offset = 0;
                     self.session.workspace_mut().library.focus = Some(C::AcquireSearch);
                     self.activate_library(C::AcquireLoad);
                     self.session.workspace_mut().library.focus = Some(C::AcquireSearch);
                 }
                 F::AcceptFootprint => {
+                    if self.begin_sql_footprint_review_if_needed() {
+                        return Ok(());
+                    }
                     let chosen = self
                         .workspace()
                         .library
                         .acquisition
                         .clone()
                         .ok_or("Choose a footprint")?;
-                    let configuration = self
-                        .session
-                        .workspace_mut()
-                        .library
-                        .configuration
-                        .as_mut()
-                        .unwrap();
+                    let mut configuration = self.workspace().library.configuration.clone().unwrap();
                     configuration.footprint_chooser = Some(chosen);
-                    configuration.accept_footprint()?;
+                    if configuration
+                        .footprint_chooser
+                        .as_ref()
+                        .is_some_and(|a| a.sql.is_some())
+                    {
+                        configuration.accept_adopted_sql_footprint(&self.workspace().library)?;
+                    } else {
+                        configuration.accept_footprint()?;
+                    }
                     let picker = configuration.picker.clone();
                     let offset = configuration.return_scroll_offset;
+                    self.session.workspace_mut().library.configuration = Some(configuration);
                     self.session.workspace_mut().library.acquisition = picker;
                     self.session.workspace_mut().library.scroll_offset = offset;
                     self.library_acquisition_work.cancel();

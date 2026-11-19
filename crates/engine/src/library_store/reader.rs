@@ -47,11 +47,14 @@ pub(super) fn read(
     total: usize,
 ) -> Result<Vec<u8>, EngineError> {
     let sql = if table == "records" {
-        "SELECT c.byte_length FROM records r JOIN content c ON c.digest=r.raw_content_digest WHERE r.digest=?1"
+        "SELECT c.byte_length,length(c.bytes) FROM records r JOIN content c ON c.digest=r.raw_content_digest WHERE r.digest=?1"
     } else {
-        "SELECT byte_length FROM content WHERE digest=?1"
+        "SELECT byte_length,length(bytes) FROM content WHERE digest=?1"
     };
-    let len: u64 = conn.query_row(sql, [key], |r| r.get(0))?;
+    let (len, actual): (u64, u64) = conn.query_row(sql, [key], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    if len != actual {
+        return Err(refusal("SQL content length metadata is corrupt"));
+    }
     let len = usize::try_from(len).map_err(|_| refusal("library content length overflow"))?;
     let next = used
         .checked_add(len)
@@ -85,22 +88,14 @@ pub(crate) fn selected(
             "library generation changed; prepare a new selection",
         ));
     }
-    let (catalog, release) = snapshot(
-        &tx,
-        crate::substrate::library_asset_resolver::server_policy()?,
-    )?;
     let limits = crate::substrate::library_asset_resolver::server_policy()?;
-    let closure = crate::library_assets::inspect_closure(
-        roots,
-        &release.assets,
-        crate::library_assets::ClosureLimits {
-            max_nodes: limits.files,
-            max_depth: limits.depth,
-        },
-    )?;
-    if !closure.graph_report().valid {
-        return Err(refusal("selected library graph is invalid"));
-    }
+    let release = super::closure::resolve(&tx, roots, limits)?;
+    let catalog = LibraryDiscovery {
+        schema_version: 1,
+        collection_id: release.manifest.collection_id,
+        profile: crate::library_assets::PROFILE.into(),
+        manifest_ref: release.manifest.fingerprint()?,
+    };
     tx.commit()?;
     Ok((catalog, release))
 }

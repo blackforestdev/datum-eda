@@ -12,7 +12,7 @@ use crate::{
 };
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
-mod projection;
+pub(crate) mod projection;
 
 pub(super) fn retain_content(
     conn: &Connection,
@@ -66,7 +66,11 @@ pub(super) fn retain_record(
     Ok(())
 }
 
-fn retry(conn: &Connection, id: Uuid, value: &Value) -> Result<Option<Value>, EngineError> {
+pub(crate) fn retry(
+    conn: &Connection,
+    id: Uuid,
+    value: &Value,
+) -> Result<Option<Value>, EngineError> {
     let prior: Option<(String, String)> = conn
         .query_row(
             "SELECT request_hash,result FROM library_transactions WHERE transaction_uuid=?1",
@@ -85,7 +89,7 @@ fn retry(conn: &Connection, id: Uuid, value: &Value) -> Result<Option<Value>, En
     Ok(None)
 }
 
-fn request_hash(value: &Value) -> Result<AssetDigest, EngineError> {
+pub(crate) fn request_hash(value: &Value) -> Result<AssetDigest, EngineError> {
     // Stable object ordering while preserving authored payload_json string bytes.
     Ok(AssetDigest::blob(
         crate::ir::serialization::to_json_deterministic(value)?.as_bytes(),

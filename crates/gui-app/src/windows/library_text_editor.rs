@@ -9,6 +9,16 @@ use datum_gui_protocol::library_browser::revision_workflow::{
 
 pub(super) fn pointer_target(runtime: &Runtime, control: &C) -> Option<Target> {
     match control {
+        C::Search => Some(Target::LibraryField(
+            eda_engine::substrate::ObjectId::nil(),
+            0,
+            "library_browser_search",
+        )),
+        C::DatabasePath => Some(Target::LibraryField(
+            eda_engine::substrate::ObjectId::nil(),
+            0,
+            "library_database_path",
+        )),
         C::AcquirePath => Some(Target::LibraryPath),
         C::AcquireSearch => Some(Target::LibrarySearch),
         C::Field(index) => field_target(runtime, *index),
@@ -74,6 +84,18 @@ pub(super) fn target(runtime: &Runtime) -> Option<Target> {
     }
     if let Some(C::Field(index)) = state.library.focus {
         field_target(runtime, index)
+    } else if state.library.focus == Some(C::Search) {
+        Some(Target::LibraryField(
+            eda_engine::substrate::ObjectId::nil(),
+            0,
+            "library_browser_search",
+        ))
+    } else if state.library.focus == Some(C::DatabasePath) {
+        Some(Target::LibraryField(
+            eda_engine::substrate::ObjectId::nil(),
+            0,
+            "library_database_path",
+        ))
     } else {
         None
     }
@@ -115,6 +137,24 @@ pub(super) fn snapshot(runtime: &Runtime, target: Target) -> Option<Snapshot> {
             }
         }
         Target::LibraryField(id, index, key) => {
+            if key == "library_browser_search" {
+                return Some(Snapshot {
+                    text: browser.search.clone(),
+                    editor: browser.search_editor,
+                    editable: !runtime.native_edit.pending()
+                        || runtime.database_search_accepts_text(),
+                });
+            }
+            if key == "library_database_path" {
+                let database = browser.database.as_ref()?;
+                return Some(Snapshot {
+                    text: database.path.clone(),
+                    editor: database.path_editor,
+                    editable: !runtime.native_edit.pending()
+                        && browser.draft.is_none()
+                        && database.dependency_draft.is_none(),
+                });
+            }
             if key == "library_provenance_field" {
                 let review = browser.revision_workflow.as_ref()?;
                 if !review.provenance_edit_available(
@@ -185,6 +225,52 @@ pub(super) fn snapshot(runtime: &Runtime, target: Target) -> Option<Snapshot> {
 }
 
 pub(super) fn store(runtime: &mut Runtime, target: Target, snapshot: Snapshot, changed: bool) {
+    if matches!(target, Target::LibraryField(_, _, "library_browser_search")) {
+        if runtime.native_edit.pending() && !runtime.database_search_accepts_text() {
+            return;
+        }
+        let browser = &mut runtime.session.workspace_mut().library;
+        browser.search = snapshot.text;
+        browser.search_editor = snapshot.editor;
+        if changed {
+            browser.result_offset = 0;
+            runtime.refresh_database_search();
+        }
+        runtime.invalidate_frame();
+        return;
+    }
+    if matches!(target, Target::LibraryField(_, _, "library_database_path")) {
+        if runtime.native_edit.pending()
+            || runtime.workspace().library.draft.is_some()
+            || runtime
+                .workspace()
+                .library
+                .database
+                .as_ref()
+                .is_some_and(|d| d.dependency_draft.is_some())
+        {
+            return;
+        }
+        if let Some(database) = &mut runtime.session.workspace_mut().library.database {
+            database.path = snapshot.text;
+            database.path_editor = snapshot.editor;
+            if changed {
+                database.store_id = None;
+                database.generation = None;
+                database.references.clear();
+                database.loaded_ids.clear();
+                database.result_ids.clear();
+                database.history = None;
+                database.transaction_id = None;
+                database.redo_transaction_id = None;
+            }
+        }
+        if changed {
+            runtime.session.workspace_mut().library.entries.clear();
+        }
+        runtime.invalidate_frame();
+        return;
+    }
     if matches!(
         target,
         Target::LibraryField(_, _, "library_provenance_field")

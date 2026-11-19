@@ -24,4 +24,5 @@ pub(crate) use self::query::{
 };
 
 mod command;
+mod migration;
 mod store_project;

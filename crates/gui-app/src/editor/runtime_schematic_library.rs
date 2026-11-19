@@ -207,7 +207,7 @@ impl Runtime {
         self.acquisition_placement_origin_for(acquisition)
     }
 
-    fn acquisition_placement_origin_for(
+    pub(crate) fn acquisition_placement_origin_for(
         &self,
         acquisition: &datum_gui_protocol::library_browser::acquisition::LibraryAcquisition,
     ) -> Option<PlacementOrigin> {

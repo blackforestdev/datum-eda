@@ -30,6 +30,25 @@ impl LibraryBrowser {
     }
 
     pub(crate) fn common_revision_summary(&self, entry: &LibraryEntry) -> Vec<String> {
+        if let Some(database) = &self.database {
+            return database.references.get(&entry.id).map_or_else(
+                || vec!["Library revision: unavailable".into()],
+                |reference| {
+                    vec![
+                        format!(
+                            "Library revision: {}",
+                            reference["revision_id"].as_str().unwrap_or("Unavailable")
+                        ),
+                        format!(
+                            "Library generation: {}",
+                            database
+                                .generation
+                                .map_or_else(|| "Unavailable".into(), |g| g.to_string())
+                        ),
+                    ]
+                },
+            );
+        }
         let Some(description) = self.current_revision_inspection() else {
             return vec!["Common revision records: unavailable for this snapshot".into()];
         };
@@ -118,6 +137,9 @@ impl LibraryBrowser {
     }
 
     pub(super) fn common_revision_lines(&self, entry: &LibraryEntry) -> Vec<String> {
+        if self.database.is_some() {
+            return self.common_revision_summary(entry);
+        }
         let Some(description) = self.current_revision_inspection() else {
             return vec!["Common revision records: unavailable for this snapshot".into()];
         };

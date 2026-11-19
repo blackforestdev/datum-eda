@@ -718,6 +718,7 @@ Current implementation note: implemented in the current daemon/stdio host.
 
 ### Current Implemented Methods (2026-07-02)
 
+`library.store` (daemon compatibility transport only),
 `apply_component_replacement_policy`,
 `apply_scoped_component_replacement_plan`,
 `apply_scoped_component_replacement_policy`,
@@ -875,6 +876,19 @@ Current implementation note: implemented in the current daemon/stdio host.
 
 These sections preserve per-method compatibility anchors required by drift
 gates. They are not target tool-class definitions.
+
+#### `library.store`
+
+Daemon compatibility transport for the engine-owned native library workspace
+service. Parameters are exactly `{store_path, request, source?}`; unknown outer
+fields refuse. Declared transport origin defaults to `tool`; supported labels
+are exactly `tool`, `assistant` and `manual`. The owned native GUI supplies
+`manual`; the engine refuses direct Tool/Assistant workspace writes. This retains
+the existing native transport trust boundary and adds no authentication claim.
+The transport returns the engine result unchanged, using JSON-RPC `-32602` for
+invalid parameters and `-32060` for an engine refusal. Host resource policy is
+trusted local process configuration, never a request parameter. This method is
+not a new canonical `datum.*` MCP tool or a wire host-policy installer.
 
 #### `open_project`
 

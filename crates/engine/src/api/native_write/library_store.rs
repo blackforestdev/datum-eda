@@ -6,7 +6,7 @@ use super::{
 use crate::{
     error::EngineError,
     library_assets::{
-        AssetDigest, AssetRevisionRef, encode_metadata,
+        AssetDigest, AssetKind, AssetRevisionRef, ClosureLimits, encode_metadata, inspect_closure,
         manifest::{BlobEntry, LibraryDiscovery, ObjectEntry, ObjectKind},
     },
     substrate::{
@@ -59,21 +59,18 @@ pub fn prepare_acquisition(
         request.expected_generation,
         &request.roots,
     )?;
-    let closure = crate::library_assets::inspect_closure(
-        &request.roots,
+    let closure = inspect_closure(
+        &source.manifest.roots,
         &source.assets,
-        crate::library_assets::ClosureLimits {
+        ClosureLimits {
             max_nodes: limits.files,
             max_depth: limits.depth,
         },
     )?;
     let mut manifest = old.manifest().clone();
-    // Candidate heads may move; currently adopted project lock remains exact.
-    for root in &request.roots {
-        manifest.roots.retain(|r| r.asset_id != root.asset_id);
-        manifest.roots.push(root.clone());
-    }
-    manifest.roots.sort();
+    // Reconcile only the candidate basis. Active lock/materialized definitions
+    // and every old immutable object remain independently retained below.
+    manifest.roots = candidate_roots(&old, &closure, &source.manifest.roots, limits)?;
     let mut objects = BTreeMap::new();
     let mut blobs = BTreeMap::new();
     for (reference, asset) in closure.assets() {
@@ -159,44 +156,22 @@ pub fn prepare_acquisition(
     }
     manifest.objects.sort_by(|a, b| a.digest.cmp(&b.digest));
     manifest.blobs.sort_by(|a, b| a.digest.cmp(&b.digest));
-    let mut assets = old
-        .assets()
-        .iter()
-        .map(|(r, a)| (r, a))
-        .collect::<BTreeMap<_, _>>();
-    assets.extend(source.assets.iter());
-    // Resolve combined roots through the same graph owner, not SQL head labels.
-    // Build the combined verifier inventory first; its closure digest is exact refs.
-    let mut refs = std::collections::BTreeSet::new();
-    fn visit(
-        r: &AssetRevisionRef,
-        assets: &BTreeMap<&AssetRevisionRef, &crate::library_assets::VerifiedAsset>,
-        seen: &mut std::collections::BTreeSet<AssetRevisionRef>,
-        depth: usize,
-        max: usize,
-    ) -> Result<(), EngineError> {
-        if seen.contains(r) {
-            return Ok(());
-        }
-        if depth > max {
-            return Err(refusal("acquired dependency depth exceeds policy"));
-        }
-        let asset = assets
-            .get(r)
-            .ok_or_else(|| refusal("acquired dependency is missing"))?;
-        seen.insert(r.clone());
-        for dep in &asset.revision().dependencies {
-            visit(&dep.target, assets, seen, depth + 1, max)?;
-        }
-        Ok(())
+    // Move the already verified inventories; do not duplicate retained payloads
+    // or maintain a separate dependency walker for acquisition.
+    let mut assets = old.into_assets();
+    assets.extend(source.assets);
+    let combined = inspect_closure(
+        &manifest.roots,
+        &assets,
+        ClosureLimits {
+            max_nodes: limits.files,
+            max_depth: limits.depth,
+        },
+    )?;
+    if !combined.graph_report().valid {
+        return Err(refusal("acquired candidate graph is invalid"));
     }
-    for root in &manifest.roots {
-        visit(root, &assets, &mut refs, 0, limits.depth)?;
-    }
-    manifest.closure_digest = AssetDigest::record(
-        crate::library_assets::RecordDomain::Closure,
-        &encode_metadata(&refs.into_iter().collect::<Vec<_>>())?,
-    );
+    manifest.closure_digest = combined.digest().clone();
     // This is a transient project preparation ID, not fabricated asset history.
     manifest.release_id = Uuid::new_v4();
     manifest.publication_record_refs.clear();
@@ -222,6 +197,60 @@ pub fn prepare_acquisition(
         content,
         limits,
     )
+}
+
+fn candidate_roots(
+    previous: &library_asset_resolver::LibraryAssetSnapshot,
+    incoming: &crate::library_assets::AssetClosure<'_>,
+    selected: &[AssetRevisionRef],
+    limits: library_asset_resolver::LibraryAssetLimits,
+) -> Result<Vec<AssetRevisionRef>, EngineError> {
+    let bounds = ClosureLimits {
+        max_nodes: limits.files,
+        max_depth: limits.depth,
+    };
+    let old_basis = inspect_closure(&previous.manifest().roots, previous.assets(), bounds)?;
+    let old_heads = old_basis
+        .assets()
+        .keys()
+        .map(|r| (r.asset_id, r))
+        .collect::<BTreeMap<_, _>>();
+    let imported = incoming
+        .assets()
+        .keys()
+        .map(|r| (r.asset_id, r))
+        .collect::<BTreeMap<_, _>>();
+    let mut roots = selected.to_vec();
+    for root in &previous.manifest().roots {
+        if let Some(replacement) = imported.get(&root.asset_id) {
+            // Preserve an independent root's membership when its exact revision
+            // also occurs inside the explicitly acquired qualified closure.
+            roots.push((**replacement).clone());
+            continue;
+        }
+        let closure = inspect_closure(std::slice::from_ref(root), previous.assets(), bounds)?;
+        let mut conflict = closure.assets().keys().any(|reference| {
+            imported
+                .get(&reference.asset_id)
+                .is_some_and(|selected| *selected != reference)
+        });
+        for asset in closure
+            .assets()
+            .values()
+            .filter(|a| a.revision().kind == AssetKind::PinPadMap)
+        {
+            let owner: Uuid = serde_json::from_value(asset.payload().value()["part"].clone())?;
+            if let (Some(old), Some(new)) = (old_heads.get(&owner), imported.get(&owner)) {
+                conflict |= old != new;
+            }
+        }
+        if !conflict {
+            roots.push(root.clone());
+        }
+    }
+    roots.sort();
+    roots.dedup();
+    Ok(roots)
 }
 
 fn retain_evidence(

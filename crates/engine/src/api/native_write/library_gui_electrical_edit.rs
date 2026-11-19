@@ -1,6 +1,9 @@
 //! Saved electrical edits retain raw siblings while composing supported pin,
 //! anchor, metadata and rectangular-body intent through the canonical writer.
 use super::*;
+#[path = "library_gui_electrical_payload.rs"]
+mod payload;
+pub(crate) use payload::sql as sql_payload;
 #[path = "library_gui_symbol_anchor_designator.rs"]
 mod anchor_designator;
 #[path = "library_gui_symbol_relink_anchor.rs"]
@@ -87,110 +90,14 @@ pub(super) fn build(
     } else {
         None
     };
-    for (key, value) in &request.fields {
-        match (request.kind.as_str(), key.as_str()) {
-            (_, "name") => {
-                let name = value
-                    .as_str()
-                    .filter(|s| !s.trim().is_empty())
-                    .ok_or_else(|| refusal("Library name must be non-empty"))?;
-                object["name"] = json!(name);
-            }
-            ("units", "pins") => {
-                let mut edited = value.clone();
-                if let (Some(before), Some(after)) =
-                    (previous["pins"].as_object(), edited.as_object_mut())
-                {
-                    for (key, raw) in before.iter().filter(|(key, _)| {
-                        key.parse::<Uuid>()
-                            .ok()
-                            .is_some_and(|id| pin_removals.contains(&id))
-                    }) {
-                        if let Some(pending) = after.get(key) {
-                            if without_fields(pending, &["name", "direction", "electrical_type"])
-                                != without_fields(raw, &["name", "direction", "electrical_type"])
-                            {
-                                return Err(refusal(
-                                    "Removed pin still requires its original identity and raw metadata",
-                                ));
-                            }
-                            after.insert(key.clone(), raw.clone());
-                        }
-                    }
-                }
-                validate_pins(&object["pins"], &edited)?;
-                object["pins"] = edited;
-            }
-            ("units", "pin_additions" | "pin_removals" | pin_metadata::KEY) => {} // Compose after metadata.
-            (
-                "symbols",
-                "line_edits" | "line_removals" | "line_additions" | "rect_edits" | "rect_removals"
-                | "graphic_additions" | "text_edits" | "text_removals" | "circle_edits"
-                | "circle_removals" | "arc_edits" | "arc_removals",
-            ) => {}
-            ("symbols", key) if symbol_fields::KEYS.contains(&key) => {}
-            ("symbols", "drawings") => {
-                validate_rectangle(&object["drawings"], value)?;
-                object["drawings"] = value.clone();
-            }
-            (
-                "symbols",
-                "anchor_additions" | "anchor_removals" | "anchor_relinks" | anchor_designator::KEY,
-            ) => {} // Compose after poses.
-            ("symbols", "pin_anchors") => {
-                let mut posed = value.clone();
-                if let (Some(before), Some(after)) =
-                    (previous["pin_anchors"].as_array(), posed.as_array_mut())
-                {
-                    if before.len() == after.len() {
-                        for (old, new) in before.iter().zip(after) {
-                            let removed = old["pin"]
-                                .as_str()
-                                .and_then(|s| s.parse::<Uuid>().ok())
-                                .is_some_and(|id| removals.contains(&id));
-                            // Explicit removal discards only this row's pending pose.
-                            if removed && old.get("pin") == new.get("pin") {
-                                *new = old.clone();
-                            }
-                        }
-                    }
-                }
-                validate_anchors(&object["pin_anchors"], &posed)?;
-                object["pin_anchors"] = posed;
-            }
-            _ => {
-                return Err(refusal("Unsupported saved Unit or Symbol edit"));
-            }
-        }
-    }
-    if graphic_edit {
-        graphics::apply(&request, &previous, &mut object)?;
-    }
-    if field_edit {
-        symbol_fields::apply(&request, &previous, &mut object)?;
-    }
-    if anchor_designator_edit {
-        anchor_designator::apply(&request, &previous, &mut object, &removals)?;
-    }
-    let mut references = HashSet::new();
-    if let Some((unit, raw_unit)) = &anchor_basis {
-        if anchor_relink {
-            references.extend(anchor_relinks::apply(
-                &request,
-                &previous,
-                &mut object,
-                &removals,
-                raw_unit,
-            )?);
-        }
-        references.extend(edit_anchors(
-            &request,
-            &mut object,
-            &removals,
-            *unit,
-            raw_unit,
-        )?);
-    }
+    let mut references = payload::apply(
+        &request,
+        &previous,
+        &mut object,
+        &removals,
+        &pin_removals,
+        anchor_basis.as_ref(),
+    )?;
     if pin_metadata_edit {
         pin_metadata::apply(context, &request, &previous, &mut object, &pin_removals)?;
     }
@@ -382,6 +289,26 @@ fn add_pins(
     request: &LibraryDefinitionRequest,
     object: &mut Value,
 ) -> Result<(), EngineError> {
+    let owner = &model.objects[&request.object_id];
+    add_pins_qualified(
+        request,
+        object,
+        |id| {
+            model
+                .objects
+                .get(&id)
+                .is_some_and(|pin| pin.source_shard_id == owner.source_shard_id)
+        },
+        |id| Ok(model.objects.contains_key(&id)),
+    )
+}
+
+fn add_pins_qualified(
+    request: &LibraryDefinitionRequest,
+    object: &mut Value,
+    mut owned: impl FnMut(Uuid) -> bool,
+    mut occupied: impl FnMut(Uuid) -> Result<bool, EngineError>,
+) -> Result<(), EngineError> {
     let original = object["pins"]
         .as_object()
         .ok_or_else(|| refusal("Unit pins are unavailable"))?;
@@ -391,13 +318,7 @@ fn add_pins(
             .parse()
             .map_err(|_| refusal("Saved logical pin identity is invalid"))?;
         let pin: crate::pool::Pin = serde_json::from_value(value.clone())?;
-        if id.is_nil()
-            || pin.uuid != id
-            || !identities.insert(id)
-            || model.objects.get(&id).is_none_or(|p| {
-                p.source_shard_id != model.objects[&request.object_id].source_shard_id
-            })
-        {
+        if id.is_nil() || pin.uuid != id || !identities.insert(id) || !owned(id) {
             return Err(refusal(
                 "Saved logical pin membership is missing or ambiguous",
             ));
@@ -411,7 +332,7 @@ fn add_pins(
         let id: Uuid = key
             .parse()
             .map_err(|_| refusal("New pin identity is invalid"))?;
-        if id.is_nil() || !identities.insert(id) || model.objects.contains_key(&id) {
+        if id.is_nil() || !identities.insert(id) || occupied(id)? {
             return Err(refusal("New pin requires a fresh unowned identity"));
         }
     }

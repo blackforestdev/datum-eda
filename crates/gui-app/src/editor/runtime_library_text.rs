@@ -35,43 +35,31 @@ pub(super) fn focus_acquisition_search(
 }
 
 pub(super) fn apply(browser: &mut LibraryBrowser, key: &Key) -> bool {
-    let text = match key {
-        Key::Character(text) => Some(text.as_str()),
-        Key::Named(NamedKey::Backspace) => None,
+    // Browser search is handled only by the shared text controller.
+    if browser.focus == Some(C::Search) {
+        return false;
+    }
+    match key {
+        Key::Character(_) | Key::Named(NamedKey::Backspace) => {}
         Key::Named(NamedKey::Space) => {
-            let text_focus = match browser.focus {
-                Some(C::Search) => true,
-                Some(C::Field(_)) => browser
+            if !matches!(browser.focus, Some(C::Field(_)))
+                || !browser
                     .draft
                     .as_ref()
-                    .is_some_and(|d| !d.fields[d.focused].selector),
-                _ => false,
-            };
-            if !text_focus {
+                    .is_some_and(|d| !d.fields[d.focused].selector)
+            {
                 return false;
             }
-            Some(" ")
         }
         _ => return false,
-    };
-    match browser.focus {
-        Some(C::Search) => {
-            if let Some(text) = text {
-                browser.search.push_str(text);
-            } else {
-                browser.search.pop();
-            }
-            browser.result_offset = 0;
-        }
-        Some(C::Field(_)) => {
-            return browser
-                .draft
-                .as_ref()
-                .is_some_and(|d| d.fields[d.focused].selector);
-        }
-        _ => {}
     }
-    true
+    match browser.focus {
+        Some(C::Field(_)) => browser
+            .draft
+            .as_ref()
+            .is_some_and(|d| d.fields[d.focused].selector),
+        _ => true,
+    }
 }
 
 #[cfg(test)]
@@ -111,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn library_search_keeps_named_space_and_leaves_free_fields_to_shared_editor() {
+    fn free_fields_and_search_leave_text_to_shared_editor() {
         let mut browser = LibraryBrowser::default();
         browser.draft =
             Some(LibraryDraft::begin(&browser, None, "units", "revision".into(), None).unwrap());
@@ -128,10 +116,10 @@ mod tests {
             Key::Named(NamedKey::Space),
             Key::Character("Logic".into()),
         ] {
-            assert!(apply(&mut browser, &key));
+            assert!(!apply(&mut browser, &key));
         }
-        assert_eq!(browser.search, "Manual Logic");
-        assert_eq!(browser.result_offset, 0);
+        assert_eq!(browser.search, "");
+        assert_eq!(browser.result_offset, 8);
         let draft = browser.draft.as_mut().unwrap();
         draft.focused = draft
             .fields

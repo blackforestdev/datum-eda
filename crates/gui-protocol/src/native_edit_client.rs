@@ -20,6 +20,8 @@ pub mod board_rule;
 #[path = "native_library_client.rs"]
 mod library;
 pub use library::NativeLibraryEdit;
+#[path = "native_library_store_client.rs"]
+mod library_store;
 #[path = "native_proposal_client.rs"]
 mod proposal;
 

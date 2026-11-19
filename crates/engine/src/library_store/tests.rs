@@ -10,12 +10,16 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-struct Fixture {
-    root: PathBuf,
-    db: PathBuf,
-    store: Uuid,
-    asset: AssetRevisionRef,
-    payload: Vec<u8>,
+pub(super) fn request(path: &Path, value: Value) -> Result<Value, EngineError> {
+    request_with_source(path, value, crate::substrate::CommitSource::Test)
+}
+
+pub(super) struct Fixture {
+    pub(super) root: PathBuf,
+    pub(super) db: PathBuf,
+    pub(super) store: Uuid,
+    pub(super) asset: AssetRevisionRef,
+    pub(super) payload: Vec<u8>,
 }
 impl Drop for Fixture {
     fn drop(&mut self) {
@@ -23,7 +27,11 @@ impl Drop for Fixture {
     }
 }
 
-fn fixture() -> Fixture {
+pub(super) fn fixture() -> Fixture {
+    fixture_schema(2)
+}
+
+pub(super) fn fixture_schema(version: u32) -> Fixture {
     configure_server_policy(LibraryAssetLimits {
         metadata_bytes: 1_000_000,
         blob_bytes: 1_000_000,
@@ -139,7 +147,7 @@ fn fixture() -> Fixture {
     .unwrap();
     let db = root.join("library.sqlite");
     let store = Uuid::new_v4();
-    request(&db,json!({"action":"initialize","request_id":Uuid::new_v4(),"store_id":store,"collection_id":Uuid::new_v4()})).unwrap();
+    request(&db,json!({"action":"initialize","request_id":Uuid::new_v4(),"store_id":store,"collection_id":Uuid::new_v4(),"schema_version":version})).unwrap();
     request(&db,json!({"action":"import","request_id":Uuid::new_v4(),"store_id":store,"expected_generation":0,"candidate":candidate})).unwrap();
     Fixture {
         root,
@@ -148,6 +156,351 @@ fn fixture() -> Fixture {
         asset,
         payload,
     }
+}
+
+#[test]
+fn selected_sql_reads_do_not_touch_unrelated_corrupt_or_oversize_payloads() {
+    let f = fixture();
+    let other = fixture();
+    request(&f.db,json!({"action":"import","request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":1,"candidate":other.root.join("candidate")})).unwrap();
+    let conn = open(&f.db, f.store, true).unwrap();
+    conn.execute(
+        "UPDATE content SET byte_length=1000001,bytes=zeroblob(1000001) WHERE digest=?1",
+        [AssetDigest::blob(&other.payload).as_str()],
+    )
+    .unwrap();
+    drop(conn);
+    let first = request(
+        &f.db,
+        json!({"action":"get","store_id":f.store,"asset":f.asset}),
+    )
+    .unwrap();
+    assert_eq!(
+        first["payload_json"].as_str().unwrap().as_bytes(),
+        f.payload
+    );
+    let resolved = request(
+        &f.db,
+        json!({"action":"resolve","store_id":f.store,"expected_generation":2,"roots":[f.asset]}),
+    )
+    .unwrap();
+    assert_eq!(resolved["assets"].as_array().unwrap().len(), 1);
+    assert_eq!(resolved["assets"][0]["asset"], json!(f.asset));
+    assert!(
+        request(
+            &f.db,
+            json!({"action":"get","store_id":f.store,"asset":other.asset})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn owned_pin_occupancy_follows_current_heads_and_survives_schema_upgrade() {
+    for version in [1, 2] {
+        let f = fixture_schema(version);
+        let pin = Uuid::new_v4();
+        let mut payload: Value = serde_json::from_slice(&f.payload).unwrap();
+        payload["pins"][pin.to_string()] = json!({"uuid":pin,"name":"1",
+            "direction":"Passive","swap_group":0,"alternates":[]});
+        let edited = request(
+            &f.db,
+            json!({"action":"revise",
+            "request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":1,
+            "base":f.asset,"payload_json":payload.to_string(),
+            "actor":"designer","purpose":"Add logical pin"}),
+        )
+        .unwrap();
+        if version == 1 {
+            request(
+                &f.db,
+                json!({"action":"upgrade","request_id":Uuid::new_v4(),
+                "store_id":f.store,"expected_generation":2}),
+            )
+            .unwrap();
+        }
+        let conn = open(&f.db, f.store, false).unwrap();
+        assert!(v2::identity_occupied(&conn, f.asset.asset_id).unwrap());
+        assert!(v2::identity_occupied(&conn, pin).unwrap());
+        assert!(!v2::identity_occupied(&conn, Uuid::new_v4()).unwrap());
+        drop(conn);
+        request(
+            &f.db,
+            json!({"action":"undo","request_id":Uuid::new_v4(),
+            "store_id":f.store,"expected_generation":2,
+            "transaction_id":edited["transaction_id"]}),
+        )
+        .unwrap();
+        let conn = open(&f.db, f.store, false).unwrap();
+        assert!(!v2::identity_occupied(&conn, pin).unwrap());
+    }
+}
+
+#[test]
+fn history_keeps_recorded_change_metadata_without_reading_geometry_and_rejects_misbound_provenance()
+{
+    let f = fixture();
+    let mut payload: Value = serde_json::from_slice(&f.payload).unwrap();
+    payload["name"] = json!("Recorded successor");
+    let result = request(
+        &f.db,
+        json!({"action":"revise","request_id":Uuid::new_v4(),
+        "store_id":f.store,"expected_generation":1,"base":f.asset,
+        "payload_json":payload.to_string(),"actor":"designer",
+        "purpose":"Preserve recorded author intent"}),
+    )
+    .unwrap();
+    let selected: AssetRevisionRef =
+        serde_json::from_value(result["changed_assets"][0].clone()).unwrap();
+    let conn = open(&f.db, f.store, true).unwrap();
+    let digest: String = conn
+        .query_row(
+            "SELECT payload_digest FROM revisions WHERE revision_digest=?1",
+            [selected.revision_id.as_str()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    conn.execute(
+        "UPDATE content SET bytes=zeroblob(2000000),byte_length=2000000 WHERE digest=?1",
+        [digest],
+    )
+    .unwrap();
+    let history = request(
+        &f.db,
+        json!({"action":"history","store_id":f.store,
+        "asset_id":f.asset.asset_id,"offset":0,"limit":20}),
+    )
+    .unwrap();
+    let entry = history["revisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["revision_id"] == json!(selected.revision_id))
+        .unwrap();
+    assert_eq!(entry["purpose"], "Preserve recorded author intent");
+    assert_eq!(entry["actor"], "designer");
+    assert_eq!(entry["parents"], json!([f.asset]));
+    assert!(
+        request(
+            &f.db,
+            json!({"action":"get","store_id":f.store,"asset":selected})
+        )
+        .is_err()
+    );
+    // Both provenance records remain individually valid; substituting the old
+    // one must still fail the selected revision's immutable metadata binding.
+    let old_provenance: String = conn
+        .query_row(
+            "SELECT provenance_digest FROM revisions WHERE revision_digest=?1",
+            [f.asset.revision_id.as_str()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    conn.execute(
+        "UPDATE revisions SET provenance_digest=?1 WHERE revision_digest=?2",
+        rusqlite::params![old_provenance, selected.revision_id.as_str()],
+    )
+    .unwrap();
+    assert!(
+        request(
+            &f.db,
+            json!({"action":"history","store_id":f.store,
+        "asset_id":f.asset.asset_id,"offset":0,"limit":20})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn durable_cursor_supports_two_edits_two_undos_and_redos_after_reopen() {
+    let f = fixture();
+    let mut value: Value = serde_json::from_slice(&f.payload).unwrap();
+    let mut base = f.asset.clone();
+    let mut edits = Vec::new();
+    for (generation, name) in [(1, "First correction"), (2, "Second correction")] {
+        value["name"] = json!(name);
+        let result=request(&f.db,json!({"action":"revise","request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":generation,"base":base,"payload_json":serde_json::to_string(&value).unwrap(),"actor":"designer","purpose":name})).unwrap();
+        base = serde_json::from_value(result["changed_assets"][0].clone()).unwrap();
+        edits.push(result["transaction_id"].clone());
+    }
+    for (generation, target, next) in [(3, &edits[1], Some(&edits[0])), (4, &edits[0], None)] {
+        let result=request(&f.db,json!({"action":"undo","request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":generation,"transaction_id":target})).unwrap();
+        assert_eq!(result["redo_transaction_id"], *target);
+        if let Some(next) = next {
+            assert_eq!(result["undo_transaction_id"], *next);
+        }
+    }
+    let reopened = request(&f.db, json!({"action":"describe"})).unwrap();
+    assert_eq!(reopened["redo_transaction_id"], edits[0]);
+    assert_eq!(
+        request(
+            &f.db,
+            json!({"action":"get","store_id":f.store,"asset":f.asset})
+        )
+        .unwrap()["payload_json"]
+            .as_str()
+            .unwrap()
+            .as_bytes(),
+        f.payload
+    );
+    for (generation, target) in [(5, &edits[0]), (6, &edits[1])] {
+        request(&f.db,json!({"action":"redo","request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":generation,"transaction_id":target})).unwrap();
+    }
+    let reopened = request(&f.db, json!({"action":"describe"})).unwrap();
+    assert_eq!(reopened["undo_transaction_id"], edits[1]);
+    assert!(reopened["redo_transaction_id"].is_null());
+    let value: Value = serde_json::from_str(
+        request(
+            &f.db,
+            json!({"action":"get","store_id":f.store,"asset":base}),
+        )
+        .unwrap()["payload_json"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(value["name"], "Second correction");
+}
+
+#[test]
+fn explicit_schema_upgrade_preserves_legacy_bytes_and_navigable_history() {
+    let f = fixture_schema(1);
+    let conn = open(&f.db, f.store, false).unwrap();
+    let before: Vec<(String, Vec<u8>)> = conn
+        .prepare("SELECT digest,bytes FROM content ORDER BY digest")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    drop(conn);
+    assert_eq!(
+        request(&f.db, json!({"action":"describe"})).unwrap()["schema_version"],
+        1
+    );
+    request(&f.db,json!({"action":"upgrade","request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":1})).unwrap();
+    let after = request(&f.db, json!({"action":"describe"})).unwrap();
+    assert_eq!(after["schema_version"], 2);
+    assert_eq!(after["generation"], 1);
+    assert_eq!(after["store_id"], json!(f.store));
+    let conn = open(&f.db, f.store, false).unwrap();
+    let bytes: Vec<(String, Vec<u8>)> = conn
+        .prepare("SELECT digest,bytes FROM content ORDER BY digest")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(before, bytes);
+    drop(conn);
+    request(&f.db,json!({"action":"undo","request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":1,"transaction_id":after["undo_transaction_id"]})).unwrap();
+    assert_eq!(
+        request(&f.db, json!({"action":"inspect","store_id":f.store})).unwrap()["active_assets"],
+        0
+    );
+    assert_eq!(
+        request(
+            &f.db,
+            json!({"action":"get","store_id":f.store,"asset":f.asset})
+        )
+        .unwrap()["payload_json"]
+            .as_str()
+            .unwrap()
+            .as_bytes(),
+        f.payload
+    );
+}
+
+#[test]
+fn importing_a_shared_dependency_preserves_its_existing_root_membership() {
+    use crate::library_assets::{Dependency, RecordDomain};
+    let f = fixture();
+    let candidate = f.root.join("candidate");
+    let discovery: LibraryDiscovery = crate::library_assets::decode_metadata(
+        &std::fs::read(candidate.join("library.json")).unwrap(),
+        1_000_000,
+    )
+    .unwrap();
+    let mut manifest: LibraryReleaseManifest = crate::library_assets::decode_metadata(
+        &std::fs::read(candidate.join(format!(
+            "objects/sha256/{}.json",
+            discovery.manifest_ref.hex()
+        )))
+        .unwrap(),
+        1_000_000,
+    )
+    .unwrap();
+    let unit_bytes =
+        std::fs::read(candidate.join(format!("objects/sha256/{}.json", f.asset.revision_id.hex())))
+            .unwrap();
+    let unit: AssetRevision =
+        crate::library_assets::decode_metadata(&unit_bytes, 1_000_000).unwrap();
+    let id = Uuid::new_v4();
+    let payload=format!("{}\n",serde_json::to_string(&json!({"schema_version":1,"uuid":id,"name":"Shared Unit Symbol","unit":f.asset.asset_id})).unwrap()).into_bytes();
+    let revision = AssetRevision {
+        schema_version: 1,
+        asset_id: id,
+        kind: AssetKind::Symbol,
+        payload_schema_version: 1,
+        payload_ref: AssetDigest::blob(&payload),
+        parents: vec![],
+        dependencies: vec![Dependency {
+            role: "unit".into(),
+            payload_path: vec!["unit".into()],
+            target: f.asset.clone(),
+        }],
+        provenance_ref: unit.provenance_ref,
+        extensions: None,
+    };
+    let symbol = revision.reference().unwrap();
+    std::fs::write(
+        candidate.join(format!("blobs/sha256/{}", revision.payload_ref.hex())),
+        &payload,
+    )
+    .unwrap();
+    std::fs::write(
+        candidate.join(format!("objects/sha256/{}.json", symbol.revision_id.hex())),
+        encode_metadata(&revision).unwrap(),
+    )
+    .unwrap();
+    manifest.objects.push(ObjectEntry {
+        digest: symbol.revision_id.clone(),
+        kind: ObjectKind::AssetRevision,
+    });
+    manifest.objects.sort_by(|a, b| a.digest.cmp(&b.digest));
+    manifest.blobs.push(BlobEntry {
+        digest: revision.payload_ref,
+        byte_length: payload.len() as u64,
+        media_type: "application/json".into(),
+    });
+    manifest.blobs.sort_by(|a, b| a.digest.cmp(&b.digest));
+    manifest.roots = vec![symbol.clone()];
+    manifest.release_id = Uuid::new_v4();
+    let mut closure = vec![f.asset.clone(), symbol.clone()];
+    closure.sort();
+    manifest.closure_digest =
+        AssetDigest::record(RecordDomain::Closure, &encode_metadata(&closure).unwrap());
+    let digest = manifest.fingerprint().unwrap();
+    std::fs::write(
+        candidate.join(format!("objects/sha256/{}.json", digest.hex())),
+        encode_metadata(&manifest).unwrap(),
+    )
+    .unwrap();
+    let discovery = LibraryDiscovery {
+        manifest_ref: digest,
+        ..discovery
+    };
+    std::fs::write(
+        candidate.join("library.json"),
+        encode_metadata(&discovery).unwrap(),
+    )
+    .unwrap();
+    request(&f.db,json!({"action":"import","request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":1,"candidate":candidate})).unwrap();
+    let inspected = request(&f.db, json!({"action":"inspect","store_id":f.store})).unwrap();
+    let roots = inspected["roots"].as_array().unwrap();
+    assert!(roots.contains(&json!(f.asset)));
+    assert!(roots.contains(&json!(symbol)));
+    assert_eq!(roots.len(), 2);
 }
 
 #[test]
@@ -323,3 +676,6 @@ fn incomplete_search_projection_refuses_instead_of_hiding_assets() {
         .is_err()
     );
 }
+
+#[path = "acquisition_tests.rs"]
+mod acquisition;

@@ -7,7 +7,7 @@ use crate::error::EngineError;
 /// A content identity, never an authenticity, approval or rights assertion.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(transparent)]
-pub(crate) struct AssetDigest(String);
+pub struct AssetDigest(String);
 
 impl AssetDigest {
     pub(crate) fn parse(value: String) -> Result<Self, EngineError> {

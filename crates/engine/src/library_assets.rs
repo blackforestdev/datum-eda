@@ -23,7 +23,8 @@ pub(crate) use codec::{decode_metadata, encode_metadata};
 pub(crate) use digest::{AssetDigest, RecordDomain};
 pub(crate) use projection::{LocalCounters, VerifiedPayload, verify_native_snapshot};
 pub(crate) use provenance::{Actor, AssetProvenance, Evidence, OriginKind, Rights};
-pub(crate) use records::{AssetKind, AssetRevision, AssetRevisionRef, Dependency, PROFILE};
+pub use records::AssetRevisionRef;
+pub(crate) use records::{AssetKind, AssetRevision, Dependency, PROFILE};
 pub(crate) use slots::slots as payload_reference_slots;
 
 use crate::error::EngineError;

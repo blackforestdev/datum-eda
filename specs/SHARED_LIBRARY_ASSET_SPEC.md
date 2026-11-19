@@ -537,6 +537,7 @@ Save/reopen and offline reproduction. Fixed done statement, real-data proof and
 independent review precede expansion. This list proposes a slice; it does not
 select a milestone or authorize runtime work.
 
+<!-- REQ:LIBRARY-CORE-MIGRATION:SQL-M02 -->
 SL-064: Full current-library migration remains required implementation scope.
 The initial family is a proving slice, never completion of migration. Account for
 all native/user/legacy catalog classes, unavailable/refused entries, dependencies,
@@ -544,7 +545,27 @@ models, mappings and unmanaged bindings. Preserve exact engineering meaning,
 identity and unknown fields; classify actual unsupported coverage rather than
 silently dropping data. Section 9.I fixes restart, cutover, recovery and completion.
 
+<!-- EVIDENCE:LIBRARY-CORE-MIGRATION:SQL-M02 -->
+Full-current-source migration evidence under `b3av`: the shipped native bundle and
+installed footprints account for all 37,999 entries: 20,649 staged and 17,350
+explicitly refused by existing coverage. Publication contains 97,405 exact assets;
+a separate managed-project store contains its 12 assets and retained history.
+Source-bound reports and read-only accounting in
+`.datum/scratch/library-sql-core-migration/` preserve native unknown values, raw
+sources, identities, mappings, history and unchanged originals. The coherent
+restored catalog matches all 30 tables and rows; its complete SQLite body is
+byte-identical, with only the normal header schema-cookie increment. Completed-job
+resume and a fresh migration's existing-checkpoint refusal preserve the published
+store. The full
+run retains `source-pins-5.json` provenance. The sole subsequent migration-member
+index change is bound to `source-pins-6.json`, a matching release trio and a fresh
+12-asset managed migration; its recorded query plan uses the index. These are
+bounded migration/restoration results, not native GUI workflow, converter geometry,
+standards, human-observation or resource-performance qualification. Separate
+SQL-M03 workflow evidence follows below; it does not relabel this migration cohort.
+
 <!-- REQ:LIBRARY-CORE-PROOF:SQL-C01 -->
+<!-- REQ:LIBRARY-CORE-MIGRATION:SQL-M03 -->
 SL-065: The committed core rollout is (1) a bounded real-workflow proving slice,
 then (2) full current-library migration and integration through existing designer
 workflows. Both use the persistent native SQLite store and existing project
@@ -554,6 +575,38 @@ Preserve supported symbol/footprint authoring, component selection, exact
 revisions, history, inspection/exchange and offline behavior. Disputed UI is not
 an architectural prerequisite. Current raw payloads/kinds can migrate without
 conversion to every new geometry/process payload in section 9.J.
+
+<!-- EVIDENCE:LIBRARY-CORE-MIGRATION:SQL-M03 -->
+The `b3av` ordinary-workflow implementation has actual source-bound native proof
+in [the consolidated delivery review](../docs/reviews/library-sql-core-migration.json).
+The normal SQL Library Editor searched and inspected the migrated catalog, created
+and revised a Symbol from a named Unit, created a Footprint from named Package and
+Padstack definitions, and preserved library Undo/Redo across cold reopen. Shared
+text editing, truthful unavailable/source captions and exact revision identity
+were checked in the presented native application, with independent review.
+
+The real two-resistor Project explicitly retained both SQL Part candidates without
+changing its native pool or active lock, then separately previewed, cancelled and
+applied the exact shared Padstack revision. Both affected PCB placements were shown
+before Apply. Project Undo/Redo restored the intended 1,225,000/1,025,000 nm widths;
+Save/cold reopen, component-first SQL selection, Footprint choice and placement
+Cancel used the same retained engineering basis. Independent file/journal review
+preserved all original content, asset/binding/placement/pad/net/mapping identities,
+other geometry/process fields and complete history. Acquisition reconciles only
+the candidate root basis against the selected qualified closure; old immutable
+records and the active Project lock remain exact until deliberate adoption.
+
+With the owned SQL working copies and migration-source copy unavailable and no
+network routes, cold native open and normal CLI check run/list/show succeeded.
+The current DRC still reports the three existing `connectivity_unconnected_pin`
+errors. The standard BOM/PNP/drill artifact request correctly refused the release
+check gate before creating output; the artifact list remained empty. This is
+verified check/output safety behavior, not generated-output or clean-DRC proof.
+All source paths were restored exactly. No owner live library/configuration
+cutover, converter qualification, standards/global resource qualification, literal
+human observation, Project SQL/V3 or simultaneous-revision extension is inferred.
+The source/proof and subsequent availability disposition retain their own exact
+cohorts and landing state; the conditional assessments below remain unselected.
 
 SL-066: Project-local SQLite retention is conditional. After the core baseline,
 assess a concrete limitation of existing project-owned retained records/blobs,
@@ -689,9 +742,9 @@ A future geometry/model convergence is a separately reviewable engineering chang
 
 A1. A native shared library is a SQLite store containing its authored engineering payloads, immutable revisions, relationship records, history and searchable projections. A file index over external authoritative JSON is not a conforming target. JSON payloads and portable exchange remain supported; the database transaction is the persistence boundary for library edits. The resolver-owned DesignModel and canonical typed mutation route remain semantic authority.
 
-A2. Store schema V1 identifies itself with SQLite application_id `0x44544c42` (ASCII DTLB), user_version `1` and a store_metadata row with stable store UUID, role `workspace|installed|project_retention`, schema version and active supported encoding profiles. Reusing a legacy PoolIndex file as a native library without explicit conversion refuses. Foreign-key enforcement is enabled and verified on every connection. Use parameter binding and validated read/write APIs; user expressions are not executable SQL. Installed stores open read-only; edits create revisions in a writable workspace without changing portable asset identity.
+A2. Native SQLite stores identify themselves with application_id `0x44544c42` (ASCII DTLB) and a store_metadata row with stable store UUID, role, schema version and active supported encoding profiles. The current core library implementation uses store schema/user_version `2` for normalized exact revisions, dependencies, heads and durable library history. Existing schema `1` stores require an explicit upgrade before schema-2 authoring; the upgrade preserves store UUID, immutable content, retained history and coherent backup. Library roles are `workspace|installed`; SQL `project_retention` remains part of the separately conditional project-retention extension. Reusing a legacy PoolIndex file as a native library without explicit conversion refuses. Foreign-key enforcement is enabled and verified on every connection. Use parameter binding and validated read/write APIs; user expressions are not executable SQL. Installed stores open read-only; edits create revisions in a writable workspace without changing portable asset identity.
 
-A3. Database schema version, portable envelope version, domain payload version, generation algorithm version and project manifest version are separate. Core Store V1 supports portable profile `datum-library-json-v1` without rewriting sealed bytes; new core revisions of current supported payloads use that profile. `datum-library-json-v2` is a separately declared capability for the new payload/extension contracts, not a compulsory core conversion. V2 retains SL-016 exact payload and canonical metadata rules, with domain-separated metadata prefixes `datum.library.<type>.v2\n`; new metadata fields/kinds require declared V2. A V1 record retains its V1 prefix/digest even inside a V2 collection. Inventory identifies record type/profile/version so hashes are never interpreted under another profile. Exact metadata/blob bytes are retained and exported unchanged.
+A3. Database schema version, portable envelope version, domain payload version, generation algorithm version and project manifest version are separate. Core library store schemas 1 and 2 support portable profile `datum-library-json-v1` without rewriting sealed bytes; new core revisions of current supported payloads use that profile. `datum-library-json-v2` is a separately declared capability for the new payload/extension contracts, not a compulsory core conversion. V2 retains SL-016 exact payload and canonical metadata rules, with domain-separated metadata prefixes `datum.library.<type>.v2\n`; new metadata fields/kinds require declared V2. A V1 record retains its V1 prefix/digest even inside a V2 collection. Inventory identifies record type/profile/version so hashes are never interpreted under another profile. Exact metadata/blob bytes are retained and exported unchanged.
 
 A4. Project manifest target V3 declares `library_store:{path:"library/library.sqlite", store_uuid:UUID, schema_version:1, profile:"datum-library-json-v2", binding_schema_version:2}`. This declaration is authored format metadata, not a bare existence check. Existing manifest V1/V2, V1 exchange, BoardRoot profiles and legacy locks remain read-compatible under their original rules; opening/saving does not adopt V3. Unsupported readers refuse before any write. V3 adoption is a separate explicit forward-only format transaction with a coherent baseline and recovery proof. It changes neither placed engineering geometry nor library revision selection by itself.
 
@@ -763,7 +816,11 @@ D4. V1/V2 legacy one-active-revision rules remain enforced until V3 adoption. A 
 
 ### 9.E. Engine read/write and editor contracts
 
+<!-- REQ:LIBRARY-CORE-MIGRATION:SQL-M01 -->
 Reads expose paged SearchAssets, GetAssetRevision, ResolveClosure, GetWhereUsed, CompareRevisions, PreparePreview and ResolvePlacedSnapshot semantics through the existing lean query surface. Requests include source/store identity and exact subject/generation; results identify completeness, capability and current generation. Search can read indexed metadata without geometry; explicit fetch is bounded. No new verb per shape is necessary.
+
+<!-- EVIDENCE:LIBRARY-CORE-MIGRATION:SQL-M01 -->
+Implementation checkpoint for the core migration: selected exact closures and affected-user reads use library schema 2, while metadata and history remain paged and generation-qualified. Independent source review covers the frozen original 19-path cohort and the subsequent catalog-root preservation correction (`.datum/scratch/library-sql-core-migration/M01-QA-REVIEW-v1.json` and `M01-QA-REVIEW-fix1.json`). All ten storage cases, including the root-preservation regression, passed in `engine-library-tests-3.log` in that directory on the later integrated source cohort. That mixed batch recorded 283 passes, two failures and three ignored cases; it was not a whole-batch pass. This checkpoint records that bounded read/storage evidence only. Subsequent independent review identified omitted non-default PinPadMap contextual users in edit planning. The correction adds bounded current-head-qualified contextual relationships without a forward dependency cycle. Independent review bound the correction to `source-pins-1.json`; `engine-store-tests-7.log` recorded 41 passes and no failures, including compatible edits and specific form/raw refusal controls for the non-default map. The affected-user correction is accepted for this storage step. The prior selected-read, paging and history evidence retains its original scope; primitive creation admission and full workflow integration remain separate work. Full migration and native workflow evidence are recorded in their respective completion steps; this storage checkpoint makes no resource qualification claim.
 
 Writes use existing prepare/propose/commit semantics with scope `library_workspace|project`. Each command has request/idempotency UUID, expected store/project generation, exact subject refs and preconditions. Semantic intents include CreateAsset, EditOwnedFeature, ReviseSharedDefinition, DeriveAsset, SetPhysicalChoice, PrepareAdoption, AcceptAdoption and AdoptProjectLibraryFormat. Editing through native GUI/CLI/automation reaches the same validator/transaction; no SQL editor private writer. Automated-proposal/review boundaries remain unchanged.
 

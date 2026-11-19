@@ -78,7 +78,19 @@ pub fn set_part_default_pin_pad_map_spec(
     map_id: Uuid,
 ) -> Result<PoolLibraryOperationSpec, EngineError> {
     let relative_path = pool_library_relative_path(pool_path, "parts", part_id);
-    let mut object = pool_library_object_payload(model, &relative_path, part_id)?;
+    let object = pool_library_object_payload(model, &relative_path, part_id)?;
+    let object = part_default_payload(object, part_id, map_id)?;
+    Ok(PoolLibraryOperationSpec::Set {
+        target: PoolLibraryObjectTarget::at_relative_path(part_id, "parts", relative_path),
+        object,
+    })
+}
+
+pub(crate) fn part_default_payload(
+    mut object: serde_json::Value,
+    part_id: Uuid,
+    map_id: Uuid,
+) -> Result<serde_json::Value, EngineError> {
     object
         .as_object_mut()
         .ok_or_else(|| EngineError::Validation(format!("part {part_id} payload is not an object")))?
@@ -86,10 +98,7 @@ pub fn set_part_default_pin_pad_map_spec(
             "default_pin_pad_map".to_string(),
             serde_json::Value::String(map_id.to_string()),
         );
-    Ok(PoolLibraryOperationSpec::Set {
-        target: PoolLibraryObjectTarget::at_relative_path(part_id, "parts", relative_path),
-        object,
-    })
+    Ok(object)
 }
 
 fn validation(message: String) -> EngineError {
@@ -190,17 +199,28 @@ pub fn validate_pin_pad_map_payload(
     footprint_id: Option<Uuid>,
     mappings: &[PinPadMapMapping],
 ) -> Result<(), EngineError> {
+    validate_pin_pad_map_with_source(part_id, footprint_id, mappings, |id, kind| {
+        materialized_pool_object(model, id, kind)
+    })
+}
+
+pub(crate) fn validate_pin_pad_map_with_source(
+    part_id: Uuid,
+    footprint_id: Option<Uuid>,
+    mappings: &[PinPadMapMapping],
+    mut read: impl FnMut(Uuid, &str) -> Result<serde_json::Value, EngineError>,
+) -> Result<(), EngineError> {
     if mappings.is_empty() {
         return Err(validation(
             "PinPadMap requires at least one mapping".to_string(),
         ));
     }
-    let part = materialized_pool_object(model, part_id, "parts")?;
+    let part = read(part_id, "parts")?;
     let entity_id = uuid_field(&part, "entity", "part")?;
     let package_id = uuid_field(&part, "package", "part")?;
-    let entity = materialized_pool_object(model, entity_id, "entities")?;
+    let entity = read(entity_id, "entities")?;
     let valid_pads = if let Some(footprint_id) = footprint_id {
-        let footprint = materialized_pool_object(model, footprint_id, "footprints")?;
+        let footprint = read(footprint_id, "footprints")?;
         let footprint_package_id = uuid_field(&footprint, "package", "footprint")?;
         if footprint_package_id != package_id {
             return Err(validation(format!(
@@ -213,7 +233,7 @@ pub fn validate_pin_pad_map_payload(
             &format!("pool footprint {footprint_id}"),
         )?
     } else {
-        let package = materialized_pool_object(model, package_id, "packages")?;
+        let package = read(package_id, "packages")?;
         object_keys(&package, "pads", &format!("pool package {package_id}"))?
     };
     let mut seen_pads = std::collections::HashSet::new();
@@ -231,7 +251,7 @@ pub fn validate_pin_pad_map_payload(
                 entry.gate, entry.pin
             )));
         }
-        validate_gate_pin(model, entity_id, &entity, entry.gate, entry.pin)?;
+        validate_gate_pin_with_source(&mut read, entity_id, &entity, entry.gate, entry.pin)?;
         if !valid_pads.contains(&entry.pad) {
             return Err(validation(format!(
                 "PinPadMap target has no pad {}",
@@ -241,8 +261,9 @@ pub fn validate_pin_pad_map_payload(
     }
     Ok(())
 }
-fn validate_gate_pin(
-    model: &DesignModel,
+
+fn validate_gate_pin_with_source(
+    read: &mut impl FnMut(Uuid, &str) -> Result<serde_json::Value, EngineError>,
     entity_id: Uuid,
     entity: &serde_json::Value,
     gate_id: Uuid,
@@ -254,7 +275,7 @@ fn validate_gate_pin(
         .and_then(|gates| gates.get(&gate_id.to_string()))
         .ok_or_else(|| validation(format!("pool entity {entity_id} has no gate {gate_id}")))?;
     let unit_id = uuid_field(gate, "unit", "entity gate")?;
-    let unit = materialized_pool_object(model, unit_id, "units")?;
+    let unit = read(unit_id, "units")?;
     let unit_pins = unit
         .get("pins")
         .and_then(serde_json::Value::as_object)

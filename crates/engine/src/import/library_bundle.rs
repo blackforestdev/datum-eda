@@ -67,6 +67,36 @@ pub fn preview(source: &Path, name: &str) -> Result<ConvertedSymbol, EngineError
     decode_record(catalog, library, entry, SYMBOLS)
 }
 
+/// Exact already-native envelope for migration, checked by the existing reader.
+/// Raw bytes preserve unknown domain fields and original source evidence.
+pub(crate) fn native_record_bytes(source: &Path, name: &str) -> Result<Vec<u8>, EngineError> {
+    let catalog = catalog()?;
+    let library = catalog
+        .libraries
+        .iter()
+        .find(|l| l.source == source)
+        .ok_or_else(|| refusal("Unknown bundled source library"))?;
+    let entry = library
+        .symbols
+        .iter()
+        .find(|e| e.name == name)
+        .ok_or_else(|| refusal("Unknown bundled symbol"))?;
+    decode_record(catalog, library, entry, SYMBOLS)?;
+    let (offset, length) = match &entry.outcome {
+        BundleEntryOutcome::Converted {
+            offset,
+            payload_bytes,
+            ..
+        } => (*offset, *payload_bytes),
+        BundleEntryOutcome::Refused { reason } => return Err(refusal(reason)),
+    };
+    let start = usize::try_from(offset).map_err(refusal)?;
+    let end = start
+        .checked_add(usize::try_from(length).map_err(refusal)?)
+        .ok_or_else(|| refusal("Native byte range overflows"))?;
+    Ok(record_bytes(SYMBOLS, start, end)?.into_owned())
+}
+
 fn decode_record(
     catalog: &BundleManifest,
     library: &BundleLibrary,

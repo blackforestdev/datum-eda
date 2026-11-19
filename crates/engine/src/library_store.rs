@@ -10,21 +10,89 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
+mod authoring;
 mod backup;
+mod closure;
+mod migration;
 mod query;
 pub(crate) mod reader;
 mod schema;
-#[cfg(test)]
-mod tests;
+mod schema_v2;
+mod v2;
 mod writer;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
+    PreviewDefinition {
+        store_id: Uuid,
+        expected_generation: u64,
+        base: Option<AssetRevisionRef>,
+        definition: crate::api::native_write::library_gui::LibraryDefinitionRequest,
+    },
+    CommitDefinition {
+        request_id: Uuid,
+        store_id: Uuid,
+        expected_generation: u64,
+        base: Option<AssetRevisionRef>,
+        definition: crate::api::native_write::library_gui::LibraryDefinitionRequest,
+        expected_preview_digest: AssetDigest,
+        actor: String,
+        purpose: String,
+        changed_at: Option<String>,
+    },
+    Create {
+        request_id: Uuid,
+        store_id: Uuid,
+        expected_generation: u64,
+        kind: crate::library_assets::AssetKind,
+        payload_json: String,
+        actor: String,
+        purpose: String,
+        changed_at: Option<String>,
+    },
+    MigrationBegin {
+        store_id: Uuid,
+        job_id: Uuid,
+        sources: Vec<migration::Source>,
+        actor: String,
+        purpose: String,
+    },
+    MigrationStep {
+        store_id: Uuid,
+        job_id: Uuid,
+        max_items: usize,
+    },
+    MigrationStatus {
+        store_id: Uuid,
+        job_id: Uuid,
+    },
+    MigrationFinish {
+        store_id: Uuid,
+        job_id: Uuid,
+        destination: PathBuf,
+    },
+    MigrationPreflight {
+        sources: Vec<migration::Source>,
+        actor: String,
+        purpose: String,
+    },
+    Describe {},
     Initialize {
         request_id: Uuid,
         store_id: Uuid,
         collection_id: Uuid,
+        schema_version: Option<u32>,
+    },
+    Upgrade {
+        request_id: Uuid,
+        store_id: Uuid,
+        expected_generation: u64,
+    },
+    Resolve {
+        store_id: Uuid,
+        roots: Vec<AssetRevisionRef>,
+        expected_generation: u64,
     },
     Import {
         request_id: Uuid,
@@ -41,6 +109,7 @@ enum Request {
         offset: usize,
         limit: usize,
         expected_generation: Option<u64>,
+        kind: Option<String>,
     },
     Get {
         store_id: Uuid,
@@ -49,6 +118,9 @@ enum Request {
     History {
         store_id: Uuid,
         asset_id: Uuid,
+        offset: Option<usize>,
+        limit: Option<usize>,
+        expected_generation: Option<u64>,
     },
     Revise {
         request_id: Uuid,
@@ -78,22 +150,63 @@ enum Request {
     },
 }
 
-#[cfg(test)]
-fn request(path: &Path, value: Value) -> Result<Value, EngineError> {
-    request_with_source(path, value, crate::substrate::CommitSource::Test)
-}
-
 pub(crate) fn request_with_source(
     path: &Path,
     mut value: Value,
     source: crate::substrate::CommitSource,
 ) -> Result<Value, EngineError> {
     // The transport cannot raise the trusted host resource policy.
-    let limits = crate::substrate::library_asset_resolver::server_policy()?;
     let request: Request = serde_json::from_value(value.clone())?;
+    if let Request::MigrationPreflight {
+        sources,
+        actor,
+        purpose,
+    } = &request
+    {
+        if !matches!(
+            source,
+            crate::substrate::CommitSource::Cli
+                | crate::substrate::CommitSource::Manual
+                | crate::substrate::CommitSource::Test
+        ) {
+            return Err(refusal(
+                "migration preflight requires a trusted host/user configuration origin",
+            ));
+        }
+        return serde_json::to_value(migration::preflight(sources, actor, purpose)?)
+            .map_err(EngineError::from);
+    }
+    if matches!(&request, Request::Describe {}) {
+        let raw = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let app: i64 = raw.pragma_query_value(None, "application_id", |r| r.get(0))?;
+        if app != 0x44544c42 {
+            return Err(refusal("not a native SQL library store"));
+        }
+        let (id, size): (String, u64) = raw.query_row(
+            "SELECT substr(store_uuid,1,37),length(store_uuid) FROM store_metadata",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if size != 36 {
+            return Err(refusal("invalid SQL library UUID size"));
+        }
+        let id = id
+            .parse()
+            .map_err(|_| refusal("invalid SQL library UUID"))?;
+        drop(raw);
+        let conn = open(path, id, false)?;
+        return response(&conn);
+    }
+    let limits = crate::substrate::library_asset_resolver::server_policy()?;
     let mutation = matches!(
         &request,
         Request::Initialize { .. }
+            | Request::CommitDefinition { .. }
+            | Request::Create { .. }
+            | Request::MigrationBegin { .. }
+            | Request::MigrationStep { .. }
+            | Request::MigrationFinish { .. }
+            | Request::Upgrade { .. }
             | Request::Import { .. }
             | Request::Revise { .. }
             | Request::Undo { .. }
@@ -114,24 +227,91 @@ pub(crate) fn request_with_source(
         request_id,
         store_id,
         collection_id,
+        schema_version,
     } = request
     {
-        return schema::initialize(path, request_id, store_id, collection_id);
+        return schema::initialize(path, request_id, store_id, collection_id, schema_version);
     }
     let (id, write) = match &request {
-        Request::Import { store_id, .. }
+        Request::Upgrade { store_id, .. }
+        | Request::CommitDefinition { store_id, .. }
+        | Request::Create { store_id, .. }
+        | Request::MigrationBegin { store_id, .. }
+        | Request::MigrationStep { store_id, .. }
+        | Request::MigrationFinish { store_id, .. }
+        | Request::Import { store_id, .. }
         | Request::Revise { store_id, .. }
         | Request::Undo { store_id, .. }
         | Request::Redo { store_id, .. } => (*store_id, true),
         Request::Inspect { store_id }
+        | Request::PreviewDefinition { store_id, .. }
+        | Request::MigrationStatus { store_id, .. }
+        | Request::Resolve { store_id, .. }
         | Request::Search { store_id, .. }
         | Request::Get { store_id, .. }
         | Request::History { store_id, .. }
         | Request::Backup { store_id, .. } => (*store_id, false),
         Request::Initialize { .. } => unreachable!(),
+        Request::Describe {} | Request::MigrationPreflight { .. } => unreachable!(),
     };
     let mut conn = open(path, id, write)?;
+    if let Request::Upgrade {
+        request_id,
+        expected_generation,
+        ..
+    } = &request
+    {
+        return schema_v2::upgrade(&mut conn, *request_id, *expected_generation, &value, limits);
+    }
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if matches!(
+        &request,
+        Request::MigrationBegin { .. }
+            | Request::MigrationStep { .. }
+            | Request::MigrationStatus { .. }
+            | Request::MigrationFinish { .. }
+    ) {
+        if version != 2 {
+            return Err(refusal("migration needs a new schema2 private destination"));
+        }
+        return match request {
+            Request::MigrationBegin {
+                job_id,
+                sources,
+                actor,
+                purpose,
+                ..
+            } => migration::begin(&mut conn, job_id, &sources, &actor, &purpose),
+            Request::MigrationStep {
+                job_id, max_items, ..
+            } => migration::step(&mut conn, job_id, max_items, limits),
+            Request::MigrationStatus { job_id, .. } => migration::status(&conn, job_id),
+            Request::MigrationFinish {
+                job_id,
+                store_id,
+                destination,
+            } => migration::finish(&mut conn, job_id, store_id, &destination, limits),
+            _ => unreachable!(),
+        };
+    }
+    if version == 2 {
+        return v2::request(&mut conn, request, &value, limits);
+    }
     match request {
+        Request::Create { .. }
+        | Request::CommitDefinition { .. }
+        | Request::PreviewDefinition { .. } => Err(refusal(
+            "explicitly upgrade the native library before definition authoring",
+        )),
+        Request::MigrationBegin { .. }
+        | Request::MigrationStep { .. }
+        | Request::MigrationStatus { .. }
+        | Request::MigrationFinish { .. } => unreachable!(),
+        Request::Resolve {
+            roots,
+            expected_generation,
+            ..
+        } => v2::resolve(&mut conn, &roots, expected_generation, limits),
         Request::Import {
             request_id,
             expected_generation,
@@ -200,8 +380,9 @@ pub(crate) fn request_with_source(
             offset,
             limit,
             expected_generation,
+            kind,
             ..
-        } => query::search(
+        } if kind.is_none() => query::search(
             &mut conn,
             &query,
             offset,
@@ -210,9 +391,14 @@ pub(crate) fn request_with_source(
             limits,
         ),
         Request::Get { asset, .. } => query::get(&mut conn, &asset, limits),
+        Request::Search { .. } => Err(refusal(
+            "kind-filtered search requires explicit SQL schema2 upgrade",
+        )),
         Request::History { asset_id, .. } => query::history(&mut conn, asset_id, limits),
         Request::Backup { destination, .. } => backup::backup(&conn, &destination, id),
         Request::Initialize { .. } => unreachable!(),
+        Request::Upgrade { .. } => unreachable!(),
+        Request::Describe {} | Request::MigrationPreflight { .. } => unreachable!(),
     }
 }
 
@@ -255,7 +441,22 @@ fn response(conn: &Connection) -> Result<Value, EngineError> {
         [],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    Ok(
-        json!({"store_id":store_id,"generation":generation(conn)?,"catalog":serde_json::from_str::<Value>(&catalog)?}),
-    )
+    let version = schema_v2::version(conn)?;
+    let mut result = json!({"store_id":store_id,"generation":generation(conn)?,"schema_version":version,"catalog":serde_json::from_str::<Value>(&catalog)?});
+    if version == 2 {
+        result["catalog_scope"] = json!("retained_legacy_exchange_baseline_only");
+        let (active, roots): (u64, u64) =
+            conn.query_row("SELECT head_count,root_count FROM head_state", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        result["active_assets"] = json!(active);
+        result["root_count"] = json!(roots);
+        let (undo, redo) = v2::history::hints(conn)?;
+        result["undo_transaction_id"] = json!(undo);
+        result["redo_transaction_id"] = json!(redo);
+    }
+    Ok(result)
 }
+
+#[cfg(test)]
+mod tests;

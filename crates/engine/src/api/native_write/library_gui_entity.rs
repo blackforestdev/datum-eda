@@ -4,7 +4,7 @@ use crate::substrate::Operation;
 use std::collections::HashSet;
 
 #[path = "library_gui_entity_edit.rs"]
-mod edit;
+pub(super) mod edit;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -24,6 +24,46 @@ pub(super) fn build(
     if !create {
         return edit::build(context, provenance, request);
     }
+    let (object, references) = creation(&request, |id, kind| {
+        if kind == "units" {
+            library_definition::validate_pool_definition_reference(
+                context.model,
+                id,
+                kind,
+                "gate Unit",
+            )?;
+        }
+        super::super::schematic_library::materialized_pool_object(context.model, id, kind)
+    })?;
+    let mut prepared = library::build_pool_library_write(
+        context.model,
+        provenance,
+        Some("pool"),
+        vec![PoolLibraryOperationSpec::Create {
+            target: PoolLibraryObjectTarget::new("pool", "entities", request.object_id),
+            object,
+        }],
+    )?;
+    // Commit checks the same referenced definitions observed during preview.
+    // Guards are canonical before-model evidence, not persisted gate metadata.
+    let mut references: Vec<_> = references.into_iter().collect();
+    references.sort();
+    for id in references.into_iter().rev() {
+        prepared.batch.operations.insert(
+            0,
+            Operation::GuardObjectRevision {
+                object_id: id,
+                expected_object_revision: context.model.objects[&id].object_revision,
+            },
+        );
+    }
+    Ok(prepared)
+}
+
+pub(crate) fn creation(
+    request: &LibraryDefinitionRequest,
+    mut read: impl FnMut(Uuid, &str) -> Result<Value, EngineError>,
+) -> Result<(Value, HashSet<Uuid>), EngineError> {
     if request
         .fields
         .keys()
@@ -65,17 +105,8 @@ pub(super) fn build(
         if gate.name.trim().is_empty() {
             return Err(refusal("Enter a name for every gate"));
         }
-        library_definition::validate_pool_definition_reference(
-            context.model,
-            gate.unit,
-            "units",
-            "gate Unit",
-        )?;
-        let symbol = super::super::schematic_library::materialized_pool_object(
-            context.model,
-            gate.symbol,
-            "symbols",
-        )?;
+        read(gate.unit, "units")?;
+        let symbol = read(gate.symbol, "symbols")?;
         if symbol
             .get("unit")
             .and_then(Value::as_str)
@@ -99,29 +130,7 @@ pub(super) fn build(
     };
     let object = json!({"schema_version":1,"uuid":request.object_id,"name":name,"prefix":text("prefix")?,"manufacturer":text("manufacturer")?,"tags":tags,"gates":gates});
     let _: crate::pool::Entity = serde_json::from_value(object.clone())?;
-    let mut prepared = library::build_pool_library_write(
-        context.model,
-        provenance,
-        Some("pool"),
-        vec![PoolLibraryOperationSpec::Create {
-            target: PoolLibraryObjectTarget::new("pool", "entities", request.object_id),
-            object,
-        }],
-    )?;
-    // Commit checks the same referenced definitions observed during preview.
-    // Guards are canonical before-model evidence, not persisted gate metadata.
-    let mut references: Vec<_> = references.into_iter().collect();
-    references.sort();
-    for id in references.into_iter().rev() {
-        prepared.batch.operations.insert(
-            0,
-            Operation::GuardObjectRevision {
-                object_id: id,
-                expected_object_revision: context.model.objects[&id].object_revision,
-            },
-        );
-    }
-    Ok(prepared)
+    Ok((object, references))
 }
 
 #[cfg(test)]

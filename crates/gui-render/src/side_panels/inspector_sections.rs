@@ -87,6 +87,7 @@ pub(super) fn rows<'a>(
             target: Some(HitTarget::InspectorSectionToggle {
                 section: section.id,
                 basis: context.action_basis.clone(),
+                library_basis: context.library_basis.clone(),
             }),
             active: navigation.focused == Some(section.id),
             value: None,
@@ -311,6 +312,7 @@ pub(super) fn render_document(
             total: rows.len(),
             visible,
             basis: context.action_basis.clone(),
+            library_basis: context.library_basis.clone(),
         },
     });
     hits.push(HitRegion {

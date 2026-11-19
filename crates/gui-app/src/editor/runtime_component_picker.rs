@@ -65,6 +65,10 @@ impl Runtime {
         let Some(preview) = a.preview.as_ref() else {
             return;
         };
+        if a.sql_needs_adoption(&self.workspace().library) {
+            self.session.workspace_mut().library.configuration = None;
+            return;
+        }
         if self
             .workspace()
             .library
@@ -91,7 +95,7 @@ impl Runtime {
                 .to_owned();
             let mut configuration = ComponentConfiguration::begin(
                 preview.clone(),
-                native.is_none().then_some(request.source_format),
+                (native.is_none() && a.sql.is_none()).then_some(request.source_format),
                 String::new(),
                 value,
             )?;
@@ -199,6 +203,14 @@ impl Runtime {
             }
             if a.unavailable_count() > 0 {
                 controls.push(C::AcquireShowUnavailable);
+            }
+            if let Some(sql) = &a.sql {
+                if sql.offset > 0 {
+                    controls.push(C::AcquirePage(false));
+                }
+                if sql.next_offset.is_some() {
+                    controls.push(C::AcquirePage(true));
+                }
             }
             if let Some(configuration) = &library.configuration {
                 use datum_gui_protocol::library_browser::component_resolution::configuration::ConfigurationControl as F;
@@ -397,6 +409,7 @@ impl Runtime {
             acquisition.project_components = parts.into_values().collect();
         }
         acquisition.loading = true;
+        self.prepare_sql_acquisition(&mut acquisition);
         self.library_acquisition_work.start(&acquisition, None);
         let browser = &mut self.session.workspace_mut().library;
         browser.focus = Some(C::AcquireSearch);

@@ -29,7 +29,43 @@ pub(super) fn build(
     if request.kind != "entities" {
         return Err(refusal("Expected a saved Entity"));
     }
-    let (target, mut object) = saved_source::load(context.model, request.object_id, "entities")?;
+    let (target, object) = saved_source::load(context.model, request.object_id, "entities")?;
+    let entity_id = request.object_id;
+    let (object, mut references, changed) = payload(
+        &request,
+        object,
+        |id, kind| reference(context.model, id, kind),
+        |id| Ok(context.model.objects.contains_key(&id)),
+        |gate, removal| preserve_users(context.model, entity_id, gate, removal),
+    )?;
+    if changed {
+        validate_parts(context.model, request.object_id, &object, &mut references)?;
+    }
+    let mut prepared = library::build_pool_library_write(
+        context.model,
+        provenance,
+        Some("pool"),
+        vec![PoolLibraryOperationSpec::Set { target, object }],
+    )?;
+    for id in references.into_iter().rev() {
+        prepared.batch.operations.insert(
+            0,
+            Operation::GuardObjectRevision {
+                object_id: id,
+                expected_object_revision: context.model.objects[&id].object_revision,
+            },
+        );
+    }
+    Ok(prepared)
+}
+
+pub(crate) fn payload(
+    request: &LibraryDefinitionRequest,
+    mut object: Value,
+    mut read: impl FnMut(Uuid, &str) -> Result<Value, EngineError>,
+    mut occupied: impl FnMut(Uuid) -> Result<bool, EngineError>,
+    mut preserve_gate: impl FnMut(Uuid, bool) -> Result<(), EngineError>,
+) -> Result<(Value, BTreeSet<Uuid>, bool), EngineError> {
     let mut references = BTreeSet::new();
     let mut original = object.clone();
     let removing = request.fields.contains_key("gate_removals");
@@ -44,10 +80,10 @@ pub(super) fn build(
                 return Err(refusal("Gate removal identity is ambiguous"));
             }
             let (_, gate) = gate_mut(&mut object, id)?;
-            reference(context.model, gate.unit, "units")?;
-            reference(context.model, gate.symbol, "symbols")?;
+            read(gate.unit, "units")?;
+            read(gate.symbol, "symbols")?;
             references.extend([gate.unit, gate.symbol]);
-            preserve_users(context.model, request.object_id, id, true)?;
+            preserve_gate(id, true)?;
             let gates = object["gates"].as_object_mut().unwrap();
             let key = gates
                 .keys()
@@ -75,7 +111,7 @@ pub(super) fn build(
             if id.is_nil()
                 || gate.uuid != id
                 || !fresh.insert(id)
-                || context.model.objects.contains_key(&id)
+                || occupied(id)?
                 || gates.keys().any(|key| key.parse::<Uuid>().ok() == Some(id))
             {
                 return Err(refusal("New gate requires a fresh unowned identity"));
@@ -83,8 +119,8 @@ pub(super) fn build(
             if gate.name.trim().is_empty() {
                 return Err(refusal("Enter a gate name"));
             }
-            let unit = reference(context.model, gate.unit, "units")?;
-            let symbol = reference(context.model, gate.symbol, "symbols")?;
+            let unit = read(gate.unit, "units")?;
+            let symbol = read(gate.symbol, "symbols")?;
             if symbol["unit"].as_str().and_then(|s| s.parse::<Uuid>().ok()) != Some(gate.unit)
                 || [unit, symbol]
                     .iter()
@@ -138,8 +174,8 @@ pub(super) fn build(
     }
     for id in touched {
         let (_, old) = gate_mut(&mut original, id)?;
-        reference(context.model, old.unit, "units")?;
-        let old_symbol = reference(context.model, old.symbol, "symbols")?;
+        read(old.unit, "units")?;
+        let old_symbol = read(old.symbol, "symbols")?;
         if old_symbol["unit"]
             .as_str()
             .and_then(|s| s.parse::<Uuid>().ok())
@@ -149,8 +185,8 @@ pub(super) fn build(
         }
         references.extend([old.unit, old.symbol]);
         let (_, gate) = gate_mut(&mut object, id)?;
-        let unit = reference(context.model, gate.unit, "units")?;
-        let symbol = reference(context.model, gate.symbol, "symbols")?;
+        let unit = read(gate.unit, "units")?;
+        let symbol = read(gate.symbol, "symbols")?;
         if symbol["unit"].as_str().and_then(|s| s.parse::<Uuid>().ok()) != Some(gate.unit) {
             return Err(refusal(
                 "Choose a Symbol belonging to the selected gate Unit",
@@ -167,11 +203,11 @@ pub(super) fn build(
         }
         references.extend([gate.unit, gate.symbol]);
         if old.unit != gate.unit || old.symbol != gate.symbol {
-            preserve_users(context.model, request.object_id, id, false)?;
+            preserve_gate(id, false)?;
         }
     }
     let unit_edit = request.fields.contains_key("gate_units");
-    for (key, value) in request.fields {
+    for (key, value) in request.fields.clone() {
         match key.as_str() {
             "gate_names" | "gate_units" | "gate_symbols" | "gate_additions" | "gate_removals" => {}
             "name" | "prefix" | "manufacturer" => {
@@ -198,25 +234,7 @@ pub(super) fn build(
         return Err(refusal("Add one or more named gates"));
     }
     let _: crate::pool::Entity = serde_json::from_value(object.clone())?;
-    if unit_edit || adding || removing {
-        validate_parts(context.model, request.object_id, &object, &mut references)?;
-    }
-    let mut prepared = library::build_pool_library_write(
-        context.model,
-        provenance,
-        Some("pool"),
-        vec![PoolLibraryOperationSpec::Set { target, object }],
-    )?;
-    for id in references.into_iter().rev() {
-        prepared.batch.operations.insert(
-            0,
-            Operation::GuardObjectRevision {
-                object_id: id,
-                expected_object_revision: context.model.objects[&id].object_revision,
-            },
-        );
-    }
-    Ok(prepared)
+    Ok((object, references, unit_edit || adding || removing))
 }
 
 fn gate_mut(object: &mut Value, id: Uuid) -> Result<(&mut Value, crate::pool::Gate), EngineError> {
@@ -361,9 +379,24 @@ fn validate_parts(
 ) -> Result<(), EngineError> {
     let (mut graph, counts) = super::super::part::graph(model)?;
     graph.entities.insert(entity, candidate.clone());
+    validate_parts_graph(&graph, entity, references, |id, kind| {
+        super::super::part::qualify(model, &graph, &counts, id, kind)
+    })
+}
+
+pub(crate) fn validate_parts_graph(
+    graph: &crate::pool::LibraryGraph,
+    entity: Uuid,
+    references: &mut BTreeSet<Uuid>,
+    mut qualified: impl FnMut(Uuid, &str) -> Result<(), EngineError>,
+) -> Result<(), EngineError> {
+    let candidate = graph
+        .entities
+        .get(&entity)
+        .ok_or_else(|| refusal("Prospective Entity source unavailable"))?;
     let mut subjects = BTreeSet::from([graph.subjects[&entity].clone()]);
     let mut qualify = |id, kind| -> Result<(), EngineError> {
-        super::super::part::qualify(model, &graph, &counts, id, kind)?;
+        qualified(id, kind)?;
         references.insert(id);
         Ok(())
     };

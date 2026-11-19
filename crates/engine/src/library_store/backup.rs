@@ -34,10 +34,13 @@ pub(super) fn backup(
             return Err(refusal("backup integrity check failed"));
         }
         let tx = copy.transaction()?;
-        reader::snapshot(
-            &tx,
-            crate::substrate::library_asset_resolver::server_policy()?,
-        )?;
+        let limits = crate::substrate::library_asset_resolver::server_policy()?;
+        if schema_v2::version(&tx)? == 2 {
+            super::v2::query::verify(&tx)?;
+            verify_contents(&tx, limits)?;
+        } else {
+            reader::snapshot(&tx, limits)?;
+        }
         let mut report = response(&tx)?;
         tx.commit()?;
         drop(copy);
@@ -50,4 +53,51 @@ pub(super) fn backup(
     })();
     let _ = std::fs::remove_file(&stage);
     result
+}
+
+fn verify_contents(
+    conn: &Connection,
+    limits: crate::substrate::library_asset_resolver::LibraryAssetLimits,
+) -> Result<(), EngineError> {
+    let foreign: i64 =
+        conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+            r.get(0)
+        })?;
+    if foreign != 0 {
+        return Err(refusal("SQL backup has invalid foreign-key references"));
+    }
+    let mut statement = conn.prepare("SELECT digest FROM content ORDER BY digest")?;
+    for row in statement.query_map([], |r| r.get::<_, String>(0))? {
+        let digest = AssetDigest::parse(row?)?;
+        let bytes = reader::read(
+            conn,
+            "content",
+            digest.as_str(),
+            limits.blob_bytes.max(limits.metadata_bytes),
+            &mut 0,
+            limits.total_bytes,
+        )?;
+        digest.verify_blob(&bytes)?;
+    }
+    let mut statement = conn.prepare("SELECT digest,type FROM records ORDER BY digest")?;
+    for row in statement.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+        let (digest, kind) = row?;
+        let bytes = reader::read(
+            conn,
+            "records",
+            &digest,
+            limits.metadata_bytes,
+            &mut 0,
+            limits.total_bytes,
+        )?;
+        let record_type: crate::substrate::library_asset_operations::LibraryRecordType =
+            serde_json::from_value(json!(kind))?;
+        crate::substrate::library_asset_operations::LibraryContent::Record {
+            record_type,
+            fingerprint: digest,
+            bytes,
+        }
+        .validate(limits.metadata_bytes, limits.blob_bytes)?;
+    }
+    Ok(())
 }

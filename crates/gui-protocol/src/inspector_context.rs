@@ -73,6 +73,7 @@ pub struct InspectorActionBasis {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InspectorNavigationBasis {
     pub action: Option<InspectorActionBasis>,
+    pub library: Option<LibraryInspectorBasis>,
     pub owner: InspectorOwner,
     pub pane: crate::PaneId,
     pub document: Option<SchematicDocumentKey>,
@@ -87,6 +88,7 @@ impl InspectorNavigationBasis {
     ) -> Self {
         Self {
             action: context.action_basis.clone(),
+            library: context.library_basis.clone(),
             owner: state.inspector_context.owner,
             pane: state.ui.layout.focused,
             document: context.document.cloned(),
@@ -152,6 +154,7 @@ pub struct InspectorContext<'a> {
     pub document: Option<&'a SchematicDocumentKey>,
     pub sections: Vec<InspectorSection<'a>>,
     pub action_basis: Option<InspectorActionBasis>,
+    pub library_basis: Option<LibraryInspectorBasis>,
     pub rerun_available: bool,
     pub rerun_profile: Option<crate::check_runs::producer::CheckProducerProfile>,
 }
@@ -201,6 +204,7 @@ impl<'a> InspectorContext<'a> {
             document,
             sections: Vec::new(),
             action_basis,
+            library_basis: LibraryInspectorBasis::capture(state),
             rerun_available,
             rerun_profile,
         };

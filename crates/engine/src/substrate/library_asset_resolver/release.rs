@@ -148,17 +148,7 @@ pub(crate) fn load_with(
             limits.metadata_bytes.max(limits.blob_bytes),
             counter_policy(revision.kind, revision.payload_schema_version)?,
         )?;
-        for field in ["models_3d", "behavioural_models"] {
-            if asset.payload().value().get(field).is_some_and(|value| {
-                !value.is_null()
-                    && !value.as_array().is_some_and(Vec::is_empty)
-                    && !value.as_object().is_some_and(serde_json::Map::is_empty)
-            }) {
-                return Err(refusal(format!(
-                    "unsupported owned model dependencies in {field}; offline closure cannot be verified",
-                )));
-            }
-        }
+        validate_models(&asset)?;
         assets.insert(reference, asset);
     }
     let bounds = ClosureLimits {
@@ -214,4 +204,20 @@ pub(crate) fn read_candidate_bytes(
     let catalog: LibraryDiscovery = decode_metadata(&bytes, limits.metadata_bytes)?;
     let release = load(root, "", &catalog, &pending, &[], limits, &mut used)?;
     Ok((catalog, release, bytes))
+}
+
+/// Existing owned-model transport capability shared by SQL and file readers.
+pub(crate) fn validate_models(asset: &VerifiedAsset) -> Result<(), EngineError> {
+    for field in ["models_3d", "behavioural_models"] {
+        if asset.payload().value().get(field).is_some_and(|value| {
+            !value.is_null()
+                && !value.as_array().is_some_and(Vec::is_empty)
+                && !value.as_object().is_some_and(serde_json::Map::is_empty)
+        }) {
+            return Err(refusal(format!(
+                "unsupported owned model dependencies in {field}; offline closure cannot be verified",
+            )));
+        }
+    }
+    Ok(())
 }

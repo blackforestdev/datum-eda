@@ -381,6 +381,7 @@ impl Runtime {
                 browser.revision_workflow = None;
                 browser.refusal = None;
                 browser.focus = None;
+                self.cancel_sql_acquisition_review();
             }
         }
         Ok(())

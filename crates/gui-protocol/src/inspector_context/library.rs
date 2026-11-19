@@ -6,28 +6,52 @@ use eda_engine::substrate::SourceShardKind;
 /// Disposable presentation identity, built only from the actual current source
 /// and inspection epoch. It is neither asset history nor engine write authority.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LibraryInspectorBasis {
-    pub key: String,
-    pub asset: Uuid,
-    pub kind: String,
-    pub source_path: String,
-    pub source_shard: Uuid,
-    pub source_hash: String,
-    pub object_revision: u64,
-    pub inspection_id: Uuid,
-    pub common_inspection_current: bool,
+pub enum LibraryInspectorBasis {
+    Native {
+        key: String,
+        asset: Uuid,
+        kind: String,
+        source_path: String,
+        source_shard: Uuid,
+        source_hash: String,
+        object_revision: u64,
+        inspection_id: Uuid,
+        common_inspection_current: bool,
+    },
+    Database {
+        key: String,
+        asset: Uuid,
+        kind: String,
+        path: String,
+        store_id: Uuid,
+        generation: u64,
+        revision: String,
+    },
 }
 
 impl LibraryInspectorBasis {
-    pub(super) fn capture(state: &ReviewWorkspaceState) -> Option<Self> {
+    pub fn capture(state: &ReviewWorkspaceState) -> Option<Self> {
         let entry = selected_library_entry(state)?;
+        if let Some(database) = &state.library.database {
+            return Some(Self::Database {
+                key: entry.key(),
+                asset: entry.id,
+                kind: entry.kind.clone(),
+                path: database.path.clone(),
+                store_id: database.store_id?,
+                generation: database.generation?,
+                revision: database.references.get(&entry.id)?["revision_id"]
+                    .as_str()?
+                    .into(),
+            });
+        }
         let model = state.library.basis.as_ref()?;
         let object = model.objects.get(&entry.id)?;
         let source = model
             .source_shards
             .iter()
             .find(|source| source.shard_id == object.source_shard_id)?;
-        Some(Self {
+        Some(Self::Native {
             key: entry.key(),
             asset: entry.id,
             kind: entry.kind.clone(),
@@ -53,7 +77,7 @@ pub fn selected_library_entry(state: &ReviewWorkspaceState) -> Option<&LibraryEn
         || browser.resolution.is_some()
         || browser.acquisition.is_some()
         || browser.revision_workflow.is_some()
-        || !crate::CheckProducerRequest::workspace_available(state)
+        || (browser.database.is_none() && !crate::CheckProducerRequest::workspace_available(state))
     {
         return None;
     }
@@ -73,6 +97,19 @@ pub fn selected_library_entry(state: &ReviewWorkspaceState) -> Option<&LibraryEn
             != Some(entry.id)
     {
         return None;
+    }
+    if let Some(database) = &browser.database {
+        let reference = database.references.get(&entry.id)?;
+        return (!database.loading
+            && database.store_id.is_some()
+            && database.generation.is_some()
+            && database.loaded_ids.contains(&entry.id)
+            && reference["asset_id"]
+                .as_str()
+                .and_then(|id| id.parse().ok())
+                == Some(entry.id)
+            && reference["revision_id"].is_string())
+        .then_some(entry);
     }
     let model = browser.basis.as_ref()?;
     let object = model.objects.get(&entry.id)?;
@@ -97,30 +134,56 @@ pub(super) fn append<'a>(
     for line in state.library.common_revision_summary(entry) {
         push_line(context, InspectorSectionId::LibraryInfo, line);
     }
-    context.push(
+    if state.library.database.is_none() {
+        context.push(
         InspectorSectionId::LibraryInfo,
         InspectorField::text(
             "Inspection authority",
             "Declared metadata does not establish engineering approval or redistribution rights",
         ),
     );
-    context.push(
-        InspectorSectionId::LibraryInfo,
-        InspectorField::text(
-            "Check currency",
-            "This inspection does not establish authoritative check freshness",
-        ),
-    );
+    }
+    if state.library.database.is_none() {
+        context.push(
+            InspectorSectionId::LibraryInfo,
+            InspectorField::text(
+                "Check currency",
+                "This inspection does not establish authoritative check freshness",
+            ),
+        );
+    }
     for (label, value) in [
         ("Name", entry.name.clone()),
         ("Kind", entry.label().to_owned()),
-        ("Source", entry.source_path.clone()),
+        (
+            "Source",
+            state
+                .library
+                .database
+                .as_ref()
+                .map_or_else(|| entry.source_path.clone(), |d| d.path.clone()),
+        ),
         ("Asset identity", entry.id.to_string()),
         (
-            "Native source revision",
-            entry
-                .revision
-                .map_or_else(|| "Unavailable".into(), |value| value.to_string()),
+            if state.library.database.is_some() {
+                "Library revision"
+            } else {
+                "Native source revision"
+            },
+            state.library.database.as_ref().map_or_else(
+                || {
+                    entry
+                        .revision
+                        .map_or_else(|| "Unavailable".into(), |value| value.to_string())
+                },
+                |d| {
+                    d.references
+                        .get(&entry.id)
+                        .and_then(|r| r["revision_id"].as_str())
+                        .unwrap_or("Unavailable")
+                        .into()
+                },
+            ),
         ),
     ] {
         context.push(
@@ -227,6 +290,67 @@ mod tests {
             native_write_verbs: Default::default(),
         });
         (root, state)
+    }
+
+    #[test]
+    fn sql_inspection_uses_exact_library_basis_without_a_project_source() {
+        use crate::library_browser::database::LibraryDatabase;
+        let (root, mut state) = workspace();
+        let raw = state.library.entries[0].raw.clone();
+        let id = raw["uuid"].as_str().unwrap();
+        let store = Uuid::new_v4();
+        let reference = json!({"asset_id":id,"revision_id":format!("sha256:{}", "ab".repeat(32))});
+        let mut database = LibraryDatabase::new(std::mem::take(&mut state.library.entries));
+        database.store_id = Some(store);
+        database.generation = Some(7);
+        state.library.database = Some(database);
+        state
+            .library
+            .set_database_page(&json!({"generation":7,"results":[{
+            "asset":reference,"kind":"unit","name":raw["name"]}],"next_offset":null}))
+            .unwrap();
+        let key = state
+            .library
+            .set_database_closure(
+                &json!({"store_id":store,"generation":7,
+            "assets":[{"asset":reference,"kind":"unit","payload_json":raw.to_string()}]}),
+                &reference,
+            )
+            .unwrap();
+        state.selection = SelectionTarget::AuthoredObject(key);
+        state.library.basis = None;
+        state.backing = None;
+        state.project_unopened = true;
+        assert!(selected_library_entry(&state).is_some());
+        assert!(matches!(LibraryInspectorBasis::capture(&state),
+            Some(LibraryInspectorBasis::Database { store_id, generation:7, .. }) if store_id == store));
+        assert!(
+            InspectorContext::capture(&state)
+                .title
+                .starts_with("Library ·")
+        );
+        let context = InspectorContext::capture(&state);
+        assert!(context.action_basis.is_none()); // No fabricated project write authority.
+        let navigation = InspectorNavigationBasis::for_context(&state, &context, None);
+        assert!(navigation.library.is_some());
+        assert!(navigation.is_current(&state));
+        state.library.database.as_mut().unwrap().generation = Some(8);
+        assert!(!navigation.is_current(&state));
+        state.library.database.as_mut().unwrap().generation = Some(7);
+        state.library.database.as_mut().unwrap().loading = true;
+        assert!(selected_library_entry(&state).is_none());
+        state.library.database.as_mut().unwrap().loading = false;
+        let asset = id.parse().unwrap();
+        state
+            .library
+            .database
+            .as_mut()
+            .unwrap()
+            .references
+            .get_mut(&asset)
+            .unwrap()["asset_id"] = json!(Uuid::new_v4());
+        assert!(selected_library_entry(&state).is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

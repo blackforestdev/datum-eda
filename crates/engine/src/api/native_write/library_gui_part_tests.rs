@@ -165,7 +165,7 @@ fn part_creation_invalid_missing_kind_incompatible_and_status_refuse_without_wri
         ("approval_status", json!("approved")),
         ("default_pin_pad_map", json!(Uuid::new_v4())),
         ("pad_map", json!({})),
-        ("name", json!("Unsupported")),
+        ("name", json!(9)),
     ] {
         let mut bad = valid.clone();
         bad[key] = value;
@@ -174,6 +174,11 @@ fn part_creation_invalid_missing_kind_incompatible_and_status_refuse_without_wri
     let mut missing = valid.clone();
     missing.as_object_mut().unwrap().remove("entity");
     assert!(prepare(&model, &root, id, missing).is_err());
+    let mut named = valid.clone();
+    named["name"] = json!("Named local component");
+    named["manufacturer"] = json!("");
+    named["mpn"] = json!("");
+    assert!(prepare(&model, &root, id, named).is_ok());
     let request = LibraryDefinitionRequest {
         kind: "parts".into(),
         object_id: id,

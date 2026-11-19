@@ -9,13 +9,32 @@ pub(super) fn build(
     allowed: &[&str],
     required_text: &[&str],
 ) -> Result<PreparedWrite, EngineError> {
+    let (target, object) = saved_source::load(context.model, request.object_id, kind)?;
+    let object = payload(&request, object, kind, allowed, required_text)?;
+    if matches!(kind, "packages" | "parts") {
+        saved_source::preserve_pinned_revision(context.model, request.object_id, kind, &object)?;
+    }
+    library::build_pool_library_write(
+        context.model,
+        provenance,
+        Some("pool"),
+        vec![PoolLibraryOperationSpec::Set { target, object }],
+    )
+}
+
+pub(crate) fn payload(
+    request: &LibraryDefinitionRequest,
+    mut object: Value,
+    kind: &str,
+    allowed: &[&str],
+    required_text: &[&str],
+) -> Result<Value, EngineError> {
     if request.kind != kind || !matches!(kind, "entities" | "parts" | "packages") {
         return Err(refusal(
             "Expected a saved Entity, Part or Package metadata request",
         ));
     }
-    let (target, mut object) = saved_source::load(context.model, request.object_id, kind)?;
-    for (key, value) in request.fields {
+    for (key, value) in request.fields.clone() {
         if !allowed.contains(&key.as_str()) {
             return Err(refusal(
                 "Saved metadata editing refuses structural, identity and policy fields",
@@ -42,28 +61,11 @@ pub(super) fn build(
         }
         "packages" => {
             let _: crate::pool::Package = serde_json::from_value(object.clone())?;
-            saved_source::preserve_pinned_revision(
-                context.model,
-                request.object_id,
-                kind,
-                &object,
-            )?;
         }
         "parts" => {
             let _: crate::pool::Part = serde_json::from_value(object.clone())?;
-            saved_source::preserve_pinned_revision(
-                context.model,
-                request.object_id,
-                kind,
-                &object,
-            )?;
         }
         _ => unreachable!(),
     }
-    library::build_pool_library_write(
-        context.model,
-        provenance,
-        Some("pool"),
-        vec![PoolLibraryOperationSpec::Set { target, object }],
-    )
+    Ok(object)
 }

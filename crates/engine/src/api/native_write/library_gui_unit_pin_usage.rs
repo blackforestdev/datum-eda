@@ -16,24 +16,30 @@ pub(super) fn removals(
     request: &LibraryDefinitionRequest,
     original: &Value,
 ) -> Result<HashSet<Uuid>, EngineError> {
+    let owner = &model.objects[&request.object_id];
+    removals_with_ownership(request, original, |id| {
+        model.objects.get(&id).is_some_and(|pin| {
+            pin.domain == "pool"
+                && pin.source_shard_id == owner.source_shard_id
+                && (pin.kind == "pins" || pin.kind.parse::<Uuid>().ok() == Some(id))
+        })
+    })
+}
+
+pub(super) fn removals_with_ownership(
+    request: &LibraryDefinitionRequest,
+    original: &Value,
+    mut owned: impl FnMut(Uuid) -> bool,
+) -> Result<HashSet<Uuid>, EngineError> {
     let rows = original["pins"]
         .as_object()
         .ok_or_else(|| refusal("Saved Unit pins must be an original identity map"))?;
-    let owner = &model.objects[&request.object_id];
     let mut identities = HashSet::new();
     for (key, raw) in rows {
         let id: Uuid = key
             .parse()
             .map_err(|_| refusal("Saved logical pin identity is invalid"))?;
-        if id.is_nil()
-            || uuid(&raw["uuid"]) != Some(id)
-            || !identities.insert(id)
-            || model.objects.get(&id).is_none_or(|pin| {
-                pin.domain != "pool"
-                    || pin.source_shard_id != owner.source_shard_id
-                    || !(pin.kind == "pins" || pin.kind.parse::<Uuid>().ok() == Some(id))
-            })
-        {
+        if id.is_nil() || uuid(&raw["uuid"]) != Some(id) || !identities.insert(id) || !owned(id) {
             return Err(refusal(
                 "Saved logical pin membership is missing or ambiguous",
             ));

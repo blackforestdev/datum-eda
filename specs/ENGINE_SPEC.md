@@ -1657,7 +1657,7 @@ explanations live on `CheckFinding`.
 
 | Method | Notes |
 |--------|-------|
-| `library_store_request` | Tool-origin adapter for explicit V1 SQLite store reads; direct automated workspace writes refuse |
+| `library_store_request` | Tool-origin adapter for native library SQLite schema 1/2 reads; direct automated workspace writes refuse |
 | `library_store_request_with_source` | Trusted transport supplies actual `CommitSource`; store UUID, resource policy, exact revisions and guarded transactions remain engine-owned; direct Tool/Assistant workspace writes refuse until reviewed workspace-proposal support exists |
 
 The CLI exposes these requests through `pool store PATH --request FILE`.
@@ -1681,10 +1681,60 @@ outside its readiness claim. The actual source-bound
 delivered slice under `dat-library-sql-core-proof-5d13`, including retained
 refusals, exact engineering/lock restoration and qualified history anchors.
 
-Exact-content requests currently verify a complete store snapshot bounded by the
-configured host policy. This proof of one family does not establish resource use
-for a large catalog; full current-library cutover must limit SQL resolution to
-the selected closure rather than merely increasing those limits.
+The current `b3av` source uses library schema 2 for exact selected-closure and
+bounded affected-user reads; metadata/history queries are paged and generation-qualified.
+New stores default to schema 2; existing schema 1 stores require explicit upgrade,
+preserving store UUID, immutable bytes and retained library history. Portable V1
+and existing native project manifest V1/V2, locks and journal remain unchanged.
+Actual full-catalog migration and supported native workflow evidence are recorded
+separately under SQL-M02/SQL-M03 and in the
+[consolidated delivery review](../docs/reviews/library-sql-core-migration.json).
+The earlier proving receipt retains its original bounded scope.
+
+`native_write::library_assets::initialize_library_service_from_environment`
+selects a trusted finite local resource policy without startup census or conversion.
+`install_library_host_policy` is a trusted local-process bootstrap helper, not a
+wire operation: it publishes a fresh positive finite profile at the installed
+preference provider's `configuration_base/datum/library-resource-policy.json`.
+The explicit `DATUM_LIBRARY_RESOURCE_POLICY_FILE` override takes precedence,
+including errors. Installation refuses an existing profile or selected override;
+it never silently overwrites or raises either. Requests, projects and publishers
+cannot supply host limits.
+
+For an explicitly selected source set, `datum-eda pool migration-preflight`
+measures current source groups, exact selected closures and retained project
+history without opening a destination. Add `--install-host-policy` to install a
+fresh cached profile from those observations; its output records the source
+fingerprints, finite headroom formula, assumptions, limits and installed path.
+This is explicit local setup, not a performance guarantee or automatic limit increase.
+A subsequent `datum-eda pool migrate DESTINATION` takes the same explicit source
+options (`--bundled`, `--footprints`, `--native-pool`, or `--project`) plus
+`--actor` and `--purpose`. The destination parent must exist. It preserves originals,
+keeps a private durable checkpoint and recovery plan beside the destination, and
+publishes a coherent validated fresh store without overwriting another destination.
+After interruption use `datum-eda pool migrate DESTINATION --resume`, omitting
+source and author options so the frozen job identity is reused. Preflight measurement
+does not resolve source conflicts: select a coherent current definition set for each
+migration destination. Preserving both conflicting current definitions requires
+separate destinations; the migrator never chooses implicit source priority or
+rewrites identities. Full-source migration and coherent restoration evidence is
+recorded under SQL-M02 in `SHARED_LIBRARY_ASSET_SPEC.md`; SQL-M03 records actual
+normal Library author/search/revise/history and existing Project integration.
+
+SQL acquisition verifies the selected generation-qualified closure, including
+required contextual owners. It reconciles the new candidate root basis using
+only those exact incoming refs, preserves compatible independent roots and all
+old immutable records, and leaves the active Project lock/materialization intact.
+A shared update still requires deliberately retained coherent dependent revisions
+and the existing separate native adoption review; it never substitutes current
+heads or relaxes the one-active-revision guard. The actual two-placement preview,
+Cancel/Apply, Project Undo/Redo/Save/cold, SQL component/Footprint selection and
+SQL-source-absent offline resolution were independently reviewed. Normal offline
+DRC retains three existing connectivity errors; persistent artifact generation
+refuses that release gate before output, so no generated-output or clean-DRC claim
+is made. Existing Project V1/V2/native retained files remain the authority; no V3,
+conditional simultaneous-revision feature or new numerical resource guarantee
+follows from this implementation.
 
 #### `api/query_surface.rs` — Read-only queries and checks
 

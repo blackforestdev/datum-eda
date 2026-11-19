@@ -6,12 +6,21 @@ impl Runtime {
         target: &HitTarget,
     ) -> Option<bool> {
         Some(match target {
-            HitTarget::InspectorSectionToggle { section, basis } => {
+            HitTarget::InspectorSectionToggle {
+                section,
+                basis,
+                library_basis,
+            } => {
                 if datum_gui_protocol::inspector_context::InspectorActionBasis::capture(
                     self.workspace(),
                 )
                 .as_ref()
                     == basis.as_ref()
+                    && datum_gui_protocol::inspector_context::LibraryInspectorBasis::capture(
+                        self.workspace(),
+                    )
+                    .as_ref()
+                        == library_basis.as_ref()
                 {
                     self.set_application_focus(ApplicationFocus::Inspector);
                     let state = &mut self.session.workspace_mut().inspector_context;
@@ -198,6 +207,8 @@ impl Runtime {
     pub(super) fn step_inspector_context_rows(&mut self, lines: f32) -> bool {
         let current =
             datum_gui_protocol::inspector_context::InspectorActionBasis::capture(self.workspace());
+        let library =
+            datum_gui_protocol::inspector_context::LibraryInspectorBasis::capture(self.workspace());
         let bounds = self
             .presented_hits
             .regions()
@@ -207,7 +218,10 @@ impl Runtime {
                     total,
                     visible,
                     basis,
-                } if *visible > 0 && basis == &current => Some((*total, *visible)),
+                    library_basis,
+                } if *visible > 0 && basis == &current && library_basis == &library => {
+                    Some((*total, *visible))
+                }
                 _ => None,
             });
         bounds.is_some_and(|(total, visible)| self.scroll_inspector_rows(total, visible, lines))
@@ -227,11 +241,17 @@ impl Runtime {
                     total,
                     visible,
                     basis,
+                    library_basis,
                 } if datum_gui_protocol::inspector_context::InspectorActionBasis::capture(
                     self.workspace(),
                 )
                 .as_ref()
-                    == basis.as_ref() =>
+                    == basis.as_ref()
+                    && datum_gui_protocol::inspector_context::LibraryInspectorBasis::capture(
+                        self.workspace(),
+                    )
+                    .as_ref()
+                        == library_basis.as_ref() =>
                 {
                     Some((*total, *visible))
                 }

@@ -29,8 +29,9 @@ def run(command: list[str]) -> tuple[int, str]:
 
 
 def parse_daemon_methods() -> set[str]:
-    text = read_text("crates/engine-daemon/src/dispatch.rs")
-    return set(re.findall(r'^\s*"([a-z_]+)"\s*=>', text, flags=re.M))
+    from check_spec_parity import parse_daemon_methods as canonical_daemon_methods
+
+    return canonical_daemon_methods()
 
 
 def parse_tool_catalog_methods() -> set[str]:
@@ -497,7 +498,13 @@ def check_mcp_contract_parity(mcp_text: str, failures: list[str]) -> None:
     daemon_methods = parse_daemon_methods()
     tool_methods = parse_tool_catalog_methods()
     cli_bridge_methods = parse_cli_bridge_methods(tool_methods)
-    runtime_methods = daemon_methods | cli_bridge_methods
+    # Existing private transports are not canonical MCP tools. Unknown methods
+    # still fail parity, including any newly introduced dotted endpoint.
+    private_transports = {
+        "library.store", "native.describe", "native.proposal", "native.write",
+        "revision.catalog", "revision.query",
+    }
+    runtime_methods = (daemon_methods - private_transports) | cli_bridge_methods
     listed_methods = parse_current_mcp_method_block(mcp_text)
     heading_methods = parse_mcp_headings(mcp_text)
 

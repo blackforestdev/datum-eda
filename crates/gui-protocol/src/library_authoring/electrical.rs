@@ -26,6 +26,37 @@ pub struct ElectricalDraft {
 }
 
 impl ElectricalDraft {
+    /// Display choices only; retained names remain unchanged for admission checks.
+    pub fn named_unit_pin_choices(&self, unit: &str) -> Vec<(String, String)> {
+        let Ok(unit) = unit.parse::<Uuid>() else {
+            return Vec::new();
+        };
+        let mut choices = self
+            .unit_pins
+            .iter()
+            .find(|(id, _)| id.parse::<Uuid>().ok() == Some(unit))
+            .map(|(_, pins)| pins.clone())
+            .unwrap_or_default();
+        let mut counts = BTreeMap::<String, usize>::new();
+        for (_, name) in &choices {
+            *counts.entry(name.trim().to_owned()).or_default() += 1;
+        }
+        for (id, name) in &mut choices {
+            let label = name.trim();
+            if label.is_empty() || counts.get(label).copied().unwrap_or(0) > 1 {
+                *name = format!(
+                    "{} · {id}",
+                    if label.is_empty() {
+                        "Logical pin"
+                    } else {
+                        label
+                    }
+                );
+            }
+        }
+        choices
+    }
+
     pub fn selected_new_pin(&self) -> bool {
         self.pin_id.is_some_and(|id| {
             self.pins
@@ -128,12 +159,7 @@ impl LibraryDraft {
     pub(super) fn refresh_unit_pin_choices(&mut self) {
         let choices = self
             .electrical
-            .unit_pins
-            .iter()
-            .find(|(id, _)| id.parse::<Uuid>().ok() == self.electrical_unit().parse::<Uuid>().ok())
-            .map(|(_, pins)| pins)
-            .cloned()
-            .unwrap_or_default();
+            .named_unit_pin_choices(&self.electrical_unit());
         if let Some(field) = self.fields.iter_mut().find(|f| f.key == "anchor_pin") {
             field.choices = choices;
             // Retain authored intent; a changed Unit must explicitly resolve old anchors.

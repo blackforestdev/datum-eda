@@ -95,6 +95,23 @@ pub(super) fn apply(
     object: &mut Value,
     removed: &HashSet<Uuid>,
 ) -> Result<(), EngineError> {
+    let owner = &context.model.objects[&request.object_id];
+    apply_qualified(request, previous, object, removed, |id| {
+        context.model.objects.get(&id).is_some_and(|pin| {
+            pin.domain == "pool"
+                && pin.source_shard_id == owner.source_shard_id
+                && (pin.kind == "pins" || pin.kind.parse::<Uuid>().ok() == Some(id))
+        })
+    })
+}
+
+pub(super) fn apply_qualified(
+    request: &LibraryDefinitionRequest,
+    previous: &Value,
+    object: &mut Value,
+    removed: &HashSet<Uuid>,
+    mut owned: impl FnMut(Uuid) -> bool,
+) -> Result<(), EngineError> {
     let edits: std::collections::BTreeMap<String, PinMetadata> =
         serde_json::from_value(request.fields[KEY].clone())?;
     for (key, intent) in edits {
@@ -103,12 +120,7 @@ pub(super) fn apply(
         let pin_id = intent.previous["uuid"]
             .as_str()
             .and_then(|raw| raw.parse().ok());
-        let owner = &context.model.objects[&request.object_id];
-        let qualified = context.model.objects.get(&id).is_some_and(|pin| {
-            pin.domain == "pool"
-                && pin.source_shard_id == owner.source_shard_id
-                && (pin.kind == "pins" || pin.kind.parse::<Uuid>().ok() == Some(id))
-        });
+        let qualified = owned(id);
         if id.is_nil()
             || pin_id != Some(id)
             || !qualified

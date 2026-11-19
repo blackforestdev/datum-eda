@@ -183,7 +183,12 @@ fn preview_status_presentation(
     let (mut quads, mut text, mut hits, mut inspector) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     crate::side_panels::library_surface::render(state, rect, &mut quads, &mut text, &mut hits);
-    crate::side_panels::library_surface::inspector(state, rect, &mut quads, &mut inspector);
+    crate::side_panels::library_surface::inspector_panel::render(
+        state,
+        rect,
+        &mut quads,
+        &mut inspector,
+    );
     (text, hits, inspector)
 }
 

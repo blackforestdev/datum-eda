@@ -19366,11 +19366,11 @@
       "key": "LIBRARY-CORE-MIGRATION",
       "issue_id": "dat-library-sql-core-migration-b3av",
       "title": "Complete current-library migration and workflow integration",
-      "summary": "Owner-approved rollout core stage B after the proving slice: full supported current-library migration, complete explicit inventory/refusal accounting and preserved authoring/search/selection/revision/adoption/check/output/offline behavior. Use the current-format bridge; no project SQL, V3 or simultaneous-project-revision prerequisite. Product execution remains unselected/paused.",
+      "summary": "Fresh owner authorizes complete full-library migration/workflow integration in the recommended order: selected-closure SQL reads, exhaustive current source migration/accounting with safe cutover, then ordinary native Library Editor/component workflows and offline interface proof. Existing project formats and explicit unsupported boundaries remain.",
       "order": 132,
-      "state": "specified",
-      "authorization": "owner_decision",
-      "canonical_next": false,
+      "state": "in_progress",
+      "authorization": "execution",
+      "canonical_next": true,
       "parallel": false,
       "dependencies": [
         "dat-library-sql-core-proof-5d13"
@@ -19387,7 +19387,135 @@
       ],
       "work_purpose": {
         "kind": "product_delivery",
-        "rationale": "Committed core completion boundary; full migration cannot be replaced by a small proof catalog. Actual implementation requires selected scope and grant."
+        "rationale": "Deliver the owner-authorized full core library migration and ordinary workflows after the landed proving slice; no conditional project-retention or simultaneous-revision feature is required."
+      },
+      "claim": {
+        "agent": "codex",
+        "harness": "codex-cli",
+        "session": "01a1ed29-fac2-7ff1-be9a-524032737844",
+        "claimed_at": "2026-11-18T22:57:45.494955+00:00",
+        "heartbeat_at": "2026-11-19T04:54:32.239467+00:00",
+        "expires_at": "2026-11-19T12:54:32.239467+00:00",
+        "scope": [
+          "crates/engine/src",
+          "crates/cli/src",
+          "crates/gui-app/src",
+          "crates/gui-protocol/src",
+          "crates/gui-render/src",
+          "crates/engine-daemon/src",
+          "crates/verb-registry/src",
+          ".datum/scratch/library-sql-core-migration"
+        ],
+        "worktree": "/home/bfadmin/Documents/datum-eda",
+        "head": "0e3948dbb804edd25609215a3169e083cf820495"
+      },
+      "completion": {
+        "outcome": "Every supported current library asset and relationship is migrated with preserved behavior and complete explicit inventory/status accounting; ordinary native workflows and existing project retention/adoption remain usable offline. Full core completion excludes the two independent conditional extensions.",
+        "execution_policy": {
+          "max_in_progress_steps": 1,
+          "dependency_independence_authorizes_parallelism": false
+        },
+        "presentation_policy": {
+          "mode": "human_summary",
+          "preserve_step_order": true,
+          "preserve_step_numbering": true,
+          "allow_regrouping": false,
+          "allow_supplementation": false,
+          "allow_inferred_concurrency": false
+        },
+        "steps": [
+          {
+            "id": "SQL-M01",
+            "kind": "execution",
+            "status": "complete",
+            "action": "Resolve exact selected closures and affected users through SQL without loading whole-catalog payloads/history; keep metadata queries paged and generation-qualified.",
+            "depends_on": [],
+            "requirement_refs": [
+              {
+                "path": "specs/SHARED_LIBRARY_ASSET_SPEC.md",
+                "marker": "SQL-M01"
+              }
+            ],
+            "completion_evidence": [
+              {
+                "kind": "document",
+                "path": "specs/SHARED_LIBRARY_ASSET_SPEC.md",
+                "marker": "<!-- EVIDENCE:LIBRARY-CORE-MIGRATION:SQL-M01 -->"
+              }
+            ]
+          },
+          {
+            "id": "SQL-M02",
+            "kind": "execution",
+            "status": "complete",
+            "action": "Migrate every supported current library asset/relationship with exact bytes/IDs/unknown fields, complete explicit inventory/status accounting, resumable validation/cutover and retained coherent originals/restore.",
+            "depends_on": [
+              "SQL-M01"
+            ],
+            "requirement_refs": [
+              {
+                "path": "specs/SHARED_LIBRARY_ASSET_SPEC.md",
+                "marker": "SQL-M02"
+              }
+            ],
+            "completion_evidence": [
+              {
+                "kind": "document",
+                "path": "specs/SHARED_LIBRARY_ASSET_SPEC.md",
+                "marker": "<!-- EVIDENCE:LIBRARY-CORE-MIGRATION:SQL-M02 -->"
+              }
+            ]
+          },
+          {
+            "id": "SQL-M03",
+            "kind": "execution",
+            "status": "in_progress",
+            "action": "Integrate normal native Library Editor author/search/select/revise/history and supported component adoption/check/output/offline workflows from migrated SQL through existing project retention.",
+            "depends_on": [
+              "SQL-M02"
+            ],
+            "requirement_refs": [
+              {
+                "path": "specs/SHARED_LIBRARY_ASSET_SPEC.md",
+                "marker": "SQL-M03"
+              }
+            ],
+            "completion_evidence": []
+          }
+        ],
+        "canonical_next_step_id": "SQL-M03",
+        "post_completion": {
+          "effects": [
+            "Full core current-library migration and integration delivered; independent conditional extensions remain deferred until their own disposition."
+          ],
+          "unblocks_issue_ids": [
+            "dat-library-project-sql-value-pakv",
+            "dat-library-project-multirev-value-ck03"
+          ],
+          "selection": "explicit_frontier_update",
+          "authorizes_successor": false,
+          "selects_successor": false
+        }
+      },
+      "feature_delivery": {
+        "ordinary_workflow": [
+          "Open the normal native Library Editor against the migrated current catalog; search/select and author/revise supported symbols/footprints with SQL-owned content, paged metadata and library history.",
+          "Use migrated native components through existing component-first selection, guarded preview/Cancel/adoption and project Undo/Redo/Save/cold/offline; run supported checks/output against retained exact engineering basis."
+        ],
+        "safety_requirements": [
+          "Preserve every supported source asset/relationship/ID/unknown field and complete explicit converted/unavailable/refused inventory; no supported data loss hidden by relabeling or counting retained unusable bytes as usable migration.",
+          "Selected-closure and affected-user SQL operations are bounded; coherent generations, typed transactions/idempotency, read-only/profile/schema refusal, restart/cutover and verified backup/restore preserve prior valid state and originals.",
+          "Manual and automated surfaces share engine validators and canonical history/approval policy; stale/corrupt/incomplete/cancelled requests leave authored state unchanged; no source files masquerade as SQL authority.",
+          "Existing project V1/V2, native retained objects/blobs, lock/journal, geometry/process/mapping identity and offline behavior remain; no implicit project SQL/V3, simultaneous revisions, new foreign converter, dependency or provenance requirement."
+        ],
+        "qualification_followups": [
+          "No new numerical resource guarantee, cross-platform/global qualification, standards/certification or literal HUMAN observation is inferred; actual interface proof and complete migration accounting remain required."
+        ],
+        "prerequisite_reasons": {
+          "issue:dat-library-sql-core-proof-5d13": "The landed bounded real-family SQL/provider/project proof supplies the existing safe bridge; its full-catalog read limit must be corrected before full migration."
+        },
+        "development_ready": false,
+        "ordinary_evidence": []
       }
     },
     {
@@ -19492,11 +19620,6 @@
   "policy_decision": "docs/decisions/PRODUCT_MECHANICS_025_PROJECT_STATE_AUTHORITY.md",
   "schema_version": 7,
   "selection": {
-    "mode": "idle",
-    "reason": "Core SQL proving slice LIBRARY-CORE-PROOF is delivered with actual source/runtime proof. Full current-library migration remains planned but unselected; independent project-retention and simultaneous-revision assessments stay deferred. No successor or new campaign starts automatically from this phase acceptance.",
-    "source_ref": {
-      "path": "docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md",
-      "marker": "OWNER:LIBRARY-CORE-FIRST-ROLLOUT-20261118"
-    }
+    "mode": "selected"
   }
 }

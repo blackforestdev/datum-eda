@@ -49,6 +49,9 @@ impl Runtime {
         })
     }
     pub(crate) fn queue_native_history(&mut self, redo: bool) -> bool {
+        if self.queue_database_history(redo) {
+            return true;
+        }
         let tip = self
             .workspace()
             .supervision

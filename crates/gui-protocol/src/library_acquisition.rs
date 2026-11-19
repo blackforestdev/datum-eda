@@ -11,6 +11,8 @@ pub use footprint::FootprintAcquisitionPreview;
 #[path = "library_native_part_acquisition.rs"]
 mod native_part;
 pub use native_part::NativePartAcquisitionPreview;
+#[path = "library_sql_acquisition.rs"]
+pub mod sql;
 
 /// One continuous picker list uses the same measured row pitch for reveal and paint.
 pub const COMPONENT_PICKER_ROW_HEIGHT: f32 = 34.;
@@ -49,6 +51,7 @@ pub struct LibraryAcquisition {
     pub tip: Option<Uuid>,
     pub path: String,
     pub source: AcquisitionSource,
+    pub sql: Option<sql::SqlAcquisition>,
     pub include_unavailable: bool,
     pub path_editor: SingleLineEditor,
     pub search: String,
@@ -104,6 +107,7 @@ impl LibraryAcquisition {
             path_editor: SingleLineEditor::at_end(&path),
             path,
             source: AcquisitionSource::KiCadSymbols,
+            sql: None,
             include_unavailable: false,
             search: String::new(),
             search_editor: SingleLineEditor::default(),
@@ -129,6 +133,9 @@ impl LibraryAcquisition {
     }
 
     pub fn picker_can_place(&self, library: &crate::library_browser::LibraryBrowser) -> bool {
+        if self.sql_needs_adoption(library) {
+            return !self.loading && self.request().is_ok();
+        }
         if self.component_picker {
             return !self.loading
                 && self.request().is_ok()
@@ -149,9 +156,14 @@ impl LibraryAcquisition {
 
     pub fn picker_result_kind(&self, source: &LibrarySourceSymbol) -> ComponentPickerResultKind {
         if self
-            .project_components
-            .iter()
-            .any(|part| part.name == source.name && part.path == source.path)
+            .sql
+            .as_ref()
+            .and_then(|sql| sql.row(source))
+            .is_some_and(|row| row.kind == "part")
+            || self
+                .project_components
+                .iter()
+                .any(|part| part.name == source.name && part.path == source.path)
         {
             ComponentPickerResultKind::CompletePart
         } else {
@@ -173,7 +185,13 @@ impl LibraryAcquisition {
                             .is_none_or(|source| !source.is_unavailable())
                 })
                 .filter(|(index, name)| {
-                    name.to_lowercase().contains(&query)
+                    self.sql.as_ref().is_some_and(|sql| {
+                        sql.query == self.search
+                            && self
+                                .sources
+                                .get(*index)
+                                .is_some_and(|source| sql.row(source).is_some())
+                    }) || name.to_lowercase().contains(&query)
                         || self.sources.get(*index).is_some_and(|source| {
                             source.description.to_lowercase().contains(&query)
                         })
@@ -251,6 +269,11 @@ impl LibraryAcquisition {
         &self,
     ) -> Result<eda_engine::api::native_write::library_acquisition::LibraryAcquisitionRequest, String>
     {
+        if let Some(sql) = &self.sql
+            && self.selected_source.as_ref() == Some(&sql.path)
+        {
+            return sql.request(self);
+        }
         let preview = self
             .preview
             .as_ref()

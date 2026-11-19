@@ -9,6 +9,8 @@ use super::preferences_state::{
     McpProjectGenesisParams, PreferencesDaemonState,
 };
 use super::*;
+#[path = "library_store.rs"]
+mod library_store;
 
 pub(super) fn dispatch_request(engine: &mut Engine, request: JsonRpcRequest) -> JsonRpcResponse {
     dispatch_request_inner(engine, None, request)
@@ -417,6 +419,7 @@ fn dispatch_request_inner(
             ),
             Err(err) => error_response(request.id, -32602, &format!("invalid params: {err}")),
         },
+        "library.store" => library_store::response(request.id, request.params),
         "native.proposal" => super::native_proposal::response(engine, request.id, request.params),
         "native.write" => match super::native_write::parse_params(request.params) {
             Ok(params) => super::native_write::native_write_response(engine, request.id, params),

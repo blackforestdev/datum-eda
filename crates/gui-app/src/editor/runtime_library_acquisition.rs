@@ -4,13 +4,24 @@ use datum_gui_protocol::library_browser::acquisition::{
     LibraryAcquisition, LibraryAcquisitionPreview, LibrarySourceSymbol,
     catalog::{self, SourceCatalog},
 };
+use datum_gui_protocol::native_edit_client::NativeEditAction;
 use std::sync::mpsc;
 #[path = "runtime_library_footprint_acquisition.rs"]
 mod source_read;
+#[path = "runtime_library_sql_source.rs"]
+mod sql_source;
 
 enum ReadResult {
     Names(SourceCatalog),
+    SqlNames(
+        SourceCatalog,
+        datum_gui_protocol::library_browser::acquisition::sql::SqlAcquisition,
+    ),
     Preview(LibraryAcquisitionPreview),
+    SqlPreview(
+        LibraryAcquisitionPreview,
+        datum_gui_protocol::library_browser::acquisition::sql::SqlAcquisition,
+    ),
 }
 struct Answer {
     session: eda_engine::substrate::ObjectId,
@@ -20,22 +31,34 @@ struct Answer {
 pub(crate) struct AcquisitionWork {
     pending: Option<mpsc::Receiver<Answer>>,
     wake: winit::event_loop::EventLoopProxy<()>,
+    service: Option<sql_source::ServiceOwner>,
+    queued: Option<(LibraryAcquisition, Option<LibrarySourceSymbol>)>,
+    cancelled: bool,
 }
 impl AcquisitionWork {
     pub(crate) fn new(wake: winit::event_loop::EventLoopProxy<()>) -> Self {
         Self {
             pending: None,
             wake,
+            service: None,
+            queued: None,
+            cancelled: false,
         }
     }
     pub(crate) fn cancel(&mut self) {
-        self.pending = None;
+        self.queued = None;
+        self.cancelled = true;
     }
     pub(crate) fn start(
         &mut self,
         acquisition: &LibraryAcquisition,
         source: Option<LibrarySourceSymbol>,
     ) {
+        if self.pending.is_some() {
+            self.queued = Some((acquisition.clone(), source));
+            return;
+        }
+        self.cancelled = false;
         let (sender, receiver) = mpsc::channel();
         self.pending = Some(receiver);
         let session = acquisition.session;
@@ -44,9 +67,17 @@ impl AcquisitionWork {
         let bundled = acquisition.bundled();
         let footprints = acquisition.footprints();
         let native_parts = acquisition.is_native_part();
+        let sql = acquisition
+            .sql
+            .clone()
+            .filter(|sql| source.as_ref().is_none_or(|s| s.path == sql.path));
+        let service = self.service.clone();
+        let query = acquisition.search.clone();
         let wake = self.wake.clone();
         std::thread::spawn(move || {
-            let result = if native_parts {
+            let result = if let Some(sql) = sql {
+                sql_source::read(service, sql, query, source)
+            } else if native_parts {
                 read_native_parts(&path, source)
             } else {
                 source_read::read(&path, bundled, footprints, source)
@@ -62,6 +93,7 @@ impl AcquisitionWork {
 }
 impl Runtime {
     pub(crate) fn poll_library_acquisition(&mut self) -> bool {
+        self.refresh_sql_acquisition_search();
         let Some(receiver) = &self.library_acquisition_work.pending else {
             return false;
         };
@@ -70,6 +102,13 @@ impl Runtime {
             Err(mpsc::TryRecvError::Empty) => return false,
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.library_acquisition_work.pending = None;
+                if let Some((acquisition, source)) = self.library_acquisition_work.queued.take() {
+                    self.library_acquisition_work.start(&acquisition, source);
+                    return true;
+                }
+                if self.library_acquisition_work.cancelled {
+                    return false;
+                }
                 if let Some(a) = &mut self.session.workspace_mut().library.acquisition {
                     a.loading = false;
                     a.placement_confirmation = None;
@@ -80,6 +119,13 @@ impl Runtime {
             }
         };
         self.library_acquisition_work.pending = None;
+        if let Some((acquisition, source)) = self.library_acquisition_work.queued.take() {
+            self.library_acquisition_work.start(&acquisition, source);
+            return true;
+        }
+        if self.library_acquisition_work.cancelled {
+            return false;
+        }
         let current_revision = self.workspace().scene.source_revision.clone();
         let Some(a) = &mut self.session.workspace_mut().library.acquisition else {
             return false;
@@ -98,7 +144,27 @@ impl Runtime {
         }
         a.loading = false;
         let mut catalog_arrived = false;
-        match answer.result {
+        let result = match answer.result {
+            Ok(ReadResult::SqlPreview(preview, sql)) => {
+                a.sql = Some(sql);
+                Ok(ReadResult::Preview(preview))
+            }
+            other => other,
+        };
+        match result {
+            Ok(ReadResult::SqlPreview(..)) => unreachable!("SQL preview normalized above"),
+            Ok(ReadResult::SqlNames(catalog, sql)) => {
+                a.sql = Some(sql);
+                let mut catalog = catalog;
+                if a.component_picker {
+                    catalog.symbols.splice(0..0, a.project_components.clone());
+                }
+                a.names = catalog.symbols.iter().map(|s| s.label.clone()).collect();
+                a.sources = catalog.symbols;
+                a.catalog_notices = catalog.notices;
+                a.loaded = true;
+                catalog_arrived = true;
+            }
             Ok(ReadResult::Names(mut catalog)) => {
                 if a.component_picker {
                     catalog.symbols.splice(0..0, a.project_components.clone());
@@ -259,7 +325,8 @@ impl Runtime {
                 if acquisition.bundled() {
                     acquisition.path.clear();
                 }
-                acquisition.loading = !acquisition.is_native_part();
+                self.prepare_sql_acquisition(&mut acquisition);
+                acquisition.loading = acquisition.sql.is_some() || !acquisition.is_native_part();
                 if acquisition.loading {
                     self.library_acquisition_work.start(&acquisition, None);
                 }
@@ -318,10 +385,25 @@ impl Runtime {
                             datum_gui_protocol::library_browser::acquisition::ComponentPickerResultKind::CompletePart => datum_gui_protocol::library_browser::acquisition::AcquisitionSource::NativeParts,
                             datum_gui_protocol::library_browser::acquisition::ComponentPickerResultKind::Symbol => datum_gui_protocol::library_browser::acquisition::AcquisitionSource::BundledSymbols,
                         };
+                    } else if let Some(sql) = &a.sql
+                        && let Some(row) = sql.row(&source)
+                    {
+                        a.source = match row.kind.as_str() {
+                            "part" => datum_gui_protocol::library_browser::acquisition::AcquisitionSource::NativeParts,
+                            "footprint" => datum_gui_protocol::library_browser::acquisition::AcquisitionSource::KiCadFootprints,
+                            _ => datum_gui_protocol::library_browser::acquisition::AcquisitionSource::BundledSymbols,
+                        };
                     }
                     Some(source)
                 } else {
                     a.source_changed();
+                    if let Some(sql) = &mut a.sql {
+                        sql.path = std::path::PathBuf::from(&a.path);
+                        sql.store_id = None;
+                        sql.generation = None;
+                        sql.offset = 0;
+                        sql.query = a.search.clone();
+                    }
                     None
                 };
                 a.session = eda_engine::substrate::ObjectId::new_v4();
@@ -338,6 +420,34 @@ impl Runtime {
             }
             C::AcquirePage(next) => {
                 if let Some(a) = &mut self.session.workspace_mut().library.acquisition {
+                    let visible = a.results().len();
+                    if let Some(sql) = &mut a.sql {
+                        if *next && (a.component_picker || a.offset + 4 >= visible) {
+                            if let Some(offset) = sql.next_offset {
+                                sql.offset = offset;
+                                a.offset = 0;
+                                a.loading = true;
+                                a.preview = None;
+                                a.selected = None;
+                                a.selected_source = None;
+                                a.placement_confirmation = None;
+                                a.session = eda_engine::substrate::ObjectId::new_v4();
+                                self.library_acquisition_work.start(a, None);
+                            }
+                            return true;
+                        }
+                        if !*next && (a.component_picker || a.offset == 0) && sql.offset > 0 {
+                            sql.offset = sql.offset.saturating_sub(32);
+                            a.loading = true;
+                            a.preview = None;
+                            a.selected = None;
+                            a.selected_source = None;
+                            a.placement_confirmation = None;
+                            a.session = eda_engine::substrate::ObjectId::new_v4();
+                            self.library_acquisition_work.start(a, None);
+                            return true;
+                        }
+                    }
                     a.offset = if *next {
                         (a.offset + 4).min(a.results().len().saturating_sub(1))
                     } else {
@@ -352,6 +462,26 @@ impl Runtime {
                 }
             }
             C::AcquireImport => {
+                if self
+                    .workspace()
+                    .library
+                    .acquisition
+                    .as_ref()
+                    .is_some_and(|a| a.sql_needs_adoption(&self.workspace().library))
+                {
+                    if self
+                        .workspace()
+                        .library
+                        .basis
+                        .as_ref()
+                        .is_some_and(|model| model.project.schema_version != Some(2))
+                    {
+                        self.start_sql_profile_review();
+                        return true;
+                    }
+                    self.queue_native_edit(NativeEditAction::LibraryAcquire);
+                    return true;
+                }
                 if self.component_picker_open() {
                     self.sync_component_configuration();
                     if self.workspace().library.configuration.is_none() {

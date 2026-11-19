@@ -143,6 +143,14 @@ pub(crate) fn render(
         }
         p.y = list.y + results.len() as f32 * COMPONENT_PICKER_ROW_HEIGHT;
     }
+    if let Some(sql) = &a.sql {
+        if sql.offset > 0 {
+            p.button("Previous library page", C::AcquirePage(false));
+        }
+        if sql.next_offset.is_some() {
+            p.button("Next library page", C::AcquirePage(true));
+        }
+    }
     scroll_content(&mut p, starts, 0);
     p.rect = details;
     p.y = details.y;
@@ -173,7 +181,14 @@ pub(crate) fn render(
     };
     p.y = footer_y;
     if a.preview.is_some() && a.picker_can_place(&state.library) {
-        p.button("Place Component", C::AcquireImport);
+        p.button(
+            if a.sql_needs_adoption(&p.state.library) {
+                "Acquire and review"
+            } else {
+                "Place Component"
+            },
+            C::AcquireImport,
+        );
     }
 }
 
