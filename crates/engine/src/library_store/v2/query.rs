@@ -75,6 +75,7 @@ pub(super) fn inspect(
     Ok(result)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn search_kind(
     conn: &mut Connection,
     text: &str,
@@ -82,8 +83,33 @@ pub(crate) fn search_kind(
     limit: usize,
     expected: Option<u64>,
     kind: Option<&str>,
+    include_unavailable: bool,
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
+    validate_search(text, offset, limit, expected, kind, limits)?;
+    let tx = conn.transaction()?;
+    let result = search_snapshot(
+        &tx,
+        text,
+        offset,
+        limit,
+        expected,
+        kind,
+        include_unavailable,
+        true,
+    )?;
+    tx.commit()?;
+    Ok(result)
+}
+
+pub(crate) fn validate_search(
+    text: &str,
+    offset: usize,
+    limit: usize,
+    expected: Option<u64>,
+    kind: Option<&str>,
+    limits: LibraryAssetLimits,
+) -> Result<(), EngineError> {
     if limit == 0
         || limit > limits.files
         || limit > i64::MAX as usize
@@ -98,14 +124,29 @@ pub(crate) fn search_kind(
     if let Some(kind) = kind {
         let _: crate::library_assets::AssetKind = serde_json::from_value(json!(kind))?;
     }
-    let tx = conn.transaction()?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn search_snapshot(
+    tx: &Connection,
+    text: &str,
+    offset: usize,
+    limit: usize,
+    expected: Option<u64>,
+    kind: Option<&str>,
+    include_unavailable: bool,
+    verify_required: bool,
+) -> Result<Value, EngineError> {
     let current = generation(&tx)?;
     if expected.is_some_and(|g| g != current) {
         return Err(refusal("SQL metadata generation changed; restart paging"));
     }
-    verify(&tx)?;
-    let entries = super::search::page(&tx, text, offset, limit, kind)?;
-    let next = if entries.len() == limit {
+    if verify_required {
+        verify(tx)?;
+    }
+    let (entries, total) = super::search::page(tx, text, offset, limit, kind, include_unavailable)?;
+    let next = if offset.saturating_add(entries.len()) < total && !entries.is_empty() {
         Some(
             offset
                 .checked_add(limit)
@@ -116,9 +157,10 @@ pub(crate) fn search_kind(
     };
     let mut result = response(&tx)?;
     result["results"] = json!(entries);
+    result["total_matches"] = json!(total);
+    result["include_unavailable"] = json!(include_unavailable);
     result["next_offset"] = json!(next);
     result["complete"] = json!(true);
-    tx.commit()?;
     Ok(result)
 }
 

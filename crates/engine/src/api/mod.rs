@@ -67,6 +67,7 @@ pub struct Engine {
     undo_depth: usize,
     redo_depth: usize,
     native_project_reads: crate::substrate::ProjectReadCache,
+    library_search: crate::library_store::search_reader::SearchReader,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,6 +172,7 @@ impl Engine {
             undo_depth: 0,
             redo_depth: 0,
             native_project_reads: Default::default(),
+            library_search: Default::default(),
         })
     }
 

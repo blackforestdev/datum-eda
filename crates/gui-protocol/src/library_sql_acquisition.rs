@@ -23,6 +23,8 @@ pub struct SqlAcquisition {
     pub generation: Option<u64>,
     pub rows: BTreeMap<String, SqlRow>,
     pub query: String,
+    pub include_unavailable: bool,
+    pub total_matches: Option<usize>,
     pub offset: usize,
     pub next_offset: Option<usize>,
     pub kinds: Vec<String>,
@@ -55,6 +57,8 @@ impl SqlAcquisition {
             generation: None,
             rows: BTreeMap::new(),
             query: String::new(),
+            include_unavailable: true,
+            total_matches: None,
             offset: 0,
             next_offset: None,
             kinds,
@@ -98,7 +102,19 @@ impl SqlAcquisition {
             self.preview_digest = None;
         }
         self.next_offset = None;
+        self.total_matches = Some(0);
         for reply in replies {
+            self.total_matches = match (self.total_matches, reply["total_matches"].as_u64()) {
+                (Some(total), Some(count)) => Some(
+                    total
+                        .checked_add(
+                            usize::try_from(count)
+                                .map_err(|_| "SQL match count exceeds this host")?,
+                        )
+                        .ok_or("SQL match count overflow")?,
+                ),
+                _ => None,
+            };
             self.describe(reply)?;
             if reply["complete"] != json!(true) {
                 return Err("Incomplete SQL search page".into());
@@ -464,6 +480,43 @@ mod tests {
         assert!(sql.row(&catalog.symbols[0]).unwrap().reference.is_none());
         assert!(!catalog.symbols[1].is_unavailable());
         assert_eq!(sql.row(&catalog.symbols[1]).unwrap().reference, reference);
+    }
+
+    #[test]
+    fn full_match_count_is_distinct_from_loaded_rows_and_stale_query_count() {
+        let (mut sql, catalog, _) = symbol_source();
+        let reference = sql
+            .row(&catalog.symbols[0])
+            .unwrap()
+            .reference
+            .clone()
+            .unwrap();
+        sql.query = "resistor".into();
+        sql.include_unavailable = false;
+        let catalog = sql.page(&[json!({"store_id":sql.store_id,"generation":4,
+            "complete":true,"next_offset":32,"total_matches":97,"results":[
+                {"asset":reference,"kind":"symbol","name":"R","description":"Resistor","status":"supported"}
+            ]})]).unwrap();
+        let mut acquisition = LibraryAcquisition::begin("rev".into(), None);
+        acquisition.search = "resistor".into();
+        acquisition.names = catalog.symbols.iter().map(|s| s.label.clone()).collect();
+        acquisition.sources = catalog.symbols;
+        acquisition.sql = Some(sql);
+        assert_eq!(acquisition.results().len(), 1);
+        assert_eq!(acquisition.total_results(), Some(97));
+        acquisition.search = "res".into();
+        assert_eq!(
+            acquisition.total_results(),
+            None,
+            "typing cannot reuse a different query total"
+        );
+        acquisition.search = "resistor".into();
+        acquisition.include_unavailable = true;
+        assert_eq!(
+            acquisition.total_results(),
+            None,
+            "availability changes need a fresh counted query"
+        );
     }
 
     fn symbol_source() -> (SqlAcquisition, SourceCatalog, Value) {

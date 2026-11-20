@@ -19,6 +19,7 @@ pub(crate) mod reader;
 mod schema;
 mod schema_v2;
 mod search_metadata;
+pub(crate) mod search_reader;
 mod v2;
 mod writer;
 
@@ -115,6 +116,8 @@ enum Request {
         limit: usize,
         expected_generation: Option<u64>,
         kind: Option<String>,
+        #[serde(default = "include_unavailable_by_default")]
+        include_unavailable: bool,
     },
     Get {
         store_id: Uuid,
@@ -153,6 +156,10 @@ enum Request {
         store_id: Uuid,
         destination: PathBuf,
     },
+}
+
+fn include_unavailable_by_default() -> bool {
+    true
 }
 
 pub(crate) fn request_with_source(

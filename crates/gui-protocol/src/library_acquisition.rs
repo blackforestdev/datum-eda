@@ -227,6 +227,28 @@ impl LibraryAcquisition {
         results
     }
 
+    /// Server totals cover the complete filtered SQL query, not its loaded page.
+    pub fn total_results(&self) -> Option<usize> {
+        let Some(sql) = &self.sql else {
+            return Some(self.results().len());
+        };
+        if sql.query != self.search || sql.include_unavailable != self.include_unavailable {
+            return None;
+        }
+        let total = sql.total_matches?;
+        let local = self
+            .results()
+            .iter()
+            .filter(|index| {
+                let source = &self.sources[**index];
+                self.project_components
+                    .iter()
+                    .any(|part| part.name == source.name && part.path == source.path)
+            })
+            .count();
+        total.checked_add(local)
+    }
+
     pub fn unavailable_count(&self) -> usize {
         self.sources
             .iter()

@@ -419,7 +419,7 @@ fn dispatch_request_inner(
             ),
             Err(err) => error_response(request.id, -32602, &format!("invalid params: {err}")),
         },
-        "library.store" => library_store::response(request.id, request.params),
+        "library.store" => library_store::response(engine, request.id, request.params),
         "native.proposal" => super::native_proposal::response(engine, request.id, request.params),
         "native.write" => match super::native_write::parse_params(request.params) {
             Ok(params) => super::native_write::native_write_response(engine, request.id, params),

@@ -38,6 +38,7 @@ pub(super) fn request(
             limit,
             expected_generation,
             kind,
+            include_unavailable,
             ..
         } => query::search_kind(
             conn,
@@ -46,6 +47,7 @@ pub(super) fn request(
             limit,
             expected_generation,
             kind.as_deref(),
+            include_unavailable,
             limits,
         ),
         Request::Get { asset, .. } => super::query::get(conn, &asset, limits),

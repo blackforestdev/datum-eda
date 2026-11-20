@@ -1,0 +1,138 @@
+//! Reuse must preserve generation/corruption refusals and complete filtering.
+use super::*;
+use crate::library_store::tests::{fixture, request};
+
+fn search(store: Uuid) -> Value {
+    json!({"action":"search","store_id":store,"query":"r","kind":"unit",
+        "offset":0,"limit":32,"include_unavailable":false})
+}
+
+#[test]
+fn repeated_search_reuses_only_unchanged_verified_connection() {
+    let fixture = fixture();
+    let mut reader = SearchReader::default();
+    let request = search(fixture.store);
+    let first = reader.request(&fixture.db, request.clone()).unwrap();
+    assert_eq!(first["total_matches"], 1);
+    assert_eq!(reader.request(&fixture.db, request.clone()).unwrap(), first);
+    assert_eq!(reader.verifications, 1);
+    // Same-generation tampering must still invalidate verification credit.
+    let writer = Connection::open(&fixture.db).unwrap();
+    writer.execute("DELETE FROM search_documents", []).unwrap();
+    assert!(reader.request(&fixture.db, request.clone()).is_err());
+    assert_eq!(reader.verifications, 2);
+    assert!(reader.request(&fixture.db, request).is_err());
+    assert_eq!(
+        reader.verifications, 3,
+        "a failed verification is never cached"
+    );
+}
+
+#[test]
+fn replaced_database_never_inherits_a_connection_witness() {
+    let fixture = fixture();
+    let mut reader = SearchReader::default();
+    let value = search(fixture.store);
+    reader.request(&fixture.db, value.clone()).unwrap();
+    let copy = fixture.root.join("replacement.sqlite");
+    std::fs::copy(&fixture.db, &copy).unwrap();
+    std::fs::rename(&copy, &fixture.db).unwrap();
+    reader.request(&fixture.db, value).unwrap();
+    assert_eq!(reader.verifications, 2);
+}
+
+#[test]
+fn availability_is_filtered_before_paging_and_counted_over_all_matches() {
+    let fixture = fixture();
+    let conn = Connection::open(&fixture.db).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE migration_job(singleton INTEGER PRIMARY KEY,phase TEXT);
+        INSERT INTO migration_job VALUES(1,'complete');
+        CREATE TABLE migration_inventory(entry TEXT,status TEXT,refusal TEXT);",
+    )
+    .unwrap();
+    for index in 0..40 {
+        conn.execute("INSERT INTO migration_inventory VALUES(?1,'refused','unsupported source')",
+            [json!({"kind":"unit","name":format!("+r{index:02}"),"source_key":format!("refused-{index}")}).to_string()]).unwrap();
+    }
+    let mut reader = SearchReader::default();
+    let mut value = search(fixture.store);
+    let supported = reader.request(&fixture.db, value.clone()).unwrap();
+    assert_eq!(supported["results"].as_array().unwrap().len(), 1);
+    assert_eq!(supported["results"][0]["status"], "supported");
+    assert_eq!(supported["total_matches"], 1);
+    assert!(supported["next_offset"].is_null());
+    value["include_unavailable"] = json!(true);
+    let mixed = reader.request(&fixture.db, value.clone()).unwrap();
+    assert_eq!(mixed["results"].as_array().unwrap().len(), 32);
+    assert_eq!(mixed["total_matches"], 41);
+    assert_eq!(mixed["next_offset"], 32);
+    assert!(
+        mixed["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["status"] == "unavailable")
+    );
+    // Compatibility callers retain refusal inspection without a new flag.
+    value.as_object_mut().unwrap().remove("include_unavailable");
+    assert_eq!(
+        request(&fixture.db, value.clone()).unwrap()["total_matches"],
+        41
+    );
+    value["expected_generation"] = mixed["generation"].clone();
+    value["offset"] = json!(32);
+    let last = reader.request(&fixture.db, value.clone()).unwrap();
+    assert_eq!(last["results"].as_array().unwrap().len(), 9);
+    assert_eq!(last["total_matches"], 41);
+    assert!(last["next_offset"].is_null());
+    value["offset"] = json!(999);
+    let empty = reader.request(&fixture.db, value).unwrap();
+    assert!(empty["results"].as_array().unwrap().is_empty());
+    assert_eq!(
+        empty["total_matches"], 41,
+        "an empty page is not an empty catalog"
+    );
+}
+
+#[test]
+fn wal_commit_and_stale_generation_cannot_reuse_old_verification() {
+    let fixture = fixture();
+    let writer = Connection::open(&fixture.db).unwrap();
+    writer.pragma_update(None, "journal_mode", "WAL").unwrap();
+    let mut reader = SearchReader::default();
+    let mut value = search(fixture.store);
+    let first = reader.request(&fixture.db, value.clone()).unwrap();
+    value["expected_generation"] = first["generation"].clone();
+    writer
+        .execute("UPDATE store_metadata SET generation=generation+1", [])
+        .unwrap();
+    let error = reader
+        .request(&fixture.db, value.clone())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("generation changed"), "{error}");
+    value.as_object_mut().unwrap().remove("expected_generation");
+    assert!(
+        reader.request(&fixture.db, value).is_err(),
+        "the stale sealed projection is not trusted"
+    );
+}
+
+#[test]
+fn replacement_between_connection_selection_and_snapshot_is_refused() {
+    let fixture = fixture();
+    let mut reader = SearchReader::default();
+    let value = search(fixture.store);
+    reader.request(&fixture.db, value.clone()).unwrap();
+    let replacement = fixture.root.join("new-file.sqlite");
+    std::fs::copy(&fixture.db, &replacement).unwrap();
+    let error = reader
+        .request_at_snapshot(&fixture.db, value, || {
+            std::fs::rename(&replacement, &fixture.db).unwrap();
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("replaced"), "{error}");
+    assert!(reader.entry.as_ref().unwrap().verified.is_none());
+}

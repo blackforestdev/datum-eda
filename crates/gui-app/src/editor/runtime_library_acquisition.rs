@@ -160,6 +160,17 @@ impl Runtime {
         match result {
             Ok(ReadResult::SqlPreview(..)) => unreachable!("SQL preview normalized above"),
             Ok(ReadResult::SqlNames(catalog, sql)) => {
+                crate::append_gui_verbose_diagnostic_line(|| {
+                    format!(
+                        "library search publication {}",
+                        serde_json::json!({
+                            "query":sql.query,"total_matches":sql.total_matches,
+                            "include_unavailable":sql.include_unavailable,
+                            "page_rows":catalog.symbols.len(),"offset":sql.offset,
+                            "session":answer.session,
+                        })
+                    )
+                });
                 let append = a.component_picker && sql.offset > 0;
                 a.sql = Some(sql);
                 let mut catalog = catalog;

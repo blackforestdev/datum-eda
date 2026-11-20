@@ -54,7 +54,8 @@ pub(super) fn read(
                     &sql.path,
                     json!({"action":"search",
             "store_id":sql.store_id,"expected_generation":sql.generation,
-            "query":query,"kind":kind,"offset":sql.offset,"limit":32}),
+            "query":query,"kind":kind,"offset":sql.offset,"limit":32,
+            "include_unavailable":sql.include_unavailable}),
                 )
                 .map_err(|e| format!("{e:#}"))?,
         );
@@ -145,6 +146,7 @@ impl Runtime {
             sql.generation = database.generation;
         }
         sql.query = acquisition.search.clone();
+        sql.include_unavailable = acquisition.include_unavailable;
         acquisition.path = path;
         acquisition.path_editor =
             datum_gui_protocol::single_line_editor::SingleLineEditor::at_end(&acquisition.path);
@@ -159,13 +161,27 @@ impl Runtime {
         let Some(sql) = &mut acquisition.sql else {
             return;
         };
-        if sql.query == acquisition.search {
+        if sql.query == acquisition.search
+            && sql.include_unavailable == acquisition.include_unavailable
+        {
             return;
         }
         sql.query = acquisition.search.clone();
+        sql.include_unavailable = acquisition.include_unavailable;
+        sql.rows.clear();
+        sql.total_matches = None;
         sql.offset = 0;
         sql.next_offset = None;
         acquisition.session = eda_engine::substrate::ObjectId::new_v4();
+        crate::append_gui_verbose_diagnostic_line(|| {
+            format!(
+                "library search request {}",
+                serde_json::json!({
+                    "query":acquisition.search,"include_unavailable":sql.include_unavailable,
+                    "session":acquisition.session,
+                })
+            )
+        });
         acquisition.loading = true;
         acquisition.loaded = false;
         acquisition.preview = None;

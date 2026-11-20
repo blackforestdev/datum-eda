@@ -61,11 +61,13 @@ pub(crate) fn render(
     field(&mut p, &a.search, a.search_editor, C::AcquireSearch);
     let results = a.results();
     let count_y = p.y;
-    small_line(
-        &mut p,
-        &format!("{} matching components and Symbols", results.len()),
-    );
-    if a.unavailable_count() > 0 {
+    let count = match a.total_results() {
+        Some(total) => format!("{total} matching components and Symbols"),
+        None if a.loading => "Searching components and Symbols…".into(),
+        None => format!("{} loaded matching components and Symbols", results.len()),
+    };
+    small_line(&mut p, &count);
+    if a.sql.is_some() || a.unavailable_count() > 0 {
         let label = if a.include_unavailable {
             "Hide unavailable"
         } else {

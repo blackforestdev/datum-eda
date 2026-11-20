@@ -27,12 +27,12 @@ fn parse(value: Value) -> Result<(Params, CommitSource), String> {
     Ok((params, source))
 }
 
-pub(super) fn response(id: Value, value: Value) -> JsonRpcResponse {
+pub(super) fn response(engine: &mut Engine, id: Value, value: Value) -> JsonRpcResponse {
     let (params, source) = match parse(value) {
         Ok(parsed) => parsed,
         Err(error) => return error_response(id, -32602, &format!("invalid params: {error}")),
     };
-    match Engine::library_store_request_with_source(&params.store_path, params.request, source) {
+    match engine.library_store_request_in_session(&params.store_path, params.request, source) {
         Ok(value) => success_response(id, value),
         Err(error) => error_response(id, -32060, &error.to_string()),
     }
@@ -59,6 +59,7 @@ mod tests {
         }
         for label in ["Manual", "test", "cli", " manual", ""] {
             let result = response(
+                &mut Engine::new().unwrap(),
                 json!(7),
                 json!({
                     "store_path":"unused.sqlite","request":{},"source":label
@@ -73,7 +74,13 @@ mod tests {
         for field in ["limits", "policy", "metadata_bytes"] {
             let mut value = json!({"store_path":"unused.sqlite","request":{}});
             value[field] = json!(1_000_000);
-            assert_eq!(response(json!(8), value).error.unwrap().code, -32602);
+            assert_eq!(
+                response(&mut Engine::new().unwrap(), json!(8), value)
+                    .error
+                    .unwrap()
+                    .code,
+                -32602
+            );
         }
     }
 }

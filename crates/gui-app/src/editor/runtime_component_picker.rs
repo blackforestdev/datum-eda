@@ -260,7 +260,7 @@ impl Runtime {
             if let Some(index) = selected.or_else(|| (!results.is_empty()).then_some(0)) {
                 controls.push(C::AcquireResult(results[index]));
             }
-            if a.unavailable_count() > 0 {
+            if a.sql.is_some() || a.unavailable_count() > 0 {
                 controls.push(C::AcquireShowUnavailable);
             }
             if let Some(configuration) = &library.configuration {
