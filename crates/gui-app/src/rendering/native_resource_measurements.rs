@@ -128,8 +128,8 @@ fn renderers(
         ),
         (
             "NEW",
-            app.new_project_surface.as_ref().map(|s| &s.renderer),
-            app.new_project_window.as_ref().map(|w| w.id()),
+            app.owned_form_surface.as_ref().map(|s| &s.renderer),
+            app.owned_form_window.as_ref().map(|w| w.id()),
         ),
     ]
 }

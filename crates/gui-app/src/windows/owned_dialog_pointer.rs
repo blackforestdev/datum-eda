@@ -3,6 +3,84 @@ use super::*;
 use crate::native_frame_adapters::OwnedHost;
 
 impl App {
+    /// Component semantics consume window-local input through the common native host.
+    pub(crate) fn handle_component_form_event(&mut self, event: &WindowEvent) -> bool {
+        let (Some(surface), Some(runtime)) = (&mut self.owned_form_surface, &mut self.runtime)
+        else {
+            return false;
+        };
+        match event {
+            WindowEvent::CursorMoved { position, .. } => {
+                surface.set_cursor_position(
+                    Some((position.x as f32, position.y as f32)),
+                    &mut self.frames,
+                );
+                if runtime.drag_dialog_editor_pointer(position.x as f32) {
+                    self.request_redraw_if_needed();
+                }
+            }
+            WindowEvent::CursorLeft { .. } => {
+                surface.set_cursor_position(None, &mut self.frames);
+            }
+            WindowEvent::Focused(false) => {
+                runtime.component_pointer_press = None;
+                runtime.finish_dialog_editor_pointer();
+                return false;
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                if let Some(wheel) =
+                    crate::app_native_events::scroll_input::VerticalWheel::from_native(
+                        *delta,
+                        surface.scale_factor,
+                    )
+                {
+                    runtime.handle_library_scroll_at(
+                        wheel,
+                        surface.cursor_position,
+                        surface.presented_hits.regions(),
+                    );
+                    self.request_redraw_if_needed();
+                }
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
+                let target = surface.hit_target();
+                let pressed = *state == ElementState::Pressed;
+                if !pressed && runtime.finish_dialog_editor_pointer() {
+                    runtime.component_pointer_press = None;
+                    self.request_redraw_if_needed();
+                    return true;
+                }
+                if pressed
+                    && let Some((region, point, scale)) = surface.pointer_region()
+                    && let HitTarget::Library(control) = &region.target
+                    && matches!(
+                        control,
+                        datum_gui_protocol::library_browser::LibraryControl::AcquireSearch
+                            | datum_gui_protocol::library_browser::LibraryControl::AcquirePath
+                            | datum_gui_protocol::library_browser::LibraryControl::Field(_)
+                    )
+                {
+                    runtime.activate_library(control.clone());
+                    runtime.start_dialog_editor_pointer(region, point.0, scale);
+                    runtime.component_pointer_press = None;
+                    self.request_redraw_if_needed();
+                    return true;
+                }
+                runtime.component_form_pointer(target, pressed);
+                if !pressed {
+                    self.request_redraw_if_needed();
+                }
+            }
+            WindowEvent::MouseInput { .. } => {}
+            _ => return false,
+        }
+        true
+    }
+
     /// Route scroll capture before hits; dialog-specific actions retain their
     /// existing mutation and damage policy. Non-pointer events stay with hosts.
     pub(crate) fn handle_owned_dialog_pointer(
@@ -10,7 +88,7 @@ impl App {
         host: OwnedHost,
         event: &WindowEvent,
     ) -> bool {
-        if matches!(host, OwnedHost::New)
+        if matches!(host, OwnedHost::Form)
             && let WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -29,21 +107,21 @@ impl App {
                     .as_mut()
                     .is_some_and(Runtime::finish_dialog_editor_pointer);
                 let scrollbar = self
-                    .new_project_surface
+                    .owned_form_surface
                     .as_mut()
                     .is_some_and(|s| s.scrollbar_input(*state, &mut self.frames));
                 if popup || editor || scrollbar {
-                    if let Some(surface) = &mut self.new_project_surface {
+                    if let Some(surface) = &mut self.owned_form_surface {
                         surface.browser_pointer_press = None;
                     }
-                    self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::New);
+                    self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::Form);
                     return true;
                 }
             } else {
                 let target = self
-                    .new_project_surface
+                    .owned_form_surface
                     .as_ref()
-                    .and_then(GlobalPreferencesWindowSurface::hit_target);
+                    .and_then(OwnedDialogSurface::hit_target);
                 if self.runtime.as_ref().is_some_and(|r| {
                     r.folder_browser
                         .state
@@ -55,10 +133,10 @@ impl App {
                         .as_mut()
                         .unwrap()
                         .folder_popup_pointer(target.as_ref(), true);
-                    if let Some(surface) = &mut self.new_project_surface {
+                    if let Some(surface) = &mut self.owned_form_surface {
                         surface.browser_pointer_press = None;
                     }
-                    self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::New);
+                    self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::Form);
                     return true;
                 }
             }
@@ -66,9 +144,9 @@ impl App {
         let surface = match host {
             OwnedHost::Global => &mut self.global_preferences_surface,
             OwnedHost::Project => &mut self.project_preferences_surface,
-            OwnedHost::New => &mut self.new_project_surface,
+            OwnedHost::Form => &mut self.owned_form_surface,
         };
-        if matches!(host, OwnedHost::New)
+        if matches!(host, OwnedHost::Form)
             && let WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -88,7 +166,7 @@ impl App {
                 )
                 && !surface.admit_browser_pointer(runtime, &target, *state == ElementState::Pressed)
             {
-                self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::New);
+                self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::Form);
                 return true;
             }
         }
@@ -99,7 +177,7 @@ impl App {
                         Some((position.x as f32, position.y as f32)),
                         &mut self.frames,
                     );
-                    if matches!(host, OwnedHost::New)
+                    if matches!(host, OwnedHost::Form)
                         && let Some(runtime) = &mut self.runtime
                     {
                         let hover = surface.hit_target();
@@ -108,7 +186,7 @@ impl App {
                         {
                             self.request_dialog_key_redraw(
                                 DialogInputOutcome::Dialog,
-                                OwnedHost::New,
+                                OwnedHost::Form,
                             );
                         }
                     }
@@ -122,7 +200,7 @@ impl App {
                 return true;
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                if matches!(host, OwnedHost::New)
+                if matches!(host, OwnedHost::Form)
                     && self.runtime.as_ref().is_some_and(|r| {
                         r.folder_browser
                             .state
@@ -142,15 +220,13 @@ impl App {
                 button: MouseButton::Left,
                 ..
             } => {
-                if matches!(host, OwnedHost::New) {
-                    let hit = surface
-                        .as_ref()
-                        .and_then(GlobalPreferencesWindowSurface::hit_target);
+                if matches!(host, OwnedHost::Form) {
+                    let hit = surface.as_ref().and_then(OwnedDialogSurface::hit_target);
                     if let Some(runtime) = &mut self.runtime
                         && runtime
                             .folder_popup_pointer(hit.as_ref(), *state == ElementState::Pressed)
                     {
-                        self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::New);
+                        self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::Form);
                         return true;
                     }
                 }
@@ -161,38 +237,36 @@ impl App {
                     return true;
                 }
                 if *state == ElementState::Pressed {
-                    if matches!(host, OwnedHost::New)
+                    if matches!(host, OwnedHost::Form)
                         && let Some((region, point, scale)) = surface
                             .as_ref()
-                            .and_then(GlobalPreferencesWindowSurface::pointer_region)
+                            .and_then(OwnedDialogSurface::pointer_region)
                         && let Some(runtime) = &mut self.runtime
                         && runtime.start_dialog_editor_pointer(region, point.0, scale)
                     {
-                        self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::New);
+                        self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::Form);
                     }
                     return true;
                 }
-                surface
-                    .as_ref()
-                    .and_then(GlobalPreferencesWindowSurface::hit_target)
+                surface.as_ref().and_then(OwnedDialogSurface::hit_target)
             }
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Right,
                 ..
-            } if matches!(host, OwnedHost::New) => {
+            } if matches!(host, OwnedHost::Form) => {
                 if *state == ElementState::Pressed
                     && let (Some(surface), Some(runtime)) =
                         (surface.as_ref(), self.runtime.as_ref())
                     && !surface.browser_hits_current(runtime)
                 {
-                    self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::New);
+                    self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::Form);
                     return true;
                 }
                 if *state == ElementState::Pressed
                     && let Some((region, point, scale)) = surface
                         .as_ref()
-                        .and_then(GlobalPreferencesWindowSurface::pointer_region)
+                        .and_then(OwnedDialogSurface::pointer_region)
                     && let Some(runtime) = &mut self.runtime
                 {
                     let index = match region.target {
@@ -203,7 +277,7 @@ impl App {
                         _ => return true,
                     };
                     runtime.open_folder_actions_menu(index, (point.0 / scale, point.1 / scale));
-                    self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::New);
+                    self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::Form);
                 }
                 return true;
             }
@@ -212,10 +286,10 @@ impl App {
         match host {
             OwnedHost::Global => self.activate_preferences_target(target.as_ref(), false),
             OwnedHost::Project => self.activate_preferences_target(target.as_ref(), true),
-            OwnedHost::New => {
+            OwnedHost::Form => {
                 if let (Some(runtime), Some(target)) = (&mut self.runtime, target.as_ref()) {
                     if runtime.activate_folder_browser_hit(target) {
-                        self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::New);
+                        self.request_dialog_key_redraw(DialogInputOutcome::Dialog, OwnedHost::Form);
                         return true;
                     }
                     if runtime.workspace().ui.project_open.open {
@@ -225,7 +299,7 @@ impl App {
                                 handled,
                                 DialogInputOutcome::Dependents,
                             ),
-                            OwnedHost::New,
+                            OwnedHost::Form,
                         );
                         return true;
                     }
@@ -240,7 +314,7 @@ impl App {
                         runtime.activate_new_project_hit(target),
                         changed,
                     );
-                    self.request_dialog_key_redraw(outcome, OwnedHost::New);
+                    self.request_dialog_key_redraw(outcome, OwnedHost::Form);
                 }
             }
         }

@@ -13,15 +13,15 @@ fn host(index: usize) -> OwnedHost {
     match index {
         0 => OwnedHost::Global,
         1 => OwnedHost::Project,
-        _ => OwnedHost::New,
+        _ => OwnedHost::Form,
     }
 }
 
-fn surface(app: &App, index: usize) -> &GlobalPreferencesWindowSurface {
+fn surface(app: &App, index: usize) -> &OwnedDialogSurface {
     match index {
         0 => app.global_preferences_surface.as_ref().unwrap(),
         1 => app.project_preferences_surface.as_ref().unwrap(),
-        _ => app.new_project_surface.as_ref().unwrap(),
+        _ => app.owned_form_surface.as_ref().unwrap(),
     }
 }
 
@@ -380,8 +380,7 @@ fn native_dialog_scroll_release_cannot_click_through_to_controls() {
                     )
                     .unwrap(),
             );
-            let mut owned =
-                GlobalPreferencesWindowSurface::new(runtime, window.clone(), Some(scale)).unwrap();
+            let mut owned = OwnedDialogSurface::new(runtime, window.clone(), Some(scale)).unwrap();
             let deadline = Instant::now() + Duration::from_secs(5);
             while !owned.render(runtime, index == 1, index == 2).unwrap() {
                 assert!(Instant::now() < deadline, "native presentation timeout");
@@ -422,8 +421,8 @@ fn native_dialog_scroll_release_cannot_click_through_to_controls() {
                     app.project_preferences_surface = Some(owned);
                 }
                 _ => {
-                    app.new_project_window = Some(window);
-                    app.new_project_surface = Some(owned);
+                    app.owned_form_window = Some(window);
+                    app.owned_form_surface = Some(owned);
                 }
             }
             verify_wheel_offsets(&mut events, &mut app, index, scale);
@@ -555,8 +554,8 @@ fn native_dialog_scroll_release_cannot_click_through_to_controls() {
                         .open,
                 ),
                 _ => (
-                    app.new_project_surface.is_none(),
-                    app.new_project_window.is_none(),
+                    app.owned_form_surface.is_none(),
+                    app.owned_form_window.is_none(),
                     !app.runtime
                         .as_ref()
                         .unwrap()

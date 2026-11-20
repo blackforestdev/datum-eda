@@ -43,8 +43,8 @@ fn native_preferences_hits_reject_old_scale_and_extent_until_presented() {
                 )
                 .unwrap(),
         );
-        let mut surface = GlobalPreferencesWindowSurface::new(&runtime, window, Some(1.0)).unwrap();
-        let present = |surface: &mut GlobalPreferencesWindowSurface| {
+        let mut surface = OwnedDialogSurface::new(&runtime, window, Some(1.0)).unwrap();
+        let present = |surface: &mut OwnedDialogSurface| {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             while !surface.render(&runtime, project, false).unwrap() {
                 assert!(
@@ -55,7 +55,7 @@ fn native_preferences_hits_reject_old_scale_and_extent_until_presented() {
                 std::thread::sleep(Duration::from_millis(10));
             }
         };
-        let target = |surface: &mut GlobalPreferencesWindowSurface| {
+        let target = |surface: &mut OwnedDialogSurface| {
             let rect = surface
                 .presented_hits
                 .regions()
@@ -280,8 +280,7 @@ fn native_shared_device_hosts_preserve_hidden_terminal_and_console_work() {
         }
         // Every owned host takes this same Runtime device and queue. No second
         // adapter/device is created by this serial multiwindow scenario.
-        let mut surface =
-            GlobalPreferencesWindowSurface::new(&runtime, make_window(), Some(1.0)).unwrap();
+        let mut surface = OwnedDialogSurface::new(&runtime, make_window(), Some(1.0)).unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         while !surface
             .render(&runtime, host == "PROJECT", host == "NEW")

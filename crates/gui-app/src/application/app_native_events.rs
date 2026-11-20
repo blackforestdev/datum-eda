@@ -144,7 +144,7 @@ impl App {
                 self.window.as_deref(),
                 self.global_preferences_window.as_deref(),
                 self.project_preferences_window.as_deref(),
-                self.new_project_window.as_deref(),
+                self.owned_form_window.as_deref(),
             ]
             .into_iter()
             .flatten()
@@ -188,7 +188,8 @@ impl App {
             return;
         }
         if self.runtime.as_ref().is_some_and(|runtime| {
-            runtime.workspace().ui.global_preferences.open
+            runtime.component_form_open()
+                || runtime.workspace().ui.global_preferences.open
                 || runtime.workspace().ui.project_preferences.open
                 || runtime.workspace().ui.new_project.open
                 || runtime.workspace().ui.project_open.open
@@ -253,7 +254,7 @@ impl App {
                     self.project_preferences_window
                         .as_ref()
                         .or(self.global_preferences_window.as_ref())
-                        .or(self.new_project_window.as_ref()),
+                        .or(self.owned_form_window.as_ref()),
                 ) {
                     return;
                 }
@@ -576,16 +577,11 @@ impl ApplicationHandler for App {
                 "Project Preferences — Datum",
             ),
             (
-                self.new_project_window.as_deref(),
-                if self
-                    .runtime
+                self.owned_form_window.as_deref(),
+                self.runtime
                     .as_ref()
-                    .is_some_and(|runtime| runtime.workspace().ui.project_open.open)
-                {
-                    "Open Project — Datum"
-                } else {
-                    "New Project — Datum"
-                },
+                    .and_then(crate::owned_form_window::FormClass::current)
+                    .map_or("Datum", crate::owned_form_window::FormClass::title),
             ),
         ] {
             if let Some(window) = window

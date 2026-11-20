@@ -5,31 +5,42 @@ impl Runtime {
         &mut self,
         wheel: crate::app_native_events::scroll_input::VerticalWheel,
     ) -> Option<bool> {
-        let (x, y) = self.last_cursor_pos?;
-        let (content, height, offset, preview) =
-            self.presented_hits.regions().iter().rev().find_map(|r| {
-                if r.rect.contains(x, y) {
-                    if let HitTarget::Library(C::Scroll {
-                        content,
-                        height,
-                        offset,
-                    }) = r.target
-                    {
-                        Some((content, height, offset, false))
-                    } else if let HitTarget::Library(C::AcquirePreviewScroll {
-                        content,
-                        height,
-                        offset,
-                    }) = r.target
-                    {
-                        Some((content, height, offset, true))
-                    } else {
-                        None
-                    }
+        self.handle_library_scroll_at(
+            wheel,
+            self.last_cursor_pos,
+            &self.presented_hits.regions().to_vec(),
+        )
+    }
+    pub(crate) fn handle_library_scroll_at(
+        &mut self,
+        wheel: crate::app_native_events::scroll_input::VerticalWheel,
+        point: Option<(f32, f32)>,
+        hits: &[datum_gui_render::HitRegion],
+    ) -> Option<bool> {
+        let (x, y) = point?;
+        let (content, height, offset, preview) = hits.iter().rev().find_map(|r| {
+            if r.rect.contains(x, y) {
+                if let HitTarget::Library(C::Scroll {
+                    content,
+                    height,
+                    offset,
+                }) = r.target
+                {
+                    Some((content, height, offset, false))
+                } else if let HitTarget::Library(C::AcquirePreviewScroll {
+                    content,
+                    height,
+                    offset,
+                }) = r.target
+                {
+                    Some((content, height, offset, true))
                 } else {
                     None
                 }
-            })?;
+            } else {
+                None
+            }
+        })?;
         let mut scroll = datum_gui_viewport::scroll::ScrollViewport::default();
         scroll.layout(
             datum_gui_viewport::ScreenRectPx {

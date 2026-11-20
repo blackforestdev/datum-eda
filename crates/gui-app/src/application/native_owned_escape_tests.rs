@@ -211,7 +211,7 @@ fn native_owned_escape_release_survives_host_retirement_and_renderer_filtering()
             assert_ne!(prior, SelectionTarget::None);
             assert!(runtime.open_project());
             sync_owned(&mut events, &mut app);
-            let owned = app.new_project_window.as_ref().unwrap().id();
+            let owned = app.owned_form_window.as_ref().unwrap().id();
             deliver(
                 &mut events,
                 &mut app,
@@ -256,7 +256,7 @@ fn native_owned_escape_release_survives_host_retirement_and_renderer_filtering()
             }
             if destination == "retired" {
                 sync_owned(&mut events, &mut app);
-                assert!(app.new_project_window.is_none());
+                assert!(app.owned_form_window.is_none());
             } else if destination == "failed" {
                 app.frames
                     .render_failed(owned, &"injected test renderer failure");

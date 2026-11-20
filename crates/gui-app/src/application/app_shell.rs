@@ -17,13 +17,12 @@ pub(super) struct App {
     pub(super) runtime: Option<Runtime>,
     pub(super) global_preferences_window: Option<std::sync::Arc<Window>>,
     pub(super) global_preferences_surface:
-        Option<crate::global_preferences_window::GlobalPreferencesWindowSurface>,
+        Option<crate::global_preferences_window::OwnedDialogSurface>,
     pub(super) project_preferences_window: Option<std::sync::Arc<Window>>,
     pub(super) project_preferences_surface:
-        Option<crate::global_preferences_window::GlobalPreferencesWindowSurface>,
-    pub(super) new_project_window: Option<std::sync::Arc<Window>>,
-    pub(super) new_project_surface:
-        Option<crate::global_preferences_window::GlobalPreferencesWindowSurface>,
+        Option<crate::global_preferences_window::OwnedDialogSurface>,
+    pub(super) owned_form_window: Option<std::sync::Arc<Window>>,
+    pub(super) owned_form_surface: Option<crate::global_preferences_window::OwnedDialogSurface>,
     /// Last cursor icon set on the window, so hover-driven cursor changes only call
     /// `set_cursor` on a transition (no per-move spam).
     current_cursor: winit::window::CursorIcon,
@@ -87,8 +86,8 @@ impl App {
             global_preferences_surface: None,
             project_preferences_window: None,
             project_preferences_surface: None,
-            new_project_window: None,
-            new_project_surface: None,
+            owned_form_window: None,
+            owned_form_surface: None,
             current_cursor: winit::window::CursorIcon::Default,
             kwin_lifecycle_smoke_step: 0,
             resize_smoke: Default::default(),
@@ -130,15 +129,25 @@ impl App {
         }
     }
 
-    /// Workspace/terminal/console changes do not change native dialog content.
+    /// Component forms project workspace state; other dialogs retain local damage.
     pub(super) fn request_workspace_redraw(&mut self) {
         self.request_main_redraw_if_needed();
+        if self
+            .runtime
+            .as_ref()
+            .is_some_and(Runtime::component_form_open)
+            && let (Some(surface), Some(window)) =
+                (&mut self.owned_form_surface, &self.owned_form_window)
+        {
+            surface.invalidate();
+            self.frames.invalidate(window);
+        }
     }
 
     pub(super) fn request_redraw_if_needed(&mut self) {
         self.request_workspace_redraw();
         if let (Some(surface), Some(window)) =
-            (&mut self.new_project_surface, &self.new_project_window)
+            (&mut self.owned_form_surface, &self.owned_form_window)
         {
             surface.invalidate();
             self.frames.invalidate(window);

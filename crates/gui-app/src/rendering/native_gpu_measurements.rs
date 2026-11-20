@@ -154,7 +154,7 @@ impl App {
                 &mut self.project_preferences_surface,
                 &self.project_preferences_window,
             ),
-            (&mut self.new_project_surface, &self.new_project_window),
+            (&mut self.owned_form_surface, &self.owned_form_window),
         ] {
             if let (Some(surface), Some(window)) = (surface, window)
                 && window.id() == id
@@ -172,7 +172,7 @@ impl App {
         for surface in [
             &mut self.global_preferences_surface,
             &mut self.project_preferences_surface,
-            &mut self.new_project_surface,
+            &mut self.owned_form_surface,
         ]
         .into_iter()
         .flatten()
@@ -201,7 +201,7 @@ impl App {
         for surface in [
             &mut self.global_preferences_surface,
             &mut self.project_preferences_surface,
-            &mut self.new_project_surface,
+            &mut self.owned_form_surface,
         ]
         .into_iter()
         .flatten()

@@ -1,4 +1,6 @@
 //! Typed world-free preparation; only this owner admits the empty source profile.
+#[path = "../component_resolution.rs"]
+mod component;
 use super::{RetainedScene, ReviewWorkspaceState, session_hover::BoardHoverDependency};
 use crate::Renderer;
 use datum_gui_protocol::{GlobalPreferencesDialogState, NewProjectDialogState};
@@ -12,6 +14,9 @@ pub struct DialogView {
 }
 
 pub enum DialogInput<'a> {
+    Component {
+        state: &'a ReviewWorkspaceState,
+    },
     GlobalPreferences {
         dialog: &'a GlobalPreferencesDialogState,
         reveal_row: Option<usize>,
@@ -73,6 +78,9 @@ impl Renderer {
     ) -> anyhow::Result<()> {
         use crate::resource_consumers::Consumer;
         let (mut prepared, consumer) = match input {
+            DialogInput::Component { state } => {
+                (self.prepare_component_form(state, view)?, Consumer::New)
+            }
             DialogInput::GlobalPreferences { dialog, reveal_row } => (
                 self.prepare_native_preferences_scrolled(
                     dialog,

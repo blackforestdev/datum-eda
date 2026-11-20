@@ -393,7 +393,7 @@ impl crate::App {
                 self.window.as_deref(),
                 self.global_preferences_window.as_deref(),
                 self.project_preferences_window.as_deref(),
-                self.new_project_window.as_deref(),
+                self.owned_form_window.as_deref(),
             ]
             .map(|window| window.map(|window| window.id()));
             for id in ids.into_iter().flatten() {
@@ -423,7 +423,7 @@ impl crate::App {
             self.window.as_deref(),
             self.global_preferences_window.as_deref(),
             self.project_preferences_window.as_deref(),
-            self.new_project_window.as_deref(),
+            self.owned_form_window.as_deref(),
         ]
         .map(|window| window.map(|window| window.id()));
         for window in windows.into_iter().flatten() {
@@ -449,7 +449,7 @@ impl crate::App {
             self.window.as_deref(),
             self.global_preferences_window.as_deref(),
             self.project_preferences_window.as_deref(),
-            self.new_project_window.as_deref(),
+            self.owned_form_window.as_deref(),
         ]
         .into_iter()
         .flatten()

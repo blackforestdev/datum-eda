@@ -71,7 +71,7 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
             )
             .unwrap(),
     );
-    let owned = GlobalPreferencesWindowSurface::new(&runtime, window.clone(), Some(1.0)).unwrap();
+    let owned = OwnedDialogSurface::new(&runtime, window.clone(), Some(1.0)).unwrap();
     let mut app = App::new(args, wake);
     app.window = Some(main);
     app.runtime = Some(runtime);
@@ -81,8 +81,8 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
         window.inner_size(),
         owned.surface_transaction.recovery.clone(),
     );
-    app.new_project_window = Some(window);
-    app.new_project_surface = Some(owned);
+    app.owned_form_window = Some(window);
+    app.owned_form_surface = Some(owned);
     present_changed_content(&mut events, &mut app, 2);
     let row = surface(&app, 2)
         .presented_hits
@@ -123,8 +123,8 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
     ] {
         // Exercise the exact production dispatcher without giving a queued
         // redraw the opportunity to replace the old pixels before the click.
-        app.handle_owned_dialog_pointer(OwnedHost::New, &motion(x, y));
-        app.handle_owned_dialog_pointer(OwnedHost::New, &right());
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(x, y));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &right());
         let state = app
             .runtime
             .as_ref()
@@ -138,9 +138,9 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
             "old row or blank-space pixels must not authorize B/new parent"
         );
     }
-    app.handle_owned_dialog_pointer(OwnedHost::New, &motion(row.x + 10.0, row.y + 10.0));
-    app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Pressed));
-    app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Released));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(row.x + 10.0, row.y + 10.0));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Pressed));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Released));
     assert!(
         app.runtime
             .as_ref()
@@ -153,7 +153,7 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
             .is_none()
     );
     // A subsequent matching presentation admits the same ordinary pointer route.
-    app.new_project_surface.as_mut().unwrap().invalidate();
+    app.owned_form_surface.as_mut().unwrap().invalidate();
     present_changed_content(&mut events, &mut app, 2);
     assert!(surface(&app, 2).browser_hits_current(app.runtime.as_ref().unwrap()));
     let row = surface(&app, 2)
@@ -163,8 +163,8 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
         .find(|r| r.target == HitTarget::FolderBrowserRow(0))
         .unwrap()
         .rect;
-    app.handle_owned_dialog_pointer(OwnedHost::New, &motion(row.x + 10.0, row.y + 10.0));
-    app.handle_owned_dialog_pointer(OwnedHost::New, &right());
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(row.x + 10.0, row.y + 10.0));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &right());
     assert_eq!(
         app.runtime
             .as_ref()
@@ -194,8 +194,8 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
             .menu
             .is_none()
         {
-            app.handle_owned_dialog_pointer(OwnedHost::New, &motion(row.x + 10.0, row.y + 10.0));
-            app.handle_owned_dialog_pointer(OwnedHost::New, &right());
+            app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(row.x + 10.0, row.y + 10.0));
+            app.handle_owned_dialog_pointer(OwnedHost::Form, &right());
         }
         let deadline = Instant::now() + Duration::from_secs(5);
         while !app
@@ -217,7 +217,7 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(5));
         }
-        app.new_project_surface.as_mut().unwrap().invalidate();
+        app.owned_form_surface.as_mut().unwrap().invalidate();
         present_changed_content(&mut events, &mut app, 2);
         let rect = surface(&app, 2)
             .presented_hits
@@ -231,10 +231,10 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
         } else {
             (rect.x + 10.0, rect.y + 10.0)
         };
-        app.handle_owned_dialog_pointer(OwnedHost::New, &motion(point.0, point.1));
-        app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Pressed));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(point.0, point.1));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Pressed));
         // No intervening presentation: release still sees the old menu pixels.
-        app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Released));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Released));
         assert!(
             app.runtime
                 .as_ref()
@@ -246,7 +246,7 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
                 .menu
                 .is_none()
         );
-        app.new_project_surface.as_mut().unwrap().invalidate();
+        app.owned_form_surface.as_mut().unwrap().invalidate();
         present_changed_content(&mut events, &mut app, 2);
         let fresh = surface(&app, 2)
             .presented_hits
@@ -265,8 +265,8 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
             .unwrap()
             .selected;
         assert_ne!(before, Some(1));
-        app.handle_owned_dialog_pointer(OwnedHost::New, &motion(fresh.x + 10.0, fresh.y + 10.0));
-        app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Pressed));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(fresh.x + 10.0, fresh.y + 10.0));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Pressed));
         assert_eq!(
             app.runtime
                 .as_ref()
@@ -279,7 +279,7 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
             before,
             "row selection must not take effect on press"
         );
-        app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Released));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Released));
         assert_eq!(
             app.runtime
                 .as_ref()
@@ -301,9 +301,9 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
             })
             .unwrap()
             .rect;
-        app.handle_owned_dialog_pointer(OwnedHost::New, &motion(path.x + 10.0, path.y + 10.0));
-        app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Pressed));
-        app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Released));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(path.x + 10.0, path.y + 10.0));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Pressed));
+        app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Released));
         assert_eq!(
             app.runtime.as_ref().unwrap().folder_navigation_focus(),
             Some(datum_gui_protocol::FolderBrowserFocus::Path),
@@ -314,17 +314,17 @@ fn folder_actions_old_presented_a_cannot_target_new_b_or_blank_parent() {
         .navigation_scroll
         .thumb()
         .expect("real overflowing file list");
-    app.handle_owned_dialog_pointer(OwnedHost::New, &motion(thumb.x + 1.0, thumb.y + 3.0));
-    app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Pressed));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(thumb.x + 1.0, thumb.y + 3.0));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Pressed));
     assert!(surface(&app, 2).scrollbar_pressed);
-    app.handle_owned_dialog_pointer(OwnedHost::New, &motion(thumb.x + 1.0, thumb.y + 100.0));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(thumb.x + 1.0, thumb.y + 100.0));
     assert!(surface(&app, 2).navigation_scroll.offset() > 0.0);
     // The current pointer now hits another old row. Its release still belongs
     // to the existing scrollbar gesture and cannot remain captured or click it.
-    app.handle_owned_dialog_pointer(OwnedHost::New, &primary(ElementState::Released));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &primary(ElementState::Released));
     assert!(!surface(&app, 2).scrollbar_pressed);
     let offset = surface(&app, 2).navigation_scroll.offset();
-    app.handle_owned_dialog_pointer(OwnedHost::New, &motion(thumb.x + 1.0, thumb.y + 10.0));
+    app.handle_owned_dialog_pointer(OwnedHost::Form, &motion(thumb.x + 1.0, thumb.y + 10.0));
     assert_eq!(
         surface(&app, 2).navigation_scroll.offset(),
         offset,

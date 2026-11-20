@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::global_preferences_window::{
-    DEFAULT_PREFERENCES_SIZE, GlobalPreferencesWindowSurface, MIN_PREFERENCES_SIZE,
+    DEFAULT_PREFERENCES_SIZE, MIN_PREFERENCES_SIZE, OwnedDialogSurface,
 };
 
 impl App {
@@ -53,7 +53,7 @@ impl App {
             )
             .context("establish native Project Preferences owner")?;
             window.set_ime_allowed(false);
-            let surface = GlobalPreferencesWindowSurface::new(
+            let surface = OwnedDialogSurface::new(
                 self.runtime
                     .as_ref()
                     .context("runtime must exist before Project Preferences window")?,

@@ -1,6 +1,42 @@
 //! Component overlay hit and primary-gesture ownership, shared by all entrypoints.
 use super::*;
 impl Runtime {
+    pub(crate) fn component_form_open(&self) -> bool {
+        self.component_pointer_owner().is_some()
+    }
+    pub(crate) fn cancel_component_form(&mut self) {
+        use datum_gui_protocol::library_browser::{
+            LibraryControl as C, component_resolution::configuration::ConfigurationControl as F,
+        };
+        if self
+            .workspace()
+            .library
+            .configuration
+            .as_ref()
+            .is_some_and(|c| c.target.is_some() || c.footprint_chooser.is_some())
+        {
+            self.configuration_library_control(&C::Configure(F::Cancel));
+        } else {
+            self.activate_library(C::Cancel);
+        }
+    }
+    pub(crate) fn component_form_pointer(&mut self, target: Option<HitTarget>, pressed: bool) {
+        if pressed {
+            self.component_pointer_press = self
+                .component_pointer_owner()
+                .zip(target)
+                .map(|((session, _), hit)| (session, hit));
+        } else if let Some((session, hit)) = self.component_pointer_press.take()
+            && self
+                .component_pointer_owner()
+                .is_some_and(|(owner, _)| owner == session)
+            && target.as_ref() == Some(&hit)
+            && let HitTarget::Library(control) = hit
+        {
+            self.activate_library(control);
+        }
+    }
+
     fn component_pointer_owner(
         &self,
     ) -> Option<(

@@ -93,7 +93,7 @@ impl DialogInputOutcome {
     }
 }
 
-pub(super) struct GlobalPreferencesWindowSurface {
+pub(super) struct OwnedDialogSurface {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     // Drop renderer references before recording host attachment retirement.
@@ -104,7 +104,7 @@ pub(super) struct GlobalPreferencesWindowSurface {
     pub(super) measurements: native_gpu_measurements::Host,
     // Dialog hosts never contain world geometry; retain this immutable envelope.
     // Input keeps targeting the last presented geometry while damage coalesces.
-    presented_hits: gui_runtime_support::presented_hit_regions::PresentedHitRegions,
+    pub(super) presented_hits: gui_runtime_support::presented_hit_regions::PresentedHitRegions,
     prepared_browser: Option<crate::folder_browser::BrowserPresentation>,
     presented_browser: Option<crate::folder_browser::BrowserPresentation>,
     browser_pointer_press: Option<(HitTarget, crate::folder_browser::BrowserPresentation)>,
@@ -125,7 +125,7 @@ pub(super) struct GlobalPreferencesWindowSurface {
     window: std::sync::Arc<Window>,
 }
 
-impl GlobalPreferencesWindowSurface {
+impl OwnedDialogSurface {
     pub(super) fn new(
         runtime: &Runtime,
         window: std::sync::Arc<Window>,
@@ -447,7 +447,7 @@ impl App {
         let surface = match host {
             OwnedHost::Global => &mut self.global_preferences_surface,
             OwnedHost::Project => &mut self.project_preferences_surface,
-            OwnedHost::New => &mut self.new_project_surface,
+            OwnedHost::Form => &mut self.owned_form_surface,
         };
         if let Some(surface) = surface {
             surface.invalidate();
@@ -565,7 +565,7 @@ impl App {
             )
             .context("establish native Preferences owner")?;
             window.set_ime_allowed(false);
-            let surface = GlobalPreferencesWindowSurface::new(
+            let surface = OwnedDialogSurface::new(
                 self.runtime
                     .as_ref()
                     .context("runtime must exist before Preferences window")?,

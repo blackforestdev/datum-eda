@@ -78,20 +78,25 @@ impl Runtime {
         let Some(next) = a.sql.as_ref().and_then(|sql| sql.next_offset) else {
             return;
         };
-        let viewport = self.presented_hits.regions().iter().rev().find_map(|hit| {
-            if let datum_gui_render::HitTarget::Library(
-                datum_gui_protocol::library_browser::LibraryControl::Scroll {
-                    content,
-                    height,
-                    offset,
-                },
-            ) = hit.target
-            {
-                Some((content, height, offset))
-            } else {
-                None
-            }
-        });
+        let viewport = self
+            .component_presented_hits
+            .regions()
+            .iter()
+            .rev()
+            .find_map(|hit| {
+                if let datum_gui_render::HitTarget::Library(
+                    datum_gui_protocol::library_browser::LibraryControl::Scroll {
+                        content,
+                        height,
+                        offset,
+                    },
+                ) = hit.target
+                {
+                    Some((content, height, offset))
+                } else {
+                    None
+                }
+            });
         let near_end = a.results().is_empty()
             || viewport.is_some_and(|(content, height, offset)| {
                 offset

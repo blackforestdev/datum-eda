@@ -209,12 +209,12 @@ pub(crate) fn modal(
 ) {
     let configuration = state.library.configuration.as_ref().unwrap();
     let choosing = configuration.footprint_chooser.is_some();
-    let width = 720f32.min((layout.top_menu_bar.width - 32.).max(1.));
+    let width = layout.viewport.width.max(1.);
     let rect = RectPx {
-        x: (layout.top_menu_bar.width - width) / 2.,
-        y: 64.,
+        x: 0.,
+        y: 0.,
         width,
-        height: (layout.status_bar.y - 80.).clamp(1., 590.),
+        height: layout.viewport.height.max(1.),
     };
     quads.push(Quad::from_rect(rect, design_tokens::chrome::SURFACE_01));
     push_rect_border(quads, rect, design_tokens::chrome::BORDER_STRONG, 1.);

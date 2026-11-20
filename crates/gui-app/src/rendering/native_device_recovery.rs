@@ -271,7 +271,7 @@ impl App {
                 || [
                     &self.global_preferences_surface,
                     &self.project_preferences_surface,
-                    &self.new_project_surface,
+                    &self.owned_form_surface,
                 ]
                 .into_iter()
                 .flatten()
@@ -304,7 +304,7 @@ impl App {
                 self.project_preferences_window
                     .as_ref()
                     .map(|window| window.id()),
-                self.new_project_window.as_ref().map(|window| window.id()),
+                self.owned_form_window.as_ref().map(|window| window.id()),
             ]
             .into_iter()
             .flatten()
@@ -412,7 +412,7 @@ impl App {
             .map(|surface| surface.replacement(gpu))
             .transpose()?;
         let mut new = self
-            .new_project_surface
+            .owned_form_surface
             .as_ref()
             .map(|surface| surface.replacement(gpu))
             .transpose()?;
@@ -436,7 +436,7 @@ impl App {
         for (previous, replacement) in [
             (self.global_preferences_surface.as_mut(), global.as_mut()),
             (self.project_preferences_surface.as_mut(), project.as_mut()),
-            (self.new_project_surface.as_mut(), new.as_mut()),
+            (self.owned_form_surface.as_mut(), new.as_mut()),
         ] {
             if let (Some(previous), Some(replacement)) = (previous, replacement) {
                 replacement
@@ -447,7 +447,7 @@ impl App {
         runtime.commit_native_gpu(prepared);
         self.global_preferences_surface = global;
         self.project_preferences_surface = project;
-        self.new_project_surface = new;
+        self.owned_form_surface = new;
         if let Some((workspace, registry, sessions)) = preserved {
             anyhow::ensure!(
                 runtime.workspace() == &workspace,
@@ -477,7 +477,7 @@ impl App {
                 &self.project_preferences_surface,
                 &self.project_preferences_window,
             ),
-            (&self.new_project_surface, &self.new_project_window),
+            (&self.owned_form_surface, &self.owned_form_window),
         ] {
             if let (Some(surface), Some(window)) = (surface, window) {
                 self.frames.rebind_device(

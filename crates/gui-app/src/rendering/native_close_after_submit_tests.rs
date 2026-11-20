@@ -1,15 +1,15 @@
 //! Real X11 close delivery with backend-delivered production callbacks held.
 use super::*;
-use crate::{App, GuiArgs, global_preferences_window::GlobalPreferencesWindowSurface};
+use crate::{App, GuiArgs, global_preferences_window::OwnedDialogSurface};
 use clap::Parser;
 use std::{sync::Arc, time::Duration};
 use winit::{event_loop::EventLoop, platform::pump_events::EventLoopExtPumpEvents};
 
-fn surface(app: &App, host: usize) -> Option<&GlobalPreferencesWindowSurface> {
+fn surface(app: &App, host: usize) -> Option<&OwnedDialogSurface> {
     match host {
         0 => app.global_preferences_surface.as_ref(),
         1 => app.project_preferences_surface.as_ref(),
-        _ => app.new_project_surface.as_ref(),
+        _ => app.owned_form_surface.as_ref(),
     }
 }
 
@@ -17,7 +17,7 @@ fn host_window(app: &App, host: usize) -> &Arc<winit::window::Window> {
     match host {
         0 => app.global_preferences_window.as_ref(),
         1 => app.project_preferences_window.as_ref(),
-        _ => app.new_project_window.as_ref(),
+        _ => app.owned_form_window.as_ref(),
     }
     .unwrap()
 }
@@ -46,7 +46,7 @@ fn assert_healthy(app: &App) {
         app.window.as_ref(),
         app.global_preferences_window.as_ref(),
         app.project_preferences_window.as_ref(),
-        app.new_project_window.as_ref(),
+        app.owned_form_window.as_ref(),
     ]
     .into_iter()
     .flatten()

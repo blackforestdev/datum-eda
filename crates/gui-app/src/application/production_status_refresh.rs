@@ -171,12 +171,12 @@ impl App {
             }
             self.request_dialog_key_redraw(
                 crate::global_preferences_window::DialogInputOutcome::Workspace,
-                crate::native_frame_adapters::OwnedHost::New,
+                crate::native_frame_adapters::OwnedHost::Form,
             );
         } else if browser_changed {
             self.request_dialog_key_redraw(
                 browser_completion_outcome(changed),
-                crate::native_frame_adapters::OwnedHost::New,
+                crate::native_frame_adapters::OwnedHost::Form,
             );
         } else if changed {
             self.request_workspace_redraw();

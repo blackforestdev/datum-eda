@@ -14,12 +14,12 @@ pub(crate) fn render(
     hits: &mut Vec<HitRegion>,
 ) {
     let a = state.library.acquisition.as_ref().unwrap();
-    let width = 720f32.min((layout.top_menu_bar.width - 32.).max(1.));
+    let width = layout.viewport.width.max(1.);
     let outer = RectPx {
-        x: (layout.top_menu_bar.width - width) / 2.,
-        y: 64.,
+        x: 0.,
+        y: 0.,
         width,
-        height: (layout.status_bar.y - 80.).max(1.).min(590.),
+        height: layout.viewport.height.max(1.),
     };
     quads.push(Quad::from_rect(outer, design_tokens::chrome::SURFACE_01));
     push_rect_border(quads, outer, design_tokens::chrome::BORDER_STRONG, 1.);

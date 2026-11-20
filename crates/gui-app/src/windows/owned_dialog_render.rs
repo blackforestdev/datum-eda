@@ -1,7 +1,7 @@
 //! Shared owned-dialog frame preparation and presentation.
 use super::*;
 
-impl GlobalPreferencesWindowSurface {
+impl OwnedDialogSurface {
     pub(crate) fn browser_hits_current(&self, runtime: &Runtime) -> bool {
         self.presented_browser == runtime.folder_browser_presentation()
     }
@@ -107,7 +107,15 @@ impl GlobalPreferencesWindowSurface {
                 height: self.config.height,
                 scale: self.scale_factor,
             };
-            if new_project {
+            if new_project && runtime.component_form_open() {
+                self.renderer.prepare_session_dialog(
+                    datum_gui_render::DialogInput::Component {
+                        state: runtime.workspace(),
+                    },
+                    view,
+                    &mut self.scroll,
+                )?;
+            } else if new_project {
                 let navigation = runtime.folder_browser.state.as_ref();
                 let identity = navigation.map(|n| (n.mode, n.path_input.clone(), n.selected));
                 let selected_changed = identity != self.browser_view;

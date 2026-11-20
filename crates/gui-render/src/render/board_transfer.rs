@@ -3,8 +3,6 @@ use super::*;
 use crate::global_preferences_primitives::{ControlMeshCache, ControlPainter, button};
 use datum_gui_protocol::board_transfer::BoardTransferAction as Action;
 use eda_engine::api::native_write::schematic_board_transfer::TransferStatus;
-#[path = "../component_resolution.rs"]
-mod component_resolution;
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render(
     state: &ReviewWorkspaceState,
@@ -15,9 +13,6 @@ pub(super) fn render(
     text: &mut Vec<TextRun>,
     hits: &mut Vec<HitRegion>,
 ) {
-    if component_resolution::render(state, layout, controls, scale, quads, text, hits) {
-        return;
-    }
     let Some(review) = &state.ui.board_transfer else {
         return;
     };

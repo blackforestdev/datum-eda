@@ -102,7 +102,7 @@ mod native_gpu_measurements;
 #[path = "rendering/native_resize_repro.rs"]
 mod native_resize_repro;
 #[path = "windows/new_project_window.rs"]
-mod new_project_window;
+mod owned_form_window;
 #[path = "application/owned_window_policy.rs"]
 mod owned_window_policy;
 #[path = "viewport/pan_gesture.rs"]

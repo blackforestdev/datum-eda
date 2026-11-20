@@ -287,7 +287,7 @@ pub(crate) fn handle_keyboard_input(app: &mut App, event: &KeyEvent) -> bool {
     {
         app.request_dialog_key_redraw(
             crate::global_preferences_window::DialogInputOutcome::Dependents,
-            crate::native_frame_adapters::OwnedHost::New,
+            crate::native_frame_adapters::OwnedHost::Form,
         );
         return true;
     }
@@ -295,7 +295,7 @@ pub(crate) fn handle_keyboard_input(app: &mut App, event: &KeyEvent) -> bool {
         .runtime
         .as_mut()
         .map(|runtime| runtime.handle_new_project_key(event))
-        && app.request_dialog_key_redraw(outcome, crate::native_frame_adapters::OwnedHost::New)
+        && app.request_dialog_key_redraw(outcome, crate::native_frame_adapters::OwnedHost::Form)
     {
         return true;
     }

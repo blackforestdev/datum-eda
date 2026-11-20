@@ -244,13 +244,17 @@ impl Runtime {
         }
         let row_height =
             datum_gui_protocol::library_browser::acquisition::COMPONENT_PICKER_ROW_HEIGHT;
-        let viewport = self.presented_hits.regions().iter().find_map(|hit| {
-            if let HitTarget::Library(C::Scroll { height, offset, .. }) = &hit.target {
-                Some((*height as f32, *offset as f32))
-            } else {
-                None
-            }
-        });
+        let viewport = self
+            .component_presented_hits
+            .regions()
+            .iter()
+            .find_map(|hit| {
+                if let HitTarget::Library(C::Scroll { height, offset, .. }) = &hit.target {
+                    Some((*height as f32, *offset as f32))
+                } else {
+                    None
+                }
+            });
         if matches!(key, Key::Named(NamedKey::Tab)) {
             let mut controls = vec![C::AcquireSearch];
             if let Some(index) = selected.or_else(|| (!results.is_empty()).then_some(0)) {
@@ -339,13 +343,17 @@ impl Runtime {
             && a.selected_source.as_ref() == Some(&source.path);
         let row_height =
             datum_gui_protocol::library_browser::acquisition::COMPONENT_PICKER_ROW_HEIGHT;
-        let viewport = self.presented_hits.regions().iter().find_map(|hit| {
-            if let HitTarget::Library(C::Scroll { height, offset, .. }) = &hit.target {
-                Some((*height as f32, *offset as f32))
-            } else {
-                None
-            }
-        });
+        let viewport = self
+            .component_presented_hits
+            .regions()
+            .iter()
+            .find_map(|hit| {
+                if let HitTarget::Library(C::Scroll { height, offset, .. }) = &hit.target {
+                    Some((*height as f32, *offset as f32))
+                } else {
+                    None
+                }
+            });
         if let Some((height, offset)) = viewport {
             let mut scroll = datum_gui_viewport::scroll::ScrollViewport::default();
             scroll.layout(

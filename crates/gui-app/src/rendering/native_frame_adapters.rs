@@ -4,7 +4,7 @@ use super::*;
 pub(super) enum OwnedHost {
     Global,
     Project,
-    New,
+    Form,
 }
 
 impl App {
@@ -16,7 +16,7 @@ impl App {
             self.window.as_deref(),
             self.global_preferences_window.as_deref(),
             self.project_preferences_window.as_deref(),
-            self.new_project_window.as_deref(),
+            self.owned_form_window.as_deref(),
         ]
         .into_iter()
         .flatten()
@@ -59,11 +59,11 @@ impl App {
             {
                 self.redraw_owned_window(event_loop, OwnedHost::Project);
             } else if self
-                .new_project_window
+                .owned_form_window
                 .as_ref()
                 .is_some_and(|window| window.id() == id)
             {
-                self.redraw_owned_window(event_loop, OwnedHost::New);
+                self.redraw_owned_window(event_loop, OwnedHost::Form);
             }
         }
     }
@@ -73,7 +73,7 @@ impl App {
             self.window.as_deref(),
             self.global_preferences_window.as_deref(),
             self.project_preferences_window.as_deref(),
-            self.new_project_window.as_deref(),
+            self.owned_form_window.as_deref(),
         ]
         .into_iter()
         .flatten()
@@ -96,9 +96,9 @@ impl App {
                 true,
                 false,
             ),
-            OwnedHost::New => (
-                &self.new_project_window,
-                &mut self.new_project_surface,
+            OwnedHost::Form => (
+                &self.owned_form_window,
+                &mut self.owned_form_surface,
                 false,
                 true,
             ),
@@ -119,8 +119,14 @@ impl App {
             }
         };
         self.frames.frame_finished(window, receipt, presented);
+        if presented && new && runtime.component_form_open() {
+            runtime
+                .component_presented_hits
+                .replace(surface.presented_hits.regions().to_vec());
+        }
         if presented
             && new
+            && !runtime.component_form_open()
             && let Some(browser) = &mut runtime.folder_browser.state
         {
             browser.visible_rows = surface.presented_browser_rows();
