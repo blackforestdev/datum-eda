@@ -16,7 +16,17 @@ workflow capabilities, review gates or mutation semantics.
 Deliver complete designer behavior through build, test, fix, demonstrate,
 document and required independent review (PM059): one recorded run of the task's
 done statement on its pinned surface, from the ordinary starting state, before
-closure. Record each submitted demonstration in the task bead as a note line
+closure. The standing project manager authorizes each routine task by default (the
+owner retains direct-grant authority but sits outside the routine path),
+appending its grant to the bead before work starts:
+`GRANT: <PM|owner> <date>. Implementer: <session>. Files: <paths>. DONE: <one
+or two sentences of designer-visible behavior>. SURFACE: <gui|cli>.
+START: <application launch, or named fixture opened through the ordinary
+path>.` An appearance-altering task also pins its visual states, and a
+new-feature grant adds its two anchoring sentences (PM059, Grant). Only
+explicitly owner_only decisions route to the owner; the owner is not a
+per-task gatekeeper. Record each submitted demonstration in the task
+bead as a note line
 `DEMO: candidate=<commit> surface=<gui|cli> result=PASS|FAIL evidence=<path>`
 and manager dispositions as `DISPOSITION: <shrink|re-pin|defer|reassign|owner>
 ...`; the commit-msg hook enforces the two-failure strike bound from those
