@@ -271,12 +271,6 @@ pub(super) fn check_pin_in(
 
 /// A legacy pad retains its own revision. Authenticate its old Package root
 /// separately; only the four descriptive fields may differ from today's root.
-fn unchanged_package_pad_owner(
-    model: &DesignModel,
-    pin: &PinnedPadLibrarySource,
-) -> Result<(), EngineError> {
-    unchanged_package_pad_owner_in(&PinFrame::Accepted(model), pin)
-}
 fn unchanged_package_pad_owner_in(
     context: &PinFrame<'_>,
     pin: &PinnedPadLibrarySource,

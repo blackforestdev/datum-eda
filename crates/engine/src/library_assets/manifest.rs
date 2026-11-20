@@ -55,12 +55,6 @@ pub(crate) struct ObjectEntry {
     pub(crate) kind: ObjectKind,
 }
 
-impl ObjectEntry {
-    pub(crate) fn relative_path(&self) -> String {
-        format!("objects/sha256/{}.json", self.digest.hex())
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct BlobEntry {
@@ -70,6 +64,7 @@ pub(crate) struct BlobEntry {
 }
 
 impl BlobEntry {
+    #[cfg(test)]
     pub(crate) fn relative_path(&self) -> String {
         format!("blobs/sha256/{}", self.digest.hex())
     }

@@ -7,9 +7,8 @@ use super::{
 use crate::{
     error::EngineError,
     library_assets::{
-        Actor, AssetDigest, AssetKind, AssetProvenance, AssetRevision, AssetRevisionRef,
-        Dependency, Evidence, OriginKind, Rights, encode_metadata, payload_reference_slots,
-        verify_native_snapshot,
+        Actor, AssetDigest, AssetProvenance, AssetRevision, AssetRevisionRef, Dependency, Evidence,
+        OriginKind, Rights, encode_metadata, payload_reference_slots, verify_native_snapshot,
     },
     substrate::library_asset_operations::refusal,
 };

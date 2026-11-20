@@ -209,7 +209,9 @@ fn unchanged_design(f: &Fixture, before: &Value, schematic: &BTreeMap<PathBuf, V
 }
 
 fn unknown_pad_receipt_refuses(f: &Fixture) {
-    use crate::substrate::library_asset_journal_ops::history::qualified_package_transaction;
+    use crate::substrate::library_asset_journal_ops::history::{
+        Proof, qualified_package_transaction_with_proof,
+    };
     let (actual, prior) = f.model.journal.split_last().unwrap();
     let package = actual
         .operations
@@ -219,7 +221,10 @@ fn unknown_pad_receipt_refuses(f: &Fixture) {
             _ => None,
         })
         .unwrap();
-    assert!(qualified_package_transaction(actual, prior, package).unwrap());
+    assert!(
+        qualified_package_transaction_with_proof(actual, prior, package, &mut Proof::new(prior))
+            .unwrap()
+    );
     // A malformed receipt is negative input, not an accepted model or CAD
     // fixture. Preserve its exact paired inverse so a mismatch cannot be the
     // reason the unknown raw Pad metadata is rejected.
@@ -277,7 +282,12 @@ fn unknown_pad_receipt_refuses(f: &Fixture) {
     assert_eq!(original.1, inverse.0);
     let before = files(&f.root);
     assert!(!matches!(
-        qualified_package_transaction(&malformed, prior, package),
+        qualified_package_transaction_with_proof(
+            &malformed,
+            prior,
+            package,
+            &mut Proof::new(prior)
+        ),
         Ok(true)
     ));
     assert_eq!(files(&f.root), before);

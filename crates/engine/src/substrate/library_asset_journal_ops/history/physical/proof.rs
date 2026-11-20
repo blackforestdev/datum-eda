@@ -96,14 +96,6 @@ impl<'a> Proof<'a> {
     }
 }
 
-pub(in crate::substrate) fn qualified_package_transaction(
-    tx: &TransactionRecord,
-    prior: &[TransactionRecord],
-    package: Uuid,
-) -> Result<bool, EngineError> {
-    qualified_package_transaction_with_proof(tx, prior, package, &mut Proof::new(prior))
-}
-
 pub(in crate::substrate) fn qualified_package_transaction_with_proof(
     tx: &TransactionRecord,
     prior: &[TransactionRecord],

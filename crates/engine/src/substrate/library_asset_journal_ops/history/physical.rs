@@ -11,9 +11,7 @@ use crate::substrate::{
 use serde_json::json;
 mod proof;
 mod receipt;
-pub(in crate::substrate) use proof::{
-    Proof, qualified_package_transaction, qualified_package_transaction_with_proof,
-};
+pub(in crate::substrate) use proof::{Proof, qualified_package_transaction_with_proof};
 mod sources;
 use sources::RecordedPool as Pool;
 pub(crate) fn qualify_plan(

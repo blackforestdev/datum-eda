@@ -226,12 +226,12 @@ pub(super) fn verify(
         lock.bindings
             .iter()
             .map(|binding| {
-                ((
+                (
                     binding.source_path.clone(),
                     binding.instance_path.clone(),
                     binding.component_instance_id,
                     binding.component.asset_id,
-                ))
+                )
             })
             .collect::<BTreeSet<_>>()
     };

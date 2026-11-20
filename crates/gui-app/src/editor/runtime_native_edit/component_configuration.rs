@@ -24,6 +24,9 @@ impl Runtime {
     }
 
     pub(crate) fn apply_component_configuration(&mut self) -> Result<(), String> {
+        if self.begin_sql_component_review_if_needed() {
+            return Ok(());
+        }
         let configuration = self
             .workspace()
             .library

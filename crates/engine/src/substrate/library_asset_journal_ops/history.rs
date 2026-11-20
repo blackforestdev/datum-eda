@@ -12,9 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 mod physical;
 pub(crate) use physical::qualify_plan;
-pub(in crate::substrate) use physical::{
-    Proof, qualified_package_transaction, qualified_package_transaction_with_proof,
-};
+pub(in crate::substrate) use physical::{Proof, qualified_package_transaction_with_proof};
 
 fn invalid(message: &str) -> EngineError {
     refusal(format!("library revision history: {message}"))

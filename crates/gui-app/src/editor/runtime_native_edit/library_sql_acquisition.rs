@@ -5,6 +5,38 @@ use datum_gui_protocol::library_browser::{
 };
 
 impl Runtime {
+    pub(crate) fn begin_sql_component_review_if_needed(&mut self) -> bool {
+        let Some(mut acquisition) = self
+            .workspace()
+            .library
+            .acquisition
+            .clone()
+            .filter(|a| a.component_picker && a.sql_needs_adoption(&self.workspace().library))
+        else {
+            return false;
+        };
+        if let Err(reason) = acquisition.request() {
+            self.log_console_refusal(ConsoleFeedbackSource::Tool, reason);
+            return true;
+        }
+        if let Some(configuration) = self.workspace().library.configuration.clone() {
+            acquisition.sql.as_mut().unwrap().configuration = Some(Box::new(configuration));
+        }
+        self.session.workspace_mut().library.acquisition = Some(acquisition);
+        if self
+            .workspace()
+            .library
+            .basis
+            .as_ref()
+            .is_some_and(|model| model.project.schema_version != Some(2))
+        {
+            self.start_sql_profile_review();
+        } else {
+            self.queue_native_edit(NativeEditAction::LibraryAcquire);
+        }
+        true
+    }
+
     pub(crate) fn complete_sql_library_acquisition(
         &mut self,
         intent: &NativeEditIntent,
@@ -121,6 +153,21 @@ impl Runtime {
             .as_mut()
             .and_then(|sql| sql.configuration.take());
         if let Some(mut configuration) = parent {
+            if acquisition.component_picker {
+                self.refresh_sql_followup_basis(&mut acquisition);
+                if self.restore_component_picker_after_adoption(acquisition.clone()) {
+                    configuration.picker = Some(acquisition);
+                    self.session.workspace_mut().library.configuration = Some(*configuration);
+                } else {
+                    configuration.refusal = Some(
+                        "The original schematic changed; cancel and choose the component again."
+                            .into(),
+                    );
+                    self.session.workspace_mut().library.configuration = Some(*configuration);
+                }
+                self.invalidate_frame();
+                return;
+            }
             if let Some(picker) = configuration.picker.clone()
                 && !self.restore_component_picker_after_adoption(picker)
             {
@@ -179,6 +226,15 @@ impl Runtime {
             .sql_acquisition_after_review
             .take();
         if let Some(mut acquisition) = acquisition {
+            if acquisition.component_picker
+                && acquisition
+                    .sql
+                    .as_ref()
+                    .is_some_and(|sql| sql.configuration.is_some())
+            {
+                self.return_to_sql_picker(acquisition);
+                return;
+            }
             if let Some(mut configuration) = acquisition
                 .sql
                 .as_mut()

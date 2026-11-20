@@ -65,6 +65,56 @@ pub(super) fn read(
 }
 
 impl Runtime {
+    pub(crate) fn extend_sql_component_results(&mut self) {
+        let Some(a) = self
+            .workspace()
+            .library
+            .acquisition
+            .as_ref()
+            .filter(|a| a.component_picker && a.loaded && !a.loading && a.refusal.is_none())
+        else {
+            return;
+        };
+        let Some(next) = a.sql.as_ref().and_then(|sql| sql.next_offset) else {
+            return;
+        };
+        let viewport = self.presented_hits.regions().iter().rev().find_map(|hit| {
+            if let datum_gui_render::HitTarget::Library(
+                datum_gui_protocol::library_browser::LibraryControl::Scroll {
+                    content,
+                    height,
+                    offset,
+                },
+            ) = hit.target
+            {
+                Some((content, height, offset))
+            } else {
+                None
+            }
+        });
+        let near_end = a.results().is_empty()
+            || viewport.is_some_and(|(content, height, offset)| {
+                offset
+                    + height
+                    + datum_gui_protocol::library_browser::acquisition::COMPONENT_PICKER_ROW_HEIGHT
+                        as usize
+                    >= content
+            });
+        if !near_end {
+            return;
+        }
+        let a = self
+            .session
+            .workspace_mut()
+            .library
+            .acquisition
+            .as_mut()
+            .unwrap();
+        a.sql.as_mut().unwrap().offset = next;
+        a.loading = true;
+        self.library_acquisition_work.start(a, None);
+    }
+
     pub(crate) fn prepare_sql_acquisition(&mut self, acquisition: &mut LibraryAcquisition) {
         let database = self.workspace().library.database.as_ref();
         let path = database
@@ -109,12 +159,19 @@ impl Runtime {
         }
         sql.query = acquisition.search.clone();
         sql.offset = 0;
+        sql.next_offset = None;
         acquisition.session = eda_engine::substrate::ObjectId::new_v4();
         acquisition.loading = true;
+        acquisition.loaded = false;
         acquisition.preview = None;
         acquisition.selected = None;
         acquisition.selected_source = None;
         acquisition.placement_confirmation = None;
+        let component_picker = acquisition.component_picker;
         self.library_acquisition_work.start(acquisition, None);
+        if component_picker {
+            self.session.workspace_mut().library.configuration = None;
+        }
+        self.session.workspace_mut().library.scroll_offset = 0;
     }
 }

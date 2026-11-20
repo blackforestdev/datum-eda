@@ -260,7 +260,17 @@ impl ComponentConfiguration {
             .basis
             .as_ref()
             .is_some_and(|m| m.objects.contains_key(&symbol.uuid));
-        if present || self.symbol_format.is_none() {
+        let pending_sql = self
+            .picker
+            .as_ref()
+            .filter(|a| a.sql_needs_adoption(library));
+        if let Some(picker) = pending_sql {
+            picker.request()?;
+            if picker.preview.as_ref() != Some(&self.symbol_preview) {
+                return Err("The selected SQL Symbol preview changed; choose it again".into());
+            }
+        }
+        if pending_sql.is_none() && (present || self.symbol_format.is_none()) {
             if captured_object(library, symbol.uuid, "symbols")? != self.symbol_preview.symbol
                 || captured_object(library, symbol.unit, "units")? != self.symbol_preview.unit
             {

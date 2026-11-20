@@ -228,6 +228,7 @@ impl VerifiedPendingSourceFrame {
     pub(in crate::substrate) fn accepted(&self) -> &Arc<DesignModel> {
         &self.accepted
     }
+    #[cfg(test)]
     pub(in crate::substrate) fn heads(&self) -> &BTreeMap<Uuid, SourceShardRef> {
         &self.heads
     }
@@ -239,9 +240,6 @@ impl VerifiedPendingSourceFrame {
             .get(&head.shard_id)
             .cloned()
             .ok_or_else(|| invalid("source was not captured"))
-    }
-    pub(in crate::substrate) fn values(&self) -> &BTreeMap<Uuid, Value> {
-        &self.values
     }
     pub(in crate::substrate) fn accepted_value(
         &self,

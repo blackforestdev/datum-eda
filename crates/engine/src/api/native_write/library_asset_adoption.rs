@@ -32,7 +32,7 @@ use crate::{
 mod adoption;
 pub(crate) mod capture;
 pub(crate) mod catalog;
-pub(crate) use adoption::{AdoptionPlan, AdoptionRequest, prepare_adoption};
+pub(crate) use adoption::{AdoptionRequest, prepare_adoption};
 
 /// Every edit names its exact current catalog basis. Native capture is explicit
 /// and cannot silently replace an asset already managed by that catalog.

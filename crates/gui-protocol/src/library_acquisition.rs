@@ -198,6 +198,11 @@ impl LibraryAcquisition {
                 })
                 .map(|(index, _)| index)
                 .collect();
+        // SQL ranks before paging. Keep appended batches in that stable source
+        // order instead of moving already visible rows when more names arrive.
+        if self.component_picker && self.sql.is_some() {
+            return results;
+        }
         results.sort_by_cached_key(|index| {
             let exact = !query.is_empty()
                 && (self.names[*index].to_lowercase() == query

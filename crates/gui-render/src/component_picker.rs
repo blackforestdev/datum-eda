@@ -143,14 +143,6 @@ pub(crate) fn render(
         }
         p.y = list.y + results.len() as f32 * COMPONENT_PICKER_ROW_HEIGHT;
     }
-    if let Some(sql) = &a.sql {
-        if sql.offset > 0 {
-            p.button("Previous library page", C::AcquirePage(false));
-        }
-        if sql.next_offset.is_some() {
-            p.button("Next library page", C::AcquirePage(true));
-        }
-    }
     scroll_content(&mut p, starts, 0);
     p.rect = details;
     p.y = details.y;
@@ -261,7 +253,7 @@ fn result_row(p: &mut Painter<'_>, index: usize) {
     let status = if source.is_unavailable() {
         "unavailable"
     } else if kind == ComponentPickerResultKind::Symbol {
-        "sch only"
+        "configure"
     } else {
         "complete"
     };

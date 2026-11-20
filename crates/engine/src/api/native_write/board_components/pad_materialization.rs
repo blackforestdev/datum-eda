@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod aperture;
 mod component_binding;
 mod geometry;
-pub(crate) use geometry::{GeometryPlan, plan_geometry};
+pub(crate) use geometry::plan_geometry;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PadLandPatternSource {
     Footprint(Uuid),

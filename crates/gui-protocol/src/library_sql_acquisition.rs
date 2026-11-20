@@ -92,9 +92,11 @@ impl SqlAcquisition {
 
     pub fn page(&mut self, replies: &[Value]) -> Result<SourceCatalog, String> {
         let mut catalog = SourceCatalog::default();
-        self.rows.clear();
-        self.preview_reference = None;
-        self.preview_digest = None;
+        if self.offset == 0 {
+            self.rows.clear();
+            self.preview_reference = None;
+            self.preview_digest = None;
+        }
         self.next_offset = None;
         for reply in replies {
             self.describe(reply)?;
@@ -399,6 +401,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn continued_names_keep_the_selected_closure_and_reject_a_changed_generation() {
+        let (mut sql, catalog, closure) = symbol_source();
+        let original = sql
+            .row(&catalog.symbols[0])
+            .unwrap()
+            .reference
+            .clone()
+            .unwrap();
+        sql.preview_reference = Some(original.clone());
+        sql.preview_digest = closure["closure_digest"].as_str().map(str::to_owned);
+        let digest = sql.preview_digest.clone();
+        let second = AssetRevisionRef {
+            asset_id: Uuid::new_v4(),
+            ..original.clone()
+        };
+        let page = json!({"store_id":sql.store_id,"generation":4,"complete":true,
+            "next_offset":64,"results":[{"asset":second,"kind":"symbol","name":"A_later",
+                "description":"Resistor, US symbol","status":"supported"}]});
+        sql.offset = 32;
+        let appended = sql.page(&[page.clone()]).unwrap();
+        assert_eq!(appended.symbols.len(), 1);
+        assert_eq!(sql.rows.len(), 2);
+        assert_eq!(sql.preview_reference, Some(original));
+        assert_eq!(sql.preview_digest, digest);
+        assert_eq!(sql.next_offset, Some(64));
+        let mut acquisition = LibraryAcquisition::begin("revision".into(), None);
+        acquisition.component_picker = true;
+        acquisition.sources = catalog.symbols;
+        acquisition.sources.extend(appended.symbols);
+        acquisition.names = acquisition
+            .sources
+            .iter()
+            .map(|s| s.label.clone())
+            .collect();
+        acquisition.sql = Some(sql.clone());
+        assert_eq!(acquisition.results(), vec![0, 1]);
+        let mut stale = page.clone();
+        stale["generation"] = json!(5);
+        assert!(sql.page(&[stale]).is_err());
+        assert_eq!(sql.rows.len(), 2);
+        sql.offset = 0;
+        sql.page(&[page]).unwrap();
+        assert_eq!(sql.rows.len(), 1);
+        assert!(sql.preview_reference.is_none());
+    }
+
+    #[test]
     fn sql_mixed_page_keeps_supported_symbols_and_unavailable_source_evidence() {
         let (mut sql, catalog, _) = symbol_source();
         let reference = sql.row(&catalog.symbols[0]).unwrap().reference.clone();
@@ -499,6 +548,21 @@ mod tests {
         acquisition.sql = Some(sql);
         assert_eq!(acquisition.request().unwrap().source_format, "datum_sql");
         assert_eq!(acquisition.results(), vec![0]);
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../test-harness/testdata/library/native_authored_baseline_v1");
+        let model = eda_engine::substrate::ProjectResolver::new(&root)
+            .resolve()
+            .unwrap();
+        let browser = crate::library_browser::LibraryBrowser::capture(std::sync::Arc::new(model));
+        let mut configuration = crate::library_browser::component_resolution::configuration::ComponentConfiguration::begin(
+            acquisition.preview.clone().unwrap(), None, String::new(), "10k".into()
+        ).unwrap();
+        configuration.picker = Some(acquisition.clone());
+        // A qualified external preview is configurable, never an adopted Project source.
+        assert!(acquisition.sql_needs_adoption(&browser));
+        configuration.verify_sources(&browser).unwrap();
+        configuration.symbol_preview.symbol["name"] = json!("different source");
+        assert!(configuration.verify_sources(&browser).is_err());
         acquisition.selected = Some(Uuid::new_v4().to_string());
         assert!(acquisition.request().is_err());
     }

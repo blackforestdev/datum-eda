@@ -207,6 +207,7 @@ pub(crate) fn resolve_state(
     })
 }
 
+#[cfg(test)]
 pub(super) fn blob_path(digest: &AssetDigest) -> String {
     format!("library/blobs/sha256/{}", digest.hex())
 }

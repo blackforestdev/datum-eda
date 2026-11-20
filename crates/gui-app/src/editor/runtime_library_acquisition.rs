@@ -26,6 +26,7 @@ enum ReadResult {
 struct Answer {
     session: eda_engine::substrate::ObjectId,
     revision: String,
+    append: bool,
     result: Result<ReadResult, String>,
 }
 pub(crate) struct AcquisitionWork {
@@ -73,6 +74,9 @@ impl AcquisitionWork {
             .filter(|sql| source.as_ref().is_none_or(|s| s.path == sql.path));
         let service = self.service.clone();
         let query = acquisition.search.clone();
+        let append = acquisition.component_picker
+            && source.is_none()
+            && sql.as_ref().is_some_and(|sql| sql.offset > 0);
         let wake = self.wake.clone();
         std::thread::spawn(move || {
             let result = if let Some(sql) = sql {
@@ -85,6 +89,7 @@ impl AcquisitionWork {
             let _ = sender.send(Answer {
                 session,
                 revision,
+                append,
                 result,
             });
             let _ = wake.send_event(());
@@ -94,6 +99,7 @@ impl AcquisitionWork {
 impl Runtime {
     pub(crate) fn poll_library_acquisition(&mut self) -> bool {
         self.refresh_sql_acquisition_search();
+        self.extend_sql_component_results();
         let Some(receiver) = &self.library_acquisition_work.pending else {
             return false;
         };
@@ -154,13 +160,20 @@ impl Runtime {
         match result {
             Ok(ReadResult::SqlPreview(..)) => unreachable!("SQL preview normalized above"),
             Ok(ReadResult::SqlNames(catalog, sql)) => {
+                let append = a.component_picker && sql.offset > 0;
                 a.sql = Some(sql);
                 let mut catalog = catalog;
-                if a.component_picker {
+                if a.component_picker && !append {
                     catalog.symbols.splice(0..0, a.project_components.clone());
                 }
-                a.names = catalog.symbols.iter().map(|s| s.label.clone()).collect();
-                a.sources = catalog.symbols;
+                if append {
+                    a.names
+                        .extend(catalog.symbols.iter().map(|s| s.label.clone()));
+                    a.sources.extend(catalog.symbols);
+                } else {
+                    a.names = catalog.symbols.iter().map(|s| s.label.clone()).collect();
+                    a.sources = catalog.symbols;
+                }
                 a.catalog_notices = catalog.notices;
                 a.loaded = true;
                 catalog_arrived = true;
@@ -190,7 +203,11 @@ impl Runtime {
                 }
             }
             Err(reason) => {
-                if a.component_picker {
+                if answer.append {
+                    if let Some(sql) = &mut a.sql {
+                        sql.next_offset = None;
+                    }
+                } else if a.component_picker {
                     a.preview = None;
                 }
                 a.placement_confirmation = None;
@@ -216,8 +233,10 @@ impl Runtime {
         let confirmed = a.take_placement_confirmation();
         let component = a.component_picker;
         let native_part = a.is_native_part();
-        self.preview_existing_project_symbol();
-        self.sync_component_configuration();
+        if !answer.append {
+            self.preview_existing_project_symbol();
+            self.sync_component_configuration();
+        }
         if footprint_confirmed {
             use datum_gui_protocol::library_browser::component_resolution::configuration::ConfigurationControl as F;
             self.configuration_library_control(
@@ -462,6 +481,9 @@ impl Runtime {
                 }
             }
             C::AcquireImport => {
+                if self.begin_sql_component_review_if_needed() {
+                    return true;
+                }
                 if self
                     .workspace()
                     .library
