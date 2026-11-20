@@ -30,7 +30,7 @@ Controlling North Star:
 This document defines how Datum should function as an application. The original
 framing before roadmap or milestone work continued belongs to the June scope
 correction, not a new blanket documentation prerequisite. Existing
-[delivery authority](decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#delivery-unit-and-rhythm)
+[delivery authority](decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#the-delivery-loop)
 and [owner-scoped work rules](../CLAUDE.md#delivery-and-management) govern current
 work.
 

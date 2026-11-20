@@ -2681,6 +2681,10 @@
       "class": "governed",
       "notes": "Governed native SQLite library target with section 9.0 core applicability/current-format bridge and SL-065\u2013068 rollout. Existing V1 project/exchange behavior remains the core baseline. Project SQL/V3/occurrence contracts are conditional candidates; new geometry capabilities have separate scope. No runtime or migration execution grant.",
       "progress_anchor": "Shared library asset specification target"
+    },
+    "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md": {
+      "class": "doctrine",
+      "reason": "PM059 appendix: byte-exact relocated appointment registry, receipts and historical sections (redesign 2026-11-20)"
     }
   },
   "tracked_docs": [

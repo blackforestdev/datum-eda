@@ -93,3 +93,32 @@ actual independent review. Task records retain decisions, not a new permission
 narrative. This changes routing; it supplies no physical action, external license,
 measurement, test or acceptance result. History cleanup remains a separately
 approved operation with coordinated ownership and preserved decision evidence.
+
+## Structural redesign — owner direction, 2026-11-20
+
+The owner reported that the 2026-10-31 cutback had overcorrected: routine tasks
+closed on "affected checks plus one review" with no requirement to run the
+feature in the real application, so features repeatedly reached owner QA broken
+(search, continuous picker, native form hosting), with the owner performing
+on-the-fly QA correction — "back in the same position." The owner recalled the
+prior regime's opposite failure: validation loops and byte-level corrections
+that left sub-phases unable to close ("~95% fix/document/chore to 5%
+production"), and directed a complete PM059 redesign that keeps exit validation
+while being spiral-proof, explicitly rejecting prose-only enforcement: "there
+is still no hard mechanism to break the agent out of the iterative loop."
+
+The redesign was drafted, red-teamed by an independent session (25 findings),
+revised, verified by a second independent session (Part A/B/C report), revised
+again, and owner-ratified 2026-11-20 ("proceed to landing it") with N=2
+submission failures as the strike bound. Core mechanisms: grant-pinned
+demonstration surface and starting state; demonstration bound to the exact
+candidate; reviewer-owned sufficiency and scope classification with a closed
+standing floor; mandatory immediate closure on success; two-failure automatic
+manager routing with owner-routed self-dispositions; mechanical enforcement in
+the staged commit checks; new-feature grants anchored to a designer task and a
+field convention, with new mechanism classes owner_only — answering the owner's
+observed "wheel reinvention" drift in library contribution/exchange work. The
+owner also reported teleport validation ("works on my machine") as the Era-2
+default; demonstrations now traverse the ordinary designer path. Appointment
+registry, receipts and historical sections relocated byte-exact to
+`docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md`.

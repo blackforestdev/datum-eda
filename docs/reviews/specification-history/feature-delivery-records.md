@@ -51,7 +51,7 @@ library-backed symbol placement and wire connection, then physical placement and
 manual routing. These are incremental deliveries inside the existing authoring
 contracts, not replacements for their complete acceptance scope.
 
-Standing [usable-build safety and qualification rules](../../decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#usable-development-builds) remain in PM059.
+Standing [usable-build safety and qualification rules](../../decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md#usable-development-builds) remain in PM059.
 
 The structured USER-EDIT-DELIVERY lane makes this direction discoverable by the
 selector. Its immediate grant is a bounded readiness reconciliation, not permission
@@ -75,7 +75,7 @@ Before touching another session's work, obtain its explicit synchronized handoff
 
 ## Current-work preservation
 
-The unchanged [prospective S5A preservation rule](../../decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#current-work-preservation) remains in PM059. Later exact handoffs and claims below retain their original scope.
+The unchanged [prospective S5A preservation rule](../../decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md#current-work-preservation) remains in the PM059 retained-receipts appendix. Later exact handoffs and claims below retain their original scope.
 
 <!-- EVIDENCE:USER-EDIT-DELIVERY:UED-C01-READINESS -->
 ### First-footprint edit readiness outcome — 2026-10-08
@@ -126,7 +126,7 @@ runtime work starts until its recorded prerequisites and execution grant permit 
 
 ### Appointed first-footprint delivery manager — 2026-10-08
 
-The exact [UED-C02-OWNER-GRANT numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#appointed-first-footprint-delivery-manager--2026-10-08) remains in PM059, including its complete scope, exceptions, qualifications and any discussion hold.
+The exact [UED-C02-OWNER-GRANT numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md#appointed-first-footprint-delivery-manager--2026-10-08) remains in the PM059 retained-receipts appendix, including its complete scope, exceptions, qualifications and any discussion hold.
 
 <!-- REQ:USER-EDIT-DELIVERY:UED-C03 -->
 Prepare the smallest complete bounded engine-owned writer protocol and actual
@@ -212,7 +212,7 @@ at their producer scopes. Physical compositor input/HUMAN qualification is not
 claimed. Raw outcomes, source/Project/binary pins and failure attempts are retained;
 original KiCad inputs and delivered Project pins were independently checked.
 
-The exact [UED-C08-DEVELOPMENT-ACCEPTANCE numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#ued-c08-development-acceptance) remains in PM059, including its complete scope, exceptions, qualifications and any discussion hold.
+The exact [UED-C08-DEVELOPMENT-ACCEPTANCE numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md#ued-c08-development-acceptance) remains in the PM059 retained-receipts appendix, including its complete scope, exceptions, qualifications and any discussion hold.
 
 ### Owner QA revision — first edit remains undelivered in ordinary use
 
@@ -501,7 +501,7 @@ Readiness source SHA256 pins:
 - `crates/cli/src/commands/schematic/symbol_mutations.rs`: `8e4b83521563eb1fd37af3e536c10ec418c3e45766d74a114fd79bc1010615da`
 - `docs/contracts/SCHEMATIC_AUTHORING_TOOL_CONTRACT.md`: `7259766f1f8c0cd377347612120c0df044ccb522a7166bdbe91346b462ad66bc`
 
-The exact [NSD-C02-EXECUTION-GRANT numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#nsd-c02-execution-grant) remains in PM059, including its complete scope, exceptions, qualifications and any discussion hold.
+The exact [NSD-C02-EXECUTION-GRANT numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md#nsd-c02-execution-grant) remains in the PM059 retained-receipts appendix, including its complete scope, exceptions, qualifications and any discussion hold.
 
 <!-- EVIDENCE:USER-SCHEMATIC-DELIVERY:NSD-C03-DELIVERY -->
 
@@ -595,7 +595,7 @@ completes the batch. Ctrl+Z, Ctrl+Shift+Z/Ctrl+Y and Ctrl+S use canonical histor
 and Save. Original KiCad and owner board edits are preserved. No successor is
 selected or authorized by this delivered candidate.
 
-The exact [NSD-C05-OWNER-ACCEPTANCE numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#nsd-c05-owner-acceptance) remains in PM059, including its complete scope, exceptions, qualifications and any discussion hold.
+The exact [NSD-C05-OWNER-ACCEPTANCE numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md#nsd-c05-owner-acceptance) remains in the PM059 retained-receipts appendix, including its complete scope, exceptions, qualifications and any discussion hold.
 
 <!-- REQ:USER-SCHEMATIC-DELIVERY:NSD-C06 -->
 <!-- OWNER:USER-SCHEMATIC-DELIVERY:NSD-C06:SCHEMATIC-SUCCESSOR-SELECTION -->
@@ -610,7 +610,7 @@ prerequisites; this owner acceptance supplies none.
 
 ### Owner-appointed project management and successor disposition — 2026-10-09
 
-The exact [NSD-C06-DELEGATED-SELECTION numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#owner-appointed-project-management-and-successor-disposition--2026-10-09) remains in PM059, including its complete scope, exceptions, qualifications and any discussion hold.
+The exact [NSD-C06-DELEGATED-SELECTION numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md#owner-appointed-project-management-and-successor-disposition--2026-10-09) remains in the PM059 retained-receipts appendix, including its complete scope, exceptions, qualifications and any discussion hold.
 
 <!-- REQ:USER-SCHEMATIC-SYMBOL-MOVE:SM-C01 -->
 ### Manager-directed native Symbol Move delivery — 2026-10-09
@@ -646,5 +646,5 @@ coverage-only S5A campaign is a prerequisite for this slice.
 
 ### Bounded Move delivery and library-foundation priority — 2026-10-09
 
-The exact [SM-C01-DELIVERY numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md#bounded-move-delivery-and-library-foundation-priority--2026-10-09) remains in PM059, including its complete scope, exceptions, qualifications and any discussion hold.
+The exact [SM-C01-DELIVERY numbered decision receipt](../../decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md#bounded-move-delivery-and-library-foundation-priority--2026-10-09) remains in the PM059 retained-receipts appendix, including its complete scope, exceptions, qualifications and any discussion hold.
 

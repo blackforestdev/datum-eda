@@ -9,4 +9,7 @@ if grep -Eqi 'co-authored-by|generated with|noreply@anthropic\.com|claude\.com/c
     echo "Remove the Co-Authored-By / Generated-with line(s) and commit again." >&2
     exit 1
 fi
+# PM059 strike bound (owner-ratified 2026-11-20): a task with two recorded
+# submission failures and no manager DISPOSITION cannot land further work.
+python3 "$(git rev-parse --show-toplevel)/scripts/check_strike_bound.py" "$msg_file" || exit 1
 exit 0

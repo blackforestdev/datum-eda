@@ -104,7 +104,9 @@ new mechanisms; ordinary choices inside an execution grant do not restart planni
 
 ## Delivery and management
 
-PM059 controls build → test → fix → document → independent review → delivery.
+PM059 controls build → test → fix → demonstrate → document → independent review
+→ delivery; the demonstration runs the done statement on the ordinary
+application path before any task closes.
 The unit is complete designer behavior in the ordinary application. Continue
 routine corrections under the retained grant; commits, evidence packets and lease
 renewals are not stopping points. Capture unrelated issues without expanding scope.

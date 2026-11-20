@@ -13,8 +13,14 @@ workflow capabilities, review gates or mutation semantics.
 
 ## Delivery and authority
 
-Deliver complete designer behavior through build, test, fix, document and required
-independent review (PM059). Continue routine work under its existing grant; do not
+Deliver complete designer behavior through build, test, fix, demonstrate,
+document and required independent review (PM059): one recorded run of the task's
+done statement on its pinned surface, from the ordinary starting state, before
+closure. Record each submitted demonstration in the task bead as a note line
+`DEMO: candidate=<commit> surface=<gui|cli> result=PASS|FAIL evidence=<path>`
+and manager dispositions as `DISPOSITION: <shrink|re-pin|defer|reassign|owner>
+...`; the commit-msg hook enforces the two-failure strike bound from those
+lines. Continue routine work under its existing grant; do not
 stop after administrative updates. Reuse adequate research/proof and capture
 unrelated defects without making them new prerequisites. Select product execution
 by default; planning detours identify the blocked workflow and finite exit. Keep

@@ -229,10 +229,14 @@ and criteria; they do not prove runtime behavior, review truth, or authority.
 
 ### Routine implementation and fixes
 
-Use PM059's owner-directed one-task amendment. Record the bounded direct-owner or
-verified-PM grant/governing scope, implementer, nonconflicting owned paths and intended
-behavior in one Beads task. Claim/export that task before editing, implement, run
-focused checks, obtain one actual independent review and land with concise results.
+Use PM059's redesigned delivery loop (owner-ratified 2026-11-20). Record the
+bounded direct-owner or verified-PM grant/governing scope, implementer,
+nonconflicting owned paths and the done statement with its pinned demonstration
+surface in one Beads task. Claim/export that task before editing, implement, run
+focused checks, record one demonstration of the done statement on the ordinary
+application path, obtain one actual independent review of the candidate and its
+demonstration, and land with concise results. Two submission failures route the
+task to the manager; the staged commit checks enforce that bound.
 The recorded owner or verified-PM grant supplies authority; a label, priority or claim does
 not. `roadmap:intake` records ordinary tasks outside milestone scheduling.
 No new Frontier item/lease, completion graph, availability packet or qualification

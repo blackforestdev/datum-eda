@@ -6365,7 +6365,7 @@
               {
                 "kind": "decision",
                 "marker": "EVIDENCE:USER-EDIT-DELIVERY:UED-C02-OWNER-GRANT",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "depends_on": [
@@ -6525,7 +6525,7 @@
               {
                 "kind": "decision",
                 "marker": "EVIDENCE:USER-EDIT-DELIVERY:UED-C08-DEVELOPMENT-ACCEPTANCE",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "depends_on": [
@@ -6593,7 +6593,8 @@
       "governing_docs": [
         "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md",
         "docs/reviews/specification-history/feature-delivery-records.md",
-        "docs/decisions/PRODUCT_MECHANICS_060_PROJECT_WRITER_OWNERSHIP.md"
+        "docs/decisions/PRODUCT_MECHANICS_060_PROJECT_WRITER_OWNERSHIP.md",
+        "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
       ],
       "issue_id": "dat-first-user-edit-p9f1",
       "key": "USER-EDIT-DELIVERY",
@@ -14928,7 +14929,7 @@
               {
                 "kind": "decision",
                 "marker": "EVIDENCE:USER-SCHEMATIC-DELIVERY:NSD-C02-EXECUTION-GRANT",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "depends_on": [
@@ -15008,7 +15009,7 @@
               {
                 "kind": "decision",
                 "marker": "EVIDENCE:USER-SCHEMATIC-DELIVERY:NSD-C05-OWNER-ACCEPTANCE",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "depends_on": [
@@ -15048,7 +15049,7 @@
               {
                 "kind": "decision",
                 "marker": "EVIDENCE:USER-SCHEMATIC-DELIVERY:NSD-C06-DELEGATED-SELECTION",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "depends_on": [
@@ -15111,7 +15112,8 @@
       },
       "governing_docs": [
         "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md",
-        "docs/reviews/specification-history/feature-delivery-records.md"
+        "docs/reviews/specification-history/feature-delivery-records.md",
+        "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
       ],
       "issue_id": "dat-first-native-schematic-948o",
       "key": "USER-SCHEMATIC-DELIVERY",
@@ -15161,7 +15163,7 @@
               {
                 "kind": "decision",
                 "marker": "EVIDENCE:USER-SCHEMATIC-SYMBOL-MOVE:SM-C01-DELIVERY",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "depends_on": [],
@@ -15204,7 +15206,8 @@
       },
       "governing_docs": [
         "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md",
-        "docs/reviews/specification-history/feature-delivery-records.md"
+        "docs/reviews/specification-history/feature-delivery-records.md",
+        "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
       ],
       "issue_id": "dat-native-symbol-move-ydza",
       "key": "USER-SCHEMATIC-SYMBOL-MOVE",
@@ -18492,7 +18495,7 @@
             "requirement_refs": [
               {
                 "marker": "PA-C01",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "status": "complete"
@@ -18513,7 +18516,7 @@
             "requirement_refs": [
               {
                 "marker": "PA-C02",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "status": "complete"
@@ -18534,7 +18537,7 @@
             "requirement_refs": [
               {
                 "marker": "PA-C03",
-                "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+                "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
               }
             ],
             "status": "complete"
@@ -18543,7 +18546,8 @@
       },
       "dependencies": [],
       "governing_docs": [
-        "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+        "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md",
+        "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
       ],
       "issue_id": "dat-pm-automation-correction-5spq",
       "key": "PM-AUTOMATION-CORRECTION",
@@ -19567,7 +19571,7 @@
       "session": "01a1ed29-fac2-7ff1-be9a-524032737844",
       "source_ref": {
         "marker": "<!-- EVIDENCE:PM059:STANDING-PROJECT-MANAGER -->",
-        "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md"
+        "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md"
       },
       "task_keys": [
         "*"
@@ -19597,7 +19601,7 @@
         "objective_acceptance"
       ],
       "source_ref": {
-        "path": "docs/decisions/PRODUCT_MECHANICS_059_DELEGATED_FEATURE_DELIVERY.md",
+        "path": "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md",
         "marker": "<!-- EVIDENCE:PM059:AUDIT-REPAIR-SUBPROJECT -->"
       }
     }
