@@ -184,6 +184,10 @@ impl Runtime {
         if pending || self.native_edit.pending() || self.check_work.pending() {
             return true;
         }
+        // These controls are consumed before activate_library's general focus
+        // update. Keep keyboard traversal on the control the user just chose.
+        self.session.workspace_mut().library.focus = Some(control.clone());
+        self.session.workspace_mut().library.reveal_focus = true;
         let result = (|| -> Result<(), String> {
             if action == F::Cancel {
                 if chooser {

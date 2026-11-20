@@ -6,6 +6,65 @@ use datum_gui_protocol::library_browser::acquisition::{
 };
 
 impl Runtime {
+    /// A nested SQL footprint read retains the original component placement.
+    /// It owns only that acquisition, never arbitrary edits during a preview.
+    pub(crate) fn picker_owns_preview(&self) -> bool {
+        if self.component_picker_open() {
+            return true;
+        }
+        let state = self.workspace();
+        let Some(acquisition) = state.library.acquisition.as_ref() else {
+            return false;
+        };
+        let Some(parent) = acquisition
+            .sql
+            .as_ref()
+            .and_then(|sql| sql.configuration.as_ref())
+        else {
+            return false;
+        };
+        let Some(picker) = parent
+            .picker
+            .as_ref()
+            .filter(|picker| picker.component_picker)
+        else {
+            return false;
+        };
+        let tip = state
+            .supervision
+            .journal
+            .accepted_transaction_tip
+            .as_ref()
+            .and_then(|s| s.parse().ok());
+        if !acquisition.footprints()
+            || acquisition.loading
+            || acquisition.request().is_err()
+            || parent.pending()
+            || parent.target.is_some()
+            || parent.verify_sources(&state.library).is_err()
+            || parent
+                .footprint_chooser
+                .as_ref()
+                .is_none_or(|choice| choice.session != acquisition.session)
+            || acquisition.revision != state.scene.source_revision
+            || picker.revision != state.scene.source_revision
+            || acquisition.tip != tip
+            || picker.tip != tip
+        {
+            return false;
+        }
+        let Some(origin) = self.acquisition_placement_origin_for(picker) else {
+            return false;
+        };
+        origin_is_current(state, &origin)
+            && state.ui.layout.focused == origin.pane
+            && parent
+                .placement_root
+                .as_ref()
+                .zip(state.backing.as_ref())
+                .is_some_and(|(root, backing)| root == &backing.request.project_root)
+    }
+
     pub(crate) fn verify_component_configuration_context(&self) -> Result<(), String> {
         let configuration = self
             .workspace()
@@ -517,17 +576,17 @@ impl Runtime {
     pub(crate) fn restore_component_picker_after_adoption(
         &mut self,
         mut acquisition: LibraryAcquisition,
-    ) {
+    ) -> bool {
         let Some(origin) = self.acquisition_placement_origin_for(&acquisition) else {
-            return;
+            return false;
         };
         if !origin_is_current(self.workspace(), &origin) {
             self.log_console_refusal(ConsoleFeedbackSource::Tool, "Library adopted; the original schematic changed. Open Place Component on the intended sheet.");
-            return;
+            return false;
         }
         self.swap_pane_focus(|layout| restore_origin_layout(layout, &origin));
         if !self.prepare_native_circuit(false) {
-            return;
+            return false;
         }
         self.session
             .workspace_mut()
@@ -546,5 +605,6 @@ impl Runtime {
         self.session.workspace_mut().library.acquisition = Some(acquisition);
         self.session.workspace_mut().library.focus = Some(C::AcquireSearch);
         self.invalidate_frame();
+        true
     }
 }

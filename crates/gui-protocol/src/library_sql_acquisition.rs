@@ -117,7 +117,7 @@ impl SqlAcquisition {
                 }
                 let supported = match entry["status"].as_str() {
                     Some("supported") => true,
-                    Some("refused") => false,
+                    Some("unavailable" | "refused") => false,
                     _ => return Err("SQL library availability unavailable".into()),
                 };
                 let reference: Option<AssetRevisionRef> = if supported {
@@ -397,6 +397,25 @@ impl LibraryAcquisition {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sql_mixed_page_keeps_supported_symbols_and_unavailable_source_evidence() {
+        let (mut sql, catalog, _) = symbol_source();
+        let reference = sql.row(&catalog.symbols[0]).unwrap().reference.clone();
+        let page = json!({"store_id":sql.store_id,"generation":sql.generation,
+            "complete":true,"next_offset":null,"results":[
+                {"asset":null,"kind":"symbol","name":"Unsupported source",
+                 "description":" ","status":"unavailable","source_key":"source#unsupported",
+                 "reason":"unsupported engineering construct"},
+                {"asset":reference,"kind":"symbol","name":"R",
+                 "description":"Resistor","status":"supported"}]});
+        let catalog = sql.page(&[page]).unwrap();
+        assert_eq!(catalog.symbols.len(), 2);
+        assert!(catalog.symbols[0].is_unavailable());
+        assert!(sql.row(&catalog.symbols[0]).unwrap().reference.is_none());
+        assert!(!catalog.symbols[1].is_unavailable());
+        assert_eq!(sql.row(&catalog.symbols[1]).unwrap().reference, reference);
+    }
 
     fn symbol_source() -> (SqlAcquisition, SourceCatalog, Value) {
         let converted = eda_engine::import::library_bundle::preview(

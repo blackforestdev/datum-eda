@@ -18,12 +18,17 @@ mod query;
 pub(crate) mod reader;
 mod schema;
 mod schema_v2;
+mod search_metadata;
 mod v2;
 mod writer;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
+    RefreshSearchMetadata {
+        store_id: Uuid,
+        expected_generation: u64,
+    },
     PreviewDefinition {
         store_id: Uuid,
         expected_generation: u64,
@@ -201,6 +206,7 @@ pub(crate) fn request_with_source(
     let mutation = matches!(
         &request,
         Request::Initialize { .. }
+            | Request::RefreshSearchMetadata { .. }
             | Request::CommitDefinition { .. }
             | Request::Create { .. }
             | Request::MigrationBegin { .. }
@@ -234,6 +240,7 @@ pub(crate) fn request_with_source(
     }
     let (id, write) = match &request {
         Request::Upgrade { store_id, .. }
+        | Request::RefreshSearchMetadata { store_id, .. }
         | Request::CommitDefinition { store_id, .. }
         | Request::Create { store_id, .. }
         | Request::MigrationBegin { store_id, .. }
@@ -255,6 +262,13 @@ pub(crate) fn request_with_source(
         Request::Describe {} | Request::MigrationPreflight { .. } => unreachable!(),
     };
     let mut conn = open(path, id, write)?;
+    if let Request::RefreshSearchMetadata {
+        expected_generation,
+        ..
+    } = request
+    {
+        return search_metadata::refresh(&mut conn, expected_generation);
+    }
     if let Request::Upgrade {
         request_id,
         expected_generation,
@@ -397,7 +411,7 @@ pub(crate) fn request_with_source(
         Request::History { asset_id, .. } => query::history(&mut conn, asset_id, limits),
         Request::Backup { destination, .. } => backup::backup(&conn, &destination, id),
         Request::Initialize { .. } => unreachable!(),
-        Request::Upgrade { .. } => unreachable!(),
+        Request::Upgrade { .. } | Request::RefreshSearchMetadata { .. } => unreachable!(),
         Request::Describe {} | Request::MigrationPreflight { .. } => unreachable!(),
     }
 }

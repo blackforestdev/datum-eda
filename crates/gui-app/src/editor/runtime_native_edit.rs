@@ -129,7 +129,7 @@ impl Runtime {
             return true;
         }
         if !matches!(action, NativeEditAction::Schematic)
-            && !(matches!(action, NativeEditAction::LibraryAcquire) && self.component_picker_open())
+            && !(matches!(action, NativeEditAction::LibraryAcquire) && self.picker_owns_preview())
             && !self.configuration_owns_intent(action)
             && (self.workspace().schematic_authoring.active()
                 || self.workspace().schematic_authoring.picker

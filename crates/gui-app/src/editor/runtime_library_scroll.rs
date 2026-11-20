@@ -7,7 +7,7 @@ impl Runtime {
     ) -> Option<bool> {
         let (x, y) = self.last_cursor_pos?;
         let (content, height, offset, preview) =
-            self.presented_hits.regions().iter().find_map(|r| {
+            self.presented_hits.regions().iter().rev().find_map(|r| {
                 if r.rect.contains(x, y) {
                     if let HitTarget::Library(C::Scroll {
                         content,

@@ -35,7 +35,9 @@ pub(super) fn page(
     if completed {
         sql.push_str(" UNION ALL SELECT DISTINCT NULL,NULL,json_extract(entry,'$.kind'),json_extract(entry,'$.name'),' ',json_extract(entry,'$.source_key'),coalesce(refusal,'Unavailable source; no engineering substitute was created'),('source:'||json_extract(entry,'$.source_key')) FROM migration_inventory WHERE status='refused' AND (?1 IS NULL OR json_extract(entry,'$.kind')=?1) AND instr(lower(json_extract(entry,'$.name')||' '||json_extract(entry,'$.source_key')||' '||coalesce(refusal,'')),lower(?2))>0");
     }
-    sql.push_str(") ORDER BY name,kind,sort_key LIMIT ?3 OFFSET ?4");
+    // Rank before pagination: filtering unavailable rows in the picker must not
+    // hide an exact supported match behind earlier source refusals.
+    sql.push_str(") ORDER BY CASE WHEN ?2<>'' AND asset_uuid IS NOT NULL AND lower(name)=lower(?2) THEN 0 WHEN ?2<>'' AND asset_uuid IS NOT NULL AND lower(description)=lower(?2) THEN 1 ELSE 2 END,name,kind,sort_key LIMIT ?3 OFFSET ?4");
     let mut statement = conn.prepare(&sql)?;
     let rows = statement.query_map(params![kind, text, limit as i64, offset as i64], |r| {
         Ok((

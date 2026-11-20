@@ -106,6 +106,7 @@ impl Runtime {
         browser.sql_acquisition_after_review = Some(acquisition);
         browser.revision_workflow = Some(review);
         browser.refusal = None;
+        self.suspend_sql_placement_review();
         self.open_library();
         Ok(())
     }
@@ -120,6 +121,13 @@ impl Runtime {
             .as_mut()
             .and_then(|sql| sql.configuration.take());
         if let Some(mut configuration) = parent {
+            if let Some(picker) = configuration.picker.clone()
+                && !self.restore_component_picker_after_adoption(picker)
+            {
+                configuration.refusal = Some("The original schematic changed; component settings were preserved. Cancel and choose the current component again.".into());
+                self.session.workspace_mut().library.configuration = Some(*configuration);
+                return;
+            }
             self.refresh_sql_followup_basis(&mut acquisition);
             if let Some(picker) = &mut configuration.picker {
                 self.refresh_sql_followup_basis(picker);
@@ -144,8 +152,9 @@ impl Runtime {
             return;
         }
         if acquisition.component_picker {
-            self.restore_component_picker_after_adoption(acquisition);
-            self.sync_component_configuration();
+            if self.restore_component_picker_after_adoption(acquisition) {
+                self.sync_component_configuration();
+            }
         } else {
             let mut acquisition = acquisition;
             acquisition.revision = self.workspace().scene.source_revision.clone();
@@ -176,6 +185,14 @@ impl Runtime {
                 .and_then(|sql| sql.configuration.take())
             {
                 configuration.footprint_chooser = None;
+                if let Some(picker) = configuration.picker.clone()
+                    && !self.restore_component_picker_after_adoption(picker)
+                {
+                    configuration.refusal = Some("The original schematic changed; component settings were preserved. Cancel and choose the current component again.".into());
+                    self.session.workspace_mut().library.configuration = Some(*configuration);
+                    self.library_acquisition_work.cancel();
+                    return;
+                }
                 if let Some(picker) = &mut configuration.picker {
                     self.refresh_sql_followup_basis(picker);
                 }
@@ -206,6 +223,27 @@ impl Runtime {
         acquisition.loading = false;
     }
 
+    fn suspend_sql_placement_review(&mut self) {
+        let owns_placement = self
+            .workspace()
+            .library
+            .sql_acquisition_after_review
+            .as_ref()
+            .is_some_and(|a| {
+                a.component_picker
+                    || a.sql
+                        .as_ref()
+                        .and_then(|sql| sql.configuration.as_ref())
+                        .and_then(|c| c.picker.as_ref())
+                        .is_some_and(|picker| picker.component_picker)
+            });
+        if owns_placement {
+            // The captured picker owns the return path. Suspend its old preview
+            // before Library takes focus, as ordinary library browsing does.
+            self.cancel_native_schematic();
+        }
+    }
+
     pub(crate) fn begin_sql_footprint_review_if_needed(&mut self) -> bool {
         if !self
             .workspace()
@@ -216,12 +254,25 @@ impl Runtime {
         {
             return false;
         }
-        let parent = self.workspace().library.configuration.clone();
+        let parent = self
+            .workspace()
+            .library
+            .configuration
+            .clone()
+            .map(|mut parent| {
+                let mut choice = self.workspace().library.acquisition.clone().unwrap();
+                // The selected read owns this handoff. Do not recursively retain
+                // older parent copies inside its captured footprint choice.
+                if let Some(sql) = &mut choice.sql {
+                    sql.configuration = None;
+                }
+                parent.footprint_chooser = Some(choice);
+                parent
+            });
         if let Some(acquisition) = &mut self.session.workspace_mut().library.acquisition
             && let Some(sql) = &mut acquisition.sql
-            && sql.configuration.is_none()
         {
-            sql.configuration = parent.map(Box::new);
+            sql.configuration = parent.clone().map(Box::new);
         }
         self.session.workspace_mut().library.configuration = None;
         if self
@@ -234,6 +285,16 @@ impl Runtime {
             self.start_sql_profile_review();
         } else {
             self.queue_native_edit(NativeEditAction::LibraryAcquire);
+            if !self.native_edit.pending() {
+                let reason = "The footprint could not be acquired. Component settings were preserved; review the refusal in Console.";
+                if let Some(acquisition) = &mut self.session.workspace_mut().library.acquisition {
+                    acquisition.refusal = Some(reason.into());
+                }
+                self.session.workspace_mut().library.configuration = parent.map(|mut parent| {
+                    parent.refusal = Some(reason.into());
+                    parent
+                });
+            }
         }
         true
     }
@@ -263,6 +324,7 @@ impl Runtime {
             browser.configuration = None;
             browser.sql_acquisition_after_review = Some(acquisition);
             browser.revision_workflow = Some(review);
+            self.suspend_sql_placement_review();
             self.open_library();
             Ok(())
         })();

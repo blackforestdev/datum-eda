@@ -105,6 +105,7 @@ pub(in crate::library_store) fn finish(
             crate::library_store::writer::projection::project(&tx, &reference, asset, 1)?;
         }
         drop(statement);
+        crate::library_store::search_metadata::enrich_migrated(&tx)?;
         tx.execute("INSERT INTO collection_members SELECT ?1,p.asset_uuid,p.revision_digest FROM migration_roots r JOIN migration_payloads p USING(asset_uuid)",[catalog.collection_id.to_string()])?;
         tx.execute("UPDATE store_metadata SET generation=1", [])?;
         crate::library_store::schema_v2::seal_heads(&tx, 1)?;
