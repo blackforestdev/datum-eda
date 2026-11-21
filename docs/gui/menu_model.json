@@ -24,7 +24,7 @@
           "shortcut": "Ctrl+O"
         },
         {
-          "label": "Open Recent Project",
+          "label": "Open Recent",
           "icon": "folder-open",
           "submenu": "Recent projects"
         },

@@ -161,11 +161,17 @@ fn render_menu_bar_logical(
         let parent_rect = render_menu_dropdown(
             menu,
             state,
+            // Child keyboard focus moves independently; the open submenu's
+            // parent remains highlighted to show the active navigation path.
             state
                 .ui
                 .active_submenu
-                .is_none()
-                .then_some(state.ui.menu_focus_index),
+                .as_deref()
+                .map_or(Some(state.ui.menu_focus_index), |submenu| {
+                    menu.items
+                        .iter()
+                        .position(|item| item.submenu.as_deref() == Some(submenu))
+                }),
             icon_set,
             layout,
             menu_x,
