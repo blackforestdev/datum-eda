@@ -86,7 +86,7 @@ impl Runtime {
     }
     pub(crate) fn library_configuration_input_available(&self) -> bool {
         self.workspace().ui.layout.focused_content() == PaneContent::Library
-            || self.component_picker_open()
+            || self.component_form_open()
             || self.workspace().library.configuration.is_some()
     }
 
@@ -101,16 +101,20 @@ impl Runtime {
             })
     }
 
-    fn restore_component_configuration_focus(&mut self) {
+    pub(crate) fn restore_component_configuration_focus(&mut self) {
         use datum_gui_protocol::library_browser::component_resolution::configuration::ConfigurationControl as F;
         let library = &mut self.session.workspace_mut().library;
         let Some(configuration) = library.configuration.as_ref() else {
             return;
         };
-        library.focus = Some(match configuration.focus {
-            F::Reference => C::Field(0),
-            F::Value => C::Field(1),
-            other => C::Configure(other),
+        library.focus = Some(if configuration.footprint_chooser.is_some() {
+            C::AcquireSearch
+        } else {
+            match configuration.focus {
+                F::Reference => C::Field(0),
+                F::Value => C::Field(1),
+                other => C::Configure(other),
+            }
         });
         library.reveal_focus = true;
     }

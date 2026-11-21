@@ -45,6 +45,13 @@ pub(crate) fn render_component_picker(
     text: &mut Vec<TextRun>,
     hits: &mut Vec<HitRegion>,
 ) {
+    if state.library.component_review_acquisition().is_some() {
+        hits.push(HitRegion {
+            rect: layout.viewport,
+            target: HitTarget::SchematicPicker,
+        });
+        return render(state, layout.viewport, quads, text, hits);
+    }
     if state
         .library
         .configuration
@@ -59,7 +66,8 @@ pub(crate) fn render_component_picker(
 }
 impl Painter<'_> {
     fn font_size(&self) -> f32 {
-        if self.state.library.configuration.is_some()
+        if self.state.library.component_review_acquisition().is_some()
+            || self.state.library.configuration.is_some()
             || self
                 .state
                 .library

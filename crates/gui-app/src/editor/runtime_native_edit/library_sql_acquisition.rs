@@ -138,8 +138,7 @@ impl Runtime {
         browser.sql_acquisition_after_review = Some(acquisition);
         browser.revision_workflow = Some(review);
         browser.refusal = None;
-        self.suspend_sql_placement_review();
-        self.open_library();
+        self.show_sql_acquisition_review();
         Ok(())
     }
 
@@ -165,6 +164,7 @@ impl Runtime {
                     );
                     self.session.workspace_mut().library.configuration = Some(*configuration);
                 }
+                self.restore_component_configuration_focus();
                 self.invalidate_frame();
                 return;
             }
@@ -195,6 +195,7 @@ impl Runtime {
                 self.session.workspace_mut().library.acquisition = configuration.picker.clone();
             }
             self.session.workspace_mut().library.configuration = Some(*configuration);
+            self.restore_component_configuration_focus();
             self.invalidate_frame();
             return;
         }
@@ -240,7 +241,12 @@ impl Runtime {
                 .as_mut()
                 .and_then(|sql| sql.configuration.take())
             {
-                configuration.footprint_chooser = None;
+                let return_to_chooser = configuration
+                    .picker
+                    .as_ref()
+                    .is_some_and(|p| p.component_picker);
+                self.refresh_sql_followup_basis(&mut acquisition);
+                configuration.footprint_chooser = return_to_chooser.then(|| acquisition.clone());
                 if let Some(picker) = configuration.picker.clone()
                     && !self.restore_component_picker_after_adoption(picker)
                 {
@@ -252,8 +258,13 @@ impl Runtime {
                 if let Some(picker) = &mut configuration.picker {
                     self.refresh_sql_followup_basis(picker);
                 }
-                self.session.workspace_mut().library.acquisition = configuration.picker.clone();
+                self.session.workspace_mut().library.acquisition = if return_to_chooser {
+                    Some(acquisition)
+                } else {
+                    configuration.picker.clone()
+                };
                 self.session.workspace_mut().library.configuration = Some(*configuration);
+                self.restore_component_configuration_focus();
                 self.library_acquisition_work.cancel();
                 return;
             }
@@ -280,22 +291,14 @@ impl Runtime {
     }
 
     fn suspend_sql_placement_review(&mut self) {
-        let owns_placement = self
+        if self
             .workspace()
             .library
-            .sql_acquisition_after_review
-            .as_ref()
-            .is_some_and(|a| {
-                a.component_picker
-                    || a.sql
-                        .as_ref()
-                        .and_then(|sql| sql.configuration.as_ref())
-                        .and_then(|c| c.picker.as_ref())
-                        .is_some_and(|picker| picker.component_picker)
-            });
-        if owns_placement {
-            // The captured picker owns the return path. Suspend its old preview
-            // before Library takes focus, as ordinary library browsing does.
+            .component_review_acquisition()
+            .is_some()
+        {
+            // The captured picker retains its return path while the same
+            // Component form hosts the review instead of its old preview.
             self.cancel_native_schematic();
         }
     }
@@ -330,7 +333,8 @@ impl Runtime {
         {
             sql.configuration = parent.clone().map(Box::new);
         }
-        self.session.workspace_mut().library.configuration = None;
+        // Keep the same form and draft visible while the selected closure is
+        // retained. The review handoff clears it only after capturing its return path.
         if self
             .workspace()
             .library
@@ -380,13 +384,38 @@ impl Runtime {
             browser.configuration = None;
             browser.sql_acquisition_after_review = Some(acquisition);
             browser.revision_workflow = Some(review);
-            self.suspend_sql_placement_review();
-            self.open_library();
+            self.show_sql_acquisition_review();
             Ok(())
         })();
         if let Err(reason) = result {
             self.session.workspace_mut().library.refusal = Some(reason);
         }
         self.invalidate_frame();
+    }
+
+    fn show_sql_acquisition_review(&mut self) {
+        self.suspend_sql_placement_review();
+        if self
+            .workspace()
+            .library
+            .component_review_acquisition()
+            .is_some()
+        {
+            let focus = self
+                .workspace()
+                .library
+                .revision_workflow
+                .as_ref()
+                .unwrap()
+                .initial_focus_control();
+            let library = &mut self.session.workspace_mut().library;
+            library.scroll_offset = 0;
+            library.reveal_focus = true;
+            library.focus =
+                Some(datum_gui_protocol::library_browser::LibraryControl::Revision(focus));
+            self.invalidate_frame();
+        } else {
+            self.open_library();
+        }
     }
 }

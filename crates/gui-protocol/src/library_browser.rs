@@ -194,6 +194,20 @@ pub struct LibraryBrowser {
 }
 
 impl LibraryBrowser {
+    /// A retained component draft owns its existing revision review, rather
+    /// than transferring the designer to the Library persona.
+    pub fn component_review_acquisition(&self) -> Option<&acquisition::LibraryAcquisition> {
+        self.revision_workflow.as_ref()?;
+        self.sql_acquisition_after_review.as_ref().filter(|a| {
+            a.component_picker
+                || a.sql
+                    .as_ref()
+                    .and_then(|sql| sql.configuration.as_ref())
+                    .and_then(|c| c.picker.as_ref())
+                    .is_some_and(|picker| picker.component_picker)
+        })
+    }
+
     /// Reset a programmatic query and its shared editor together.
     pub fn replace_search(&mut self, text: String) {
         self.search_editor = crate::single_line_editor::SingleLineEditor::at_end(&text);

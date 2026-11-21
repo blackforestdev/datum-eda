@@ -44,6 +44,124 @@ fn selected_shipped_resistor() -> ReviewWorkspaceState {
     state
 }
 
+fn component_profile_review() -> ReviewWorkspaceState {
+    use datum_gui_protocol::library_browser::{
+        LibraryBrowser, revision_workflow::LibraryRevisionWorkflow,
+    };
+    use eda_engine::api::native_write::genesis::{GenesisSpec, bootstrap_native_project};
+    use eda_engine::substrate::ProjectResolver;
+    let root =
+        std::env::temp_dir().join(format!("datum-component-review-{}", uuid::Uuid::new_v4()));
+    bootstrap_native_project(
+        &root,
+        GenesisSpec {
+            project_name: "Component review".into(),
+            existing_ids: None,
+        },
+    )
+    .unwrap();
+    let model = ProjectResolver::new(&root).resolve().unwrap();
+    use datum_gui_protocol::LibraryJsonValue as Value;
+    let object = |fields: Vec<(&str, Value)>| {
+        Value::Object(fields.into_iter().map(|(k, v)| (k.into(), v)).collect())
+    };
+    let project = Value::from(model.project.project_id.to_string());
+    let revision = Value::from(model.model_revision.0.clone());
+    let description = object(vec![
+        ("project_id", project.clone()),
+        ("model_revision", revision.clone()),
+        (
+            "transaction_tip",
+            eda_engine::revision::transaction_tip(&model.journal)
+                .map_or(Value::Null, |tip| Value::from(tip.to_string())),
+        ),
+        (
+            "library",
+            object(vec![
+                ("project_id", project),
+                ("model_revision", revision),
+                ("managed", Value::Bool(false)),
+                ("available_assets", Value::Array(vec![])),
+            ]),
+        ),
+    ]);
+    let mut browser = LibraryBrowser::capture(std::sync::Arc::new(model));
+    browser.set_revision_inspection(description).unwrap();
+    browser.revision_workflow =
+        Some(LibraryRevisionWorkflow::adopt_profile(&browser, &root).unwrap());
+    let mut state = selected_shipped_resistor();
+    browser.sql_acquisition_after_review = state.library.acquisition.take();
+    state.library = browser;
+    std::fs::remove_dir_all(root).unwrap();
+    state
+}
+
+#[test]
+fn component_review_keeps_existing_qualified_actions_inside_the_shared_form() {
+    use datum_gui_protocol::library_browser::revision_workflow::RevisionControl as R;
+    let state = component_profile_review();
+    for (width, height) in [(900, 700), (560, 600)] {
+        let layout = PreparedScene::native_dialog_layout(width, height, 1.);
+        let (mut quads, mut text, mut hits) = (vec![], vec![], vec![]);
+        crate::side_panels::library_surface::render_component_picker(
+            &state, &layout, &mut quads, &mut text, &mut hits,
+        );
+        let review = state.library.revision_workflow.as_ref().unwrap();
+        for control in review.review_controls() {
+            let hit = hits
+                .iter()
+                .find(|hit| hit.target == HitTarget::Library(C::Revision(control)))
+                .unwrap();
+            assert!(hit.rect.x >= 0. && hit.rect.x + hit.rect.width <= width as f32);
+            assert!(hit.rect.y >= 0. && hit.rect.y + hit.rect.height <= height as f32);
+        }
+        assert!(hits.iter().any(|hit| matches!(
+            hit.target,
+            HitTarget::Library(C::Revision(R::Preview { .. }))
+        )));
+        assert!(
+            hits.iter()
+                .any(|hit| matches!(hit.target, HitTarget::Library(C::Revision(R::Cancel(_)))))
+        );
+        assert!(
+            !hits
+                .iter()
+                .any(|hit| hit.target == HitTarget::Library(C::AcquireImport))
+        );
+        assert!(
+            text.iter()
+                .any(|run| run.text == "Review project library format")
+        );
+    }
+}
+
+#[test]
+fn unrelated_or_retired_revision_review_cannot_claim_the_component_form() {
+    use datum_gui_protocol::library_browser::acquisition::sql::SqlAcquisition;
+    use datum_gui_protocol::library_browser::component_resolution::configuration::ComponentConfiguration;
+    let mut state = component_profile_review();
+    assert!(state.library.component_review_acquisition().is_some());
+    let mut picker = state.library.sql_acquisition_after_review.take().unwrap();
+    let mut configuration = ComponentConfiguration::begin(
+        picker.preview.clone().unwrap(),
+        None,
+        "R1".into(),
+        "10k".into(),
+    )
+    .unwrap();
+    configuration.picker = Some(picker.clone());
+    picker.component_picker = false;
+    state.library.sql_acquisition_after_review = Some(picker.clone());
+    assert!(state.library.component_review_acquisition().is_none());
+    let mut sql = SqlAcquisition::new("library.sqlite".into(), vec!["Footprint".into()]);
+    sql.configuration = Some(Box::new(configuration));
+    picker.sql = Some(sql);
+    state.library.sql_acquisition_after_review = Some(picker);
+    assert!(state.library.component_review_acquisition().is_some());
+    state.library.revision_workflow = None;
+    assert!(state.library.component_review_acquisition().is_none());
+}
+
 #[test]
 fn real_symbol_preview_discloses_kind_and_keeps_search_and_footer_reachable() {
     let mut state = selected_shipped_resistor();

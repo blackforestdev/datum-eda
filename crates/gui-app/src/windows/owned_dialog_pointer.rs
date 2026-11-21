@@ -57,12 +57,12 @@ impl App {
                 if pressed
                     && let Some((region, point, scale)) = surface.pointer_region()
                     && let HitTarget::Library(control) = &region.target
-                    && matches!(
+                    && (matches!(
                         control,
                         datum_gui_protocol::library_browser::LibraryControl::AcquireSearch
                             | datum_gui_protocol::library_browser::LibraryControl::AcquirePath
                             | datum_gui_protocol::library_browser::LibraryControl::Field(_)
-                    )
+                    ) || matches!(control, datum_gui_protocol::library_browser::LibraryControl::Revision(r) if r.is_text_field()))
                 {
                     runtime.activate_library(control.clone());
                     runtime.start_dialog_editor_pointer(region, point.0, scale);

@@ -177,7 +177,7 @@ pub(crate) fn render(
     if a.preview.is_some() && a.picker_can_place(&state.library) {
         p.button(
             if a.sql_needs_adoption(&p.state.library) {
-                "Acquire and review"
+                "Continue component setup"
             } else {
                 "Place Component"
             },

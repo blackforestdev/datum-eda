@@ -33,7 +33,7 @@ pub(super) fn target(runtime: &Runtime) -> Option<Target> {
         || state.ui.new_project.open
         || state.ui.project_open.open
         || (state.ui.layout.focused_content() != PaneContent::Library
-            && !runtime.component_picker_open()
+            && !runtime.component_form_open()
             && state.library.configuration.is_none())
         || runtime.application_focus()
             != datum_gui_protocol::ApplicationFocus::Editor(state.ui.layout.focused)

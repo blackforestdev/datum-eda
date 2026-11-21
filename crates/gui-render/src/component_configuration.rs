@@ -196,7 +196,11 @@ fn chooser(p: &mut Painter<'_>) {
     }
     small_line(
         p,
-        "Choose returns a pending footprint to the component form. No edits are saved yet.",
+        if a.sql.is_some() {
+            "Choose returns to component setup; Place Component finishes the selection. Separately confirmed library preparation remains saved."
+        } else {
+            "Choose returns a pending footprint to the component form. No edits are saved yet."
+        },
     );
 }
 

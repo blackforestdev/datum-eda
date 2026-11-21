@@ -11,6 +11,20 @@ impl Runtime {
         if self
             .workspace()
             .library
+            .component_review_acquisition()
+            .is_some()
+        {
+            let review = self.workspace().library.revision_workflow.as_ref().unwrap();
+            self.activate_library(C::Revision(
+                datum_gui_protocol::library_browser::revision_workflow::RevisionControl::Cancel(
+                    review.session_id(),
+                ),
+            ));
+            return;
+        }
+        if self
+            .workspace()
+            .library
             .configuration
             .as_ref()
             .is_some_and(|c| c.target.is_some() || c.footprint_chooser.is_some())
@@ -44,6 +58,18 @@ impl Runtime {
         Option<datum_gui_protocol::PaneId>,
     )> {
         let library = &self.workspace().library;
+        if let Some(a) = library.component_review_acquisition() {
+            let pane = a.placement_pane.or_else(|| {
+                a.sql
+                    .as_ref()?
+                    .configuration
+                    .as_ref()?
+                    .picker
+                    .as_ref()?
+                    .placement_pane
+            });
+            return Some((library.revision_workflow.as_ref()?.session_id(), pane));
+        }
         if let Some(c) = library
             .configuration
             .as_ref()
