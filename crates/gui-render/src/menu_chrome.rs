@@ -3,6 +3,9 @@ pub(crate) mod pane_tools;
 #[path = "schematic_picker.rs"]
 mod schematic_picker;
 use super::*;
+use crate::global_preferences_primitives::{
+    ControlMeshCache, ControlPainter, push_rounded_rect_with_border,
+};
 use datum_gui_protocol::{
     GuiIconSet, GuiMenuBinding, GuiMenuItem, GuiMenuModel, load_default_gui_icon_set,
     load_default_gui_menu_model,
@@ -312,8 +315,26 @@ fn render_menu_items(
             width,
             height,
         };
-        menu_overlay_quads.push(Quad::from_rect(rect, PANEL_CARD_BG));
-        push_rect_border(menu_overlay_quads, rect, PANEL_CARD_BORDER, 1.0);
+        // The dropdown and submenu card take the SHARED rounded-card chrome, not a
+        // square quad plus a square border. The authority is a real dropdown, not an
+        // analogue: `preferences-window.html` (ratified under PM037) styles `.menu`
+        // at `border-radius:6px`. That is `radius::MD`, which `popup_control`'s card
+        // also uses — the same GEOMETRY, though the materials differ (that card is
+        // SURFACE_03/BORDER_STRONG; this one stays SURFACE_01/BORDER_SUBTLE).
+        // Rows stay inset `SP_02` on every side: at 4px from the edge the arc is only
+        // 6-sqrt(36-16) = 0.34px inside, so rows clear the curve and none bleeds past.
+        {
+            let mut cache = ControlMeshCache::default();
+            let mut painter = ControlPainter::new(menu_overlay_quads, &mut cache, 1.0);
+            push_rounded_rect_with_border(
+                &mut painter,
+                rect,
+                PANEL_CARD_BG,
+                PANEL_CARD_BORDER,
+                1.0,
+                design_tokens::radius::MD,
+            );
+        }
 
         for (index, item) in items.iter().enumerate() {
             let row = RectPx {
