@@ -205,18 +205,10 @@ def _is_within(path: Path, parent: Path) -> bool:
 def evaluate_resources(
     policy: ResourcePolicy, snapshot: ResourceSnapshot, workload: str
 ) -> list[str]:
+    # The size watermark is advisory (owner-ratified 2026-11-05: no
+    # size-triggered build refusal); hard refusals are the free-space
+    # reserves and the /tmp-target rule below. See resource_warnings.
     errors: list[str] = []
-    cache_bytes = max(snapshot.target_bytes, snapshot.retained_cache_bytes)
-    if cache_bytes > policy.target_high_watermark_bytes:
-        errors.append(
-            "retained Cargo build output exceeds hard ceiling: "
-            f"{format_gib(cache_bytes)} retained; "
-            f"ceiling {format_gib(policy.target_high_watermark_bytes)}; "
-            "cleanup required before continuing: identify and retire unused released build output "
-            "with the existing retention tools, preserving active proof and current QA; "
-            "rerun this guard and retry only within the ceiling. "
-            "Start the inventory with python3 scripts/manage_cargo_cache.py"
-        )
     if workload == "proof" and policy.forbid_tmp_target:
         if _is_within(snapshot.target_dir, Path("/tmp")):
             errors.append(
@@ -244,9 +236,16 @@ def resource_warnings(
     policy: ResourcePolicy, snapshot: ResourceSnapshot
 ) -> list[str]:
     cache_bytes = max(snapshot.target_bytes, snapshot.retained_cache_bytes)
-    if (cache_bytes <= policy.target_soft_limit_bytes
-            or cache_bytes > policy.target_high_watermark_bytes):
+    if cache_bytes <= policy.target_soft_limit_bytes:
         return []
+    if cache_bytes > policy.target_high_watermark_bytes:
+        return [
+            "retained Cargo build output exceeds the high watermark: "
+            f"{format_gib(cache_bytes)} retained; "
+            f"watermark {format_gib(policy.target_high_watermark_bytes)}; "
+            "advisory only — the build proceeds; retire unused build output "
+            "with python3 scripts/manage_cargo_cache.py"
+        ]
     return [
         "retained Cargo caches exceed soft target: "
         f"{format_gib(cache_bytes)} used; "
@@ -449,9 +448,10 @@ def refuse_native_projects(target: Path) -> None:
 def rotate_for_headroom(policy: ResourcePolicy, target_dir: Path) -> str | None:
     """Evict the oldest disposable build trees so the ceiling behaves as a ring.
 
-    Build trees are rebuildable output. Refusing every build to preserve the
-    oldest of them inverts the purpose of the ceiling, so the ring reclaims
-    oldest-first and only a genuinely unreclaimable overage still refuses.
+    Build trees are rebuildable output. The ring reclaims oldest-first when
+    usage exceeds the advisory high watermark; a remaining overage warns and
+    the build proceeds (owner-ratified 2026-11-05: no size-triggered refusal —
+    only the free-space reserves and the /tmp-target rule refuse).
     The caller already holds the build lock; rotation keeps its own guards for
     owner holds, live processes and trees in recent use.
     """
@@ -502,8 +502,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             for warning in resource_warnings(policy, snapshot):
                 print(f"warning: {warning}", file=sys.stderr)
-            errors = evaluate_resources(policy, snapshot, args.workload)
-            if errors and max(snapshot.target_bytes, snapshot.retained_cache_bytes) > policy.target_high_watermark_bytes:
+            if max(snapshot.target_bytes, snapshot.retained_cache_bytes) > policy.target_high_watermark_bytes:
                 rotated = rotate_for_headroom(policy, target_dir)
                 if rotated is not None:
                     print(f"Cargo resource ring: {rotated}", file=sys.stderr)
@@ -513,7 +512,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         f"retained_caches={format_gib(snapshot.retained_cache_bytes)}",
                         file=sys.stderr,
                     )
-                    errors = evaluate_resources(policy, snapshot, args.workload)
+            errors = evaluate_resources(policy, snapshot, args.workload)
             if errors:
                 raise ResourcePolicyError("; ".join(errors))
             if args.check_only:

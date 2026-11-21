@@ -25,7 +25,13 @@ START: <application launch, or named fixture opened through the ordinary
 path>.` An appearance-altering task also pins its visual states, and a
 new-feature grant adds its two anchoring sentences (PM059, Grant). Only
 explicitly owner_only decisions route to the owner; the owner is not a
-per-task gatekeeper. Record each submitted demonstration in the task
+per-task gatekeeper. Task evidence lives untracked in one directory per task,
+`.datum/scratch/<bead-id>/`, never shared across tasks; binaries and databases
+are recorded as hashes, never copied in. `scripts/manage_evidence.py` derives
+ownership from tracker/Frontier pointers, reports
+pinned/open/retained/expired/orphan with the owner-set `--horizon-days`, and
+removes only explicitly selected expired/orphan directories; it is advisory
+retention and never blocks a build or commit. Record each submitted demonstration in the task
 bead as a note line
 `DEMO: candidate=<commit> surface=<gui|cli> result=PASS|FAIL evidence=<path>`
 and manager dispositions as `DISPOSITION: <shrink|re-pin|defer|reassign|owner>
