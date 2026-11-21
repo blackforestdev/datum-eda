@@ -242,3 +242,19 @@ fn real_accessibility_bus_accepts_datum_registration() {
     assert!(!service.registry_parent.0.is_empty());
     assert_eq!(service.registry_parent.1, ROOT_PATH);
 }
+
+#[test]
+fn disconnected_worker_consumes_each_wake_and_detects_shutdown() {
+    let (mut publisher, mut worker) = UnixStream::pair().unwrap();
+    worker.set_nonblocking(true).unwrap();
+    for count in [WAKE_BYTES + 1, 1] {
+        publisher.write_all(&vec![1; count]).unwrap();
+        assert!(wait_for_wake(&mut worker, None));
+        assert_eq!(
+            worker.read(&mut [0]).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+    }
+    drop(publisher);
+    assert!(!wait_for_wake(&mut worker, None));
+}

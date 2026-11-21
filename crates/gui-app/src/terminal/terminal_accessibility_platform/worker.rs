@@ -391,7 +391,6 @@ fn run(shared: Arc<Mutex<Shared>>, mut wake: UnixStream) {
         if !wait_for_wake(&mut wake, Some(active.raw_fd())) {
             return;
         }
-        drain_wake(&mut wake);
         match active.receive_available() {
             Ok(messages) => {
                 let Some(state) = service.as_mut() else {
@@ -491,6 +490,10 @@ fn wait_for_wake(wake: &mut UnixStream, bus_fd: Option<libc::c_int>) -> bool {
         if result > 0 {
             if fds[0].revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
                 return false;
+            }
+            // Consume the notification before the caller takes its next pending update.
+            if fds[0].revents & libc::POLLIN != 0 {
+                drain_wake(wake);
             }
             return true;
         }
