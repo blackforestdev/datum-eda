@@ -26,7 +26,7 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
         };
         if !matches!(
             tag,
-            "fp_line" | "fp_rect" | "fp_circle" | "fp_text" | "property"
+            "fp_line" | "fp_rect" | "fp_circle" | "fp_poly" | "fp_text" | "property"
         ) {
             if !matches!(
                 tag,
@@ -97,11 +97,78 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
         } else {
             length(node.required_child("width")?, 1)?
         };
-        if width <= 0 {
+        let filled = match node.child("fill") {
+            None => false,
+            Some(fill) => match fill.required_atom(1)? {
+                "no" if fill.items().len() == 2 => false,
+                "yes" | "solid" if tag == "fp_poly" && fill.items().len() == 2 => true,
+                _ => return Err(refusal("unsupported footprint graphics fill")),
+            },
+        };
+        if width < 0 || (width == 0 && !filled) {
             return Err(refusal("nonpositive graphics width"));
         }
-        if node.child("fill").is_some_and(|n| n.atom(1) != Some("no")) {
-            return Err(refusal("filled footprint graphics are unsupported"));
+        if tag == "fp_poly" {
+            let mut vertices = node
+                .required_child("pts")?
+                .items()
+                .iter()
+                .skip(1)
+                .map(|xy| {
+                    if xy.tag() != Some("xy") || xy.items().len() != 3 {
+                        return Err(refusal("unsupported polygon vertex"));
+                    }
+                    point(xy)
+                })
+                .collect::<Result<Vec<_>>>()?;
+            if vertices.first() == vertices.last() {
+                vertices.pop();
+            }
+            let distinct = vertices
+                .iter()
+                .map(|p| (p.x, p.y))
+                .collect::<std::collections::BTreeSet<_>>();
+            if distinct.len() < 3 || distinct.len() != vertices.len() {
+                return Err(refusal("polygon needs distinct vertices"));
+            }
+            let area = vertices
+                .iter()
+                .zip(vertices.iter().cycle().skip(1))
+                .try_fold(0i128, |sum, (a, b)| {
+                    let cross = i128::from(a.x)
+                        .checked_mul(i128::from(b.y))?
+                        .checked_sub(i128::from(b.x).checked_mul(i128::from(a.y))?)?;
+                    sum.checked_add(cross)
+                })
+                .ok_or_else(|| refusal("polygon extent overflow"))?;
+            if area == 0 {
+                return Err(refusal("polygon has no area"));
+            }
+            if layer == "F.CrtYd" {
+                if filled {
+                    return Err(refusal("filled courtyard polygon is unsupported"));
+                }
+                edges.extend(
+                    vertices
+                        .iter()
+                        .copied()
+                        .zip(vertices.iter().copied().cycle().skip(1)),
+                );
+            }
+            // The existing native projection uses closed polygons for filled
+            // regions and polylines for strokes. Repeat the first point to
+            // retain an unfilled polygon's closing segment without filling it.
+            if !filled {
+                vertices.push(vertices[0]);
+            }
+            target.push(Primitive::Polygon {
+                polygon: Polygon {
+                    vertices,
+                    closed: filled,
+                },
+                width,
+            });
+            continue;
         }
         let a = point(node.required_child(if tag == "fp_circle" {
             "center"

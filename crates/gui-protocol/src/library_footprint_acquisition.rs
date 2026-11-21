@@ -38,6 +38,16 @@ impl FootprintAcquisitionPreview {
                         ],
                         width,
                     ),
+                    Primitive::Polygon { polygon, width } => {
+                        let mut points = polygon.vertices;
+                        if polygon.closed
+                            && points.first() != points.last()
+                            && let Some(first) = points.first().copied()
+                        {
+                            points.push(first);
+                        }
+                        (points, width)
+                    }
                     Primitive::Circle {
                         center,
                         radius,

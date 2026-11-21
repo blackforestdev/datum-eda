@@ -14,6 +14,8 @@ mod convert;
 mod drawings;
 mod pads;
 #[cfg(test)]
+mod polygon_tests;
+#[cfg(test)]
 mod tests;
 
 type Result<T> = std::result::Result<T, EngineError>;
