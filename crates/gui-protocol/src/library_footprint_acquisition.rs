@@ -39,7 +39,8 @@ impl FootprintAcquisitionPreview {
                         width,
                     ),
                     Primitive::Polygon { polygon, width } => {
-                        let mut points = polygon.vertices;
+                        let mut points =
+                            polygon.vertices.into_iter().map(point).collect::<Vec<_>>();
                         if polygon.closed
                             && points.first() != points.last()
                             && let Some(first) = points.first().copied()
