@@ -28,6 +28,31 @@ pub mod native_part;
 #[path = "library_acquisition_sql.rs"]
 mod sql;
 
+/// Confirm a proposed repair against the unchanged source and the current converter.
+pub fn verify_footprint_geometry_refresh(
+    path: &std::path::Path,
+    expected_hash: &str,
+    previous: &str,
+    proposed: &str,
+) -> Result<bool, EngineError> {
+    // Missing, modified or unsupported sources remain available for designer review.
+    let Ok(converted) = crate::import::kicad_footprint_library::convert(path) else {
+        return Ok(false);
+    };
+    if converted.source_hash != expected_hash {
+        return Ok(false);
+    }
+    let mut value = serde_json::to_value(converted.footprint)?;
+    // The portable library payload declares schema V1 separately from the native struct.
+    value["schema_version"] = Value::from(1);
+    let regenerated = serde_json::to_vec(&value)?;
+    crate::library_assets::footprint_geometry_refresh(
+        previous.as_bytes(),
+        proposed.as_bytes(),
+        &regenerated,
+    )
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryAcquisitionRequest {

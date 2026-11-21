@@ -54,6 +54,47 @@ pub(super) fn parse(bytes: &[u8]) -> Result<ParsedJson, EngineError> {
     })
 }
 
+/// A source refresh may change only artwork fields, and only to the current converter's result.
+pub(crate) fn footprint_geometry_refresh(
+    old: &[u8],
+    proposed: &[u8],
+    regenerated: &[u8],
+) -> Result<bool, EngineError> {
+    let before = parse(old)?.value;
+    let candidate = parse(proposed)?.value;
+    if candidate != parse(regenerated)?.value {
+        return Ok(false);
+    }
+    let (ExactValue::Object(mut before), ExactValue::Object(mut after)) = (before, candidate)
+    else {
+        return Ok(false);
+    };
+    for field in [
+        "drawings",
+        "courtyard",
+        "silkscreen",
+        "fab",
+        "assembly",
+        "mechanical",
+        "stencil_windows",
+    ] {
+        before.remove(field);
+        after.remove(field);
+    }
+    Ok(before == after)
+}
+
+#[cfg(test)]
+#[test]
+fn refresh_preserves_exact_unknown_numbers_and_rejects_obsolete_artwork() {
+    let old = br#"{"extension":0.10000000000000001,"silkscreen":[]}"#;
+    let current = br#"{"extension":0.10000000000000001,"silkscreen":[1]}"#;
+    let rounded = br#"{"extension":0.1,"silkscreen":[1]}"#;
+    assert!(footprint_geometry_refresh(old, current, current).unwrap());
+    assert!(!footprint_geometry_refresh(old, rounded, rounded).unwrap());
+    assert!(!footprint_geometry_refresh(current, old, current).unwrap());
+}
+
 fn number_tokens(bytes: &[u8]) -> Result<VecDeque<String>, EngineError> {
     let mut result = VecDeque::new();
     let (mut quoted, mut escaped, mut i) = (false, false, 0);

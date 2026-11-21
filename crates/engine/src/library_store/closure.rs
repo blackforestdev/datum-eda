@@ -218,6 +218,16 @@ pub(crate) fn resolve_with_owner(
     };
     manifest.verify_inventory(&builder.objects, &builder.blobs, limits.metadata_bytes)?;
     let manifest_bytes = encode_metadata(&manifest)?;
+    let fits_total = builder
+        .used
+        .checked_add(text.len())
+        .and_then(|used| used.checked_add(manifest_bytes.len()))
+        .is_some_and(|used| used <= limits.total_bytes);
+    if manifest_bytes.len() > limits.metadata_bytes || !fits_total {
+        return Err(refusal(
+            "selected closure metadata exceeds host resource policy",
+        ));
+    }
     Ok(LibraryReleaseSnapshot {
         manifest,
         manifest_bytes,

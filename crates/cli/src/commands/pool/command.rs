@@ -6,6 +6,8 @@ impl PoolCommands {
         match self {
             Self::Migrate {
                 destination,
+                add_missing_from,
+                refresh_source_geometry,
                 resume,
                 bundled,
                 footprints,
@@ -15,6 +17,15 @@ impl PoolCommands {
                 purpose,
                 batch_size,
             } => {
+                if let Some(source) = add_missing_from {
+                    let result = super::missing_footprints::import(
+                        &source,
+                        &destination,
+                        batch_size,
+                        refresh_source_geometry,
+                    )?;
+                    return Ok((render_output(format, &result), 0));
+                }
                 let sources =
                     super::migration::sources(bundled, footprints, native_pools, projects)?;
                 let result = super::migration::run(
@@ -25,7 +36,22 @@ impl PoolCommands {
                     purpose,
                     batch_size,
                 )?;
-                Ok((render_output(format, &result), 0))
+                let mut output = render_output(format, &result);
+                if matches!(format, OutputFormat::Text)
+                    && result["source_coverage"]["complete"] == false
+                {
+                    let mut summary = String::from("Partial library import");
+                    if let Some(counts) = result["source_coverage"]["by_kind"].as_object() {
+                        for (kind, count) in counts {
+                            summary.push_str(&format!(
+                                "\n{kind}: {} of {} imported, {} refused",
+                                count["imported"], count["total"], count["refused"]
+                            ));
+                        }
+                    }
+                    output = format!("{summary}\n{output}");
+                }
+                Ok((output, 0))
             }
             Self::MigrationPreflight {
                 install_host_policy,

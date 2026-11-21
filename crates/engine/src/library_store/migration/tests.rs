@@ -62,6 +62,10 @@ fn resumes_checkpoints_preserves_unknown_values_and_publishes_idempotently() {
     assert_eq!(result["outcome"], "published");
     assert_eq!(result["active_assets"], 1);
     assert_eq!(
+        result["source_coverage"],
+        json!({"complete":true, "by_kind":{"unit":{"total":1,"imported":1,"refused":0}}})
+    );
+    assert_eq!(
         library_store::tests::request(&private, finish).unwrap()["outcome"],
         "already_published"
     );
@@ -128,12 +132,19 @@ fn completed_search_pages_working_and_refused_sources_without_exposing_private_i
             .is_empty()
     );
     let published = f.root.join("search-published.sqlite");
-    library_store::tests::request(
+    let publication = library_store::tests::request(
         &private,
         json!({"action":"migration_finish","store_id":store,
         "job_id":store,"destination":published}),
     )
     .unwrap();
+    assert_eq!(
+        publication["source_coverage"],
+        json!({"complete":false,"by_kind":{
+            "unit":{"total":1,"imported":1,"refused":0},
+            "footprint":{"total":1,"imported":0,"refused":1}
+        }})
+    );
     let first = search(&published, 0, Value::Null, Value::Null).unwrap();
     assert!(first["results"][0]["asset"].is_null());
     assert_eq!(first["results"][0]["source_key"], json!(file));

@@ -20,6 +20,7 @@ mod schema;
 mod schema_v2;
 mod search_metadata;
 pub(crate) mod search_reader;
+mod selected_import;
 mod v2;
 mod writer;
 
@@ -105,6 +106,7 @@ enum Request {
         store_id: Uuid,
         expected_generation: u64,
         candidate: PathBuf,
+        selection: Option<selected_import::Selection>,
     },
     Inspect {
         store_id: Uuid,
@@ -333,6 +335,11 @@ pub(crate) fn request_with_source(
             expected_generation,
             ..
         } => v2::resolve(&mut conn, &roots, expected_generation, limits),
+        Request::Import {
+            selection: Some(_), ..
+        } => Err(refusal(
+            "selected SQL import requires a schema2 destination",
+        )),
         Request::Import {
             request_id,
             expected_generation,

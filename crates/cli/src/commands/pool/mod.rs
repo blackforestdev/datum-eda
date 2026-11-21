@@ -25,4 +25,5 @@ pub(crate) use self::query::{
 
 mod command;
 mod migration;
+mod missing_footprints;
 mod store_project;

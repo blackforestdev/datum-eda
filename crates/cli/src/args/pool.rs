@@ -12,6 +12,12 @@ pub(crate) enum PoolCommands {
     /// Migrate selected sources into a new native SQLite library; keep originals
     Migrate {
         destination: PathBuf,
+        /// Add missing footprint closures from a staged native library to an existing workspace
+        #[arg(long, conflicts_with_all = ["resume", "bundled", "footprints", "native_pools", "projects", "actor", "purpose"])]
+        add_missing_from: Option<PathBuf>,
+        /// Revise unchanged-source footprint geometry, preserving manually edited definitions
+        #[arg(long, requires = "add_missing_from")]
+        refresh_source_geometry: bool,
         /// Resume the existing private checkpoint for this destination
         #[arg(long)]
         resume: bool,
@@ -23,9 +29,9 @@ pub(crate) enum PoolCommands {
         native_pools: Vec<PathBuf>,
         #[arg(long = "project")]
         projects: Vec<PathBuf>,
-        #[arg(long, required_unless_present = "resume")]
+        #[arg(long, required_unless_present_any = ["resume", "add_missing_from"])]
         actor: Option<String>,
-        #[arg(long, required_unless_present = "resume")]
+        #[arg(long, required_unless_present_any = ["resume", "add_missing_from"])]
         purpose: Option<String>,
         /// Checkpoints per request; still bounded by the engine host policy
         #[arg(long, default_value_t = 64)]

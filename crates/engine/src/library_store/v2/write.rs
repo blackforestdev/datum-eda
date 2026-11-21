@@ -97,11 +97,27 @@ pub(super) fn request(
                 conn, id, expected, value, plan, actor, purpose, changed_at, limits,
             )
         }
-        Request::Import { candidate, .. } => {
-            let (_, snapshot, _) =
-                crate::substrate::library_asset_resolver::release::read_candidate_bytes(
-                    &candidate,
-                )?;
+        Request::Import {
+            candidate,
+            selection,
+            ..
+        } => {
+            let snapshot = match selection {
+                Some(selection) => {
+                    if super::history::hints(conn)?.1.is_some() {
+                        return Err(refusal(
+                            "selected import would discard outstanding library redo history",
+                        ));
+                    }
+                    selection.read(&candidate, limits)?
+                }
+                None => {
+                    crate::substrate::library_asset_resolver::release::read_candidate_bytes(
+                        &candidate,
+                    )?
+                    .1
+                }
+            };
             let selected = crate::library_assets::inspect_closure(
                 &snapshot.manifest.roots,
                 &snapshot.assets,
