@@ -3,7 +3,7 @@
 pub(crate) mod coordinates;
 use super::*;
 use crate::global_preferences_primitives::{
-    ControlPainter, push_dashed_rect_border, push_rounded_rect_with_border,
+    ControlPainter, push_dashed_rect_border, push_focus_ring, push_rounded_rect_with_border,
 };
 use datum_gui_protocol::single_line_editor::SingleLineEditor;
 const FONT_SIZE: f32 = 11.5; // Approved .tin/.ned, start-page target.
@@ -136,21 +136,35 @@ pub(crate) fn paint_sized(
     target: HitTarget,
     font_size: f32,
 ) -> anyhow::Result<()> {
-    let border = if focused {
-        design_tokens::chrome::STATUS_INFO
-    } else {
-        design_tokens::chrome::BORDER_STRONG
-    };
+    const RADIUS: f32 = 5.0;
+    // The resting border keeps its hairline weight whether or not the control
+    // is focused. Focus is now carried by a ring held clear of the edge, as the
+    // prototypes specify; thickening the border in place was the old stand-in
+    // for that ring and it read as a heavier box, not as focus.
     push_rounded_rect_with_border(
         painter,
         rect,
         design_tokens::chrome::SURFACE_02,
-        border,
-        if focused { 2.0 } else { 1.0 },
-        5.0,
+        design_tokens::chrome::BORDER_STRONG,
+        1.0,
+        RADIUS,
     );
+    if focused {
+        push_focus_ring(painter, rect, design_tokens::chrome::STATUS_INFO, RADIUS);
+    }
     if !editable {
-        push_dashed_rect_border(painter, rect, border);
+        // The read-only dash stays on the control's own edge and keeps the
+        // focus hue when focused, exactly as before — it marks the control's
+        // nature, not its focus, so the ring does not replace it.
+        push_dashed_rect_border(
+            painter,
+            rect,
+            if focused {
+                design_tokens::chrome::STATUS_INFO
+            } else {
+                design_tokens::chrome::BORDER_STRONG
+            },
+        );
     }
     let inner = RectPx {
         x: rect.x + 9.0,

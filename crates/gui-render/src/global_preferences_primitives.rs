@@ -37,6 +37,30 @@ pub(super) fn push_rounded_rect_with_border(
     }
 }
 
+/// The keyboard-focus ring: a 2px band held 2px clear of the control edge.
+///
+/// The prototypes specify one focus mark across every surface —
+/// `outline:2px solid <hue>; outline-offset:2px` (`surface-studies.css`, the
+/// ratified `preferences-window.html` `.f5focus`, and the library study's
+/// `:focus-visible`). The gap is the point: a mark pressed flush against the
+/// edge reads as a thickened border rather than a ring. Nothing in the chrome
+/// layer could express it before `ControlPainter::ring`, because every other
+/// primitive paints a filled shape and the gap must stay unpainted.
+///
+/// The hue is the caller's: surfaces disagree today (chrome accent versus
+/// status info) and that conflict is the owner's to settle, so this changes
+/// geometry only and never a colour.
+pub(super) fn push_focus_ring(
+    quads: &mut ControlPainter<'_>,
+    rect: RectPx,
+    color: [f32; 3],
+    control_radius: f32,
+) {
+    const GAP: f32 = 2.0;
+    const WEIGHT: f32 = 2.0;
+    quads.ring(rect, color, control_radius, GAP, WEIGHT);
+}
+
 pub(super) fn rounded_rect_points(rect: RectPx, radius: f32) -> Vec<(f32, f32)> {
     let radius = radius.max(0.0).min(rect.width * 0.5).min(rect.height * 0.5);
     if radius == 0.0 {
@@ -340,23 +364,37 @@ pub(super) fn button(
     quads: &mut ControlPainter<'_>,
     text: &mut Vec<TextRun>,
 ) {
-    let border = if focused {
+    const RADIUS: f32 = 5.0;
+    // The resting hairline stays BORDER_STRONG whether or not the control is
+    // focused, matching the shared field and the prototype's `.btn`, which
+    // keeps `border:1px solid var(--bd-str)` and adds the focus mark as an
+    // outline rather than recolouring its edge. The unavailable variant's
+    // dashed edge still takes the focus hue, because it states the control's
+    // nature and is the only mark that surface has.
+    let border = design_tokens::chrome::BORDER_STRONG;
+    let dashed = if focused {
         design_tokens::chrome::STATUS_INFO
     } else {
         design_tokens::chrome::BORDER_STRONG
     };
     if available {
+        // Hairline resting edge; focus is the ring held clear of it, not a
+        // thickened border. The unavailable variant keeps its dashed edge,
+        // which states the control's nature rather than its focus.
         push_rounded_rect_with_border(
             quads,
             rect,
             design_tokens::chrome::SURFACE_02,
             border,
-            if focused { 2.0 } else { 1.0 },
-            5.0,
+            1.0,
+            RADIUS,
         );
     } else {
         quads.push(Quad::from_rect(rect, design_tokens::chrome::SURFACE_02));
-        push_dashed_rect_border(quads, rect, border);
+        push_dashed_rect_border(quads, rect, dashed);
+    }
+    if focused {
+        push_focus_ring(quads, rect, design_tokens::chrome::STATUS_INFO, RADIUS);
     }
     draw_text_clipped(
         label,

@@ -11,6 +11,7 @@ fn key(n: u32) -> Key {
         contour_revision: 1,
         segments: 4,
         style_generation: 0,
+        offset: 0,
     }
 }
 
@@ -308,5 +309,106 @@ fn complete_retained_cost_matches_actual_allocations_through_growth_and_eviction
     assert_eq!(
         scope.usage().payload_bytes + scope.usage().tracking_bytes,
         0
+    );
+}
+
+#[test]
+fn focus_ring_is_a_band_outside_the_control_with_an_unpainted_gap() {
+    // The owner's complaint was that the ring sits tight. These are the two
+    // properties that make it breathe: the band starts a gap away from the
+    // control edge, and nothing is painted between them.
+    let mut cache = ControlMeshCache::default();
+    let mut quads = Vec::new();
+    let control = RectPx {
+        x: 40.0,
+        y: 20.0,
+        width: 120.0,
+        height: 28.0,
+    };
+    let (gap, weight, radius) = (2.0, 2.0, 5.0);
+    ControlPainter::new(&mut quads, &mut cache, 1.0).ring(
+        control,
+        [1.0, 0.0, 0.0],
+        radius,
+        gap,
+        weight,
+    );
+    assert!(!quads.is_empty(), "a focus ring must paint something");
+
+    let xs: Vec<f32> = quads.iter().flat_map(|q| q.points.map(|p| p.0)).collect();
+    let ys: Vec<f32> = quads.iter().flat_map(|q| q.points.map(|p| p.1)).collect();
+    let min_x = xs.iter().copied().fold(f32::INFINITY, f32::min);
+    let max_x = xs.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let min_y = ys.iter().copied().fold(f32::INFINITY, f32::min);
+    let max_y = ys.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    // Outer edge sits gap+weight beyond the control on every side.
+    assert!((min_x - (control.x - gap - weight)).abs() < 0.01);
+    assert!((min_y - (control.y - gap - weight)).abs() < 0.01);
+    assert!((max_x - (control.x + control.width + gap + weight)).abs() < 0.01);
+    assert!((max_y - (control.y + control.height + gap + weight)).abs() < 0.01);
+
+    // The control itself and the gap around it stay unpainted: no quad covers
+    // the control's centre, and none reaches inside the inner contour along
+    // the straight mid-height run.
+    let centre = (
+        control.x + control.width * 0.5,
+        control.y + control.height * 0.5,
+    );
+    for quad in &quads {
+        let inside = quad.points.iter().all(|p| p.0 <= centre.0)
+            || quad.points.iter().all(|p| p.0 >= centre.0)
+            || quad.points.iter().all(|p| p.1 <= centre.1)
+            || quad.points.iter().all(|p| p.1 >= centre.1);
+        assert!(inside, "no ring quad may cover the control centre");
+    }
+    let inner_left = control.x - gap;
+    let crosses = quads.iter().any(|q| {
+        q.points.iter().any(|p| p.0 > inner_left + 0.01)
+            && q.points.iter().any(|p| (p.1 - centre.1).abs() < 0.01)
+    });
+    assert!(
+        !crosses,
+        "the band must not bleed into the gap at mid-height"
+    );
+}
+
+#[test]
+fn focus_ring_reuses_one_mesh_per_geometry_but_not_across_gaps() {
+    // Two controls of the same size share a mesh across placement and colour.
+    // A different gap builds its own, though note WHY: the gap grows the outer
+    // rect, so the keys differ in `dimensions` regardless of the `offset`
+    // field. This asserts the observable caching behaviour, not that `offset`
+    // is what prevents a collision - it is not, and the key's own comment
+    // says so.
+    let mut cache = ControlMeshCache::default();
+    let rect = RectPx {
+        x: 0.0,
+        y: 0.0,
+        width: 80.0,
+        height: 24.0,
+    };
+    let mut quads = Vec::new();
+    ControlPainter::new(&mut quads, &mut cache, 1.0).ring(rect, [1.0, 0.0, 0.0], 5.0, 2.0, 2.0);
+    let first = cache.builds;
+    ControlPainter::new(&mut quads, &mut cache, 1.0).ring(
+        RectPx {
+            x: 300.0,
+            y: 90.0,
+            ..rect
+        },
+        [0.0, 1.0, 0.0],
+        5.0,
+        2.0,
+        2.0,
+    );
+    assert_eq!(
+        cache.builds, first,
+        "placement and colour must reuse the mesh"
+    );
+    ControlPainter::new(&mut quads, &mut cache, 1.0).ring(rect, [1.0, 0.0, 0.0], 5.0, 6.0, 2.0);
+    assert_eq!(
+        cache.builds,
+        first + 1,
+        "a different gap must build its own mesh"
     );
 }
