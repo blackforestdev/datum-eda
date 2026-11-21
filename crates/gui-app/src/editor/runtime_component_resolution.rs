@@ -5,16 +5,11 @@ use datum_gui_protocol::{
     library_browser::{LibraryControl as C, component_resolution::ResolutionAction as A},
     schematic_authoring::assignment::AssignmentEvidence,
 };
+#[path = "runtime_component_preview.rs"]
+mod component_preview;
 #[path = "runtime_component_configuration_pointer.rs"]
 mod configuration_pointer;
 impl Runtime {
-    pub(crate) fn trace_component_editor(&self, label: &str) {
-        if let Some(c) = &self.workspace().library.configuration {
-            self.trace_click(format!("component editor {label}; focus {:?}; field {:?}; phase {:?}; native_pending {}; value_bytes {}; search_bytes {}; legacy_picker {}; legacy_label {}",
-                self.application_focus(), self.workspace().library.focus, c.phase, self.native_edit.pending(), c.value.len(), self.workspace().library.acquisition.as_ref().map_or(0,|a|a.search.len()), self.workspace().schematic_authoring.picker, self.workspace().schematic_authoring.label.is_some()));
-        }
-    }
-
     pub(crate) fn handle_component_configuration_key(
         &mut self,
         event: &winit::event::KeyEvent,
@@ -166,6 +161,9 @@ impl Runtime {
         let chooser = configuration.footprint_chooser.is_some();
         let pending = configuration.pending();
         let properties = configuration.target.is_some();
+        if self.component_preview_control(control) {
+            return true;
+        }
         let action = match control {
             C::AcquireResult(index) if chooser => {
                 if self.confirm_footprint_result(*index) {
@@ -228,6 +226,7 @@ impl Runtime {
                 self.verify_component_configuration_context()?;
             }
             match action {
+                F::Preview(..) | F::PreviewSurface(..) => unreachable!(),
                 F::Reference | F::Value => {
                     self.session.workspace_mut().library.focus =
                         Some(C::Field(usize::from(action == F::Value)));

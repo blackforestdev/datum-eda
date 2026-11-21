@@ -1,6 +1,13 @@
 //! Component overlay hit and primary-gesture ownership, shared by all entrypoints.
 use super::*;
 impl Runtime {
+    pub(crate) fn trace_component_editor(&self, label: &str) {
+        if let Some(c) = &self.workspace().library.configuration {
+            self.trace_click(format!("component editor {label}; focus {:?}; field {:?}; phase {:?}; native_pending {}; value_bytes {}; search_bytes {}; legacy_picker {}; legacy_label {}",
+                self.application_focus(), self.workspace().library.focus, c.phase, self.native_edit.pending(), c.value.len(), self.workspace().library.acquisition.as_ref().map_or(0,|a|a.search.len()), self.workspace().schematic_authoring.picker, self.workspace().schematic_authoring.label.is_some()));
+        }
+    }
+
     pub(crate) fn component_form_open(&self) -> bool {
         self.component_pointer_owner().is_some()
     }
@@ -51,7 +58,7 @@ impl Runtime {
         }
     }
 
-    fn component_pointer_owner(
+    pub(super) fn component_pointer_owner(
         &self,
     ) -> Option<(
         eda_engine::substrate::ObjectId,

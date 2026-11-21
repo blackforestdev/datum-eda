@@ -54,12 +54,7 @@ impl Renderer {
                 _pad: [0.0, 0.0],
             },
         );
-        self.menu_overlay_gpu.sync(
-            device,
-            queue,
-            "datum-menu-overlay-vertex-buffer",
-            prepared.menu_overlay_vertices(),
-        )?;
+        self.upload_menu_quads(device, prepared.menu_overlay_vertices())?;
         let has_text = prepared.has_overlay_text();
         let on_submitted = &mut |submission| target.submitted(submission);
         let Some((text_stats, _)) =
@@ -99,17 +94,17 @@ impl Renderer {
                 timestamp_writes: measurement.as_mut().map(|m| m.pass("dialog")).transpose()?,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(&self.viewport_overlay_pipeline);
             pass.set_bind_group(1, &self.damage_masks.unrestricted.group, &[]);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
-            pass.set_vertex_buffer(
-                0,
+            gpu_vertex_upload::screen_quads::bind(
+                &mut pass,
                 self.menu_overlay_gpu
                     .buffer()
-                    .expect("dialog buffer uploaded")
-                    .slice(..),
+                    .expect("dialog buffer uploaded"),
+                prepared.menu_overlay_vertices().len() / 6,
             );
-            pass.draw(0..prepared.menu_overlay_vertices().len() as u32, 0..1);
+            pass.draw(0..6, 0..(prepared.menu_overlay_vertices().len() / 6) as u32);
             self.observe_screen_draw(
                 immediate_admission::screen_admission::ScreenGroup::Menu,
                 prepared.menu_overlay_vertices().len() as u32,

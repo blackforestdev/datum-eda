@@ -211,16 +211,17 @@ pub(crate) fn replace_body(
 }
 
 /// Library previews retain the existing screen-space label and marker sizes.
-pub(crate) fn project_preview_pin_labels(
+pub(crate) fn project_preview_pin_labels_sized(
     scene: &mut BoardReviewSceneV1,
     placed: &PlacedSymbol,
     symbol: &Symbol,
     nanometers_per_pixel: f32,
+    label_pixels: f32,
 ) -> Result<()> {
     let nm = |pixels: f32| (pixels * nanometers_per_pixel).ceil() as i64;
     let style = native_pin_label_layout::LabelStyle {
-        name_height: nm(10.0).max(1),
-        number_height: nm(10.0).max(1),
+        name_height: nm(label_pixels).max(1),
+        number_height: nm(label_pixels).max(1),
         terminal_radius: nm(2.0),
         stub_width: PIN_STROKE_NM,
         body_width: None,

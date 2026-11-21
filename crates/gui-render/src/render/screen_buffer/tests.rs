@@ -1,6 +1,11 @@
 use super::*;
 
-fn read(device: &wgpu::Device, queue: &wgpu::Queue, source: &wgpu::Buffer, len: u64) -> Vec<u8> {
+pub(super) fn read(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    source: &wgpu::Buffer,
+    len: u64,
+) -> Vec<u8> {
     let target = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("screen-upload-readback"),
         size: len,

@@ -343,18 +343,18 @@ impl Renderer {
             .draw_layer(pass, &self.uniform_bind_group, true, damage, clip);
         // The card must occlude workspace text as well as geometry.
         if !menu_overlay_vertices.is_empty() {
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(&self.viewport_overlay_pipeline);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             pass.set_bind_group(1, damage, &[]);
             clip.set(pass, [0, 0, width, height]);
-            pass.set_vertex_buffer(
-                0,
+            gpu_vertex_upload::screen_quads::bind(
+                pass,
                 self.menu_overlay_gpu
                     .buffer()
-                    .expect("menu overlay vertex buffer should exist")
-                    .slice(..),
+                    .expect("menu overlay quad buffer should exist"),
+                menu_overlay_vertices.len() / 6,
             );
-            pass.draw(0..menu_overlay_vertices.len() as u32, 0..1);
+            pass.draw(0..6, 0..(menu_overlay_vertices.len() / 6) as u32);
             self.observe_screen_draw(
                 immediate_admission::screen_admission::ScreenGroup::Menu,
                 menu_overlay_vertices.len() as u32,

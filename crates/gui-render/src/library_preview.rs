@@ -42,7 +42,7 @@ pub(crate) fn render(
         );
         return;
     }
-    render_geometry(&state.library, kind, raw, rect, quads, text);
+    render_geometry(&state.library, kind, raw, rect, quads, text, None, false);
 }
 
 pub(crate) fn render_footprint(
@@ -52,7 +52,96 @@ pub(crate) fn render_footprint(
     quads: &mut Vec<Quad>,
     text: &mut Vec<TextRun>,
 ) {
-    render_geometry(library, "footprints", raw, rect, quads, text);
+    render_geometry(library, "footprints", raw, rect, quads, text, None, false);
+}
+
+pub(crate) fn view_camera(
+    bounds: &SceneBounds,
+    view: Option<
+        datum_gui_protocol::library_browser::component_resolution::configuration::PreviewCamera,
+    >,
+    fit_zoom: f32,
+) -> CameraState {
+    let mut camera = CameraState::fit_to_bounds(bounds);
+    camera.zoom = fit_zoom;
+    if let Some(view) = view {
+        if let Some((x, y)) = view.center {
+            camera.center_x_nm = x;
+            camera.center_y_nm = y;
+        }
+        if let Some(zoom) = view.zoom {
+            camera.zoom = zoom;
+        }
+    }
+    camera
+}
+
+pub(crate) fn render_footprint_view(
+    library: &datum_gui_protocol::library_browser::LibraryBrowser,
+    raw: &Value,
+    rect: RectPx,
+    quads: &mut Vec<Quad>,
+    text: &mut Vec<TextRun>,
+    view: datum_gui_protocol::library_browser::component_resolution::configuration::PreviewCamera,
+) -> Option<(RectPx, SceneBounds)> {
+    render_geometry(
+        library,
+        "footprints",
+        raw,
+        rect,
+        quads,
+        text,
+        Some(view),
+        true,
+    )
+}
+
+pub(crate) fn process_messages(
+    library: &datum_gui_protocol::library_browser::LibraryBrowser,
+    kind: &str,
+    raw: &Value,
+) -> Vec<String> {
+    let mut messages = Vec::new();
+    let pad = raw
+        .get("pads")
+        .and_then(Value::as_object)
+        .and_then(|p| p.values().nth(library.preview_pad));
+    let name = pad
+        .and_then(|p| p.get("name"))
+        .or_else(|| raw.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or("Unavailable");
+    if kind == "packages" {
+        messages
+            .push("Package geometry · process inspection belongs to Footprint / Padstack".into());
+    } else {
+        match library.process_inspection(kind, raw, library.preview_pad) {
+            Ok(e) => {
+                messages.push(format!("{name} · Mask {}", aperture_label(&e.mask)));
+                messages.push(format!("Paste {}", aperture_label(&e.paste)));
+                messages.push(format!(
+                    "Basis: {}",
+                    e.resolved_basis.as_ref().map_or(
+                        "Explicit authored policies".into(),
+                        |b| format!(
+                            "{} · paste ratio {} ppm",
+                            b.declared_basis, b.paste_ratio_ppm
+                        )
+                    )
+                ));
+                messages.push(format!(
+                    "Standards basis: {}",
+                    e.standards_basis.as_deref().unwrap_or("Unavailable")
+                ));
+            }
+            Err(reason) => {
+                messages.push(format!("{name} · Mask/paste unresolved"));
+                messages.push(reason);
+                messages.push("Complete reason: Inspect reason → Console".into());
+            }
+        }
+    }
+    messages
 }
 
 fn render_geometry(
@@ -62,11 +151,15 @@ fn render_geometry(
     rect: RectPx,
     quads: &mut Vec<Quad>,
     text: &mut Vec<TextRun>,
-) {
+    view: Option<
+        datum_gui_protocol::library_browser::component_resolution::configuration::PreviewCamera,
+    >,
+    inspect: bool,
+) -> Option<(RectPx, SceneBounds)> {
     let starts = (quads.len(), text.len());
     let mut pads = Vec::new();
     if kind == "padstacks" {
-        pads.push((0, 0, raw.clone()));
+        pads.push((0, 0, raw.clone(), String::new()));
     } else if matches!(kind, "footprints" | "packages") {
         for pad in raw
             .get("pads")
@@ -90,7 +183,15 @@ fn render_geometry(
                     pad.pointer("/position/y").and_then(Value::as_i64),
                 )
             {
-                pads.push((x, y, choices[0].raw.clone()));
+                pads.push((
+                    x,
+                    y,
+                    choices[0].raw.clone(),
+                    pad.get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
+                ));
             }
         }
     }
@@ -111,8 +212,7 @@ fn render_geometry(
         );
     }
     let mut shapes = Vec::new();
-    let mut messages = Vec::new();
-    for (x, y, stack) in pads {
+    for (x, y, stack, name) in pads {
         let aperture = stack.get("aperture").unwrap_or(&Value::Null);
         let shape = if let Some(d) = aperture
             .pointer("/circle/diameter_nm")
@@ -158,48 +258,15 @@ fn render_geometry(
                 circle,
                 stack.get("drill_nm").and_then(Value::as_i64),
                 ratio,
+                name,
             ));
         }
     }
-    let pad = raw
-        .get("pads")
-        .and_then(Value::as_object)
-        .and_then(|p| p.values().nth(library.preview_pad));
-    let name = pad
-        .and_then(|p| p.get("name"))
-        .or_else(|| raw.get("name"))
-        .and_then(Value::as_str)
-        .unwrap_or("Unavailable");
-    if kind == "packages" {
-        messages
-            .push("Package geometry · process inspection belongs to Footprint / Padstack".into());
+    let messages = if inspect {
+        Vec::new()
     } else {
-        match library.process_inspection(kind, raw, library.preview_pad) {
-            Ok(e) => {
-                messages.push(format!("{name} · Mask {}", aperture_label(&e.mask)));
-                messages.push(format!("Paste {}", aperture_label(&e.paste)));
-                messages.push(format!(
-                    "Basis: {}",
-                    e.resolved_basis.as_ref().map_or(
-                        "Explicit authored policies".into(),
-                        |b| format!(
-                            "{} · paste ratio {} ppm",
-                            b.declared_basis, b.paste_ratio_ppm
-                        )
-                    )
-                ));
-                messages.push(format!(
-                    "Standards basis: {}",
-                    e.standards_basis.as_deref().unwrap_or("Unavailable")
-                ));
-            }
-            Err(reason) => {
-                messages.push(format!("{name} · Mask/paste unresolved"));
-                messages.push(reason);
-                messages.push("Complete reason: Inspect reason → Console".into());
-            }
-        }
-    }
+        process_messages(library, kind, raw)
+    };
     let heights: Vec<f32> = messages
         .iter()
         .map(|m| {
@@ -217,6 +284,7 @@ fn render_geometry(
         height: (rect.height - heights.iter().sum::<f32>() - 4.).max(0.),
         ..rect
     };
+    let mut presented = None;
     if !shapes.is_empty() && geometry.height > 10. {
         let mut bounds = SceneBounds {
             min_x: shapes.iter().map(|s| s.0.min_x).min().unwrap(),
@@ -234,11 +302,11 @@ fn render_geometry(
                 bounds.max_y = bounds.max_y.max(p.y.saturating_add(margin));
             }
         }
-        let mut camera = CameraState::fit_to_bounds(&bounds);
-        camera.zoom = 0.75;
+        let camera = view_camera(&bounds, view, 0.75);
         let projection = Projection::new(geometry, &bounds, camera);
         outlines::render(raw, &projection, quads);
-        for (bounds, circle, drill, ratio) in shapes {
+        presented = Some((geometry, bounds.clone()));
+        for (bounds, circle, drill, ratio, name) in shapes {
             let r = projection.project_rect(bounds);
             if circle {
                 push_projected_ellipse(quads, r, design_tokens::content::COPPER_FRONT, 48);
@@ -258,6 +326,18 @@ fn render_geometry(
                 );
             } else {
                 quads.push(Quad::from_rect(r, design_tokens::content::COPPER_FRONT));
+            }
+            if inspect && !name.is_empty() && r.height >= 15. && r.width >= 14. {
+                draw_text_clipped(
+                    &name,
+                    r.x + r.width / 2. - name.len() as f32 * 4.,
+                    r.y + r.height / 2. - 8.,
+                    14.,
+                    TEXT_PRIMARY,
+                    TextFace::Ui,
+                    geometry,
+                    text,
+                );
             }
             if let Some(d) = drill.filter(|d| *d > 0) {
                 let diameter = projection.world_length_to_px(d);
@@ -292,6 +372,7 @@ fn render_geometry(
     }
     let mut hits = Vec::new();
     crate::hit_clipping::clip_content(quads, text, &mut hits, starts.0, starts.1, 0, rect);
+    presented
 }
 
 fn aperture_label(aperture: &eda_engine::pool::process::EffectiveProcessAperture) -> String {

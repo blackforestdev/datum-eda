@@ -59,6 +59,19 @@ pub(crate) fn symbol(
     quads: &mut Vec<Quad>,
     text: &mut Vec<TextRun>,
 ) {
+    symbol_view(raw, unit, rect, quads, text, None);
+}
+
+pub(crate) fn symbol_view(
+    raw: &Value,
+    unit: Option<&Value>,
+    rect: RectPx,
+    quads: &mut Vec<Quad>,
+    text: &mut Vec<TextRun>,
+    view: Option<
+        datum_gui_protocol::library_browser::component_resolution::configuration::PreviewCamera,
+    >,
+) -> Option<(RectPx, datum_gui_protocol::SceneBounds)> {
     let mut scene =
         match datum_gui_protocol::library_browser::symbol_geometry::preview::project(raw, unit) {
             Ok(scene) => scene,
@@ -73,19 +86,19 @@ pub(crate) fn symbol(
                     rect,
                     text,
                 );
-                return;
+                return None;
             }
         };
     let starts = (quads.len(), text.len());
-    let mut camera = CameraState::fit_to_bounds(&scene.bounds);
-    camera.zoom = 0.7;
+    let camera = super::view_camera(&scene.bounds, view, 0.7);
     let projection = Projection::new(rect, &scene.bounds, camera);
     if projection.scale.is_finite() && projection.scale > 0. {
-        let _ = datum_gui_protocol::library_browser::symbol_geometry::preview::fit_pin_labels(
+        let _ = datum_gui_protocol::library_browser::symbol_geometry::preview::fit_pin_labels_sized(
             &mut scene,
             raw,
             unit,
             projection.scale.recip(),
+            if view.is_some() { 14. } else { 10. },
         );
     }
     for graphic in &scene.board_graphics {
@@ -144,4 +157,5 @@ pub(crate) fn symbol(
         ));
     }
     crate::hit_clipping::clip_content(quads, text, &mut Vec::new(), starts.0, starts.1, 0, rect);
+    Some((rect, scene.bounds))
 }

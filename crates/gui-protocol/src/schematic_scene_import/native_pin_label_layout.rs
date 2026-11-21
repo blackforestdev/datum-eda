@@ -150,15 +150,34 @@ fn add_label(
         // An undersized authored body cannot give every name full clearance.
         // Do not escape a far outline by carrying a name to the opposite pin.
         // Preserve its owning-side anchor and full text instead.
-        let crosses_far_edge = obstacles[..count].iter().any(|edge| {
-            let crosses_band =
-                original.min[across] < edge.max[across] && edge.min[across] < original.max[across];
-            crosses_band
-                && if label.sign > 0 {
-                    edge.min[axis] > anchor && bounds.max[axis] > edge.min[axis]
+        // Internal contact rectangles are ink to clear, not the far outline.
+        // Only the furthest forward edge in this label's band bounds its side.
+        let far_edge = obstacles[..count]
+            .iter()
+            .filter(|edge| {
+                original.min[across] < edge.max[across] && edge.min[across] < original.max[across]
+            })
+            .map(|edge| {
+                if label.sign > 0 {
+                    edge.min[axis]
                 } else {
-                    edge.max[axis] < anchor && bounds.min[axis] < edge.max[axis]
+                    edge.max[axis]
                 }
+            })
+            .filter(|edge| {
+                if label.sign > 0 {
+                    *edge > anchor
+                } else {
+                    *edge < anchor
+                }
+            })
+            .reduce(|a, b| if label.sign > 0 { a.max(b) } else { a.min(b) });
+        let crosses_far_edge = far_edge.is_some_and(|edge| {
+            if label.sign > 0 {
+                bounds.max[axis] > edge
+            } else {
+                bounds.min[axis] < edge
+            }
         });
         if crosses_far_edge {
             bounds = original;

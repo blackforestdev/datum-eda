@@ -120,6 +120,18 @@ fn dialog_single_pass_matches_general_renderer_pixels() {
                 "unchanged dialog must not prepare/upload glyphs again"
             );
             assert!(renderer.renderer.text_preparation.is_invalid());
+            // Render identical geometry through the expanded panel stream as
+            // an independent pixel oracle for the shared compact menu path.
+            let mut expanded = prepared.clone();
+            expanded.panel_vertices = std::mem::take(&mut expanded.menu_overlay_vertices);
+            expanded.text_runs = std::mem::take(&mut expanded.menu_overlay_text_runs);
+            for run in &mut expanded.text_runs {
+                run.layer = crate::TextLayer::Foreground;
+            }
+            assert!(
+                actual == capture(&mut renderer, &expanded),
+                "compact menu differs from expanded geometry at row {row}, scale {scale}"
+            );
             let mut general = prepared.clone();
             // An off-screen quad selects the general renderer without changing
             // any output pixel, so both paths consume the identical dialog.
@@ -372,8 +384,10 @@ fn production_dialog_upload_reuses_content_and_matches_evicted_pixels() {
     assert!(renderer.renderer.menu_overlay_gpu.last_upload_bytes > 0);
     assert!(warm == evicted);
     let mut replacement = prepared.clone();
-    let red = &mut replacement.menu_overlay_vertices[0].color[0];
-    *red = if *red == 1.0 { 0.0 } else { 1.0 };
+    for vertex in &mut replacement.menu_overlay_vertices[..6] {
+        let red = &mut vertex.color[0];
+        *red = if *red == 1.0 { 0.0 } else { 1.0 };
+    }
     let changed = capture(&mut renderer, &replacement);
     assert_eq!(renderer.renderer.menu_overlay_gpu.last_upload_bytes, 4);
     renderer.renderer.menu_overlay_gpu = Default::default();

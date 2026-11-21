@@ -307,9 +307,14 @@ impl ScreenBuffer {
         let mut ranges = 0;
         dirty_ranges(&self.snapshot, bytes, stride, |_, _| ranges += 1);
         self.pending.ensure_capacity(ranges, &self.staging_budget)?;
-        // Keep the previous plan and its bytes intact until replacement storage
-        // is admitted. Both old/new capacities count during allocation.
-        let prepared = if self.prepared.len() != bytes.len() {
+        // A submitted frame leaves a spare snapshot, not a pending plan.
+        // Reuse its capacity across changing preview geometry; discard an
+        // undersized spare before growth so a third full snapshot is not charged.
+        // A still-pending plan retains its bytes until replacement is admitted.
+        if !self.has_prepared && self.prepared.capacity() < bytes.len() {
+            self.prepared = Default::default();
+        }
+        let prepared = if self.prepared.capacity() < bytes.len() {
             Some(crate::text_gpu::staging_vec::StagingVec::from_slice(
                 bytes,
                 &self.staging_budget,
@@ -324,8 +329,11 @@ impl ScreenBuffer {
         });
         if let Some(prepared) = prepared {
             self.prepared = prepared;
-        } else {
+        } else if self.prepared.len() == bytes.len() {
             self.prepared.copy_from_slice(bytes);
+        } else {
+            self.prepared.clear();
+            self.prepared.extend_from_slice(bytes);
         }
         self.has_prepared = true;
         #[cfg(test)]
@@ -356,3 +364,7 @@ pub(crate) fn dirty_ranges<'a>(
 #[cfg(all(test, feature = "visual"))]
 #[path = "screen_buffer/tests.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "visual"))]
+#[path = "screen_buffer/reuse_tests.rs"]
+mod reuse_tests;

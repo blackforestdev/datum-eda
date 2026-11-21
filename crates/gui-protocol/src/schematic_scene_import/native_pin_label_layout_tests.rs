@@ -28,6 +28,80 @@ fn body(from: PointNm, to: PointNm) -> BoardGraphicPrimitive {
 }
 
 #[test]
+fn connector_names_clear_internal_contacts_without_crossing_outer_body() {
+    // Native Conn_02x20_Odd_Even body and first opposing contact dimensions.
+    let point = |x, y| PointNm { x, y };
+    let rectangle = |min: PointNm, max: PointNm, width| {
+        let mut graphic = body(min, max);
+        graphic.path = vec![min, point(max.x, min.y), max, point(min.x, max.y), min];
+        graphic.width_nm = Some(width);
+        graphic
+    };
+    let mut scene = ReviewWorkspaceState::unopened().scene;
+    scene.board_graphics.extend([
+        rectangle(point(-1270000, -24130000), point(3810000, 26670000), 254000),
+        rectangle(point(-1270000, -22987000), point(0, -22733000), 152400),
+        rectangle(point(2540000, -22987000), point(3810000, -22733000), 152400),
+    ]);
+    let graphics = scene.board_graphics.clone();
+    let mut names = Vec::new();
+    for (index, (from_x, to_x, name)) in
+        [(-5080000, -1270000, "Pin_1"), (7620000, 3810000, "Pin_2")]
+            .into_iter()
+            .enumerate()
+    {
+        let mut pin = pin();
+        pin.uuid = Uuid::from_u128(7 + index as u128);
+        pin.name = name.into();
+        project(
+            &mut scene,
+            0,
+            Uuid::from_u128(1),
+            index,
+            &pin,
+            point(from_x, -22860000),
+            point(to_x, -22860000),
+            [i128::from(to_x - from_x), 0],
+            LabelStyle {
+                name_height: 220000,
+                number_height: 220000,
+                body_width: None,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let id = text_uuid(Uuid::from_u128(1), &format!("pin-name:{index}")).to_string();
+        names.push(
+            ink_bounds(
+                scene
+                    .board_text_geometries
+                    .iter()
+                    .find(|geometry| geometry.text_uuid == id)
+                    .unwrap(),
+            )
+            .unwrap(),
+        );
+        let label = scene
+            .board_texts
+            .iter()
+            .find(|label| label.text_uuid == id)
+            .unwrap();
+        assert_eq!(label.text, name);
+        assert_eq!(label.source_object_uuid, Some(pin.uuid.to_string()));
+    }
+    assert!(names[0].min[0] >= 76200, "left name must clear contact ink");
+    assert!(
+        names[1].max[0] <= 2540000 - 76200,
+        "right name must clear contact ink"
+    );
+    assert!(
+        names[0].max[0] < names[1].min[0],
+        "opposing names remain distinct"
+    );
+    assert_eq!(scene.board_graphics, graphics);
+}
+
+#[test]
 fn native_pin_label_clearance_uses_real_stroke_and_terminal_through_cardinal_poses() {
     let pin = pin();
     let id = Uuid::from_u128(1);

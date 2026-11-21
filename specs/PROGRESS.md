@@ -608,6 +608,23 @@ Accepted QA008–012 interaction fixes
 and other scoped schematic-editing work must be preserved; regression blocks
 readiness. This changes no generated Frontier selection or execution authority.
 
+*Component preview correction — verified 2026-11-21:*
+`dat-component-preview-inspection-c29j` delivers the owner's larger persistent
+visual budget, independent shared-camera zoom/pan/Fit, actual footprint pad
+numbers and electrical pin names/numbers in Place Component / Properties.
+Independent bounded delivery review passes the composed candidate `f67baa87`:
+ordinary 40-pin inspection works at normal and minimum 520×540 host sizes,
+Cancel and save/cold reopening preserve the design, and inspection changes no
+authored project files. Retained NPN/SOT-23 explicit mapping, placement/history
+and Properties proofs keep their original candidate scopes. Dense-part Fit is
+an overview requiring zoom/pan; NPN default labels remain close to body ink.
+The rendering-resource repair reuses admitted capacity and existing compact
+quad encoding without raising memory budgets. L-H/L-K and the existing product
+contract carry the bounded presentation correction. Prior failed attempts and
+fourteen broader GPU-test failures remain recorded separately (`u4mu`); no
+whole-GPU, full-library, CAM, human QA or accessibility acceptance is claimed.
+This routine repair selects no roadmap successor.
+
 *QA013 retained physical-assignment technical capability:*
 `dat-symbol-physical-assignment-qa013-chxu` independently implements the current
 L-K correction; deferred `i89r` is not revived. On a provenance-verified copy of

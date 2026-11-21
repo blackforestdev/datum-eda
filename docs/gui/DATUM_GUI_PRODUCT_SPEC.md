@@ -725,6 +725,18 @@ retains its historical scope. Native implementation and ordinary real-data
 workflow verification remain pending; target acceptance establishes no runtime
 readiness or owner QA acceptance.
 
+Owner preview correction (2026-11-20, `dat-component-preview-inspection-c29j`)
+supersedes the small L-H/L-K preview allocation: the electrical Symbol and actual
+Footprint receive persistent visual priority while configuration controls scroll
+below. Each preview uses shared viewport zoom, pan and Fit. Show electrical pin
+names together with their source numbers and display actual footprint pad
+numbers; generic package geometry never supplies inferred B/C/E roles. Keep
+process status and refusal detail below the geometry, and preserve explicit
+mapping, review, Cancel and canonical placement/history behavior. The earlier
+target hashes above retain their historical scope; this delta changes inspection
+presentation, not engineering or import authority. Runtime proof belongs to the
+bounded task, not an implied full-library or accessibility acceptance.
+
 The real GUI case explicitly chooses the installed `R_0603_1608Metric` source,
 authors a named Part with empty manufacturer/MPN and nonempty value, and confirms
 both numbered pin/pad mappings and the Part default. Existing orderable metadata

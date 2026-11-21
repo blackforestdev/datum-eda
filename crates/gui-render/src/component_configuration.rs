@@ -1,5 +1,7 @@
 //! Shared disposable component form and footprint chooser for both entrypoints.
 use super::*;
+#[path = "component_preview_panels.rs"]
+pub(super) mod previews;
 use datum_gui_protocol::library_browser::component_resolution::configuration::ConfigurationControl as F;
 
 pub(super) fn form(p: &mut Painter<'_>) {
@@ -52,35 +54,6 @@ pub(super) fn form(p: &mut Painter<'_>) {
             C::Configure(F::ChooseFootprint),
         );
     }
-    let geometry = RectPx {
-        x: p.rect.x + 8.,
-        y: p.y,
-        width: (p.rect.width - 16.).max(1.) / 2.,
-        height: 92.,
-    };
-    super::super::super::super::library_preview::electrical::symbol(
-        &configuration.symbol_preview.symbol,
-        Some(&configuration.symbol_preview.unit),
-        geometry,
-        p.quads,
-        p.text,
-    );
-    if let Some(physical) = configuration
-        .footprint_preview
-        .as_ref()
-        .and_then(|p| p.footprint.as_ref())
-    {
-        footprint::render(
-            physical,
-            RectPx {
-                x: geometry.x + geometry.width,
-                ..geometry
-            },
-            p.quads,
-            p.text,
-        );
-    }
-    p.y += 100.;
     if let Some(reason) = &configuration.footprint_change_refusal {
         p.line(reason);
     } else if let (Ok(physical), Ok(unit)) = (configuration.footprint(), configuration.unit()) {
@@ -149,6 +122,16 @@ pub(super) fn form(p: &mut Painter<'_>) {
                 }
             }
             p.button("Confirm mapping", C::Configure(F::ConfirmMapping));
+        }
+    }
+    if let Some(physical) = configuration
+        .footprint_preview
+        .as_ref()
+        .and_then(|a| a.footprint.as_ref())
+    {
+        p.line("Footprint process details");
+        for message in footprint::summary(physical) {
+            p.line(&message);
         }
     }
     if configuration.pending() {
@@ -246,6 +229,9 @@ pub(crate) fn modal(
         height: (footer - p.y - 6.).max(1.),
         ..rect
     };
+    if !choosing {
+        previews::render(&mut p);
+    }
     let starts = (p.quads.len(), p.text.len(), p.hits.len());
     if choosing {
         chooser(&mut p);

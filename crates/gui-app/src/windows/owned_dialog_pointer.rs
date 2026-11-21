@@ -11,11 +11,17 @@ impl App {
         };
         match event {
             WindowEvent::CursorMoved { position, .. } => {
+                let previous = surface.cursor_position;
                 surface.set_cursor_position(
                     Some((position.x as f32, position.y as f32)),
                     &mut self.frames,
                 );
-                if runtime.drag_dialog_editor_pointer(position.x as f32) {
+                if runtime.drag_component_preview(
+                    previous,
+                    surface.cursor_position,
+                    surface.presented_hits.regions(),
+                ) || runtime.drag_dialog_editor_pointer(position.x as f32)
+                {
                     self.request_redraw_if_needed();
                 }
             }

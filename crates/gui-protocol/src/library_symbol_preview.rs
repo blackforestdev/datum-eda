@@ -62,12 +62,23 @@ pub fn fit_pin_labels(
     unit: Option<&Value>,
     nanometers_per_pixel: f32,
 ) -> Result<()> {
+    fit_pin_labels_sized(scene, raw, unit, nanometers_per_pixel, 10.)
+}
+
+pub fn fit_pin_labels_sized(
+    scene: &mut BoardReviewSceneV1,
+    raw: &Value,
+    unit: Option<&Value>,
+    nanometers_per_pixel: f32,
+    label_pixels: f32,
+) -> Result<()> {
     let (symbol, placed) = preview_basis(raw, unit)?;
-    crate::schematic_scene_import::native_library::project_preview_pin_labels(
+    crate::schematic_scene_import::native_library::project_preview_pin_labels_sized(
         scene,
         &placed,
         &symbol,
         nanometers_per_pixel,
+        label_pixels,
     )
 }
 

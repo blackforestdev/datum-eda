@@ -10,9 +10,16 @@ use eda_engine::api::native_write::{
 use eda_engine::pool::{Footprint, Symbol, Unit};
 use std::collections::BTreeMap;
 use uuid::Uuid;
+#[path = "component_preview.rs"]
+mod preview;
+pub use preview::{
+    PREVIEW_PANEL_CHROME_HEIGHT, PREVIEW_PANEL_MAX_HEIGHT, PreviewAction, PreviewCamera,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigurationControl {
+    Preview(bool, PreviewAction),
+    PreviewSurface(bool, [i64; 4]),
     Reference,
     Value,
     ChooseFootprint,
@@ -111,6 +118,7 @@ impl ConfigurationTarget {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComponentConfiguration {
+    pub preview_cameras: [PreviewCamera; 2],
     pub return_to_transfer: bool,
     pub target: Option<ConfigurationTarget>,
     pub placement_root: Option<std::path::PathBuf>,
@@ -217,6 +225,7 @@ impl ComponentConfiguration {
             return Err("Selected Symbol and Unit do not agree".into());
         }
         Ok(Self {
+            preview_cameras: [PreviewCamera::default(); 2],
             return_to_transfer: false,
             target: None,
             placement_root: None,
@@ -343,6 +352,7 @@ impl ComponentConfiguration {
         if self.target.is_some() {
             controls.push(C::Reference);
         }
+        controls.extend(self.preview_controls());
         controls.push(C::Value);
         if self.footprint_change_refusal.is_none() {
             controls.push(C::ChooseFootprint);
@@ -440,6 +450,7 @@ impl ComponentConfiguration {
             return Err("Choose an actual physical footprint".into());
         }
         if self.footprint_preview.as_ref() != Some(&preview) {
+            self.preview_cameras[1] = PreviewCamera::default();
             self.mappings.clear();
             self.mapping_confirmed = false;
             self.mapping_source = None;
@@ -508,27 +519,6 @@ impl ComponentConfiguration {
 
     pub fn unit(&self) -> Result<Unit, String> {
         serde_json::from_value(self.symbol_preview.unit.clone()).map_err(|e| e.to_string())
-    }
-
-    /// Source pin numbers disambiguate hidden/repeated names such as "~".
-    pub fn pin_label(&self, pin: Uuid) -> String {
-        let numbers: std::collections::BTreeSet<_> = self
-            .symbol()
-            .ok()
-            .into_iter()
-            .flat_map(|s| s.pin_anchors)
-            .filter(|a| a.pin == pin)
-            .filter_map(|a| a.number)
-            .filter(|n| !n.is_empty())
-            .collect();
-        if !numbers.is_empty() {
-            return numbers.into_iter().collect::<Vec<_>>().join(" / ");
-        }
-        self.unit()
-            .ok()
-            .and_then(|u| u.pins.get(&pin).map(|p| p.name.clone()))
-            .filter(|n| !n.is_empty() && n != "~")
-            .unwrap_or_else(|| pin.to_string())
     }
 
     /// Capture saved definitions by their qualified identities, including all

@@ -61,6 +61,22 @@ macro_rules! world_streams {
     }};
 }
 impl Renderer {
+    pub(super) fn upload_menu_quads(
+        &mut self,
+        device: &wgpu::Device,
+        vertices: &[Vertex],
+    ) -> anyhow::Result<()> {
+        let bytes = screen_quads::encode(vertices, &self.atlas.staging_budget)?;
+        let prepared = self.menu_overlay_gpu.prepare_owned(
+            device,
+            "datum-menu-overlay-quad-buffer",
+            bytes,
+            44,
+        )?;
+        self.menu_overlay_gpu.commit_owned(prepared);
+        Ok(())
+    }
+
     /// CPU grid keys, vertices and batches, including Datum allocation headers.
     pub fn surface_grid_cache_bytes(&self) -> u64 {
         self.surface_grids.allocated_bytes()
@@ -152,12 +168,7 @@ impl Renderer {
             board_interaction,
         )?;
         self.console_gpu.upload(device, queue, console_overlay)?;
-        self.menu_overlay_gpu.sync(
-            device,
-            queue,
-            "datum-gui-render-menu-overlay-vertex-buffer",
-            menu_overlay,
-        )?;
+        self.upload_menu_quads(device, menu_overlay)?;
         if let Some(world) = world {
             self.world_vertices_gpu
                 .sync(device, queue, "datum-world-vertices", world)?;

@@ -335,3 +335,127 @@ fn real_symbol_details_scroll_independently_of_list_and_fixed_identity() {
             .any(|h| matches!(h.target, HitTarget::Library(C::Scroll { offset: 0, .. })))
     );
 }
+
+#[test]
+fn configured_previews_keep_inspection_visible_while_fields_scroll() {
+    use datum_gui_protocol::library_browser::component_resolution::configuration::{
+        ComponentConfiguration, ConfigurationControl as F,
+    };
+    let mut state = selected_shipped_resistor();
+    let mut configuration = ComponentConfiguration::begin(
+        state
+            .library
+            .acquisition
+            .as_ref()
+            .unwrap()
+            .preview
+            .clone()
+            .unwrap(),
+        None,
+        "R1".into(),
+        "10k".into(),
+    )
+    .unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../test-harness/testdata/library/native_authored_baseline_v1");
+    let model = eda_engine::substrate::ProjectResolver::new(&root)
+        .resolve()
+        .unwrap();
+    let browser =
+        datum_gui_protocol::library_browser::LibraryBrowser::capture(std::sync::Arc::new(model));
+    let entry = |kind: &str| {
+        browser
+            .entries
+            .iter()
+            .find(|e| e.kind == kind)
+            .unwrap()
+            .raw
+            .clone()
+    };
+    let mut preview = configuration.symbol_preview.clone();
+    preview.footprint = Some(
+        datum_gui_protocol::library_browser::acquisition::FootprintAcquisitionPreview {
+            package: entry("packages"),
+            footprint: entry("footprints"),
+            padstacks: browser
+                .entries
+                .iter()
+                .filter(|e| e.kind == "padstacks")
+                .map(|e| e.raw.clone())
+                .collect(),
+        },
+    );
+    configuration.footprint_preview = Some(preview);
+    state.library.configuration = Some(configuration);
+    state.library.reveal_focus = false;
+    for (width, height) in [(1000, 760), (520, 540)] {
+        let layout = PreparedScene::native_dialog_layout(width, height, 1.);
+        let mut areas = Vec::new();
+        for offset in [0, usize::MAX] {
+            state
+                .library
+                .acquisition
+                .as_mut()
+                .unwrap()
+                .preview_scroll_offset = offset;
+            let (mut quads, mut text, mut hits) = (vec![], vec![], vec![]);
+            render(&state, &layout, &mut quads, &mut text, &mut hits);
+            let surfaces: Vec<_> = hits
+                .iter()
+                .filter_map(|h| match h.target {
+                    HitTarget::Library(C::Configure(F::PreviewSurface(physical, _))) => {
+                        Some((physical, h.rect))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(surfaces.len(), 2);
+            for (_, rect) in &surfaces {
+                assert!(rect.height > 20. && rect.width > 100.);
+            }
+            assert!(text.iter().any(|t| t.text == "Fit"));
+            assert!(
+                hits.iter()
+                    .any(|h| h.target == HitTarget::Library(C::Cancel))
+            );
+            areas.push(surfaces);
+        }
+        assert_eq!(
+            areas[0], areas[1],
+            "Inspection must not move with mapping fields"
+        );
+    }
+}
+
+#[test]
+fn real_npn_mapping_labels_keep_both_electrical_names_and_source_numbers() {
+    use datum_gui_protocol::library_browser::component_resolution::configuration::ComponentConfiguration;
+    let source = catalog::bundled()
+        .unwrap()
+        .symbols
+        .into_iter()
+        .find(|s| s.label.ends_with(":NPN"))
+        .unwrap();
+    let real = eda_engine::import::library_bundle::preview(&source.path, &source.name).unwrap();
+    let configuration = ComponentConfiguration::begin(
+        LibraryAcquisitionPreview::from_converted_symbol(real).unwrap(),
+        None,
+        "Q1".into(),
+        "NPN".into(),
+    )
+    .unwrap();
+    let unit = configuration.unit().unwrap();
+    for pin in unit.pins.values() {
+        let label = configuration.pin_label(pin.uuid);
+        assert!(
+            label.contains(&pin.name),
+            "actual electrical name must remain visible: {label}"
+        );
+        let symbol = configuration.symbol().unwrap();
+        for anchor in symbol.pin_anchors.iter().filter(|a| a.pin == pin.uuid) {
+            if let Some(number) = &anchor.number {
+                assert!(label.contains(number));
+            }
+        }
+    }
+}

@@ -17,6 +17,9 @@ impl Runtime {
         point: Option<(f32, f32)>,
         hits: &[datum_gui_render::HitRegion],
     ) -> Option<bool> {
+        if let Some(changed) = self.component_preview_wheel(wheel, point, hits) {
+            return Some(changed);
+        }
         let (x, y) = point?;
         let (content, height, offset, preview) = hits.iter().rev().find_map(|r| {
             if r.rect.contains(x, y) {

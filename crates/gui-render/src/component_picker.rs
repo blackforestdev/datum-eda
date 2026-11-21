@@ -100,19 +100,23 @@ pub(crate) fn render(
     let normal = width >= 640.;
     let list = if normal {
         RectPx {
-            width: width - 300.,
+            width: if state.library.configuration.is_some() {
+                width * 0.4
+            } else {
+                width - 300.
+            },
             ..body
         }
     } else {
         RectPx {
-            height: (body.height * 0.33).min(108.),
+            height: (body.height * 0.33).min(72.),
             ..body
         }
     };
     let details = if normal {
         RectPx {
             x: list.x + list.width,
-            width: 300.,
+            width: width - list.width,
             ..body
         }
     } else {
@@ -162,7 +166,10 @@ pub(crate) fn render(
     };
     p.y = hint_y;
     small_line(&mut p, "↓ Search to results · ↑/↓ select + preview");
-    small_line(&mut p, "PgUp/PgDn page · wheel scrolls · Tab controls");
+    small_line(
+        &mut p,
+        "Wheel: list scroll / preview zoom · drag preview to pan · Fit resets",
+    );
     p.rect = outer;
     p.y = footer_y;
     p.unbounded = true;
@@ -302,6 +309,7 @@ fn result_row(p: &mut Painter<'_>, index: usize) {
 
 fn preview(p: &mut Painter<'_>, normal: bool) {
     if p.state.library.configuration.is_some() {
+        configuration::previews::render(p);
         let starts = (p.quads.len(), p.text.len(), p.hits.len());
         p.unbounded = true;
         configuration::form(p);
