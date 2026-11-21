@@ -100,16 +100,38 @@ def load_policy(path: Path = DEFAULT_POLICY) -> ResourcePolicy:
     )
 
 
+_VANISHED_LINE = re.compile(r"^du: cannot access '[^\n]*': No such file or directory$")
+
+
+def _du_output(arguments: Sequence[str]) -> str:
+    """Run du for advisory size accounting, tolerating only vanished paths.
+
+    The scan can race with a live build or QA run deleting files; du then
+    exits nonzero complaining about paths that no longer exist while still
+    totalling what it saw. Only that failure shape is accepted. Any other
+    stderr content or a nonzero exit without it (permissions, I/O errors)
+    still raises, and the hard free-space and workspace-protection checks do
+    not go through this path at all.
+    """
+    completed = subprocess.run(list(arguments), capture_output=True, text=True)
+    stderr_lines = [line for line in completed.stderr.splitlines() if line]
+    only_vanished = bool(stderr_lines) and all(
+        _VANISHED_LINE.fullmatch(line) for line in stderr_lines
+    )
+    if (completed.returncode != 0 or stderr_lines) and not only_vanished:
+        raise subprocess.CalledProcessError(
+            completed.returncode or 1, list(arguments), completed.stdout, completed.stderr
+        )
+    return completed.stdout
+
+
 def _tree_size(path: Path) -> int:
     if not path.exists():
         return 0
-    completed = subprocess.run(
-        ["du", "-sx", "--block-size=1", str(path)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return int(completed.stdout.split()[0])
+    output = _du_output(["du", "-sx", "--block-size=1", str(path)])
+    if not output.strip():
+        return 0
+    return int(output.split()[0])
 
 
 def snapshot_resources(target_dir: Path) -> ResourceSnapshot:
@@ -132,6 +154,8 @@ def _runnable_copies(archive: Path) -> list[Path]:
         raise ResourcePolicyError(f"runnable-copy root is a symlink: {archive}")
     result = []
     def walk_error(error):
+        if isinstance(error, FileNotFoundError):
+            return  # a directory vanished mid-scan; advisory accounting skips it
         raise error
     for parent, directories, files in os.walk(archive, followlinks=False, onerror=walk_error):
         directories[:] = [name for name in directories
@@ -139,11 +163,17 @@ def _runnable_copies(archive: Path) -> list[Path]:
                           and not (Path(parent) / name).is_symlink()]
         for name in files:
             path = Path(parent) / name
-            metadata = path.lstat()
+            try:
+                metadata = path.lstat()
+            except FileNotFoundError:
+                continue  # vanished between listing and stat
             if not stat.S_ISREG(metadata.st_mode) or not metadata.st_mode & 0o111:
                 continue
-            with path.open("rb") as source:
-                header = source.read(18)
+            try:
+                with path.open("rb") as source:
+                    header = source.read(18)
+            except FileNotFoundError:
+                continue  # vanished between stat and open
             if (len(header) == 18 and header[:4] == b"\x7fELF" and header[5] in (1, 2)
                     and int.from_bytes(header[16:18], "little" if header[5] == 1 else "big") in (2, 3)):
                 result.append(path)
@@ -187,11 +217,11 @@ def retained_cache_size(root: Path, target_dir: Path, *, legacy_state: Path | No
     if not paths:
         return 0
     # One du invocation deduplicates hardlinks across targets and private copies.
-    result = subprocess.run(
-        ["du", "-scx", "--block-size=1", "--", *(str(path) for path in paths)],
-        check=True, capture_output=True, text=True,
-    )
-    return int(result.stdout.splitlines()[-1].split()[0])
+    output = _du_output(["du", "-scx", "--block-size=1", "--", *(str(path) for path in paths)])
+    lines = output.splitlines()
+    if not lines:
+        return 0
+    return int(lines[-1].split()[0])
 
 
 def _is_within(path: Path, parent: Path) -> bool:

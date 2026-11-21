@@ -106,6 +106,33 @@ class CargoResourceGuardTests(unittest.TestCase):
                 if message:
                     self.assertIn(message, warnings[0])
 
+    def test_advisory_size_scan_tolerates_only_disappearing_paths(self) -> None:
+        """A live run deleting files mid-scan must not fail advisory accounting.
+
+        du exits nonzero naming the vanished paths while still totalling what
+        it saw; only that failure shape is accepted. Permission or other I/O
+        failures, including mixed with vanished paths, still raise.
+        """
+        def completed(stdout: str, stderr: str) -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(["du"], 1, stdout=stdout, stderr=stderr)
+
+        vanished = "du: cannot access '/w/target/debug/tmp1': No such file or directory\n"
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)
+            with patch.object(guard.subprocess, "run",
+                              return_value=completed("4096\t/w/target\n", vanished)):
+                self.assertEqual(guard._tree_size(target), 4096)
+            # The whole single argument vanished: no stdout, still advisory zero.
+            with patch.object(guard.subprocess, "run",
+                              return_value=completed("", vanished)):
+                self.assertEqual(guard._tree_size(target), 0)
+            denied = "du: cannot read directory '/w/target': Permission denied\n"
+            for stderr in (denied, vanished + denied):
+                with patch.object(guard.subprocess, "run",
+                                  return_value=completed("4096\t/w/target\n", stderr)):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        guard._tree_size(target)
+
     def test_high_watermark_is_advisory_and_admits_builds(self) -> None:
         """Owner-ratified 2026-11-05: no size-triggered build refusal.
 
