@@ -7,5 +7,6 @@
   "target_soft_limit_gib": 20,
   "target_high_watermark_gib": 40,
   "forbid_tmp_target": true,
-  "proof_incremental": false
+  "proof_incremental": false,
+  "task_target_retention": 3
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
+import cargo_build_rotation as rotation
 import cargo_cache_metadata as metadata
 import cargo_codegen_retention as codegen
 import cargo_qa_companions as companions
@@ -224,6 +225,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--remove", action="append", default=[], metavar="PATH")
     parser.add_argument("--apply", action="store_true", help="delete the explicitly selected disposable caches")
+    parser.add_argument("--rotate", nargs="?", type=int, const=0, default=None, metavar="KEEP",
+                        help="evict disposable per-task build trees beyond the newest KEEP "
+                             "(default: policy task_target_retention); append --apply to delete")
     parser.add_argument("--metadata-only", action="store_true", help="opt in to positive non-runnable compiler-metadata proof, only for exact target/{debug,release}/incremental; does not assert unknown processes are idle")
     manifests = parser.add_mutually_exclusive_group()
     manifests.add_argument("--qa-companions-manifest", type=Path, help="exact approved immutable QA companion hardlink-dedup manifest; preserves every path and byte")
@@ -266,8 +270,10 @@ def main() -> int:
         parser.error("QA companion dedup cannot be mixed with cache removal")
     if args.metadata_only and not args.remove:
         parser.error("--metadata-only requires explicit --remove incremental paths")
-    if args.apply and not (args.remove or manifest or args.released_qa_build):
+    if args.apply and not (args.remove or manifest or args.released_qa_build or args.rotate is not None):
         parser.error("--apply requires at least one --remove path")
+    if args.rotate is not None and (args.remove or manifest or args.released_qa_build or proof_bundle):
+        parser.error("rotation cannot be mixed with other maintenance modes")
     try:
         if proof_bundle:
             try:
@@ -314,6 +320,21 @@ def main() -> int:
                 print(json.dumps(exc.receipt, sort_keys=True))
                 raise
             print(json.dumps(receipt, sort_keys=True))
+        elif args.rotate is not None:
+            policy = guard.load_policy()
+            keep = args.rotate or policy.task_target_retention
+            uninspectable = []
+            with guard.acquire_lock(policy.lock_path, 0):
+                receipt = rotation.rotate(
+                    ROOT, keep,
+                    lambda: active_processes(builds_only=True),
+                    lambda paths: active_cache_users(paths, Path("/proc"),
+                        uninspectable=uninspectable, include_mappings=True),
+                    apply=args.apply)
+            receipt["uninspectable_processes"] = sorted(set(uninspectable))
+            print(rotation.describe(receipt))
+            if not args.apply and receipt["selected"]:
+                print("Dry run only; append --apply to rotate these trees out.")
         elif not args.remove:
             report(ROOT)
         elif args.metadata_only:

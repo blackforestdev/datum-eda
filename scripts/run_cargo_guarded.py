@@ -40,6 +40,8 @@ class ResourcePolicy:
     target_high_watermark_bytes: int
     forbid_tmp_target: bool
     proof_incremental: bool
+    #: Disposable per-task build trees kept by the rotation ring.
+    task_target_retention: int = 3
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,12 @@ class ResourceSnapshot:
     target_filesystem_free_bytes: int
     tmp_free_bytes: int
     retained_cache_bytes: int = 0
+
+
+def _retention(value: object) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ResourcePolicyError("task_target_retention must be a positive integer")
+    return value
 
 
 def _gib(value: object, field: str) -> int:
@@ -86,6 +94,7 @@ def load_policy(path: Path = DEFAULT_POLICY) -> ResourcePolicy:
         target_high_watermark_bytes=_gib(
             document.get("target_high_watermark_gib"), "target_high_watermark_gib"
         ),
+        task_target_retention=_retention(document.get("task_target_retention", 3)),
         forbid_tmp_target=document.get("forbid_tmp_target") is True,
         proof_incremental=document.get("proof_incremental") is True,
     )
@@ -437,6 +446,36 @@ def refuse_native_projects(target: Path) -> None:
             )
 
 
+def rotate_for_headroom(policy: ResourcePolicy, target_dir: Path) -> str | None:
+    """Evict the oldest disposable build trees so the ceiling behaves as a ring.
+
+    Build trees are rebuildable output. Refusing every build to preserve the
+    oldest of them inverts the purpose of the ceiling, so the ring reclaims
+    oldest-first and only a genuinely unreclaimable overage still refuses.
+    The caller already holds the build lock; rotation keeps its own guards for
+    owner holds, live processes and trees in recent use.
+    """
+    import cargo_build_rotation as rotation
+    import manage_cargo_cache as manager
+
+    uninspectable: list[str] = []
+    receipt = rotation.rotate(
+        ROOT, policy.task_target_retention,
+        lambda: manager.active_processes(builds_only=True),
+        lambda paths: manager.active_cache_users(
+            paths, Path("/proc"), uninspectable=uninspectable, include_mappings=True
+        ),
+        apply=True, protect=(target_dir,),
+    )
+    if not receipt["removed"]:
+        return None
+    note = (f"rotated {len(receipt['removed'])} disposable build tree(s) oldest-first, "
+            f"reclaiming {format_gib(receipt['reclaimed_bytes'])}")
+    if uninspectable:
+        note += f"; {len(set(uninspectable))} process executables uninspectable (no idle assertion)"
+    return note
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
     try:
@@ -464,6 +503,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             for warning in resource_warnings(policy, snapshot):
                 print(f"warning: {warning}", file=sys.stderr)
             errors = evaluate_resources(policy, snapshot, args.workload)
+            if errors and max(snapshot.target_bytes, snapshot.retained_cache_bytes) > policy.target_high_watermark_bytes:
+                rotated = rotate_for_headroom(policy, target_dir)
+                if rotated is not None:
+                    print(f"Cargo resource ring: {rotated}", file=sys.stderr)
+                    snapshot = snapshot_resources(target_dir)
+                    print(
+                        "Cargo resource preflight after rotation: "
+                        f"retained_caches={format_gib(snapshot.retained_cache_bytes)}",
+                        file=sys.stderr,
+                    )
+                    errors = evaluate_resources(policy, snapshot, args.workload)
             if errors:
                 raise ResourcePolicyError("; ".join(errors))
             if args.check_only:
@@ -471,6 +521,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             environment = command_environment(
                 os.environ, args.workload, target_dir, policy, build_dir=build_dir
             )
+            if target_dir != ROOT / "target":
+                import cargo_build_rotation as rotation
+
+                target_dir.mkdir(parents=True, exist_ok=True)
+                rotation.touch_stamp(
+                    target_dir, workload=args.workload, command=" ".join(args.command[:3])
+                )
             return subprocess.run(args.command, env=environment, check=False).returncode
     except (OSError, subprocess.SubprocessError, ResourcePolicyError) as exc:
         print(f"Cargo resource guard refused execution: {exc}", file=sys.stderr)
