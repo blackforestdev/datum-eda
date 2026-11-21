@@ -4,6 +4,30 @@ use datum_gui_protocol::board_transfer::{BoardTransferAction as Action, BoardTra
 use eda_engine::api::native_write::schematic_board_transfer::{
     self as transfer, TransferChoice, TransferRequest,
 };
+
+const INITIAL_TRANSFER_PITCH_NM: i64 = 5_000_000;
+
+/// Continue the initial staging row without changing any existing placement.
+/// This is a review default, not footprint packing or a clearance guarantee.
+fn initial_transfer_origin(
+    board: &serde_json::Value,
+) -> anyhow::Result<eda_engine::ir::geometry::Point> {
+    let packages = board["packages"]
+        .as_object()
+        .context("Native board package positions unavailable")?;
+    let mut origin_x = 0;
+    for value in packages.values() {
+        let package: eda_engine::board::PlacedPackage = serde_json::from_value(value.clone())?;
+        let next = package
+            .position
+            .x
+            .checked_add(INITIAL_TRANSFER_PITCH_NM)
+            .context("No coordinate space remains for initial footprint staging")?;
+        origin_x = origin_x.max(next);
+    }
+    Ok(eda_engine::ir::geometry::Point::new(origin_x, 0))
+}
+
 impl Runtime {
     pub(crate) fn begin_board_transfer(&mut self) -> bool {
         let result = (|| -> anyhow::Result<BoardTransferReview> {
@@ -22,12 +46,15 @@ impl Runtime {
                 .as_ref()
                 .context("Native source unavailable")?
                 .model;
+            let board = model.materialized_source_shard_value(
+                eda_engine::substrate::SourceShardKind::BoardRoot,
+            )?;
             let request = TransferRequest {
                 sheet: basis.source,
                 choices: vec![],
                 edit_seed: eda_engine::substrate::ObjectId::new_v4(),
-                origin: eda_engine::ir::geometry::Point::zero(),
-                pitch_nm: 5_000_000,
+                origin: initial_transfer_origin(&board)?,
+                pitch_nm: INITIAL_TRANSFER_PITCH_NM,
                 layer: 1,
             };
             let plan = transfer::plan_transfer(model, &request)?;
@@ -280,5 +307,76 @@ impl Runtime {
             }
         }
         self.session.workspace_mut().ui.board_transfer = Some(review);
+    }
+}
+
+#[cfg(test)]
+mod staging_tests {
+    use super::*;
+    use eda_engine::board::PlacedPackage;
+    use eda_engine::ir::geometry::Point;
+    use serde_json::json;
+    use uuid::Uuid;
+
+    fn board(positions: &[i64]) -> serde_json::Value {
+        let packages = positions
+            .iter()
+            .map(|x| {
+                let package = PlacedPackage {
+                    uuid: Uuid::new_v4(),
+                    part: Uuid::new_v4(),
+                    package: Uuid::new_v4(),
+                    reference: "R1".into(),
+                    value: "10k".into(),
+                    position: Point::new(*x, 7_000_000),
+                    rotation: 90,
+                    layer: 1,
+                    locked: true,
+                };
+                (
+                    package.uuid.to_string(),
+                    serde_json::to_value(package).unwrap(),
+                )
+            })
+            .collect::<serde_json::Map<_, _>>();
+        json!({"packages":packages})
+    }
+
+    #[test]
+    fn incremental_transfer_starts_beyond_existing_placements_without_mutating_them() {
+        assert_eq!(initial_transfer_origin(&board(&[])).unwrap(), Point::zero());
+        for positions in [&[0][..], &[15_000_000, 0, -5_000_000][..]] {
+            let board = board(positions);
+            let before = board.clone();
+            let origin = initial_transfer_origin(&board).unwrap();
+            assert_eq!(
+                origin,
+                Point::new(
+                    positions.iter().max().unwrap() + INITIAL_TRANSFER_PITCH_NM,
+                    0
+                )
+            );
+            assert_eq!(board, before);
+        }
+        assert_eq!(
+            initial_transfer_origin(&board(&[-10_000_000])).unwrap(),
+            Point::zero()
+        );
+    }
+
+    #[test]
+    fn unavailable_or_overflowed_positions_refuse_instead_of_reusing_origin() {
+        assert!(initial_transfer_origin(&json!({})).is_err());
+        assert!(
+            initial_transfer_origin(&json!({"packages":{"bad":{"position":{"x":0,"y":0}}}}))
+                .is_err()
+        );
+        assert!(initial_transfer_origin(&board(&[i64::MAX])).is_err());
+        assert_eq!(
+            initial_transfer_origin(&board(&[i64::MAX - INITIAL_TRANSFER_PITCH_NM]))
+                .unwrap()
+                .x,
+            i64::MAX
+        );
     }
 }
