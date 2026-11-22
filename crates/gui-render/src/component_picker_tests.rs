@@ -291,6 +291,115 @@ fn real_filtered_list_reaches_its_last_row_without_moving_selected_preview() {
     );
 }
 
+/// A focused preview control's ring must stay inside its own cell.
+///
+/// The seven preview controls ABUT - each cell's right edge is the next
+/// cell's left edge - and the shared focus ring stands 2px clear of the box
+/// and is 2px wide, so it needs 4px outside the box on each flank. Painted at
+/// full cell width the ring would reach into the neighbouring cells, and
+/// because a box fills its whole rect opaquely before insetting, the next
+/// control's box would overpaint the previous ring's right flank: the focused
+/// control would show a three-sided mark plus a stray band inside its
+/// left-hand neighbour. This measures the emitted quads rather than the
+/// layout arithmetic, so the assertion fails if the clearance is ever removed.
+#[test]
+fn a_focused_preview_button_rings_inside_its_own_cell() {
+    use datum_gui_protocol::library_browser::component_resolution::configuration::{
+        ComponentConfiguration, ConfigurationControl as F, PreviewAction as A,
+    };
+    let mut state = selected_shipped_resistor();
+    let configuration = ComponentConfiguration::begin(
+        state
+            .library
+            .acquisition
+            .as_ref()
+            .unwrap()
+            .preview
+            .clone()
+            .unwrap(),
+        None,
+        "R1".into(),
+        "10k".into(),
+    )
+    .unwrap();
+    state.library.configuration = Some(configuration);
+    state.library.focus = Some(C::Configure(F::Preview(false, A::Fit)));
+
+    let layout = PreparedScene::native_dialog_layout(1344, 806, 1.);
+    let (mut quads, mut text, mut hits) = (vec![], vec![], vec![]);
+    render(&state, &layout, &mut quads, &mut text, &mut hits);
+
+    let cell = hits
+        .iter()
+        .find(|h| h.target == HitTarget::Library(C::Configure(F::Preview(false, A::Fit))))
+        .expect("the focused preview control is reachable")
+        .rect;
+    let neighbours: Vec<_> = hits
+        .iter()
+        .filter(|h| {
+            matches!(
+                h.target,
+                HitTarget::Library(C::Configure(F::Preview(false, _)))
+            )
+        })
+        .map(|h| h.rect)
+        .filter(|r| r.x != cell.x)
+        .collect();
+    assert!(
+        !neighbours.is_empty(),
+        "the row has more than one control, so occlusion is possible"
+    );
+
+    let ring: Vec<_> = quads
+        .iter()
+        .filter(|q| q.color == design_tokens::chrome::STATUS_INFO)
+        .map(|q| {
+            let xs = q.points.iter().map(|p| p.0);
+            let ys = q.points.iter().map(|p| p.1);
+            (
+                xs.clone().fold(f32::MAX, f32::min),
+                ys.clone().fold(f32::MAX, f32::min),
+                xs.fold(f32::MIN, f32::max),
+                ys.fold(f32::MIN, f32::max),
+            )
+        })
+        .filter(|(x0, y0, x1, y1)| {
+            *x1 >= cell.x - 8.
+                && *x0 <= cell.x + cell.width + 8.
+                && *y1 >= cell.y - 8.
+                && *y0 <= cell.y + cell.height + 8.
+        })
+        .collect();
+    // BOTH FLANKS. `A::Fit` is the third of seven controls, so it has a
+    // neighbour on each side and the right flank - the one a later box would
+    // have overpainted - is exercised as well as the left. Requiring a band
+    // on each side proves the ring was not merely clipped away to satisfy
+    // containment.
+    let centre_row = cell.y + cell.height / 2.;
+    let on_row = |(_, y0, _, y1): &(f32, f32, f32, f32)| *y0 <= centre_row && *y1 >= centre_row;
+    let left = ring
+        .iter()
+        .any(|q| on_row(q) && q.2 <= cell.x + cell.width / 2.);
+    let right = ring
+        .iter()
+        .any(|q| on_row(q) && q.0 >= cell.x + cell.width / 2.);
+    assert!(
+        left && right,
+        "the focused control rings down BOTH flanks of its centre line \
+         (left={left}, right={right}); the right flank is the one a \
+         neighbouring box would overpaint without the clearance"
+    );
+    for (x0, _, x1, _) in &ring {
+        assert!(
+            *x0 >= cell.x - 0.5 && *x1 <= cell.x + cell.width + 0.5,
+            "the ring stays inside its own cell (x{x0}..{x1}) rather than \
+             reaching into a neighbour; cell spans x{}..{}",
+            cell.x,
+            cell.x + cell.width
+        );
+    }
+}
+
 #[test]
 fn real_symbol_details_scroll_independently_of_list_and_fixed_identity() {
     let mut state = selected_shipped_resistor();
@@ -458,4 +567,110 @@ fn real_npn_mapping_labels_keep_both_electrical_names_and_source_numbers() {
             }
         }
     }
+}
+
+/// The picker's buttons are the SHARED box, so the keyboard-focus mark is the
+/// ring that stands clear of the edge — not the flush 1px magenta border the
+/// local copies drew. Measured against the Cancel button's own hit rect, which
+/// is the designer's target, so the geometry asserted here is the geometry a
+/// pointer and the eye both address.
+#[test]
+fn real_picker_buttons_take_the_shared_focus_ring_and_drop_the_flush_magenta_mark() {
+    fn bbox(quad: &Quad) -> (f32, f32, f32, f32) {
+        let xs = quad.points.iter().map(|p| p.0);
+        let ys = quad.points.iter().map(|p| p.1);
+        (
+            xs.clone().fold(f32::MAX, f32::min),
+            ys.clone().fold(f32::MAX, f32::min),
+            xs.fold(f32::MIN, f32::max),
+            ys.fold(f32::MIN, f32::max),
+        )
+    }
+    fn overlaps(quad: &Quad, rect: RectPx, grow: f32) -> bool {
+        let (x0, y0, x1, y1) = bbox(quad);
+        x1 > rect.x - grow
+            && x0 < rect.x + rect.width + grow
+            && y1 > rect.y - grow
+            && y0 < rect.y + rect.height + grow
+    }
+    fn within(quad: &Quad, rect: RectPx, grow: f32) -> bool {
+        let (x0, y0, x1, y1) = bbox(quad);
+        x0 >= rect.x - grow
+            && y0 >= rect.y - grow
+            && x1 <= rect.x + rect.width + grow
+            && y1 <= rect.y + rect.height + grow
+    }
+
+    let mut state = selected_shipped_resistor();
+    state.library.focus = Some(C::Cancel);
+    let layout = PreparedScene::native_dialog_layout(1344, 806, 1.);
+    let (mut quads, mut text, mut hits) = (vec![], vec![], vec![]);
+    render(&state, &layout, &mut quads, &mut text, &mut hits);
+    let cancel = hits
+        .iter()
+        .find(|h| h.target == HitTarget::Library(C::Cancel))
+        .expect("Cancel is reachable")
+        .rect;
+
+    // The gap is measured on a SCANLINE through the control's vertical centre,
+    // which is how the landed focus-ring evidence was measured, and it is the
+    // only place the measurement is meaningful. The 2px gap is a perpendicular
+    // offset from the control's OUTLINE, not from its bounding rect, and at a
+    // rounded corner those are different things: the ring's inner contour is a
+    // radius-7 arc centred 5px inside the corner, so it passes within about
+    // 0.05px of the bounding rect's corner POINT while still holding a true
+    // 2px offset from the rounded edge beside it. A whole-rect assertion
+    // therefore fails on correct geometry - as this test's first version did.
+    let row = cancel.y + cancel.height / 2.;
+    let on_row = |q: &Quad| {
+        let (_, y0, _, y1) = bbox(q);
+        y0 <= row && y1 >= row
+    };
+    let ring: Vec<_> = quads
+        .iter()
+        .filter(|q| {
+            q.color == design_tokens::chrome::STATUS_INFO && overlaps(q, cancel, 8.) && on_row(q)
+        })
+        .collect();
+    assert!(
+        ring.len() >= 2,
+        "a focused shared button paints the ring down both flanks of its centre line"
+    );
+    for quad in &ring {
+        let (x0, _, x1, _) = bbox(quad);
+        let left = x1 <= cancel.x - 1.9;
+        let right = x0 >= cancel.x + cancel.width + 1.9;
+        assert!(
+            left || right,
+            "the annular gap stays unpainted: ring spans x{x0}..{x1} but the \
+             control's edges are at x{} and x{}",
+            cancel.x,
+            cancel.x + cancel.width
+        );
+    }
+    assert!(
+        ring.iter().all(|q| within(q, cancel, 4.5)),
+        "the ring stays inside the 2px gap plus 2px weight it declares"
+    );
+
+    // The retired local mark: a flush 1px ACCENT border hugging the rect.
+    assert!(
+        !quads
+            .iter()
+            .any(|q| q.color == design_tokens::chrome::ACCENT && overlaps(q, cancel, 1.)),
+        "no flush magenta focus border survives on a picker button"
+    );
+
+    // Unfocused, the same button carries no ring at all — the no-change control.
+    state.library.focus = Some(C::AcquireSearch);
+    quads.clear();
+    text.clear();
+    hits.clear();
+    render(&state, &layout, &mut quads, &mut text, &mut hits);
+    assert!(
+        !quads
+            .iter()
+            .any(|q| q.color == design_tokens::chrome::STATUS_INFO && overlaps(q, cancel, 8.)),
+        "an unfocused button paints no ring"
+    );
 }

@@ -1,5 +1,7 @@
 //! Common exact coordinate form, painted with the existing single-line controls.
-use crate::global_preferences_primitives::{ControlMeshCache, ControlPainter, button};
+use crate::global_preferences_primitives::{
+    ButtonChrome, ControlMeshCache, ControlPainter, button, labelled_button,
+};
 use crate::*;
 use datum_gui_protocol::{CoordinateEntryControl as C, CoordinateEntryMode, ReviewWorkspaceState};
 use eda_engine::ir::units::LengthQuantity;
@@ -91,11 +93,30 @@ pub(crate) fn render(
             width: button_width,
             height: 26.,
         };
-        button(
+        // Selection and keyboard focus are separate marks. The mode is a
+        // persistent fact about the form, so the selected segment carries the
+        // prototypes' selection affordance independently of which segment
+        // holds focus. It is NOT independent of the pane: `enabled` folds in
+        // `layout.focused == basis.pane`, so an unfocused pane renders both
+        // segments in the unavailable (dashed, muted) variant and the mode is
+        // not distinguishable there — the same as before this change;
+        // the ring is keyboard focus and appears ONLY on the segment that
+        // actually holds it, so Absolute-selected-while-Delta-focused shows
+        // one ring, on Delta. Conflating the two put a detached focus annulus
+        // on a segment holding no focus, and two rings at once.
+        labelled_button(
             label,
             rect,
-            active && (selected || form.focus == control),
-            enabled,
+            ButtonChrome {
+                focused: active && form.focus == control,
+                selected,
+                available: enabled,
+                // The Absolute/Delta pair IS the segmented control the
+                // prototype's K1/K2 cells specify: 3px radius, a subtle
+                // resting edge, and an accent edge plus accent text when
+                // selected - not the row idiom's tint fill and left bar.
+                segmented: true,
+            },
             &mut painter,
             text,
         );

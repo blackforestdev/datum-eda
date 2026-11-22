@@ -356,6 +356,107 @@ pub(super) fn draw_boolean_control(
     }
 }
 
+/// What the shared button box is currently saying about itself.
+///
+/// `selected` and `focused` are DIFFERENT facts, and the prototypes mark them
+/// differently: selection RECOLOURS the control — accent edge and accent text
+/// for a segment, per the ratified `schematic-authoring-states-study.html`
+/// cells K1 (line 348) and K2 (line 372) — while keyboard focus is the
+/// OUTLINED ring standing clear of that edge. A control can be both at once,
+/// and the two marks stay legible together because one is fill-adjacent and
+/// the other is an offset annulus. A surface that conflates them paints a
+/// keyboard-focus ring on a control holding no keyboard focus, which is what
+/// the ring's whole visual job denies.
+///
+/// Selection here is NOT the row idiom (`--acc-tint` fill plus an
+/// `inset 2px 0 0 var(--acc)` left bar — `surface-studies.css` `.row.sel`,
+/// `.res.sel`, `.picker .pr.on`). An earlier revision of this primitive
+/// imported that idiom for the coordinate-entry segments and was rejected
+/// against K1/K2, which govern this control.
+#[derive(Clone, Copy, Default)]
+pub(super) struct ButtonChrome {
+    pub(super) focused: bool,
+    pub(super) selected: bool,
+    pub(super) available: bool,
+    /// A member of a segmented control - coordinate entry's Absolute/Delta
+    /// pair - which the prototypes mark DIFFERENTLY from a standalone `.btn`.
+    pub(super) segmented: bool,
+}
+
+/// `.btn{border-radius:5px}` — `preferences-window.html` (ratified under
+/// PM037) and the library and schematic studies all agree on 5px.
+pub(super) const BUTTON_RADIUS: f32 = 5.0;
+
+/// Segmented-control members run at 3px, not `.btn`'s 5px — the owning
+/// ratified prototype `schematic-authoring-states-study.html` states it twice,
+/// in cell K1 line 348 and cell K2 line 372.
+pub(super) const SEGMENT_RADIUS: f32 = 3.0;
+
+/// The shared button BOX, without a label.
+///
+/// Callers that own their own type ramp draw their own label over this. The
+/// library surfaces run their buttons at 16px inside the Place Component
+/// picker and 12px elsewhere, so one hard-coded label size here would
+/// silently rescale them; `button` below is the labelled form and is what a
+/// caller with no size of its own should use.
+pub(super) fn push_button_chrome(
+    quads: &mut ControlPainter<'_>,
+    rect: RectPx,
+    chrome: ButtonChrome,
+) {
+    // SELECTION follows the owning ratified prototype, not the row idiom.
+    // `schematic-authoring-states-study.html` states the rule twice, with the
+    // roles swapped between cells, which is what makes it a rule rather than
+    // one reading: K1:348 marks the selected segment
+    // `color:var(--acc);border:1px solid var(--acc);border-radius:3px` and the
+    // unselected one `color:var(--tx3);border:1px solid var(--bd-sub)`, and
+    // K2:371-372 swaps exactly those two. So a selected segment recolours its
+    // EDGE and its TEXT; it takes no `--acc-tint` fill and no inset left bar.
+    // Those belonged to the ROW idiom (`.row.sel`, `.res.sel`, `.picker .pr.on`),
+    // which this control is not, and an earlier revision of this primitive
+    // imported them here in error.
+    //
+    // Keyboard focus remains the DISTINCT annulus below: selection recolours
+    // the edge, focus stands clear of it, and a control can show both at once
+    // without either reading as the other.
+    let fill = design_tokens::chrome::SURFACE_02;
+    let radius = if chrome.segmented {
+        SEGMENT_RADIUS
+    } else {
+        BUTTON_RADIUS
+    };
+    // A standalone `.btn` keeps `border:1px solid var(--bd-str)` whether or
+    // not it is focused, adding the focus mark as an outline rather than
+    // recolouring its edge. A segment's resting edge is the SUBTLE token
+    // instead, and its selected edge is the accent. The unavailable variant's
+    // dashed edge still takes the focus hue, because it states the control's
+    // nature and is the only mark that surface has.
+    let border = if chrome.selected {
+        design_tokens::chrome::ACCENT
+    } else if chrome.segmented {
+        design_tokens::chrome::BORDER_SUBTLE
+    } else {
+        design_tokens::chrome::BORDER_STRONG
+    };
+    if chrome.available {
+        push_rounded_rect_with_border(quads, rect, fill, border, 1.0, radius);
+    } else {
+        quads.push(Quad::from_rect(rect, fill));
+        push_dashed_rect_border(
+            quads,
+            rect,
+            if chrome.focused {
+                design_tokens::chrome::STATUS_INFO
+            } else {
+                design_tokens::chrome::BORDER_STRONG
+            },
+        );
+    }
+    if chrome.focused {
+        push_focus_ring(quads, rect, design_tokens::chrome::STATUS_INFO, radius);
+    }
+}
+
 pub(super) fn button(
     label: &str,
     rect: RectPx,
@@ -364,44 +465,50 @@ pub(super) fn button(
     quads: &mut ControlPainter<'_>,
     text: &mut Vec<TextRun>,
 ) {
-    const RADIUS: f32 = 5.0;
-    // The resting hairline stays BORDER_STRONG whether or not the control is
-    // focused, matching the shared field and the prototype's `.btn`, which
-    // keeps `border:1px solid var(--bd-str)` and adds the focus mark as an
-    // outline rather than recolouring its edge. The unavailable variant's
-    // dashed edge still takes the focus hue, because it states the control's
-    // nature and is the only mark that surface has.
-    let border = design_tokens::chrome::BORDER_STRONG;
-    let dashed = if focused {
-        design_tokens::chrome::STATUS_INFO
+    labelled_button(
+        label,
+        rect,
+        ButtonChrome {
+            focused,
+            selected: false,
+            available,
+            segmented: false,
+        },
+        quads,
+        text,
+    );
+}
+
+pub(super) fn labelled_button(
+    label: &str,
+    rect: RectPx,
+    chrome: ButtonChrome,
+    quads: &mut ControlPainter<'_>,
+    text: &mut Vec<TextRun>,
+) {
+    push_button_chrome(quads, rect, chrome);
+    // K1 recolours the selected segment's TEXT as well as its edge
+    // (`color:var(--acc)`), so the label is part of the selection mark, not
+    // just the box around it.
+    let ink = if !chrome.available {
+        TEXT_MUTED
+    } else if chrome.selected {
+        design_tokens::chrome::ACCENT
+    } else if chrome.segmented {
+        // K1:349 and K2:371 both give the UNSELECTED segment
+        // `color:var(--tx3)`, and `--tx3` is #717885, which is TEXT_MUTED
+        // (design_tokens.rs:28). An unselected segment therefore recedes in
+        // ink as well as in edge; only a standalone button keeps TEXT_PRIMARY.
+        TEXT_MUTED
     } else {
-        design_tokens::chrome::BORDER_STRONG
+        TEXT_PRIMARY
     };
-    if available {
-        // Hairline resting edge; focus is the ring held clear of it, not a
-        // thickened border. The unavailable variant keeps its dashed edge,
-        // which states the control's nature rather than its focus.
-        push_rounded_rect_with_border(
-            quads,
-            rect,
-            design_tokens::chrome::SURFACE_02,
-            border,
-            1.0,
-            RADIUS,
-        );
-    } else {
-        quads.push(Quad::from_rect(rect, design_tokens::chrome::SURFACE_02));
-        push_dashed_rect_border(quads, rect, dashed);
-    }
-    if focused {
-        push_focus_ring(quads, rect, design_tokens::chrome::STATUS_INFO, RADIUS);
-    }
     draw_text_clipped(
         label,
         rect.x + 9.0,
         rect.y + (rect.height - design_tokens::typography::CAPTION_SIZE) * 0.5 - 1.0,
         design_tokens::typography::CAPTION_SIZE,
-        if available { TEXT_PRIMARY } else { TEXT_MUTED },
+        ink,
         TextFace::Ui,
         rect,
         text,

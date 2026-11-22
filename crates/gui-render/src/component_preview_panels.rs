@@ -1,5 +1,8 @@
 //! Persistent inspection space above the independently scrolling component fields.
 use super::*;
+use crate::global_preferences_primitives::{
+    ButtonChrome, ControlMeshCache, ControlPainter, push_button_chrome,
+};
 use datum_gui_protocol::library_browser::component_resolution::configuration::{
     ConfigurationControl as F, PREVIEW_PANEL_CHROME_HEIGHT, PREVIEW_PANEL_MAX_HEIGHT,
     PreviewAction as A,
@@ -46,14 +49,58 @@ pub(in super::super) fn render(p: &mut Painter<'_>) {
         .into_iter()
         .enumerate()
         {
-            let button = RectPx {
+            // The CELL is the pointer target and keeps its existing
+            // geometry exactly; only the painted box inside it moves.
+            let cell = RectPx {
                 x: column.x + 2. + i as f32 * (column.width - 4.) / 7.,
                 y: column.y + 20.,
                 width: (column.width - 4.) / 7.,
                 height: 26.,
             };
-            p.quads
-                .push(Quad::from_rect(button, design_tokens::chrome::SURFACE_02));
+            // These seven cells ABUT - cell i's right edge is cell i+1's left
+            // edge - while the shared focus ring stands 2px clear of the box
+            // and is itself 2px wide, so it needs 4px outside the box on each
+            // flank. Painted at full cell width the ring would be drawn into
+            // the neighbouring cells, and since `push_rounded_rect_with_border`
+            // fills a box's whole rect opaquely before insetting, the NEXT
+            // iteration's box would then overpaint the previous ring's right
+            // flank: a focused control would show an asymmetric mark with a
+            // stray band inside its left-hand neighbour. The retired local
+            // mark was a 1px border on the rect's own edges and could not
+            // collide, so this is a hazard the shared ring introduces here
+            // and the box must make room for it rather than the row losing
+            // the ring.
+            const RING_CLEARANCE: f32 = 4.0;
+            let button = RectPx {
+                x: cell.x + RING_CLEARANCE,
+                width: (cell.width - RING_CLEARANCE * 2.).max(1.),
+                ..cell
+            };
+            // The SHARED button box. These seven preview controls render
+            // inside the Place Component picker (`component_picker.rs`
+            // `preview` -> `configuration::previews::render` whenever a
+            // configuration is open), so a local copy here is the same
+            // consolidation defect the shared chrome exists to end: a bare
+            // SURFACE_02 slab at radius 0 with no resting edge, wearing a
+            // flush 1px ACCENT border as its focus mark - the idiom the
+            // shared 2px ring replaced. The label stays this surface's own
+            // 14px ramp, which is why the box primitive is used rather than
+            // the labelled form.
+            {
+                let mut cache = ControlMeshCache::default();
+                let mut painter = ControlPainter::new(p.quads, &mut cache, 1.);
+                push_button_chrome(
+                    &mut painter,
+                    button,
+                    ButtonChrome {
+                        focused: p.state.library.focus
+                            == Some(C::Configure(F::Preview(physical, action))),
+                        selected: false,
+                        available: true,
+                        segmented: false,
+                    },
+                );
+            }
             draw_text_clipped(
                 label,
                 button.x + 4.,
@@ -64,11 +111,8 @@ pub(in super::super) fn render(p: &mut Painter<'_>) {
                 button,
                 p.text,
             );
-            if p.state.library.focus == Some(C::Configure(F::Preview(physical, action))) {
-                push_rect_border(p.quads, button, TEXT_ACCENT, 1.);
-            }
             p.hits.push(HitRegion {
-                rect: button,
+                rect: cell,
                 target: HitTarget::Library(C::Configure(F::Preview(physical, action))),
             });
         }

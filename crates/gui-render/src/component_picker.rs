@@ -1,5 +1,8 @@
 //! One continuous result viewport beside the existing typed acquisition preview.
 use super::*;
+use crate::global_preferences_primitives::{
+    ButtonChrome, ControlMeshCache, ControlPainter, push_button_chrome,
+};
 #[path = "component_configuration.rs"]
 pub(crate) mod configuration;
 use datum_gui_protocol::library_browser::acquisition::{
@@ -79,16 +82,28 @@ pub(crate) fn render(
             width: 150.,
             height: 22.,
         };
-        p.quads
-            .push(Quad::from_rect(rect, design_tokens::chrome::SURFACE_02));
+        // Second copy of the same local button shape; it takes the shared
+        // box too, and its focus now reads as the shared ring rather than a
+        // flush 1px magenta edge.
+        {
+            let mut cache = ControlMeshCache::default();
+            let mut painter = ControlPainter::new(p.quads, &mut cache, 1.);
+            push_button_chrome(
+                &mut painter,
+                rect,
+                ButtonChrome {
+                    focused: state.library.focus == Some(C::AcquireShowUnavailable),
+                    selected: false,
+                    available: true,
+                    segmented: false,
+                },
+            );
+        }
         label_at(&mut p, label, rect, 12., TEXT_SECONDARY);
         p.hits.push(HitRegion {
             target: HitTarget::Library(C::AcquireShowUnavailable),
             rect,
         });
-        if state.library.focus == Some(C::AcquireShowUnavailable) {
-            push_rect_border(p.quads, rect, TEXT_ACCENT, 1.);
-        }
     }
     let footer_y = outer.y + outer.height - 64.;
     let hint_y = footer_y - 40.;

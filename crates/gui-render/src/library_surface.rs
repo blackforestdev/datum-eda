@@ -1,4 +1,7 @@
 //! Named browser and explicit native forms in the shared recursive pane shell.
+use crate::global_preferences_primitives::{
+    ButtonChrome, ControlMeshCache, ControlPainter, push_button_chrome,
+};
 use crate::*;
 use datum_gui_protocol::LibraryJsonValue as Value;
 use datum_gui_protocol::{
@@ -128,10 +131,25 @@ impl Painter<'_> {
     fn button(&mut self, label: &str, control: C) {
         let rect = self.button_rect(label);
         if self.unbounded || rect.y + rect.height <= self.rect.y + self.rect.height {
-            self.quads
-                .push(Quad::from_rect(rect, design_tokens::chrome::SURFACE_02));
-            if self.state.library.focus.as_ref() == Some(&control) {
-                push_rect_border(self.quads, rect, TEXT_ACCENT, 1.);
+            // The SHARED button box, not a local copy: a bare SURFACE_02
+            // quad with radius 0, no resting border and a flush 1px magenta
+            // focus mark is what the owner saw as unrefined chrome here. The
+            // label stays this surface's own, because `font_size` runs these
+            // buttons at 16px inside the Place Component picker and 12px
+            // elsewhere and the shared labelled form carries one fixed size.
+            {
+                let mut cache = ControlMeshCache::default();
+                let mut painter = ControlPainter::new(self.quads, &mut cache, 1.);
+                push_button_chrome(
+                    &mut painter,
+                    rect,
+                    ButtonChrome {
+                        focused: self.state.library.focus.as_ref() == Some(&control),
+                        selected: false,
+                        available: true,
+                        segmented: false,
+                    },
+                );
             }
             draw_text_clipped(
                 label,
