@@ -1,5 +1,6 @@
 //! Existing exact subset reader; source-preserving graphics extend this owner.
 use super::*;
+
 pub(crate) fn parse_rs274x_subset(gerber: &str) -> Result<ParsedGerber> {
     let mut aperture_map = BTreeMap::<usize, ParsedGerberAperture>::new();
     let mut current_aperture = None;
@@ -12,7 +13,9 @@ pub(crate) fn parse_rs274x_subset(gerber: &str) -> Result<ParsedGerber> {
     let mut pending_macro: Option<(String, Vec<Vec<Point>>)> = None;
     let mut arc_direction = None;
 
-    for raw_line in gerber.lines() {
+    let mut rounded_macro = false;
+    let mut input = gerber.lines();
+    while let Some(raw_line) = input.next() {
         let line = raw_line.trim();
         if line.is_empty() || line.starts_with("G04") {
             continue;
@@ -44,6 +47,18 @@ pub(crate) fn parse_rs274x_subset(gerber: &str) -> Result<ParsedGerber> {
                         .with_context(|| format!("invalid exact Gerber macro {name}"))?,
                 );
             }
+            continue;
+        }
+        if line == "%AMDatumRoundRect*" {
+            if rounded_macro
+                || !eda_engine::export::ROUNDRECT_MACRO
+                    .lines()
+                    .skip(1)
+                    .all(|expected| input.next().map(str::trim) == Some(expected))
+            {
+                bail!("invalid or duplicate rounded process aperture macro");
+            }
+            rounded_macro = true;
             continue;
         }
         if let Some(name) = line.strip_prefix("%AM").and_then(|s| s.strip_suffix('*')) {
@@ -84,16 +99,50 @@ pub(crate) fn parse_rs274x_subset(gerber: &str) -> Result<ParsedGerber> {
                 }
                 continue;
             }
-            let (kind, params) = definition.split_at(1);
+            let (kind, params) = definition
+                .split_once(',')
+                .context("unsupported Gerber aperture definition in comparison input")?;
             let params = params
-                .strip_prefix(',')
-                .context("unsupported Gerber aperture definition in comparison input")?
                 .strip_suffix("*%")
                 .context("unterminated Gerber aperture definition in comparison input")?;
             let code = code_str
                 .parse::<usize>()
                 .context("invalid Gerber aperture code in comparison input")?;
             let aperture = match kind {
+                "DatumRoundRect" if rounded_macro => {
+                    let mut dims = params.split('X');
+                    let w = dims
+                        .next()
+                        .and_then(parse_mm_6_to_nm)
+                        .context("invalid rounded aperture width")?;
+                    let h = dims
+                        .next()
+                        .and_then(parse_mm_6_to_nm)
+                        .context("invalid rounded aperture height")?;
+                    let radius = dims
+                        .next()
+                        .and_then(eda_engine::export::FlashRadius::from_mm)
+                        .context("invalid rounded aperture radius")?;
+                    if dims.next().is_some() || !radius.fits(w.min(h)) {
+                        bail!("invalid rounded aperture dimensions");
+                    }
+                    ParsedGerberAperture::Process(
+                        eda_engine::export::ProcessFlashAperture::RoundRect(w, h, radius),
+                    )
+                }
+                "O" => {
+                    let (w, h) = params.split_once('X').context("invalid obround")?;
+                    let (w, h) = (
+                        parse_mm_6_to_nm(w).context("invalid obround width")?,
+                        parse_mm_6_to_nm(h).context("invalid obround height")?,
+                    );
+                    if w <= 0 || h <= 0 {
+                        bail!("invalid obround dimensions");
+                    }
+                    ParsedGerberAperture::Process(
+                        eda_engine::export::ProcessFlashAperture::Obround(w, h),
+                    )
+                }
                 "C" => super::graphic_semantics::circle_aperture(params)?,
                 "R" => {
                     let (width_str, height_str) = params.split_once('X').context(
@@ -310,4 +359,29 @@ fn parse_gerber_coordinate_operation(line: &str) -> Result<Option<(Point, u8)>> 
         },
         operation,
     )))
+}
+
+#[cfg(test)]
+mod rounded_process_tests {
+    use super::*;
+    #[test]
+    fn roundrect_flash_requires_the_declared_macro_and_positive_radius() {
+        let aperture = "%ADD10DatumRoundRect,0.650800X1.436200X0.097620*%";
+        let gerber = format!(
+            "{}\n{aperture}\nD10*\nX7000Y11000D03*\nM02*\n",
+            eda_engine::export::ROUNDRECT_MACRO
+        );
+        let parsed = parse_rs274x_subset(&gerber).unwrap();
+        assert!(matches!(
+            parsed.geometries.as_slice(),
+            [ParsedGerberGeometry::Flash {
+                aperture: ParsedGerberAperture::Process(
+                    eda_engine::export::ProcessFlashAperture::RoundRect(650800, 1436200, radius)
+                ),
+                ..
+            }] if radius.integer_nm()==Some(97620)
+        ));
+        assert!(parse_rs274x_subset(&gerber.replace("X0.097620", "X-0.097620")).is_err());
+        assert!(parse_rs274x_subset(&gerber.replace("2x$3", "3x$3")).is_err());
+    }
 }

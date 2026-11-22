@@ -35,6 +35,60 @@ pub(crate) struct NativeProjectManufacturingScope {
 pub(crate) struct NativeProjectManufacturingProjection {
     pub(crate) entries: Vec<NativeProjectManufacturingManifestEntryView>,
     pub(crate) gerber_plan: Option<NativeProjectGerberPlanView>,
+    #[serde(skip)]
+    pub(crate) nc_files: Vec<crate::commands::drill::DeclaredNcFile>,
+}
+
+impl NativeProjectManufacturingProjection {
+    pub(super) fn prepare_export(
+        &mut self,
+        root: &Path,
+        output_dir: &Path,
+        scope: &NativeProjectManufacturingScope,
+        persist_output_run: bool,
+    ) -> Result<(Uuid, DesignModel)> {
+        if let Some(plan) = &self.gerber_plan {
+            crate::commands::gerber::preflight_process_set(root, plan)?;
+        }
+        std::fs::create_dir_all(output_dir)
+            .with_context(|| format!("failed to create {}", output_dir.display()))?;
+        let output_job_id = if let Some(output_job_id) = scope.output_job_id {
+            output_job_id
+        } else {
+            let (output_job, _, _, _) = crate::ensure_native_project_manufacturing_set_output_job(
+                root,
+                &scope.prefix,
+                None,
+                None,
+                None,
+                scope.variant,
+            )?;
+            output_job.id
+        };
+        if persist_output_run
+            && (scope.include.contains(&ArtifactKind::ManufacturingSet)
+                || scope.include.contains(&ArtifactKind::GerberSet))
+        {
+            crate::ensure_native_project_gerber_set_output_job(
+                root,
+                &scope.prefix,
+                None,
+                None,
+                None,
+                None,
+            )?;
+        }
+        let model = ProjectResolver::new(root).resolve()?;
+        // The first export may have created an output job after preflight.
+        if self
+            .nc_files
+            .iter()
+            .any(|file| file.model_revision() != model.model_revision.0)
+        {
+            *self = native_project_manufacturing_projection(root, scope)?;
+        }
+        Ok((output_job_id, model))
+    }
 }
 
 pub(crate) fn resolve_native_project_manufacturing_scope(
@@ -119,6 +173,7 @@ pub(crate) fn native_project_manufacturing_projection(
     scope: &NativeProjectManufacturingScope,
 ) -> Result<NativeProjectManufacturingProjection> {
     let mut entries = Vec::new();
+    let mut nc_files = Vec::new();
     if scope.include.contains(&ArtifactKind::ManufacturingSet)
         || scope.include.contains(&ArtifactKind::Bom)
     {
@@ -145,11 +200,20 @@ pub(crate) fn native_project_manufacturing_projection(
             filename: format!("{}-drill.csv", scope.prefix),
             contract: "strict".to_string(),
         });
-        entries.push(NativeProjectManufacturingManifestEntryView {
-            kind: "excellon_drill".to_string(),
-            filename: format!("{}-drill.drl", scope.prefix),
-            contract: "semantic".to_string(),
-        });
+        nc_files = crate::commands::drill::declared_nc_files(
+            root,
+            &scope.prefix,
+            scope.panel_projection.as_ref(),
+        )?;
+        entries.extend(
+            nc_files
+                .iter()
+                .map(|file| NativeProjectManufacturingManifestEntryView {
+                    kind: file.kind.to_owned(),
+                    filename: file.filename.clone(),
+                    contract: "semantic".to_string(),
+                }),
+        );
     }
     if scope.include.contains(&ArtifactKind::ManufacturingSet)
         || scope.include.contains(&ArtifactKind::GerberSet)
@@ -165,11 +229,13 @@ pub(crate) fn native_project_manufacturing_projection(
         return Ok(NativeProjectManufacturingProjection {
             entries,
             gerber_plan: Some(gerber_plan),
+            nc_files,
         });
     }
     Ok(NativeProjectManufacturingProjection {
         entries,
         gerber_plan: None,
+        nc_files,
     })
 }
 

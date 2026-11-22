@@ -186,13 +186,10 @@ pub(crate) fn physical(
                 value.as_object(),
             )
         {
-            let shape = if next.contains_key("circle") {
-                "circle"
-            } else if next.contains_key("round_rect") {
-                "round_rect"
-            } else {
-                "rect"
-            };
+            let shape = next
+                .keys()
+                .next()
+                .ok_or_else(|| refusal("Missing aperture shape"))?;
             if previous.contains_key(shape) {
                 if let (Some(before), Some(after)) = (
                     previous.get_mut(shape).and_then(Value::as_object_mut),
@@ -202,6 +199,11 @@ pub(crate) fn physical(
                 }
             } else {
                 for (old_shape, dimensions) in [
+                    ("polygon", &["anchor_diameter_nm", "boundary"][..]),
+                    (
+                        "source_round_rect",
+                        &["width_nm", "height_nm", "corner"][..],
+                    ),
                     ("circle", &["diameter_nm"][..]),
                     ("rect", &["width_nm", "height_nm"][..]),
                     ("round_rect", &["width_nm", "height_nm", "rratio_ppm"][..]),
@@ -218,6 +220,8 @@ pub(crate) fn physical(
                         ));
                     }
                 }
+                previous.remove("polygon");
+                previous.remove("source_round_rect");
                 previous.remove("circle");
                 previous.remove("rect");
                 previous.remove("round_rect");

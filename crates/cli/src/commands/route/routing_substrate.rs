@@ -75,10 +75,16 @@ fn collect_native_project_component_pads(
                     x: pad.position.x,
                     y: pad.position.y,
                 },
+                routing_anchor: pad
+                    .source_binding
+                    .as_ref()
+                    .map(|binding| binding.frozen_geometry.explicit_routing_anchor())
+                    .transpose()?
+                    .flatten(),
                 padstack_uuid: pad.padstack,
                 layer: pad.layer,
                 drill_nm: pad.drill_nm,
-                shape: pad.shape,
+                shape: pad.shape.clone(),
                 diameter_nm: pad.diameter_nm,
                 width_nm: pad.width_nm,
                 height_nm: pad.height_nm,

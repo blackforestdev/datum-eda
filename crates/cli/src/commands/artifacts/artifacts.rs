@@ -45,8 +45,7 @@ use crate::commands::gerber::plan::{
 };
 use crate::{
     compute_source_hash_bytes, export_native_project_bom, export_native_project_drill,
-    export_native_project_excellon_drill, export_native_project_gerber_set,
-    export_native_project_gerber_set_without_output_run,
+    export_native_project_gerber_set, export_native_project_gerber_set_without_output_run,
     export_native_project_gerber_set_without_output_run_for_output_job,
     export_native_project_manufacturing_set,
     export_native_project_manufacturing_set_without_output_run, export_native_project_pnp,

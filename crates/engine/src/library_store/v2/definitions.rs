@@ -96,7 +96,37 @@ pub(super) fn commit(
     let mut new_roots = BTreeSet::new();
     let source = serde_json::from_value(value["commit_source"].clone())?;
     let provenance = WriteProvenance::new(actor, source, purpose);
-    for change in plan.changes {
+    let mut changes = plan.changes;
+    if value["definition"]["fields"]
+        .get("restore_source_geometry")
+        .is_some()
+        && changes.len() > 1
+    {
+        // Build all edited leaves before repinning any common parent. Undo and
+        // history then see one direct successor for each affected identity.
+        let selected = changes[0].base.as_ref().unwrap().asset_id;
+        let edits = changes.drain(..).map(|c| (c.base.unwrap(), c.payload_json));
+        let request = CandidateRequest {
+            expected_catalog: snapshot.manifest.fingerprint()?,
+            change: CandidateChange::revision_group(selected, edits, limits.blob_bytes)?,
+            changed_at: changed_at.clone(),
+            provenance_override: None,
+        };
+        let roots: Vec<_> = snapshot.assets.keys().cloned().collect();
+        let draft = library_asset_adoption::capture::revise_inventory(
+            &roots,
+            &snapshot.assets,
+            &provenance,
+            request,
+            limits,
+        )?;
+        append_content(&mut snapshot, draft.content)?;
+        for reference in draft.changed {
+            refresh(&mut snapshot, &reference, limits)?;
+            changed.insert(reference.asset_id, reference);
+        }
+    }
+    for change in changes {
         if let Some(original) = change.base {
             let base = snapshot
                 .assets

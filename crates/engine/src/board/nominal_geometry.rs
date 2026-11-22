@@ -132,6 +132,27 @@ pub(super) fn vector(a: Point, b: Point) -> [Rational; 2] {
     ]
 }
 
+/// Circumradius squared is the product of the three squared side lengths
+/// divided by (four times the triangle area) squared. Cancel factors before
+/// multiplying to avoid overflowing an otherwise representable rational.
+fn circumradius_squared(mut lengths_squared: [i128; 3], four_area: i128) -> Result<Rational> {
+    let area = four_area
+        .checked_abs()
+        .ok_or(GeometryError::ArithmeticRange)?;
+    let mut denominator = [area; 2];
+    for length in &mut lengths_squared {
+        for divisor in &mut denominator {
+            let common = gcd(*length as u128, *divisor as u128) as i128;
+            *length /= common;
+            *divisor /= common;
+        }
+    }
+    Rational::new(
+        lengths_squared.into_iter().try_fold(1, mul)?,
+        mul(denominator[0], denominator[1])?,
+    )
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CertifiedArc {
     pub from: Point,
@@ -169,7 +190,16 @@ impl CertifiedArc {
             midpoint,
             to,
             center,
-            radius_squared: norm(center)?,
+            radius_squared: norm(center).or_else(|_| {
+                circumradius_squared(
+                    [
+                        un.numerator,
+                        vn.numerator,
+                        norm(vector(to, midpoint))?.numerator,
+                    ],
+                    denominator.numerator,
+                )
+            })?,
             counterclockwise: determinant.numerator > 0,
         })
     }

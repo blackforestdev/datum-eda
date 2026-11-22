@@ -36,10 +36,25 @@ pub fn process_pad_for_layer(
         })?,
     };
     match geometry {
-        EffectiveProcessAperture::RoundRect { .. } => {
-            return Err(refusal(
-                "rounded process apertures are not supported by the current exact CAM writer",
-            ));
+        EffectiveProcessAperture::Polygon { boundary } => {
+            let PadShape::Polygon(placed) = &copper.shape else {
+                return Err(refusal("polygon process requires its source copper pad"));
+            };
+            let local = crate::pool::PolygonLand {
+                boundary: boundary.clone(),
+                anchor_diameter_nm: placed.anchor_diameter_nm,
+            };
+            let expected = local
+                .oriented_boundary(Point::zero(), process.rotation, process.reflected)
+                .map_err(|_| refusal("unrepresentable polygon process pose"))?;
+            if expected != placed.boundary
+                || copper.rotation != 0
+                || pad.position != copper.position
+            {
+                return Err(refusal(
+                    "polygon process disagrees with its placed copper contour",
+                ));
+            }
         }
         EffectiveProcessAperture::Suppressed => {
             return Err(refusal(
@@ -58,6 +73,11 @@ pub fn process_pad_for_layer(
         EffectiveProcessAperture::Rect {
             width_nm,
             height_nm,
+        }
+        | EffectiveProcessAperture::RoundRect {
+            width_nm,
+            height_nm,
+            ..
         } => {
             if process.rotation.rem_euclid(90) != 0 {
                 return Err(refusal(
@@ -73,7 +93,41 @@ pub fn process_pad_for_layer(
             if width <= 0 || height <= 0 {
                 return Err(refusal("nonpositive process rectangle"));
             }
-            pad.shape = PadShape::Rect;
+            pad.shape = if let (
+                PadShape::SourceRoundRect(corner),
+                EffectiveProcessAperture::RoundRect { radius_nm, .. },
+            ) = (&copper.shape, geometry)
+            {
+                corner
+                    .validate(copper.width, copper.height)
+                    .map_err(|_| refusal("invalid source copper radius"))?;
+                let resized = crate::pool::SourceCornerRadius::from_source(
+                    &corner.ratio_decimal,
+                    width,
+                    height,
+                )
+                .map_err(|_| refusal("invalid resized source corner"))?;
+                if radius_nm.integer_nm().ok() != Some(resized.copper_radius_nm) {
+                    return Err(refusal(
+                        "source corner differs from frozen process aperture",
+                    ));
+                }
+                PadShape::SourceRoundRect(resized)
+            } else if let EffectiveProcessAperture::RoundRect { radius_nm, .. } = geometry {
+                let expected = crate::board::nominal_geometry::Rational::new(
+                    i128::from(width.min(height)) * i128::from(pad.roundrect_rratio_ppm),
+                    1_000_000,
+                )
+                .map_err(|_| refusal("invalid rounded process corner ratio"))?;
+                if *radius_nm != crate::board::quadratic3::Quadratic3::rational(expected) {
+                    return Err(refusal(
+                        "rounded process corner differs from frozen aperture",
+                    ));
+                }
+                PadShape::RoundRect
+            } else {
+                PadShape::Rect
+            };
             (pad.width, pad.height) = if process.rotation.rem_euclid(180) == 90 {
                 (height, width)
             } else {
@@ -86,5 +140,142 @@ pub fn process_pad_for_layer(
     pad.solder_mask_margin_nm = 0;
     pad.solder_paste_margin_nm = 0;
     pad.solder_paste_margin_ratio_ppm = 0;
+    if !matches!(pad.shape, PadShape::Polygon(_)) {
+        super::ProcessFlashAperture::from_pad(&pad)?;
+    }
     Ok(Some(pad))
+}
+
+/// Project the source-offset mask whose absolute corner radius is independent of copper.
+pub fn offset_mask_flash_for_layer(
+    process: &PlacedProcessGeometry,
+    copper: &PlacedPad,
+    layer: LayerId,
+) -> Result<Option<super::StencilFlash>, ExportError> {
+    let EffectiveProcessAperture::RoundRect {
+        width_nm,
+        height_nm,
+        radius_nm,
+    } = &process.effective.mask
+    else {
+        return Ok(None);
+    };
+    if copper.shape != PadShape::Rect || !process.membership.mask_layers.contains(&layer) {
+        return Ok(None);
+    }
+    let refuse = || ExportError::RefusedProcessGeometry {
+        source_id: process.pad_id,
+        reason: "unrepresentable source-offset rectangular mask".into(),
+    };
+    if process.pad_id != copper.uuid || process.rotation.rem_euclid(90) != 0 {
+        return Err(refuse());
+    }
+    let width = width_nm.integer_nm().map_err(|_| refuse())?;
+    let height = height_nm.integer_nm().map_err(|_| refuse())?;
+    let radius =
+        super::FlashRadius::from_positive_nm(radius_nm.integer_nm().map_err(|_| refuse())?)
+            .filter(|r| r.fits(width.min(height)))
+            .ok_or_else(refuse)?;
+    let (width, height) = if process.rotation.rem_euclid(180) == 90 {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    Ok(Some(super::StencilFlash {
+        kind: super::ProcessFlashKind::Pad,
+        source: copper.uuid,
+        placement: copper.package,
+        position: Point {
+            x: process.center_nm[0].integer_nm().map_err(|_| refuse())?,
+            y: process.center_nm[1].integer_nm().map_err(|_| refuse())?,
+        },
+        aperture: super::ProcessFlashAperture::RoundRect(width, height, radius),
+    }))
+}
+
+/// Project a frozen footprint-local stencil window onto its actual paste face.
+pub fn stencil_window_for_layer(
+    window: &crate::pool::StencilWindow,
+    placement: &crate::board::PlacedPackage,
+    capability: &crate::pool::process::ProcessSourceCapability,
+    layer: LayerId,
+) -> Result<Option<super::StencilFlash>, ExportError> {
+    process_opening_for_layer(window, placement, capability, layer, true)
+}
+
+pub fn process_opening_for_layer(
+    window: &crate::pool::ProcessOpening,
+    placement: &crate::board::PlacedPackage,
+    capability: &crate::pool::process::ProcessSourceCapability,
+    layer: LayerId,
+    paste: bool,
+) -> Result<Option<super::StencilFlash>, ExportError> {
+    use crate::pool::PadstackAperture as A;
+    let back = placement.layer != capability.front.copper_layer;
+    let refuse = |reason: &str| ExportError::RefusedProcessGeometry {
+        source_id: window.uuid,
+        reason: reason.into(),
+    };
+    if window
+        .face
+        .process_layer(placement.layer, capability, paste)
+        .map_err(|e| refuse(&e.to_string()))?
+        != layer
+    {
+        return Ok(None);
+    }
+    let position = crate::substrate::component_pad_source::place_cardinal_point(
+        window.center,
+        placement,
+        back,
+    )
+    .map_err(|e| refuse(&e.to_string()))?;
+    let angle = window.rotation.rem_euclid(360);
+    let rotation = placement.rotation.rem_euclid(360) + if back { -angle } else { angle };
+    let aperture = match window.aperture {
+        A::SourceRoundRect {
+            width_nm,
+            height_nm,
+            ref corner,
+        } => super::ProcessFlashAperture::source_rounded(
+            width_nm,
+            height_nm,
+            corner,
+            rotation,
+            window.uuid,
+        )?,
+        A::Polygon(_) => return Err(refuse("polygon process opening requires a region")),
+        A::Circle { diameter_nm } if diameter_nm > 0 => {
+            super::ProcessFlashAperture::Circle(diameter_nm)
+        }
+        A::Circle { .. } => return Err(refuse("nonpositive window diameter")),
+        A::Rect {
+            width_nm,
+            height_nm,
+        } => {
+            super::ProcessFlashAperture::rectangular(width_nm, height_nm, 0, rotation, window.uuid)?
+        }
+        A::RoundRect {
+            width_nm,
+            height_nm,
+            rratio_ppm,
+        } => super::ProcessFlashAperture::rectangular(
+            width_nm,
+            height_nm,
+            rratio_ppm,
+            rotation,
+            window.uuid,
+        )?,
+    };
+    Ok(Some(super::StencilFlash {
+        kind: if paste {
+            super::ProcessFlashKind::StencilWindow
+        } else {
+            super::ProcessFlashKind::MaskOpening
+        },
+        source: window.uuid,
+        placement: placement.uuid,
+        position,
+        aperture,
+    }))
 }

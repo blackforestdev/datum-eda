@@ -14,8 +14,8 @@ pub(crate) fn paint_native_process(
         PadProcessLayerKind::Paste => &process.effective.paste,
     };
     let presentation = |q: datum_gui_protocol::Quadratic3| {
-        (q.a.numerator as f64 / q.a.denominator as f64
-            + q.b.numerator as f64 / q.b.denominator as f64 * 3.0_f64.sqrt()) as f32
+        q.a.numerator as f64 / q.a.denominator as f64
+            + q.b.numerator as f64 / q.b.denominator as f64 * 3.0_f64.sqrt()
     };
     let center = (
         presentation(process.center_nm[0]),
@@ -23,9 +23,34 @@ pub(crate) fn paint_native_process(
     );
     let (width, height, circle, radius) = match aperture {
         A::Suppressed => return,
+        A::Polygon { boundary } => {
+            if !world_primitives::admit_outline_points(out, boundary.vertices.len()) {
+                return;
+            }
+            let (sin, cos) = f64::from(process.rotation).to_radians().sin_cos();
+            let (cx, cy) = center;
+            let vertices: Vec<_> = boundary
+                .vertices
+                .iter()
+                .map(|point| {
+                    let x = if process.reflected {
+                        -(point.x as f64)
+                    } else {
+                        point.x as f64
+                    };
+                    let y = point.y as f64;
+                    PointNm {
+                        x: (cx + cos * x - sin * y).round() as i64,
+                        y: (cy + sin * x + cos * y).round() as i64,
+                    }
+                })
+                .collect();
+            push_world_polygon_fill(out, &vertices, color);
+            return;
+        }
         A::Circle { diameter_nm } => (
-            presentation(*diameter_nm),
-            presentation(*diameter_nm),
+            presentation(*diameter_nm) as f32,
+            presentation(*diameter_nm) as f32,
             true,
             0.0,
         ),
@@ -33,8 +58,8 @@ pub(crate) fn paint_native_process(
             width_nm,
             height_nm,
         } => (
-            presentation(*width_nm),
-            presentation(*height_nm),
+            presentation(*width_nm) as f32,
+            presentation(*height_nm) as f32,
             false,
             0.0,
         ),
@@ -43,15 +68,16 @@ pub(crate) fn paint_native_process(
             height_nm,
             radius_nm,
         } => (
-            presentation(*width_nm),
-            presentation(*height_nm),
+            presentation(*width_nm) as f32,
+            presentation(*height_nm) as f32,
             false,
-            presentation(*radius_nm),
+            presentation(*radius_nm) as f32,
         ),
     };
     if !world_primitives::admit_outline_points(out, 64) {
         return;
     }
+    let center = (center.0 as f32, center.1 as f32);
     let outline = if circle {
         ellipse_points(center, width, height, process.rotation as f32, 64)
     } else {

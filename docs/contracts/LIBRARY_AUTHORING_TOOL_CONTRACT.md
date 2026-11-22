@@ -259,6 +259,12 @@ debug App run cover acquisition Preview/Cancel/Add and subsequent component use
 at their stated candidate and fixture scope. This supplies neither source
 approval nor process qualification; owner-circuit migration, manufacturer pinout
 qualification and full qualification remain separate.
+The library picker and placed preview show a qualified polygon terminal using the preserved occupied boundary. Retain its number, electrical anchor and source identity during pad assignment. Preserve independent mask and paste membership.
+
+For a KiCad corner finer than whole ppm, the library retains the authored ratio decimal and the independently validated physical radius. The editor identifies a source rounded rectangle, preserves its corner authority across other edits and uses the shared PM061 resolver when a designer changes dimensions.
+
+The following records the delivered baseline. The ratified [catalog fidelity amendment](../decisions/PRODUCT_MECHANICS_061_EFFECTIVE_PADSTACK_PROCESS_GEOMETRY.md#catalog-fidelity-amendment-qqq9) extends the contract to source per-edge overrides, exact rounded flashes and physically independent stencil windows. Placement freezes their geometry and face, and CAM must preserve each supported opening or identify the feature preventing output before publication. Delivery evidence for those extensions is tracked separately under qqq9.
+
 Missing process inputs remain unresolved. Explicit source process overrides
 require version `20241229`; required paste inputs refuse if inheritance remains
 partial or their ratio is nonzero. Suppressed process membership stays suppressed.
@@ -1665,8 +1671,22 @@ DomainObjects, each with `ObjectId`/`object_revision`.
    `content_hash` computed + stored, format/role enum validated,
    encrypted content flagged `ImportPreserved` and never decrypted);
    `ObjectId` uniqueness; `object_revision` monotonicity; geometry
-   sanity (closed courtyard polygon, finite pad positions; mask/paste
-   policy explicit per Decision 008 lines 300-306). The `ProjectResolver`
+   sanity (closed geometry for a clearance courtyard, finite pad positions, and
+   explicit mask/paste policy per Decision 008 lines 300-306). A source footprint
+   with an unambiguously open courtyard may remain searchable and selectable.
+   Selection and review expose `source-courtyard-open`, the affected face and
+   the original endpoints. The native record preserves those strokes and their
+   identities. Courtyard clearance stays unresolved until an explicitly reviewed
+   native revision establishes a closed boundary. Report acquisition with this
+   finding separately from qualified closed courtyard geometry. Acquisition also
+   preserves the three original anchors, stroke, role and identity of a
+   non-copper fabrication or courtyard arc outside the exact arithmetic range.
+   The picker identifies each unavailable feature and its face. Report the
+   number of footprints with unavailable artwork separately from feature counts.
+   Placement requires a validated native source binding and supported pose.
+   Invalid or degenerate arcs remain conversion refusals.
+   Acknowledging a finding leaves rendering, affected fabrication output and
+   dependent courtyard clearance unresolved. The `ProjectResolver`
    re-validates references and placed-binding impact at `commit()`. Runs
    through the shared run-check verb.
 7. Proof slice: First Proof Slice steps 1-2 — create one Part + Symbol +

@@ -2,12 +2,18 @@ use crate::ir::geometry::{LayerId, Point};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[rustfmt::skip]
 #[derive(Default)]
-pub enum PadShape { #[default]
-Circle, Rect, Oval, RoundRect }
+pub enum PadShape {
+    #[default]
+    Circle,
+    Rect,
+    Oval,
+    RoundRect,
+    Polygon(crate::pool::PolygonLand),
+    SourceRoundRect(crate::pool::SourceCornerRadius),
+}
 
 #[rustfmt::skip]
 
@@ -24,7 +30,8 @@ pub struct PadExpansionSetup {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum PadAperture {
+pub enum PadAperture<'a> {
+    Polygon(&'a crate::pool::PolygonLand),
     Circle { diameter_nm: i64 },
     Rect { width_nm: i64, height_nm: i64 },
 }
@@ -92,12 +99,50 @@ fn default_roundrect_rratio_ppm() -> u32 {
 }
 
 impl PlacedPad {
-    pub fn aperture(&self) -> PadAperture {
+    /// First copper dimension whose stencil opening exceeds the selected reduction rule.
+    pub fn deficient_paste_dimension(&self, rule: &PadExpansionSetup) -> Option<i64> {
+        if self.paste_layers.is_empty() {
+            return None;
+        }
+        let dimensions = match self.aperture() {
+            PadAperture::Polygon(_) => return None,
+            PadAperture::Circle { diameter_nm } => [diameter_nm; 2],
+            PadAperture::Rect {
+                width_nm,
+                height_nm,
+            } => [width_nm, height_nm],
+        };
+        // PM061 defines the full dimension change as two edge margins plus a
+        // fraction of that copper dimension. Keep the common ppm denominator
+        // through comparison so even a sub-nanometre shortfall is observable.
+        let change = |side: i64, margin: i64, ratio: i32| {
+            i128::from(margin) * 2_000_000 + i128::from(side) * i128::from(ratio)
+        };
+        dimensions.into_iter().find(|side| {
+            let required = change(
+                *side,
+                rule.pad_to_paste_clearance_nm,
+                rule.pad_to_paste_ratio_ppm,
+            );
+            required < 0
+                && change(
+                    *side,
+                    self.solder_paste_margin_nm,
+                    self.solder_paste_margin_ratio_ppm,
+                ) > required
+        })
+    }
+
+    pub fn aperture(&self) -> PadAperture<'_> {
         match self.shape {
+            PadShape::Polygon(ref land) => PadAperture::Polygon(land),
             PadShape::Circle => PadAperture::Circle {
                 diameter_nm: self.diameter,
             },
-            PadShape::Rect | PadShape::Oval | PadShape::RoundRect => PadAperture::Rect {
+            PadShape::Rect
+            | PadShape::Oval
+            | PadShape::RoundRect
+            | PadShape::SourceRoundRect(_) => PadAperture::Rect {
                 width_nm: self.width,
                 height_nm: self.height,
             },

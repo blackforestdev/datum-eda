@@ -323,6 +323,8 @@ pub(crate) fn query_native_project_check(root: &Path) -> Result<CheckReport> {
             RuleType::ViaHole,
             RuleType::ViaAnnularRing,
             RuleType::SilkClearance,
+            RuleType::CourtyardBoundary,
+            RuleType::SourceArtwork,
             RuleType::ProcessAperture,
         ],
     )

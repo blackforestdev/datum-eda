@@ -55,7 +55,10 @@ pub(crate) fn build_forward_annotation_proposal(
             proposal_actions.push(ForwardAnnotationProposalAction::RemoveComponent {
                 package_id,
                 package,
-                materialized: component_materialization_payload(&project, &key),
+                materialized:
+                    eda_engine::substrate::component_pad_source::component_materialization_preimage(
+                        &model, package_id,
+                    )?,
             });
         }
     }
@@ -160,111 +163,4 @@ fn parse_component(
             project.board_path.display()
         )
     })
-}
-
-fn component_materialization_payload(
-    project: &super::LoadedNativeProject,
-    key: &str,
-) -> serde_json::Value {
-    let mut payload = serde_json::Map::new();
-    insert_component_materialization_map(
-        &mut payload,
-        "component_silkscreen",
-        &project.board.component_silkscreen,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_silkscreen_texts",
-        &project.board.component_silkscreen_texts,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_silkscreen_arcs",
-        &project.board.component_silkscreen_arcs,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_silkscreen_circles",
-        &project.board.component_silkscreen_circles,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_silkscreen_polygons",
-        &project.board.component_silkscreen_polygons,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_silkscreen_polylines",
-        &project.board.component_silkscreen_polylines,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_mechanical_lines",
-        &project.board.component_mechanical_lines,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_mechanical_texts",
-        &project.board.component_mechanical_texts,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_mechanical_polygons",
-        &project.board.component_mechanical_polygons,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_mechanical_polylines",
-        &project.board.component_mechanical_polylines,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_mechanical_circles",
-        &project.board.component_mechanical_circles,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_mechanical_arcs",
-        &project.board.component_mechanical_arcs,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_pads",
-        &project.board.component_pads,
-        key,
-    );
-    insert_component_materialization_map(
-        &mut payload,
-        "component_models_3d",
-        &project.board.component_models_3d,
-        key,
-    );
-    serde_json::Value::Object(payload)
-}
-
-fn insert_component_materialization_map<T: serde::Serialize>(
-    payload: &mut serde_json::Map<String, serde_json::Value>,
-    field: &str,
-    map: &BTreeMap<String, Vec<T>>,
-    key: &str,
-) {
-    if let Some(value) = map.get(key) {
-        payload.insert(
-            field.to_string(),
-            serde_json::to_value(value)
-                .expect("component materialization payload serialization must succeed"),
-        );
-    }
 }

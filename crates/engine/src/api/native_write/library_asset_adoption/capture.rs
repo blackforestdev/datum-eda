@@ -17,7 +17,7 @@ struct Builder<'a> {
     changed_at: Option<String>,
     metadata: Option<(Uuid, AssetProvenance)>,
     bases: BTreeMap<Uuid, AssetRevisionRef>,
-    edit: Option<(Uuid, Value)>,
+    edits: BTreeMap<Uuid, Value>,
     built: BTreeMap<Uuid, (AssetRevisionRef, AssetKind)>,
     visiting: BTreeSet<Uuid>,
     content: BTreeMap<String, LibraryContent>,
@@ -94,14 +94,14 @@ fn build_inventory(
         .keys()
         .map(|r| (r.asset_id, r.clone()))
         .collect();
-    let (selected, edit) = match request.change {
+    let (selected, changes) = match request.change {
         CandidateChange::CaptureNative { asset_id } => {
             if bases.contains_key(&asset_id) {
                 return Err(refusal(
                     "native capture cannot overwrite an existing catalog revision",
                 ));
             }
-            (asset_id, None)
+            (asset_id, Vec::new())
         }
         CandidateChange::ReviseProvenance { base } => {
             if request.provenance_override.is_none() {
@@ -112,22 +112,28 @@ fn build_inventory(
             if bases.get(&base.asset_id) != Some(&base) {
                 return Err(refusal("revision edit has a stale or foreign parent"));
             }
-            (base.asset_id, None)
+            (base.asset_id, Vec::new())
         }
-        CandidateChange::Revise { base, payload } => {
-            if bases.get(&base.asset_id) != Some(&base) {
-                return Err(refusal("revision edit has a stale or foreign parent"));
-            }
-            let acquired = &assets[&base];
-            let policy = counter_policy(
-                acquired.revision().kind,
-                acquired.revision().payload_schema_version,
-            )?;
-            acquired.payload().verify_materialization(acquired.payload().value(), policy)
-                .map_err(|_| refusal("value-based editing requires a lossless acquired base; original bytes retained"))?;
-            (base.asset_id, Some((base.asset_id, payload)))
-        }
+        CandidateChange::Revise { base, payload } => (base.asset_id, vec![(base, payload)]),
+        CandidateChange::ReviseGroup { selected, changes } => (selected, changes),
     };
+    let mut edits = BTreeMap::new();
+    for (base, payload) in changes {
+        if bases.get(&base.asset_id) != Some(&base)
+            || edits.insert(base.asset_id, payload).is_some()
+        {
+            return Err(refusal(
+                "revision edit has a duplicate, stale or foreign parent",
+            ));
+        }
+        let acquired = &assets[&base];
+        let policy = counter_policy(
+            acquired.revision().kind,
+            acquired.revision().payload_schema_version,
+        )?;
+        acquired.payload().verify_materialization(acquired.payload().value(), policy)
+            .map_err(|_| refusal("value-based editing requires a lossless acquired base; original bytes retained"))?;
+    }
     let mut builder = Builder {
         context,
         assets,
@@ -137,7 +143,7 @@ fn build_inventory(
             .provenance_override
             .map(|metadata| (selected, metadata)),
         bases,
-        edit,
+        edits,
         built: BTreeMap::new(),
         visiting: BTreeSet::new(),
         content: BTreeMap::new(),
@@ -225,9 +231,9 @@ impl Builder<'_> {
         }
         self.visiting.insert(id);
         let base_ref = self.bases.get(&id).cloned();
-        let edited = self.edit.as_ref().is_some_and(|(edited, _)| *edited == id);
+        let edited = self.edits.contains_key(&id);
         let (mut value, raw_source) = if edited {
-            (self.edit.as_ref().unwrap().1.clone(), None)
+            (self.edits[&id].clone(), None)
         } else if let Some(base) = &base_ref {
             (self.assets[base].payload().value().clone(), None)
         } else {

@@ -5,8 +5,10 @@ use eda_engine::substrate::ZoneFillCopperContext;
 use uuid::Uuid;
 
 pub(crate) fn zone_fill_copper_context(
-    board: &crate::NativeBoardRoot,
+    project: &crate::LoadedNativeProject,
+    model: &eda_engine::substrate::DesignModel,
 ) -> Result<ZoneFillCopperContext> {
+    let board = &project.board;
     let nets = board
         .nets
         .values()
@@ -38,7 +40,21 @@ pub(crate) fn zone_fill_copper_context(
         .cloned()
         .map(|value| serde_json::from_value(value).context("failed to parse board pad"))
         .collect::<Result<Vec<PlacedPad>>>()?;
+    let qualified = crate::project_bound_component_pads(project, Some(model))?;
+    let mut pad_zone_connections = std::collections::BTreeMap::new();
     for (component_key, component_pads) in &board.component_pads {
+        if board.packages.contains_key(component_key) {
+            for pad in component_pads {
+                if let Some(connection) = pad
+                    .source_binding
+                    .as_ref()
+                    .and_then(|b| b.frozen_geometry.zone_connection)
+                {
+                    pad_zone_connections.insert(pad.uuid, connection);
+                }
+            }
+            continue;
+        }
         let package = Uuid::parse_str(component_key).unwrap_or_else(|_| Uuid::nil());
         for pad in component_pads {
             pads.push(PlacedPad {
@@ -50,7 +66,7 @@ pub(crate) fn zone_fill_copper_context(
                 position: Point::new(pad.position.x, pad.position.y),
                 layer: pad.layer,
                 copper_layers: vec![pad.layer],
-                shape: pad.shape.unwrap_or(PadShape::Circle),
+                shape: pad.shape.clone().unwrap_or(PadShape::Circle),
                 diameter: pad.diameter_nm,
                 width: pad.width_nm,
                 height: pad.height_nm,
@@ -65,7 +81,7 @@ pub(crate) fn zone_fill_copper_context(
             });
         }
     }
-    Ok(ZoneFillCopperContext {
+    let mut context = ZoneFillCopperContext {
         pads,
         tracks: board
             .tracks
@@ -86,5 +102,65 @@ pub(crate) fn zone_fill_copper_context(
             .map(|value| serde_json::from_value(value).context("failed to parse board keepout"))
             .collect::<Result<Vec<Keepout>>>()?,
         net_clearance_nm,
+        footprint_polygon_keepouts: Vec::new(),
+        pad_zone_connections,
+    };
+    if board
+        .component_footprint_sources
+        .values()
+        .any(|source| source.get("pour_keepouts").is_some())
+    {
+        let raw = model
+            .materialized_source_shard_value(eda_engine::substrate::SourceShardKind::BoardRoot)?;
+        context.add_footprint_pour_keepouts(
+            eda_engine::substrate::component_pad_source::validated_pour_keepouts(&raw)?,
+        );
+    }
+    for pad in qualified {
+        context
+            .push_qualified_pad(pad)
+            .map_err(anyhow::Error::msg)?;
+    }
+    Ok(context)
+}
+
+pub(crate) fn preview_zone_fill(
+    model: &eda_engine::substrate::DesignModel,
+    zone: &eda_engine::board::Zone,
+    context: &ZoneFillCopperContext,
+) -> Result<eda_engine::substrate::ZoneFill> {
+    use eda_engine::api::native_write::board_routing::zone::{
+        FillRequest, capture_board_basis, preview_fills,
+    };
+    use eda_engine::substrate::{
+        ObjectRevision, ZONE_FILL_SCHEMA_VERSION, ZoneFill, compute_bounded_zone_fill,
+    };
+    if context
+        .footprint_polygon_keepouts
+        .iter()
+        .any(|a| a.layers.contains(&zone.layer))
+    {
+        let request = FillRequest {
+            basis: capture_board_basis(model)?,
+            zone: Some(zone.uuid),
+            net: None,
+        };
+        return preview_fills(model, &request)?
+            .pop()
+            .context("selected zone fill unavailable");
+    }
+    let (state, islands, provenance) = compute_bounded_zone_fill(zone, context);
+    Ok(ZoneFill {
+        schema_version: ZONE_FILL_SCHEMA_VERSION,
+        zone_id: zone.uuid,
+        state,
+        source_zone_revision: model
+            .objects
+            .get(&zone.uuid)
+            .map(|object| object.object_revision)
+            .unwrap_or(ObjectRevision(0)),
+        model_revision: model.model_revision.clone(),
+        islands,
+        provenance: Some(provenance),
     })
 }

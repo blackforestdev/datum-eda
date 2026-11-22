@@ -445,6 +445,10 @@ struct BoardComponentPayload {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 struct BoardPadPayload {
+    #[serde(default)]
+    copper_polygon: Vec<PointNm>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_radius_nm: Option<i64>,
     uuid: String,
     package: String,
     name: String,
@@ -1176,63 +1180,6 @@ fn extract_pad_expansion_setup(board: &Value) -> Result<ScenePadExpansionSetup> 
         pad_to_paste_ratio_ppm: setup.pad_to_paste_ratio_ppm,
         solder_mask_min_width_nm: setup.solder_mask_min_width_nm,
     })
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct EnginePadPayload {
-    uuid: uuid::Uuid,
-    package: uuid::Uuid,
-    name: String,
-    net: Option<uuid::Uuid>,
-    position: EnginePointPayload,
-    layer: i32,
-    #[serde(default)]
-    shape: EnginePadShape,
-    #[serde(default)]
-    diameter: i64,
-    #[serde(default)]
-    width: i64,
-    #[serde(default)]
-    height: i64,
-    #[serde(default = "default_roundrect_rratio_ppm")]
-    roundrect_rratio_ppm: u32,
-    #[serde(default)]
-    copper_layers: Vec<i32>,
-    #[serde(default)]
-    mask_layers: Vec<i32>,
-    #[serde(default)]
-    paste_layers: Vec<i32>,
-    #[serde(default)]
-    solder_mask_margin_nm: i64,
-    #[serde(default)]
-    solder_paste_margin_nm: i64,
-    #[serde(default)]
-    solder_paste_margin_ratio_ppm: i32,
-    #[serde(default)]
-    drill: i64,
-    #[serde(default)]
-    rotation: Option<i32>,
-}
-
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum EnginePadShape {
-    #[default]
-    Circle,
-    Rect,
-    Oval,
-    RoundRect,
-}
-
-impl std::fmt::Display for EnginePadShape {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            EnginePadShape::Circle => write!(f, "circle"),
-            EnginePadShape::Rect => write!(f, "rect"),
-            EnginePadShape::Oval => write!(f, "oval"),
-            EnginePadShape::RoundRect => write!(f, "roundrect"),
-        }
-    }
 }
 
 fn extract_vias(board: &Value) -> Result<Vec<BoardViaPayload>> {
@@ -2664,6 +2611,23 @@ fn component_bounds(
 }
 
 fn pad_bounds(pad: &BoardPadPayload) -> RectNm {
+    if let Some(first) = pad.copper_polygon.first() {
+        return pad.copper_polygon.iter().fold(
+            RectNm {
+                min_x: first.x,
+                min_y: first.y,
+                max_x: first.x,
+                max_y: first.y,
+            },
+            |mut bounds, p| {
+                bounds.min_x = bounds.min_x.min(p.x);
+                bounds.min_y = bounds.min_y.min(p.y);
+                bounds.max_x = bounds.max_x.max(p.x);
+                bounds.max_y = bounds.max_y.max(p.y);
+                bounds
+            },
+        );
+    }
     let half_width = match pad.shape.as_str() {
         "rect" | "oval" | "roundrect" | "round_rect" => (pad.width.max(1)) / 2,
         _ => (pad.diameter.max(1)) / 2,
@@ -3672,6 +3636,8 @@ mod tests {
             vec![],
             ScenePadExpansionSetup::default(),
             vec![BoardPadPayload {
+                source_radius_nm: None,
+                copper_polygon: vec![],
                 uuid: "P1".to_string(),
                 package: "U1".to_string(),
                 name: "1".to_string(),
@@ -3810,6 +3776,8 @@ mod tests {
             locked: false,
         };
         let pad = BoardPadPayload {
+            source_radius_nm: None,
+            copper_polygon: vec![],
             uuid: "P1".to_string(),
             package: "U1".to_string(),
             name: "1".to_string(),
@@ -4215,20 +4183,5 @@ mod tests {
                     && !graphic.graphic_id.contains(":kicad-text-cache:")),
             "DOA2526 should not retain stroke-derived or cache-derived imported text geometry ids"
         );
-    }
-
-    #[test]
-    fn native_round_rect_pad_shape_normalizes_to_renderer_shape_name() {
-        let pad: EnginePadPayload = serde_json::from_value(json!({
-            "uuid": "00000000-0000-0000-0000-000000000001",
-            "package": "00000000-0000-0000-0000-000000000002",
-            "name": "1",
-            "position": { "x": 0, "y": 0 },
-            "layer": 0,
-            "shape": "round_rect"
-        }))
-        .expect("engine pad should decode");
-
-        assert_eq!(pad.shape.to_string(), "roundrect");
     }
 }

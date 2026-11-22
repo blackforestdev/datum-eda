@@ -1,7 +1,162 @@
-use crate::board::{PadAperture, PadShape, PlacedPad, Track, Via, Zone};
+use crate::board::{PadShape, PlacedPad, Track, Via, Zone};
 use crate::ir::geometry::LayerId;
 
-use super::{ExportError, format_coord, format_mm_6};
+use super::{ExportError, format_coord};
+
+use super::mask::{ProcessFlashAperture as Flash, ROUNDRECT_MACRO};
+use std::collections::{BTreeMap, BTreeSet};
+use uuid::Uuid;
+
+/// Integer copper pads verified against the current board and its placement journal.
+#[derive(Debug, Default)]
+pub struct SourceCopperPads(BTreeMap<Uuid, PlacedPad>);
+
+impl SourceCopperPads {
+    pub fn capture(
+        model: &crate::substrate::DesignModel,
+    ) -> Result<Self, crate::error::EngineError> {
+        use crate::{
+            board::query_pad::QueryPadGeometry, error::EngineError::Validation,
+            substrate::SourceShardKind,
+        };
+        let board = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
+        let projection =
+            crate::substrate::component_pad_source::component_pad_projection(model, &board)?;
+        let unadopted: Vec<_> = projection
+            .unadopted_packages
+            .iter()
+            .filter(|id| board["packages"].get(id.to_string()).is_some())
+            .collect();
+        if !unadopted.is_empty() {
+            return Err(Validation(format!(
+                "placed component Pad sources are unadopted (no journaled materialization); copper CAM refuses to emit them at footprint-local coordinates: {unadopted:?}"
+            )));
+        }
+        if !projection.unavailable.is_empty() {
+            return Err(Validation(format!(
+                "placed Pad exact source geometry unavailable: {:?}",
+                projection.unavailable
+            )));
+        }
+        if !projection
+            .query_pads
+            .values()
+            .all(|p| matches!(p, QueryPadGeometry::Integer(_)))
+        {
+            return Err(Validation("source-qualified exact rotated Pads are unsupported by this integer Board/output consumer; no rounded or omitted copper output".into()));
+        }
+        Ok(Self(projection.pads))
+    }
+    pub fn pads(&self) -> &BTreeMap<Uuid, PlacedPad> {
+        &self.0
+    }
+    pub fn into_pads(self) -> impl Iterator<Item = PlacedPad> {
+        self.0.into_values()
+    }
+    pub fn flash(&self, pad: &PlacedPad, layer: LayerId) -> Result<Flash, ExportError> {
+        copper_pad_flash(pad, self.qualifies(pad, layer)?)
+    }
+    pub fn polygon_region(
+        &self,
+        pad: &PlacedPad,
+        layer: LayerId,
+    ) -> Result<Option<crate::ir::geometry::Polygon>, ExportError> {
+        if !matches!(pad.shape, PadShape::Polygon(_)) {
+            return Ok(None);
+        }
+        let error = |reason: String| ExportError::InvalidSourceCopper {
+            source_id: pad.uuid,
+            reason,
+        };
+        if !self.qualifies(pad, layer)? {
+            return Err(error(
+                "polygon land has no verified footprint placement".into(),
+            ));
+        }
+        let region = crate::board::occupied_copper::polygon_pad_boundary(pad)
+            .map_err(|reason| error(format!("invalid polygon copper: {reason:?}")))?;
+        if region.as_ref().is_some_and(|p| !region_in_range(p)) {
+            return Err(error(
+                "polygon vertex outside Gerber FS46 coordinate range".into(),
+            ));
+        }
+        Ok(region)
+    }
+    fn qualifies(&self, pad: &PlacedPad, layer: LayerId) -> Result<bool, ExportError> {
+        let verified = match self.0.get(&pad.uuid) {
+            Some(current) if current != pad => {
+                return Err(ExportError::InvalidSourceCopper {
+                    source_id: pad.uuid,
+                    reason: "pad geometry differs from its authenticated placement".into(),
+                });
+            }
+            Some(_) => {
+                let on_layer = if pad.copper_layers.is_empty() {
+                    pad.layer == layer
+                } else {
+                    pad.copper_layers.contains(&layer)
+                };
+                if !on_layer {
+                    return Err(ExportError::InvalidSourceCopper {
+                        source_id: pad.uuid,
+                        reason: format!("placed pad has no copper on requested layer {layer}"),
+                    });
+                }
+                let limit = super::arc_witness::MAX_COORD_NM;
+                let range = -limit..=limit;
+                if !range.contains(&pad.position.x) || !range.contains(&pad.position.y) {
+                    return Err(ExportError::InvalidSourceCopper {
+                        source_id: pad.uuid,
+                        reason: "placed pad centre is outside the Gerber FS46 coordinate range"
+                            .into(),
+                    });
+                }
+                true
+            }
+            None => false,
+        };
+        Ok(verified)
+    }
+    #[cfg(test)]
+    pub(super) fn test_snapshot(pad: &PlacedPad) -> Self {
+        Self(BTreeMap::from([(pad.uuid, pad.clone())]))
+    }
+}
+
+fn copper_pad_flash(pad: &PlacedPad, source_bound: bool) -> Result<Flash, ExportError> {
+    if matches!(pad.shape, PadShape::Polygon(_))
+        || (matches!(
+            pad.shape,
+            PadShape::RoundRect | PadShape::Oval | PadShape::SourceRoundRect(_)
+        ) && !source_bound)
+    {
+        return Err(ExportError::UnsupportedPadShape {
+            source_id: pad.uuid,
+            shape: pad.shape.clone(),
+        });
+    }
+    if pad.shape != PadShape::Circle && pad.rotation.rem_euclid(90) != 0 {
+        return Err(ExportError::UnsupportedPadRotation {
+            source_id: pad.uuid,
+            rotation: pad.rotation,
+        });
+    }
+    let flash = if pad.shape == PadShape::Rect {
+        Flash::rectangular(pad.width, pad.height, 0, pad.rotation, pad.uuid)
+    } else {
+        Flash::from_pad(pad)
+    };
+    flash.map_err(|error| {
+        if source_bound {
+            ExportError::InvalidSourceCopper {
+                source_id: pad.uuid,
+                reason: error.to_string(),
+            }
+        } else {
+            error
+        }
+    })
+}
 
 pub fn render_rs274x_copper_layer(
     layer_id: LayerId,
@@ -10,33 +165,33 @@ pub fn render_rs274x_copper_layer(
     zones: &[Zone],
     vias: &[Via],
 ) -> Result<String, ExportError> {
-    // Refuse authored shapes before aperture lowering can substitute rectangles.
+    render_source_bound_copper_layer(
+        layer_id,
+        pads,
+        tracks,
+        zones,
+        vias,
+        &SourceCopperPads::default(),
+    )
+}
+
+pub fn render_source_bound_copper_layer(
+    layer_id: LayerId,
+    pads: &[PlacedPad],
+    tracks: &[Track],
+    zones: &[Zone],
+    vias: &[Via],
+    source_bound: &SourceCopperPads,
+) -> Result<String, ExportError> {
+    let mut pad_flashes = Vec::new();
+    let mut regions = BTreeMap::new();
     for pad in pads {
-        if matches!(pad.shape, PadShape::Oval | PadShape::RoundRect) {
-            return Err(ExportError::UnsupportedPadShape {
-                source_id: pad.uuid,
-                shape: pad.shape,
-            });
+        if let Some(region) = source_bound.polygon_region(pad, layer_id)? {
+            regions.insert(pad.uuid, region);
+        } else {
+            pad_flashes.push(source_bound.flash(pad, layer_id)?);
         }
     }
-    // Quarter turns have an exact rectangular aperture representation. Keep
-    // authored dimensions untouched; rotate only the output aperture basis.
-    let mut output_pads = pads.to_vec();
-    for pad in &mut output_pads {
-        if pad.shape == PadShape::Rect {
-            match pad.rotation.rem_euclid(180) {
-                0 => {}
-                90 => std::mem::swap(&mut pad.width, &mut pad.height),
-                _ => {
-                    return Err(ExportError::UnsupportedPadRotation {
-                        source_id: pad.uuid,
-                        rotation: pad.rotation,
-                    });
-                }
-            }
-        }
-    }
-    let pads = output_pads.as_slice();
     // Preflight every arc before publishing any layer bytes. Nonzero output
     // remains forbidden without M1 ratification, even when format-valid.
     for track in tracks.iter().filter(|t| t.midpoint.is_some()) {
@@ -59,62 +214,27 @@ pub fn render_rs274x_copper_layer(
     if vias.iter().any(|via| via.diameter <= 0) {
         return Err(ExportError::InvalidViaDiameter);
     }
-    for pad in pads {
-        match pad.aperture() {
-            PadAperture::Circle { diameter_nm } if diameter_nm <= 0 => {
-                return Err(ExportError::InvalidPadDiameter);
-            }
-            PadAperture::Rect { width_nm, .. } if width_nm <= 0 => {
-                return Err(ExportError::InvalidPadWidth);
-            }
-            PadAperture::Rect { height_nm, .. } if height_nm <= 0 => {
-                return Err(ExportError::InvalidPadHeight);
-            }
-            _ => {}
-        }
-    }
-
-    let mut circle_apertures = tracks
+    let apertures: BTreeSet<_> = tracks
         .iter()
-        .map(|track| track.width)
-        .chain(vias.iter().map(|via| via.diameter))
-        .collect::<Vec<_>>();
-    let mut rect_apertures = Vec::new();
-    for pad in pads {
-        match pad.aperture() {
-            PadAperture::Circle { diameter_nm } => circle_apertures.push(diameter_nm),
-            PadAperture::Rect {
-                width_nm,
-                height_nm,
-            } => rect_apertures.push((width_nm, height_nm)),
-        }
-    }
-    circle_apertures.sort_unstable();
-    circle_apertures.dedup();
-    rect_apertures.sort_unstable();
-    rect_apertures.dedup();
-
+        .map(|t| Flash::Circle(t.width))
+        .chain(vias.iter().map(|v| Flash::Circle(v.diameter)))
+        .chain(pad_flashes)
+        .collect();
     let mut lines = vec![
         format!("G04 datum-eda native copper layer {layer_id}*"),
         String::from("%FSLAX46Y46*%"),
         String::from("%MOMM*%"),
         String::from("%LPD*%"),
     ];
-
-    for (idx, diameter) in circle_apertures.iter().enumerate() {
-        let d_code = 10 + idx;
-        lines.push(format!("%ADD{d_code}C,{}*%", format_mm_6(*diameter)));
+    if apertures.iter().any(|a| matches!(a, Flash::RoundRect(..))) {
+        lines.push(ROUNDRECT_MACRO.to_owned());
     }
-    let rect_base_code = 10 + circle_apertures.len();
-    for (idx, (width_nm, height_nm)) in rect_apertures.iter().enumerate() {
-        let d_code = rect_base_code + idx;
-        lines.push(format!(
-            "%ADD{d_code}R,{}X{}*%",
-            format_mm_6(*width_nm),
-            format_mm_6(*height_nm)
-        ));
+    let mut codes = BTreeMap::new();
+    for (i, aperture) in apertures.into_iter().enumerate() {
+        let code = 10 + i;
+        codes.insert(aperture, code);
+        lines.push(format!("%ADD{code}{}*%", aperture.definition()));
     }
-
     let mut ordered_tracks = tracks.to_vec();
     ordered_tracks.sort_by(|a, b| {
         a.width
@@ -127,10 +247,7 @@ pub fn render_rs274x_copper_layer(
     });
 
     for track in ordered_tracks {
-        let d_code = 10
-            + circle_apertures
-                .binary_search(&track.width)
-                .expect("known width aperture");
+        let d_code = codes[&Flash::Circle(track.width)];
         lines.push(format!("D{d_code}*"));
         lines.push(format!(
             "X{}Y{}D02*",
@@ -186,10 +303,7 @@ pub fn render_rs274x_copper_layer(
     });
 
     for via in ordered_vias {
-        let d_code = 10
-            + circle_apertures
-                .binary_search(&via.diameter)
-                .expect("known via aperture");
+        let d_code = codes[&Flash::Circle(via.diameter)];
         lines.push(format!("D{d_code}*"));
         lines.push(format!(
             "X{}Y{}D03*",
@@ -214,22 +328,12 @@ pub fn render_rs274x_copper_layer(
     });
 
     for pad in ordered_pads {
-        let d_code = match pad.aperture() {
-            PadAperture::Circle { diameter_nm } => {
-                10 + circle_apertures
-                    .binary_search(&diameter_nm)
-                    .expect("known pad aperture")
-            }
-            PadAperture::Rect {
-                width_nm,
-                height_nm,
-            } => {
-                rect_base_code
-                    + rect_apertures
-                        .binary_search(&(width_nm, height_nm))
-                        .expect("known rectangular pad aperture")
-            }
-        };
+        if let Some(region) = regions.get(&pad.uuid) {
+            lines.push(format!("G04 Pad {}*", pad.uuid));
+            append_region(&mut lines, region);
+            continue;
+        }
+        let d_code = codes[&source_bound.flash(&pad, layer_id)?];
         lines.push(format!("D{d_code}*"));
         lines.push(format!(
             "X{}Y{}D03*",
@@ -247,33 +351,44 @@ pub fn render_rs274x_copper_layer(
     });
 
     for zone in ordered_zones {
-        if zone.polygon.vertices.len() < 2 {
-            continue;
-        }
-        let first = zone.polygon.vertices[0];
-        lines.push(String::from("G36*"));
-        lines.push(format!(
-            "X{}Y{}D02*",
-            format_coord(first.x),
-            format_coord(first.y)
-        ));
-        for vertex in zone.polygon.vertices.iter().skip(1) {
-            lines.push(format!(
-                "X{}Y{}D01*",
-                format_coord(vertex.x),
-                format_coord(vertex.y)
-            ));
-        }
-        if zone.polygon.closed {
-            lines.push(format!(
-                "X{}Y{}D01*",
-                format_coord(first.x),
-                format_coord(first.y)
-            ));
-        }
-        lines.push(String::from("G37*"));
+        append_region(&mut lines, &zone.polygon);
     }
 
     lines.push(String::from("M02*"));
     Ok(lines.join("\n") + "\n")
+}
+
+pub(super) fn region_in_range(region: &crate::ir::geometry::Polygon) -> bool {
+    let range = -super::arc_witness::MAX_COORD_NM..=super::arc_witness::MAX_COORD_NM;
+    region
+        .vertices
+        .iter()
+        .all(|v| range.contains(&v.x) && range.contains(&v.y))
+}
+pub(super) fn append_region(lines: &mut Vec<String>, polygon: &crate::ir::geometry::Polygon) {
+    if polygon.vertices.len() < 2 {
+        return;
+    }
+    let first = polygon.vertices[0];
+    lines.push(String::from("G36*"));
+    lines.push(format!(
+        "X{}Y{}D02*",
+        format_coord(first.x),
+        format_coord(first.y)
+    ));
+    for vertex in polygon.vertices.iter().skip(1) {
+        lines.push(format!(
+            "X{}Y{}D01*",
+            format_coord(vertex.x),
+            format_coord(vertex.y)
+        ));
+    }
+    if polygon.closed {
+        lines.push(format!(
+            "X{}Y{}D01*",
+            format_coord(first.x),
+            format_coord(first.y)
+        ));
+    }
+    lines.push(String::from("G37*"));
 }

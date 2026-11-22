@@ -294,6 +294,10 @@ Rules:
 
 ### Library foundation target schema
 
+The `polygon` Padstack aperture preserves a filled pad-local `boundary` and `anchor_diameter_nm`. Its corresponding named undrilled SMD pad retains its own terminal identity and position. Verify the simple boundary and contained circular anchor on acquisition and on decode before physical use. Freeze these records through revisions, placement, reopening and replay. Refuse unsupported source geometry when the occupied union cannot be preserved.
+
+A source-precision Padstack aperture uses `source_round_rect { width_nm, height_nm, corner: { ratio_decimal, copper_radius_nm } }`. Retain the decimal token through materialization, revisions and replay. Decode and validate both dimensions and independently rederive the physical radius under PM061 before use. The bound component carries the same tagged corner and dimensions. An additional ppm field on this aperture is ambiguous and must refuse.
+
 **Bounded local-footprint implementation (`dat-kicad-footprint-library-k0i9`).**
 The current typed Padstack aperture also accepts
 `round_rect { width_nm, height_nm, rratio_ppm }`: positive dimensions and a

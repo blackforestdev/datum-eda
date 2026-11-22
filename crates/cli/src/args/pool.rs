@@ -15,9 +15,16 @@ pub(crate) enum PoolCommands {
         /// Add missing footprint closures from a staged native library to an existing workspace
         #[arg(long, conflicts_with_all = ["resume", "bundled", "footprints", "native_pools", "projects", "actor", "purpose"])]
         add_missing_from: Option<PathBuf>,
-        /// Revise unchanged-source footprint geometry, preserving manually edited definitions
+        /// Restore source geometry in existing footprints and their padstacks from verified source records
         #[arg(long, requires = "add_missing_from")]
         refresh_source_geometry: bool,
+        /// Report missing footprints, exact repair changes and affected users without writing
+        #[arg(
+            long,
+            requires = "add_missing_from",
+            conflicts_with = "refresh_source_geometry"
+        )]
+        preview_source_geometry: bool,
         /// Resume the existing private checkpoint for this destination
         #[arg(long)]
         resume: bool,

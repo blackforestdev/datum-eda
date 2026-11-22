@@ -276,3 +276,35 @@ fn changed_source_under_same_uuid_cannot_be_ignored_as_self() {
         Err(ArcWitnessError::SourceConflict)
     );
 }
+
+#[test]
+fn neutrik_source_arc_certifies_radius_without_rounding_the_manufacturing_center() {
+    use crate::board::nominal_geometry::{CertifiedArc, GeometryError};
+    let expected = R::new(
+        141890870336164807768253598396240833989,
+        63152453539490522847290450,
+    )
+    .unwrap();
+    for y_sign in [-1_i64, 1] {
+        let p = |x, y: i64| Point::new(x, y * y_sign);
+        let a = p(-4729599, 3471189);
+        let b = p(-6150627, 5448932);
+        let c = p(-7570000, 3470000);
+        for (start, end) in [(a, c), (c, a)] {
+            let source = arc(start, b, end, 120000);
+            assert_eq!(
+                CertifiedArc::new(start, b, end).unwrap().radius_squared,
+                expected
+            );
+            let witness = arc_output_witness(&source).unwrap();
+            assert_ne!(witness.disposition(), ArcOutputDisposition::Exact);
+            assert!(render_rs274x_copper_layer(1, &[], &[source], &[], &[]).is_err());
+        }
+    }
+    let irreducible = CertifiedArc::new(
+        Point::new(4250000, -3500000),
+        Point::new(16971103, -11358466),
+        Point::new(26695671, 0),
+    );
+    assert_eq!(irreducible, Err(GeometryError::ArithmeticRange));
+}

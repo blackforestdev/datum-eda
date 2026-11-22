@@ -85,6 +85,9 @@ pub(super) fn world_pad_outline(
     inset_nm: f32,
     reference_projection: &Projection,
 ) -> Vec<PointNm> {
+    if !pad.copper_polygon.is_empty() {
+        return pad.copper_polygon.clone();
+    }
     let (width_nm, height_nm) = match pad.center {
         datum_gui_protocol::PadCenter::Exact { .. } => pad_dimensions_nm(pad),
         datum_gui_protocol::PadCenter::Integer(_) => (

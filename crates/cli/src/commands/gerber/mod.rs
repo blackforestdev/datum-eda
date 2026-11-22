@@ -8,6 +8,7 @@
 #[allow(unused_imports)]
 use super::*;
 
+pub(crate) mod artwork;
 mod inspect;
 mod layers;
 mod mechanical;
@@ -29,8 +30,9 @@ pub(crate) use self::layers::{
     compare_native_project_gerber_soldermask_layer, export_native_project_gerber_copper_layer,
     export_native_project_gerber_outline, export_native_project_gerber_paste_layer,
     export_native_project_gerber_silkscreen_layer, export_native_project_gerber_soldermask_layer,
-    validate_native_project_gerber_copper_layer, validate_native_project_gerber_outline,
-    validate_native_project_gerber_paste_layer, validate_native_project_gerber_silkscreen_layer,
+    preflight_process_set, validate_native_project_gerber_copper_layer,
+    validate_native_project_gerber_outline, validate_native_project_gerber_paste_layer,
+    validate_native_project_gerber_silkscreen_layer,
     validate_native_project_gerber_soldermask_layer,
 };
 pub(crate) use self::mechanical::{
@@ -50,9 +52,9 @@ pub(crate) use self::semantics::{
     classify_via_hole_class, compare_entry_views, gerber_copper_actual_entries,
     gerber_copper_expected_entries, gerber_outline_actual_entries, gerber_outline_expected_entries,
     gerber_silkscreen_expected_entries, gerber_soldermask_actual_entries,
-    gerber_soldermask_expected_entries, parse_rs274x_subset, render_circular_flash_geometry,
-    render_mm_6, render_pad_flash_geometry, render_parsed_flash_geometry, render_region_geometry,
-    render_stroke_geometry, resolve_native_project_soldermask_context,
+    gerber_soldermask_expected_entries, parse_rs274x_subset, render_mm_6,
+    render_parsed_flash_geometry, render_region_geometry, render_stroke_geometry,
+    resolve_native_project_soldermask_context,
 };
 pub(crate) use self::silkscreen::{
     NativeComponentSilkscreenArc, NativeComponentSilkscreenCircle, NativeComponentSilkscreenLine,

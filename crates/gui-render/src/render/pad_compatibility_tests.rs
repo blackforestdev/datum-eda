@@ -18,6 +18,8 @@ fn roundrect_pad_uses_richer_geometry_than_rect_pad() {
     let mut rect_out = Vec::new();
     let mut roundrect_out = Vec::new();
     let rect_pad = datum_gui_protocol::PadPrimitive {
+        copper_polygon: vec![],
+        routing_anchor: None,
         native_process: None,
         object_id: "pad:rect".to_string(),
         object_kind: "pad".to_string(),

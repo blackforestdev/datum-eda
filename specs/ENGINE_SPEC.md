@@ -368,6 +368,10 @@ legacy unbound `component_pads` across the package origin on X, swaps
 side-sensitive pad layer arrays, mirrors pad rotation, and captures a same-kind
 inverse for undo/redo. PM057 bound materializations retain frozen local geometry;
 read-only physical projection applies the placement-side reflection instead.
+On each declared copper layer the manufacturing projection uses the resulting
+physical pose and exact flash aperture. Source-bound cardinal obrounds and
+rounded rectangles retain their corner geometry through inspection and
+comparison. Unbound legacy curved-pad output retains its explicit refusal.
 
 ### 0.9 Zone And ZoneFill Honesty
 
@@ -2587,6 +2591,12 @@ Package/Footprint/Padstack closure and its provenance are committed through the
 same writer and journal. Repeated identities refuse rather than updating saved
 definitions. This source-library path leaves board/project compatibility import
 unchanged.
+
+For a qualified polygon land, carry its exact source vertices through pad rotation, reflection and package rotation once each. Use the occupied terminal contour and conductive layer membership for nominal contact. Propagate unqualified clearance, transform and geometry cases as unresolved.
+
+PM061 also governs source corners finer than whole ppm. The shared resolver validates the declared copper radius and recomputes each enabled resized corner from the exact retained source ratio. Return a source-specific failure if either axis or its corner leaves the qualified domain.
+
+The following records the delivered baseline. The ratified [catalog fidelity amendment](../docs/decisions/PRODUCT_MECHANICS_061_EFFECTIVE_PADSTACK_PROCESS_GEOMETRY.md#catalog-fidelity-amendment-qqq9) extends the contract to source per-edge overrides, exact rounded flashes and physically independent stencil windows. Placement freezes their geometry and face, and CAM must preserve each supported opening or identify the feature preventing output before publication. Delivery evidence for those extensions is tracked separately under qqq9.
 
 Supported native copper includes the exact `round_rect` aperture and frozen
 corner ratio. Source conversion preserves supported cardinal geometry or

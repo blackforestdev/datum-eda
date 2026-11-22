@@ -18,7 +18,13 @@ pub(crate) fn push_pad_primitive_world(
         let outline = if pad.shape_kind == "circle" {
             ellipse_points(center, w, h, pad.rotation_degrees, 64)
         } else {
-            rounded_rect_points(center, w, h, pad.rotation_degrees, 0.0)
+            rounded_rect_points(
+                center,
+                w,
+                h,
+                pad.rotation_degrees,
+                pad_corner_radius_nm(pad, w, h, reference_projection, 0.0),
+            )
         };
         world_primitives::push_convex_polygon_fill(
             out,
@@ -40,7 +46,7 @@ pub(crate) fn push_pad_primitive_world(
     let outer_color = dim_authored_color(outer_color, dimmed);
     // Ellipses use 64 points; rounded rectangles use at most 36. Include
     // floating-point input and nanometre output overlap before construction.
-    if !world_primitives::admit_outline_points(out, 64) {
+    if !world_primitives::admit_outline_points(out, pad.copper_polygon.len().max(64)) {
         return;
     }
     let copper_outline =
@@ -64,5 +70,30 @@ pub(crate) fn push_pad_primitive_world(
             128,
         );
         out.role(crate::presentation_ranges::Role::Material);
+    }
+}
+
+pub(super) fn pad_corner_radius_nm(
+    pad: &datum_gui_protocol::PadPrimitive,
+    width_nm: f32,
+    height_nm: f32,
+    _reference_projection: &Projection,
+    inset_nm: f32,
+) -> f32 {
+    let width_nm = (width_nm - inset_nm * 2.0).max(1.0);
+    let height_nm = (height_nm - inset_nm * 2.0).max(1.0);
+    match pad.shape_kind.as_str() {
+        "circle" => width_nm.min(height_nm) * 0.5,
+        "oval" => width_nm.min(height_nm) * 0.5,
+        "roundrect" | "round_rect" => {
+            let ratio = (pad.roundrect_rratio_ppm as f32 / 1_000_000.0).clamp(0.0, 0.5);
+            let radius = pad
+                .source_radius_nm
+                .map_or(width_nm.min(height_nm) * ratio, |r| {
+                    (r as f32 - inset_nm).max(0.0)
+                });
+            radius.max(1.0)
+        }
+        _ => 0.0,
     }
 }

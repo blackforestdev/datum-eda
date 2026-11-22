@@ -9,14 +9,16 @@ use crate::{
     NativeProjectDrillValidationView, NativeProjectExcellonDrillComparisonView,
     NativeProjectExcellonDrillExportView, NativeProjectExcellonDrillHitDriftView,
     NativeProjectExcellonDrillInspectionView, NativeProjectExcellonDrillToolView,
-    NativeProjectExcellonDrillValidationView, classify_via_hole_class, csv_escape,
-    load_native_project_with_resolved_board, render_mm_6,
+    NativeProjectExcellonDrillValidationView, classify_via_hole_class, csv_escape, render_mm_6,
 };
 use anyhow::{Context, Result, bail};
 use eda_engine::board::{StackupLayer, StackupLayerType, Via};
-use eda_engine::export::render_excellon_drill;
+use eda_engine::export::{DrillHit, render_excellon_hits};
 use eda_engine::ir::geometry::Point;
 use uuid::Uuid;
+#[path = "component_hits.rs"]
+mod component_hits;
+use component_hits::query_native_project_component_drill_hits;
 #[path = "csv.rs"]
 mod command_project_drill_csv;
 #[path = "panel.rs"]
@@ -27,10 +29,10 @@ use command_project_drill_csv::{
     csv_drill_row_from_via, parse_native_project_drill_csv, parse_native_project_drill_csv_rows,
 };
 pub(crate) use command_project_drill_panel::{
-    export_native_project_panel_drill, export_native_project_panel_excellon_drill,
-    render_expected_native_project_panel_drill_csv,
+    export_native_project_panel_drill, render_expected_native_project_panel_drill_csv,
     render_expected_native_project_panel_excellon_drill,
 };
+pub(crate) use command_project_drill_projection::{DeclaredNcFile, declared_nc_files};
 use command_project_drill_projection::{
     render_native_project_excellon_drill_projection,
     render_native_project_excellon_drill_projection_from_hits,
@@ -40,7 +42,7 @@ pub(crate) fn export_native_project_drill(
     root: &Path,
     output_path: &Path,
 ) -> Result<NativeProjectDrillExportView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let vias = sorted_native_project_board_vias(&project)?;
     write_native_project_drill_csv(output_path, &vias)?;
     Ok(NativeProjectDrillExportView {
@@ -56,7 +58,7 @@ pub(crate) fn validate_native_project_drill(
     root: &Path,
     drill_path: &Path,
 ) -> Result<NativeProjectDrillValidationView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let vias = sorted_native_project_board_vias(&project)?;
     let expected = render_native_project_drill_csv(&vias);
     let actual = std::fs::read_to_string(drill_path)
@@ -76,7 +78,7 @@ pub(crate) fn compare_native_project_drill(
     root: &Path,
     drill_path: &Path,
 ) -> Result<NativeProjectDrillComparisonView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let expected = sorted_native_project_board_vias(&project)?
         .into_iter()
         .map(csv_drill_row_from_via)
@@ -202,165 +204,47 @@ pub(crate) fn validate_native_project_excellon_drill(
     })
 }
 
-pub(crate) fn inspect_excellon_drill(
-    drill_path: &Path,
-) -> Result<NativeProjectExcellonDrillInspectionView> {
-    let contents = std::fs::read_to_string(drill_path)
-        .with_context(|| format!("failed to read {}", drill_path.display()))?;
-
-    let mut metric = false;
-    let mut tools = BTreeMap::<String, NativeProjectExcellonDrillToolView>::new();
-    let mut current_tool = None::<String>;
-    let mut hit_count = 0usize;
-
-    for raw_line in contents.lines() {
-        let line = raw_line.trim();
-        if line.is_empty() || line == "M48" || line == "%" || line == "M30" {
-            continue;
-        }
-        if line == "METRIC,TZ" {
-            metric = true;
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix('T') {
-            if let Some((tool_digits, diameter)) = rest.split_once('C') {
-                let tool = format!("T{tool_digits}");
-                tools.insert(
-                    tool.clone(),
-                    NativeProjectExcellonDrillToolView {
-                        tool,
-                        diameter_mm: diameter.to_string(),
-                        hits: 0,
-                    },
-                );
-                continue;
-            }
-            current_tool = Some(format!("T{rest}"));
-            continue;
-        }
-        if line.starts_with('X') {
-            let tool = current_tool.clone().with_context(|| {
-                format!("drill hit without active tool in {}", drill_path.display())
-            })?;
-            let entry = tools.get_mut(&tool).with_context(|| {
-                format!(
-                    "drill hit references unknown tool `{tool}` in {}",
-                    drill_path.display()
-                )
-            })?;
-            entry.hits += 1;
-            hit_count += 1;
-        }
-    }
-
-    Ok(NativeProjectExcellonDrillInspectionView {
-        action: "inspect_excellon_drill".to_string(),
-        drill_path: drill_path.display().to_string(),
-        metric,
-        tool_count: tools.len(),
-        hit_count,
-        tools: tools.into_values().collect(),
-    })
-}
-
-pub(crate) fn compare_native_project_excellon_drill(
-    root: &Path,
-    drill_path: &Path,
-) -> Result<NativeProjectExcellonDrillComparisonView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let drill_hits = query_native_project_drill_hits(&project)?;
-    let expected_tools = build_excellon_tool_views_for_drill_hits(&drill_hits);
-    let actual = inspect_excellon_drill(drill_path)?;
-
-    let expected_by_diameter = expected_tools
-        .iter()
-        .map(|tool| (tool.diameter_mm.clone(), tool.hits))
-        .collect::<BTreeMap<_, _>>();
-    let actual_by_diameter = actual
-        .tools
-        .iter()
-        .map(|tool| (tool.diameter_mm.clone(), tool.hits))
-        .collect::<BTreeMap<_, _>>();
-
-    let matched = expected_by_diameter
-        .iter()
-        .filter_map(|(diameter, expected_hits)| {
-            actual_by_diameter
-                .get(diameter)
-                .filter(|actual_hits| **actual_hits == *expected_hits)
-                .map(|_| diameter.clone())
-        })
-        .collect::<Vec<_>>();
-    let missing = expected_by_diameter
-        .keys()
-        .filter(|diameter| !actual_by_diameter.contains_key(*diameter))
-        .cloned()
-        .collect::<Vec<_>>();
-    let extra = actual_by_diameter
-        .keys()
-        .filter(|diameter| !expected_by_diameter.contains_key(*diameter))
-        .cloned()
-        .collect::<Vec<_>>();
-    let hit_drift = expected_by_diameter
-        .iter()
-        .filter_map(|(diameter, expected_hits)| {
-            actual_by_diameter.get(diameter).and_then(|actual_hits| {
-                if actual_hits == expected_hits {
-                    None
-                } else {
-                    Some(NativeProjectExcellonDrillHitDriftView {
-                        diameter_mm: diameter.clone(),
-                        expected_hits: *expected_hits,
-                        actual_hits: *actual_hits,
-                    })
-                }
-            })
-        })
-        .collect::<Vec<_>>();
-
-    Ok(NativeProjectExcellonDrillComparisonView {
-        action: "compare_excellon_drill".to_string(),
-        project_root: project.root.display().to_string(),
-        board_path: project.board_path.display().to_string(),
-        drill_path: drill_path.display().to_string(),
-        expected_tool_count: expected_tools.len(),
-        actual_tool_count: actual.tools.len(),
-        expected_hit_count: drill_hits.len(),
-        actual_hit_count: actual.hit_count,
-        matched_count: matched.len(),
-        missing_count: missing.len(),
-        extra_count: extra.len(),
-        hit_drift_count: hit_drift.len(),
-        matched,
-        missing,
-        extra,
-        hit_drift,
-    })
-}
+#[path = "nc_inspection.rs"]
+mod nc_inspection;
+pub(crate) use nc_inspection::{
+    compare_native_project_excellon_drill, inspect_excellon_contents, inspect_excellon_drill,
+};
 
 pub(crate) fn report_native_project_drill_hole_classes(
     root: &Path,
 ) -> Result<NativeProjectDrillHoleClassReportView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let drill_hits = query_native_project_drill_hits(&project)?;
+    let (project, model) = crate::commands::gerber::artwork::load_output_board_and_model(root)?;
+    let drill_hits = query_native_project_drill_hits(&project, &model)?;
     let copper_layers = native_project_copper_layers(&project)?;
-    let top_copper = copper_layers.iter().min().copied();
-    let bottom_copper = copper_layers.iter().max().copied();
+    let top_copper = copper_layers.first().copied();
+    let bottom_copper = copper_layers.last().copied();
 
-    let mut grouped = BTreeMap::<(String, i32, i32), Vec<NativeDrillHit>>::new();
+    let mut grouped = BTreeMap::<(String, i32, i32, Option<bool>), Vec<NativeDrillHit>>::new();
     for hit in drill_hits.iter().cloned() {
-        let start = hit.from_layer.min(hit.to_layer);
-        let end = hit.from_layer.max(hit.to_layer);
+        let ends = |layer| {
+            copper_layers
+                .iter()
+                .position(|id| *id == layer)
+                .with_context(|| {
+                    format!("drill {} references missing copper layer {layer}", hit.uuid)
+                })
+        };
+        let (a, b) = (ends(hit.from_layer)?, ends(hit.to_layer)?);
+        let (start, end) = (copper_layers[a.min(b)], copper_layers[a.max(b)]);
         let class = classify_via_hole_class(start, end, top_copper, bottom_copper);
-        grouped.entry((class, start, end)).or_default().push(hit);
+        grouped
+            .entry((class, start, end, hit.plated))
+            .or_default()
+            .push(hit);
     }
 
     let classes = grouped
         .into_iter()
-        .map(|((class, from_layer, to_layer), hits)| {
+        .map(|((class, from_layer, to_layer, plated), hits)| {
             let (via_count, component_pad_count) = drill_hit_counts(&hits);
             let tools = build_excellon_tool_views_for_drill_hits(&hits);
             NativeProjectDrillHoleClassBucketView {
+                plated,
                 class,
                 from_layer,
                 to_layer,
@@ -396,14 +280,16 @@ pub(crate) fn report_native_project_drill_hole_classes(
 enum NativeDrillHitKind {
     Via,
     ComponentPad,
+    MountingHole,
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct NativeDrillHit {
     kind: NativeDrillHitKind,
     uuid: Uuid,
-    net: Option<Uuid>,
+    plated: Option<bool>,
     position: Point,
+    slot_end: Option<Point>,
     drill_nm: i64,
     from_layer: i32,
     to_layer: i32,
@@ -411,20 +297,23 @@ pub(super) struct NativeDrillHit {
 
 pub(super) fn query_native_project_drill_hits(
     project: &LoadedNativeProject,
+    model: &eda_engine::substrate::DesignModel,
 ) -> Result<Vec<NativeDrillHit>> {
     let mut hits = sorted_native_project_board_vias(project)?
         .into_iter()
         .map(|via| NativeDrillHit {
             kind: NativeDrillHitKind::Via,
             uuid: via.uuid,
-            net: Some(via.net),
+            plated: Some(true),
             position: via.position,
+            slot_end: None,
             drill_nm: via.drill,
             from_layer: via.from_layer,
             to_layer: via.to_layer,
         })
         .collect::<Vec<_>>();
-    hits.extend(query_native_project_component_drill_hits(project)?);
+    hits.extend(query_native_project_component_drill_hits(project, model)?);
+    hits.extend(component_hits::mounting_hole_hits(project)?);
     hits.sort_by(|a, b| {
         a.drill_nm
             .cmp(&b.drill_nm)
@@ -434,43 +323,6 @@ pub(super) fn query_native_project_drill_hits(
             .then_with(|| a.to_layer.cmp(&b.to_layer))
             .then_with(|| a.uuid.cmp(&b.uuid))
     });
-    Ok(hits)
-}
-
-fn query_native_project_component_drill_hits(
-    project: &LoadedNativeProject,
-) -> Result<Vec<NativeDrillHit>> {
-    let mut copper_layers = native_project_copper_layers(project)?;
-    copper_layers.sort_unstable();
-    let Some((top_copper, bottom_copper)) = copper_layers
-        .first()
-        .copied()
-        .zip(copper_layers.last().copied())
-    else {
-        return Ok(Vec::new());
-    };
-    let mut hits = Vec::new();
-    for component_pads in project.board.component_pads.values() {
-        for pad in component_pads {
-            let Some(drill_nm) = pad.drill_nm else {
-                continue;
-            };
-            if drill_nm > 0 {
-                hits.push(NativeDrillHit {
-                    kind: NativeDrillHitKind::ComponentPad,
-                    uuid: pad.uuid,
-                    net: None,
-                    position: Point {
-                        x: pad.position.x,
-                        y: pad.position.y,
-                    },
-                    drill_nm,
-                    from_layer: top_copper,
-                    to_layer: bottom_copper,
-                });
-            }
-        }
-    }
     Ok(hits)
 }
 
@@ -493,7 +345,7 @@ fn native_project_copper_layers(project: &LoadedNativeProject) -> Result<Vec<i32
 }
 
 pub(crate) fn render_expected_native_project_drill_csv(root: &Path) -> Result<String> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let vias = sorted_native_project_board_vias(&project)?;
     Ok(render_native_project_drill_csv(&vias))
 }
@@ -605,24 +457,13 @@ fn build_excellon_tool_views_for_drill_hits(
 fn render_excellon_for_drill_hits(
     hits: &[NativeDrillHit],
 ) -> Result<String, eda_engine::export::ExportError> {
-    let vias = hits
-        .iter()
-        .map(|hit| Via {
-            uuid: hit.uuid,
-            net: hit.net.unwrap_or_else(Uuid::nil),
-            position: hit.position,
-            drill: hit.drill_nm,
-            diameter: hit.drill_nm,
-            from_layer: hit.from_layer,
-            to_layer: hit.to_layer,
-        })
-        .collect::<Vec<_>>();
-    render_excellon_drill(&vias)
+    render_excellon_hits(hits.iter().map(|hit| DrillHit {
+        id: hit.uuid,
+        position: hit.position,
+        slot_end: hit.slot_end,
+        diameter: hit.drill_nm,
+    }))
 }
-
-// Phase 5: exec-layer dissolution — variant run() impls (the former
-// command_exec destructure-and-forward glue, now inherent methods on the
-// clap args structs).
 
 impl ExportDrillArgs {
     pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {

@@ -601,3 +601,34 @@ fn project_compare_gerber_copper_layer_matches_equivalent_reordered_geometry() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn identical_pad_and_via_flashes_each_consume_one_expected_occurrence() {
+    use crate::commands::{
+        ParsedGerber, ParsedGerberAperture, ParsedGerberGeometry, compare_entry_views,
+        gerber_copper_actual_entries,
+    };
+    let position = eda_engine::ir::geometry::Point {
+        x: 250_000,
+        y: 500_000,
+    };
+    let signature = String::from("shape=circle diameter_mm=0.750000 at=(250000, 500000)");
+    let flash = ParsedGerberGeometry::Flash {
+        aperture: ParsedGerberAperture::Circle {
+            diameter_nm: 750_000,
+        },
+        position,
+    };
+    let expected = std::collections::BTreeMap::from([
+        (("pad".to_owned(), signature.clone()), 1),
+        (("via".to_owned(), signature), 1),
+    ]);
+    for (count, totals) in [(1, (1, 1, 0)), (2, (2, 0, 0)), (3, (2, 0, 1))] {
+        let parsed = ParsedGerber {
+            geometries: vec![flash.clone(); count],
+        };
+        let actual = gerber_copper_actual_entries(&parsed, &expected);
+        let (matched, missing, extra, _, _, _) = compare_entry_views(expected.clone(), actual);
+        assert_eq!((matched, missing, extra), totals);
+    }
+}

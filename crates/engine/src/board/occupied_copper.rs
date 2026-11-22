@@ -72,7 +72,24 @@ pub fn validate_track(track: &Track) -> Result<()> {
     Ok(())
 }
 
+/// Authoritative boundary for a placed undrilled polygon terminal.
+pub fn polygon_pad_boundary(pad: &PlacedPad) -> Result<Option<Polygon>> {
+    let PadShape::Polygon(land) = &pad.shape else {
+        return Ok(None);
+    };
+    if pad.drill != 0 {
+        return Err(GeometryError::UnsupportedPadGeometry);
+    }
+    Ok(Some(land.oriented_boundary(
+        pad.position,
+        pad.rotation,
+        false,
+    )?))
+}
 pub fn validate_pad(pad: &PlacedPad) -> Result<()> {
+    if polygon_pad_boundary(pad)?.is_some() {
+        return Ok(());
+    }
     pad_bounds(pad)?;
     Ok(())
 }
@@ -110,6 +127,9 @@ fn box_contains_point(shape: RoundedBox, p: Point) -> Result<bool> {
     )
 }
 pub fn pad_contains_point(pad: &PlacedPad, p: Point) -> Result<bool> {
+    if let Some(polygon) = polygon_pad_boundary(pad)? {
+        return polygon_contains_point(&polygon, p);
+    }
     if pad.shape != PadShape::Circle && pad.rotation.rem_euclid(90) == 45 {
         return eighth_turn::contains(pad, p);
     }
@@ -218,8 +238,13 @@ impl RoundedBox {
             return Err(GeometryError::UnsupportedPadGeometry);
         }
         let radius = match pad.shape {
+            PadShape::Polygon(_) => return Err(GeometryError::UnsupportedPadGeometry),
             PadShape::Circle | PadShape::Oval => R::new(i128::from(w.min(h)), 2)?,
             PadShape::Rect => zero(),
+            PadShape::SourceRoundRect(ref corner) => {
+                corner.validate(w, h)?;
+                R::integer(corner.copper_radius_nm.into())
+            }
             PadShape::RoundRect => {
                 if pad.roundrect_rratio_ppm > 500_000 {
                     return Err(GeometryError::UnsupportedPadGeometry);
@@ -277,12 +302,11 @@ impl RoundedBox {
 fn within_hole_vertices(
     vertices: &[P],
     radius: R,
-    center: P,
-    hole: R,
+    shape: RoundedBox,
     extra: R,
     boundary: DistanceBoundary,
 ) -> Result<bool> {
-    let limit = hole.checked_sub(extra)?.checked_sub(radius)?;
+    let limit = shape.hole.checked_sub(extra)?.checked_sub(radius)?;
     if limit.numerator <= 0 {
         return Ok(false);
     }
@@ -294,7 +318,7 @@ fn within_hole_vertices(
         DistanceBoundary::Inclusive
     };
     for v in vertices {
-        if !required.accepts(norm(sub(*v, center)?)?.compare(limit.square()?)?) {
+        if !required.accepts(norm(sub(*v, shape.center)?)?.compare(limit.square()?)?) {
             return Ok(false);
         }
     }
@@ -366,6 +390,9 @@ pub fn track_pad_within(
     extra: i64,
     boundary: DistanceBoundary,
 ) -> Result<bool> {
+    if let Some(polygon) = polygon_pad_boundary(pad)? {
+        return track_polygon_within(track, &polygon, extra, boundary);
+    }
     if pad.shape != PadShape::Circle && pad.rotation.rem_euclid(90) == 45 {
         return eighth_turn::track(pad, track, extra, boundary);
     }
@@ -418,8 +445,8 @@ fn boxes_within(
         return Ok(false);
     }
     Ok(
-        !within_hole_vertices(&a.vertices(), a.radius, b.center, b.hole, extra, boundary)?
-            && !within_hole_vertices(&b.vertices(), b.radius, a.center, a.hole, extra, boundary)?,
+        !within_hole_vertices(&a.vertices(), a.radius, b, extra, boundary)?
+            && !within_hole_vertices(&b.vertices(), b.radius, a, extra, boundary)?,
     )
 }
 pub fn pads_within(
@@ -428,6 +455,12 @@ pub fn pads_within(
     extra: i64,
     boundary: DistanceBoundary,
 ) -> Result<bool> {
+    if let Some(polygon) = polygon_pad_boundary(a)? {
+        return pad_polygon_within(b, &polygon, extra, boundary);
+    }
+    if let Some(polygon) = polygon_pad_boundary(b)? {
+        return pad_polygon_within(a, &polygon, extra, boundary);
+    }
     certify_pads(a, b, |a, b| boxes_within(a, b, extra, boundary))
 }
 pub fn pad_via_within(
@@ -436,6 +469,9 @@ pub fn pad_via_within(
     extra: i64,
     boundary: DistanceBoundary,
 ) -> Result<bool> {
+    if let Some(polygon) = polygon_pad_boundary(a)? {
+        return via_polygon_within(b, &polygon, extra, boundary);
+    }
     let via = RoundedBox::via(b)?;
     certify_pad(a, |pad| boxes_within(pad, via, extra, boundary))
 }
@@ -616,41 +652,10 @@ fn polygon_vertices_box(
             }
         }
     }
-    Ok(contact
-        && !within_hole_vertices(vertices, zero(), shape.center, shape.hole, extra, boundary)?)
+    Ok(contact && !within_hole_vertices(vertices, zero(), shape, extra, boundary)?)
 }
-pub fn pad_polygon_within(
-    pad: &PlacedPad,
-    polygon: &Polygon,
-    extra: i64,
-    boundary: DistanceBoundary,
-) -> Result<bool> {
-    certify_pad(pad, |shape| polygon_box(polygon, shape, extra, boundary))
-}
-pub fn via_polygon_within(
-    via: &Via,
-    polygon: &Polygon,
-    extra: i64,
-    boundary: DistanceBoundary,
-) -> Result<bool> {
-    polygon_box(polygon, RoundedBox::via(via)?, extra, boundary)
-}
-pub fn polygons_within(
-    a: &Polygon,
-    b: &Polygon,
-    extra: i64,
-    boundary: DistanceBoundary,
-) -> Result<bool> {
-    if extra < 0 {
-        return Err(GeometryError::InvalidWidth);
-    }
-    if extra == 0 && boundary == DistanceBoundary::Strict {
-        return Err(GeometryError::UnresolvedPredicate);
-    }
-    let a = polygon_vertices(a)?;
-    let b = polygon_vertices(b)?;
-    vertices_within(&a, &b, extra, boundary)
-}
+mod polygon_contacts;
+pub use polygon_contacts::{pad_polygon_within, polygons_within, via_polygon_within};
 fn vertices_within(a: &[P], b: &[P], extra: i64, boundary: DistanceBoundary) -> Result<bool> {
     if extra < 0 {
         return Err(GeometryError::InvalidWidth);

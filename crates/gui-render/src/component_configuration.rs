@@ -130,7 +130,7 @@ pub(super) fn form(p: &mut Painter<'_>) {
         .and_then(|a| a.footprint.as_ref())
     {
         p.line("Footprint process details");
-        for message in footprint::summary(physical) {
+        for message in footprint::summary(physical, &p.state.library, configuration.selected_pad) {
             p.line(&message);
         }
     }

@@ -129,9 +129,15 @@ pub fn run_with_current_zone_fills_and_waivers(
         waivers,
         clearance,
         connectivity,
-        super::native_process::checks(model, selected_rules),
-        (selected_rules.is_empty() || selected_rules.contains(&RuleType::TrackWidth))
-            .then(|| super::checks::run_native_track_width_checks(board, model)),
+        super::NativeChecks {
+            process: super::native_process::checks(model, selected_rules),
+            width: (selected_rules.is_empty() || selected_rules.contains(&RuleType::TrackWidth))
+                .then(|| super::checks::run_native_track_width_checks(board, model)),
+            courtyard: (selected_rules.is_empty()
+                || selected_rules.contains(&RuleType::CourtyardBoundary)
+                || selected_rules.contains(&RuleType::SourceArtwork))
+            .then(|| super::source_courtyard::checks(model, board.uuid)),
+        },
     )
 }
 fn same<T: PartialEq>(a: &BTreeMap<Uuid, T>, b: &std::collections::HashMap<Uuid, T>) -> bool {

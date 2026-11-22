@@ -9,9 +9,8 @@ use eda_engine::api::native_write::ids::derive_object_id;
 use eda_engine::api::native_write::{PreparedWrite, WriteProvenance};
 use eda_engine::board::{Net, NetClass, PlacedPad, Track, Via, Zone};
 use eda_engine::substrate::{
-    DesignModel, ProjectResolver, ProposalCreateRequest, ProposalSource, ZONE_FILL_SCHEMA_VERSION,
-    ZoneFill, ZoneFillState, compute_bounded_zone_fill, create_draft_proposal_from_batch,
-    validate_proposal_apply,
+    DesignModel, ProjectResolver, ProposalCreateRequest, ProposalSource, ZoneFillState,
+    create_draft_proposal_from_batch, validate_proposal_apply,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -61,7 +60,7 @@ pub(crate) struct NativeProjectStandardsRepairProposalReportView {
 }
 
 #[derive(Debug, Clone)]
-struct PadRepair {
+struct RepairFindings {
     finding_fingerprints: BTreeSet<String>,
     codes: BTreeSet<String>,
 }
@@ -83,12 +82,6 @@ struct ViaRepair {
     net_class_id: Uuid,
 }
 
-#[derive(Debug, Clone)]
-struct ZoneFillRepair {
-    finding_fingerprints: BTreeSet<String>,
-    codes: BTreeSet<String>,
-}
-
 #[derive(Debug, Clone, Default)]
 struct DimensionGeometryRepairs {
     tracks: BTreeMap<Uuid, TrackRepair>,
@@ -107,8 +100,7 @@ pub(crate) fn generate_native_project_standards_repair_proposals(
         .pad_expansion_setup
         .pad_to_mask_clearance_nm
         .max(0);
-    let required_paste_reduction =
-        (-project.board.pad_expansion_setup.pad_to_paste_clearance_nm).max(0);
+    let paste_rule = &project.board.pad_expansion_setup;
 
     let mut views = Vec::new();
     for (pad_id, repair) in repairs {
@@ -118,6 +110,23 @@ pub(crate) fn generate_native_project_standards_repair_proposals(
         let mut pad: PlacedPad =
             serde_json::from_value(pad_value).context("failed to parse repair target pad")?;
         let mut changed = false;
+        if repair
+            .codes
+            .iter()
+            .any(|code| code == "pad_process_aperture_inconsistent_with_peer_footprint")
+        {
+            changed |= apply_unique_peer_process_aperture_policy(&project, &mut pad)?;
+            // A proposal linked to the peer finding must keep that peer's
+            // geometry and also satisfy the project's selected requirements.
+            if !changed
+                || (!pad.mask_layers.is_empty()
+                    && required_mask_expansion > 0
+                    && pad.solder_mask_margin_nm < required_mask_expansion)
+                || pad.deficient_paste_dimension(paste_rule).is_some()
+            {
+                continue;
+            }
+        }
         if repair
             .codes
             .iter()
@@ -132,18 +141,11 @@ pub(crate) fn generate_native_project_standards_repair_proposals(
             .codes
             .iter()
             .any(|code| code.starts_with("pad_paste_"))
-            && required_paste_reduction > 0
-            && pad.solder_paste_margin_nm > -required_paste_reduction
+            && pad.deficient_paste_dimension(paste_rule).is_some()
         {
-            pad.solder_paste_margin_nm = -required_paste_reduction;
+            pad.solder_paste_margin_nm = paste_rule.pad_to_paste_clearance_nm;
+            pad.solder_paste_margin_ratio_ppm = paste_rule.pad_to_paste_ratio_ppm;
             changed = true;
-        }
-        if repair
-            .codes
-            .iter()
-            .any(|code| code == "pad_process_aperture_inconsistent_with_peer_footprint")
-        {
-            changed |= apply_unique_peer_process_aperture_policy(&project, &mut pad)?;
         }
         if !changed {
             continue;
@@ -295,7 +297,7 @@ pub(crate) fn generate_native_project_standards_repair_proposals(
     append_silk_clearance_repair_proposals(root, &mut model, &project, &check_run, &mut views)?;
 
     let zone_fill_repairs = collect_zone_fill_repairs(&check_run)?;
-    let fill_context = zone_fill_copper_context(&project.board)?;
+    let mut fill_context = None;
     for (zone_id, repair) in zone_fill_repairs {
         if model
             .zone_fills
@@ -312,24 +314,14 @@ pub(crate) fn generate_native_project_standards_repair_proposals(
         if zone.thermal_relief || zone.thermal_gap != 0 || zone.thermal_spoke_width != 0 {
             continue;
         }
-        let source_zone_revision = model
-            .objects
-            .get(&zone.uuid)
-            .map(|object| object.object_revision)
-            .unwrap_or(eda_engine::substrate::ObjectRevision(0));
-        let (state, islands, provenance) = compute_bounded_zone_fill(&zone, &fill_context);
-        if state != ZoneFillState::Filled {
+        let context = match &fill_context {
+            Some(context) => context,
+            None => fill_context.insert(zone_fill_copper_context(&project, &model)?),
+        };
+        let fill = crate::preview_zone_fill(&model, &zone, context)?;
+        if fill.state != ZoneFillState::Filled {
             continue;
         }
-        let fill = ZoneFill {
-            schema_version: ZONE_FILL_SCHEMA_VERSION,
-            zone_id: zone.uuid,
-            state,
-            source_zone_revision,
-            model_revision: model.model_revision.clone(),
-            islands,
-            provenance: Some(provenance),
-        };
 
         let finding_fingerprints = repair.finding_fingerprints.into_iter().collect::<Vec<_>>();
         let codes = repair.codes.into_iter().collect::<Vec<_>>();
@@ -507,8 +499,8 @@ fn standards_repair_readiness(
 
 fn collect_process_aperture_repairs(
     check_run: &super::NativeProjectCheckRunView,
-) -> Result<BTreeMap<Uuid, PadRepair>> {
-    let mut repairs = BTreeMap::<Uuid, PadRepair>::new();
+) -> Result<BTreeMap<Uuid, RepairFindings>> {
+    let mut repairs = BTreeMap::<Uuid, RepairFindings>::new();
     for finding in &check_run.findings {
         if finding.source != "drc" || !is_process_aperture_repair_code(&finding.code) {
             continue;
@@ -523,7 +515,7 @@ fn collect_process_aperture_repairs(
         else {
             continue;
         };
-        let entry = repairs.entry(pad_id).or_insert_with(|| PadRepair {
+        let entry = repairs.entry(pad_id).or_insert_with(|| RepairFindings {
             finding_fingerprints: BTreeSet::new(),
             codes: BTreeSet::new(),
         });
@@ -549,8 +541,8 @@ fn is_process_aperture_repair_code(code: &str) -> bool {
 
 fn collect_zone_fill_repairs(
     check_run: &super::NativeProjectCheckRunView,
-) -> Result<BTreeMap<Uuid, ZoneFillRepair>> {
-    let mut repairs = BTreeMap::<Uuid, ZoneFillRepair>::new();
+) -> Result<BTreeMap<Uuid, RepairFindings>> {
+    let mut repairs = BTreeMap::<Uuid, RepairFindings>::new();
     for finding in &check_run.findings {
         if finding.source != "zone_fill" || !is_zone_fill_repair_code(&finding.code) {
             continue;
@@ -563,7 +555,7 @@ fn collect_zone_fill_repairs(
         else {
             continue;
         };
-        let entry = repairs.entry(zone_id).or_insert_with(|| ZoneFillRepair {
+        let entry = repairs.entry(zone_id).or_insert_with(|| RepairFindings {
             finding_fingerprints: BTreeSet::new(),
             codes: BTreeSet::new(),
         });

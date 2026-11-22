@@ -51,7 +51,7 @@ fn export_pad_project(root: &Path, out: &Path) -> anyhow::Result<String> {
 fn assert_shape_refused_without_publication(shape: PadShape) {
     for rotation in [0, 90, 37, -90, 450] {
         for ratio in [0, 1, 250_000, 500_000] {
-            let (root, id) = pad_project(shape, rotation, ratio);
+            let (root, id) = pad_project(shape.clone(), rotation, ratio);
             let board = root.join("board/board.json");
             let authored = std::fs::read(&board).unwrap();
             let out = root.join("front.gbr");

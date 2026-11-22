@@ -8,63 +8,14 @@ use std::{
     path::Path,
 };
 mod component_binding;
+mod native;
 mod target;
-pub(crate) fn validate_native(board: &Value) -> Result<(), EngineError> {
-    let mut ids = BTreeSet::new();
-    if let Some(map) = board.get("component_pads").and_then(Value::as_object) {
-        for (key, values) in map {
-            let Some(array) = values.as_array() else {
-                continue;
-            };
-            for value in array
-                .iter()
-                .filter(|v| v.get("source_binding").is_some_and(|v| !v.is_null()))
-            {
-                if board["schema_version"].as_u64() != Some(4) {
-                    return Err(invalid("placed-Pad bindings require explicit profile 4"));
-                }
-                let pad: ComponentPadSource = serde_json::from_value(value.clone())?;
-                pad.validate_frozen()?;
-                let binding = pad.source_binding.as_ref().unwrap();
-                if let Some(snapshot) = &binding.process_snapshot {
-                    super::process::validate_dependency_layers(board, snapshot, &pad)?;
-                }
-                if binding.package_id.to_string() != *key
-                    || board["uuid"] != serde_json::json!(binding.board_id)
-                    || !ids.insert(pad.uuid)
-                    || serde_json::to_value(&pad)? != *value
-                {
-                    return Err(invalid(
-                        "noncanonical, duplicate or foreign frozen Pad source",
-                    ));
-                }
-            }
-        }
-    }
-    for id in ids {
-        for name in [
-            "packages",
-            "pads",
-            "tracks",
-            "vias",
-            "zones",
-            "graphics",
-            "nets",
-            "net_classes",
-        ] {
-            if board
-                .get(name)
-                .and_then(|v| v.get(id.to_string()))
-                .is_some()
-            {
-                return Err(invalid("placed Pad source namespace collision"));
-            }
-        }
-    }
-    Ok(())
-}
+pub(crate) use native::validate_native;
+pub use native::validated_pour_keepouts;
 fn has_bindings(value: &Value) -> bool {
-    if value.get("pad_source_transition").is_some() {
+    if value.get("pad_source_transition").is_some()
+        || value.get("component_footprint_sources").is_some()
+    {
         return true;
     }
     value
@@ -243,18 +194,40 @@ fn require_taxon(
     }
     Ok(())
 }
-fn validate_preimage(board: &Value, package_id: Uuid, previous: &Value) -> Result<(), EngineError> {
+pub(crate) fn stored_materialization(
+    board: &Value,
+    package_id: Uuid,
+) -> Result<serde_json::Map<String, Value>, EngineError> {
+    let key = package_id.to_string();
     let mut actual = serde_json::Map::new();
     for (name, map) in board
         .as_object()
         .ok_or_else(|| invalid("invalid BoardRoot"))?
     {
         if name.starts_with("component_")
-            && let Some(value) = map.get(package_id.to_string())
+            && let Some(value) = map.get(&key)
         {
             actual.insert(name.clone(), value.clone());
         }
     }
+    Ok(actual)
+}
+
+/// Capture every stored placement field from the same board revision used by
+/// the edit. Typed display projections may omit dependency records or optional fields.
+pub fn component_materialization_preimage(
+    model: &DesignModel,
+    package_id: Uuid,
+) -> Result<Value, EngineError> {
+    let board = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
+    if board["packages"].get(package_id.to_string()).is_none() {
+        return Err(invalid(format!("unknown board package {package_id}")));
+    }
+    Ok(Value::Object(stored_materialization(&board, package_id)?))
+}
+
+fn validate_preimage(board: &Value, package_id: Uuid, previous: &Value) -> Result<(), EngineError> {
+    let actual = stored_materialization(board, package_id)?;
     let mut supplied = previous
         .as_object()
         .cloned()
@@ -280,6 +253,7 @@ fn validate_materialization(
         validate_preimage(board, package_id, previous)?;
     }
     let known = [
+        "component_footprint_sources",
         "component_silkscreen",
         "component_silkscreen_texts",
         "component_silkscreen_arcs",
@@ -301,6 +275,14 @@ fn validate_materialization(
         .is_none_or(|m| m.keys().any(|key| !known.contains(&key.as_str())))
     {
         return Err(invalid("unsupported materialization payload field"));
+    }
+    if kind == TransactionKind::Normal
+        && next.get("component_footprint_sources").is_some()
+        && next.get("pad_source_transition").is_none()
+    {
+        return Err(invalid(
+            "footprint drawings require a source-bound placement",
+        ));
     }
     let old: Vec<ComponentPadSource> = previous
         .and_then(|v| v.get("component_pads"))
@@ -384,6 +366,18 @@ fn validate_materialization(
                 || padstack.drill_nm != frozen.drill_nm
                 || padstack.layer_span != frozen.layer_span
                 || padstack.plated != frozen.plated
+                || padstack
+                    .thermal
+                    .as_ref()
+                    .and_then(|t| t.bridge_angle_microdegrees)
+                    != frozen.thermal_bridge_angle_microdegrees
+                || padstack.routing_anchor_offset_nm != frozen.routing_anchor_offset_nm
+                || padstack.mask_geometry != frozen.mask_geometry
+                || padstack.process_faces != frozen.process_faces
+                || padstack.zone_connection != frozen.zone_connection
+                || padstack.pad_function != frozen.pad_function
+                || frozen.has_footprint_features
+                    != crate::pool::Footprint::source_has_placement_features(&library)
             {
                 return Err(invalid(
                     "frozen geometry differs from pinned authoritative library source",
@@ -494,6 +488,29 @@ fn validate_materialization(
         && owner["package"] != serde_json::json!(transition.target_package.object_id)
     {
         return Err(invalid("target land pattern belongs to another package"));
+    }
+    let expected_drawings = transition.placement_feature_source(&owner);
+    if next.get("component_footprint_sources") != expected_drawings {
+        return Err(invalid(
+            "placed footprint drawings differ from the selected source",
+        ));
+    }
+    if let Some(drawings) = expected_drawings {
+        let footprint = serde_json::from_value::<crate::pool::Footprint>(drawings.clone())?;
+        let placement = serde_json::from_value(board["packages"][package_id.to_string()].clone())?;
+        let stackup = serde_json::from_value(board["stackup"].clone())?;
+        crate::pool::placed_footprint_drawings(&footprint.drawings, &placement, &stackup)?;
+        for area in &footprint.pour_keepouts {
+            area.placed(&placement, &stackup)?;
+        }
+    }
+    if owner.get("mask_openings").is_some()
+        || owner.get("stencil_windows").is_some()
+        || owner.get("mounting_holes").is_some()
+    {
+        let footprint = serde_json::from_value(owner.clone())?;
+        let placement = serde_json::from_value(board["packages"][package_id.to_string()].clone())?;
+        super::process::validate_stencil_placement(&footprint, &placement, board)?;
     }
     let expected: BTreeSet<Uuid> = owner["pads"]
         .as_object()

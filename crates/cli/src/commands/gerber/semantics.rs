@@ -21,6 +21,7 @@ pub(crate) fn classify_via_hole_class(
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ParsedGerberAperture {
+    Process(eda_engine::export::ProcessFlashAperture),
     Circle {
         diameter_nm: i64,
     },
@@ -181,15 +182,15 @@ pub(crate) fn gerber_outline_actual_entries(
     entries
 }
 pub(crate) fn gerber_copper_expected_entries(
-    pads: &[PlacedPad],
+    pad_signatures: &[String],
     tracks: &[Track],
     zones: &[Zone],
     vias: &[Via],
 ) -> BTreeMap<(String, String), usize> {
     let mut entries = BTreeMap::new();
-    for pad in pads {
+    for signature in pad_signatures {
         *entries
-            .entry(("pad".to_string(), render_pad_flash_geometry(pad)))
+            .entry(("pad".to_string(), signature.clone()))
             .or_insert(0) += 1;
     }
     for track in tracks {
@@ -202,10 +203,7 @@ pub(crate) fn gerber_copper_expected_entries(
     }
     for zone in zones {
         *entries
-            .entry((
-                "zone".to_string(),
-                render_region_geometry(&zone.polygon.vertices),
-            ))
+            .entry(("zone".to_string(), closed_region_signature(&zone.polygon)))
             .or_insert(0) += 1;
     }
     for via in vias {
@@ -220,8 +218,7 @@ pub(crate) fn gerber_copper_expected_entries(
 }
 pub(crate) fn gerber_copper_actual_entries(
     gerber: &ParsedGerber,
-    expected_pads: &BTreeSet<String>,
-    expected_vias: &BTreeSet<String>,
+    expected: &BTreeMap<(String, String), usize>,
 ) -> BTreeMap<(String, String), usize> {
     let mut entries = BTreeMap::new();
     for geometry in &gerber.geometries {
@@ -235,13 +232,15 @@ pub(crate) fn gerber_copper_actual_entries(
             ),
             ParsedGerberGeometry::Flash { aperture, position } => {
                 let signature = render_parsed_flash_geometry(aperture, position);
-                let kind = if expected_pads.contains(&signature) {
-                    "pad"
-                } else if expected_vias.contains(&signature) {
-                    "via"
-                } else {
-                    "flash"
-                };
+                // Identical overlapping flashes have no physical label in basic Gerber.
+                // Assign each expected pad/via occurrence once, leaving excess flashes visible.
+                let kind = ["pad", "via"]
+                    .into_iter()
+                    .find(|kind| {
+                        let key = ((*kind).to_owned(), signature.clone());
+                        entries.get(&key).unwrap_or(&0) < expected.get(&key).unwrap_or(&0)
+                    })
+                    .unwrap_or("flash");
                 (kind.to_string(), signature)
             }
             ParsedGerberGeometry::Arc { .. } => (
@@ -249,7 +248,13 @@ pub(crate) fn gerber_copper_actual_entries(
                 graphic_semantics::arc_signature(geometry),
             ),
             ParsedGerberGeometry::Region { points } => {
-                ("zone".to_string(), render_region_geometry(points))
+                let signature = render_region_geometry(points);
+                let key = ("pad".to_owned(), signature.clone());
+                if entries.get(&key).unwrap_or(&0) < expected.get(&key).unwrap_or(&0) {
+                    key
+                } else {
+                    ("zone".to_owned(), signature)
+                }
             }
         };
         *entries.entry((kind, signature)).or_insert(0) += 1;
@@ -258,18 +263,18 @@ pub(crate) fn gerber_copper_actual_entries(
 }
 pub(crate) fn gerber_soldermask_expected_entries(
     pads: &[PlacedPad],
-) -> BTreeMap<(String, String), usize> {
+) -> Result<BTreeMap<(String, String), usize>> {
     let mut entries = BTreeMap::new();
     for pad in pads {
         *entries
-            .entry(("pad".to_string(), render_pad_flash_geometry(pad)))
+            .entry(("pad".to_string(), render_process_flash_geometry(pad)?))
             .or_insert(0) += 1;
     }
-    entries
+    Ok(entries)
 }
 pub(crate) fn gerber_soldermask_actual_entries(
     gerber: &ParsedGerber,
-    expected_pads: &BTreeSet<String>,
+    expected: &BTreeMap<(String, String), usize>,
 ) -> BTreeMap<(String, String), usize> {
     let mut entries = BTreeMap::new();
     for geometry in &gerber.geometries {
@@ -283,11 +288,18 @@ pub(crate) fn gerber_soldermask_actual_entries(
             ),
             ParsedGerberGeometry::Flash { aperture, position } => {
                 let signature = render_parsed_flash_geometry(aperture, position);
-                let kind = if expected_pads.contains(&signature) {
-                    "pad"
-                } else {
-                    "flash"
-                };
+                let kind = [
+                    "pad",
+                    "mask_opening",
+                    "stencil_window",
+                    "mounting_hole_mask",
+                ]
+                .into_iter()
+                .find(|kind| {
+                    let key = ((*kind).to_owned(), signature.clone());
+                    entries.get(&key).unwrap_or(&0) < expected.get(&key).unwrap_or(&0)
+                })
+                .unwrap_or("flash");
                 (kind.to_string(), signature)
             }
             ParsedGerberGeometry::Arc { .. } => (
@@ -295,7 +307,13 @@ pub(crate) fn gerber_soldermask_actual_entries(
                 graphic_semantics::arc_signature(geometry),
             ),
             ParsedGerberGeometry::Region { points } => {
-                ("region".to_string(), render_region_geometry(points))
+                let signature = render_region_geometry(points);
+                let key = ("pad".to_owned(), signature.clone());
+                if entries.get(&key).unwrap_or(&0) < expected.get(&key).unwrap_or(&0) {
+                    key
+                } else {
+                    ("region".into(), signature)
+                }
             }
         };
         *entries.entry((kind, signature)).or_insert(0) += 1;
@@ -359,22 +377,48 @@ fn render_rect_flash_geometry(width_nm: i64, height_nm: i64, position: &Point) -
         position.y
     )
 }
-pub(crate) fn render_pad_flash_geometry(pad: &PlacedPad) -> String {
-    match pad.aperture() {
-        PadAperture::Circle { diameter_nm } => {
-            render_circular_flash_geometry(diameter_nm, &pad.position)
-        }
-        PadAperture::Rect {
-            width_nm,
-            height_nm,
-        } => render_rect_flash_geometry(width_nm, height_nm, &pad.position),
+pub(crate) fn process_signature(
+    aperture: eda_engine::export::ProcessFlashAperture,
+    position: &Point,
+) -> String {
+    use eda_engine::export::ProcessFlashAperture::*;
+    match aperture {
+        Circle(d) => render_circular_flash_geometry(d, position),
+        Rect(w, h) => render_rect_flash_geometry(w, h, position),
+        Obround(w, h) => format!(
+            "shape=obround width_mm={} height_mm={} at=({}, {})",
+            render_mm_6(w),
+            render_mm_6(h),
+            position.x,
+            position.y
+        ),
+        RoundRect(w, h, r) => format!(
+            "shape=roundrect width_mm={} height_mm={} radius_mm={} at=({}, {})",
+            render_mm_6(w),
+            render_mm_6(h),
+            r.mm(),
+            position.x,
+            position.y
+        ),
     }
+}
+pub(crate) fn render_process_flash_geometry(pad: &PlacedPad) -> Result<String> {
+    if let Some(boundary) = eda_engine::board::occupied_copper::polygon_pad_boundary(pad)
+        .map_err(|e| anyhow::anyhow!("invalid polygon process pad {}: {e:?}", pad.uuid))?
+    {
+        return Ok(closed_region_signature(&boundary));
+    }
+    Ok(process_signature(
+        eda_engine::export::ProcessFlashAperture::from_pad(pad)?,
+        &pad.position,
+    ))
 }
 pub(crate) fn render_parsed_flash_geometry(
     aperture: &ParsedGerberAperture,
     position: &Point,
 ) -> String {
     match aperture {
+        ParsedGerberAperture::Process(shape) => process_signature(*shape, position),
         ParsedGerberAperture::Ring {
             diameter_nm,
             hole_nm,
@@ -396,6 +440,15 @@ pub(crate) fn render_parsed_flash_geometry(
             height_nm,
         } => render_rect_flash_geometry(*width_nm, *height_nm, position),
     }
+}
+pub(super) fn closed_region_signature(polygon: &Polygon) -> String {
+    // Native fills carry closure as a flag. Gerber regions repeat the first
+    // vertex, so compare both representations as the same closed boundary.
+    let mut vertices = polygon.vertices.clone();
+    if polygon.closed && vertices.first() != vertices.last() {
+        vertices.push(vertices[0]);
+    }
+    render_region_geometry(&vertices)
 }
 pub(crate) fn render_region_geometry(points: &[Point]) -> String {
     let points = canonicalize_path_points(points);
@@ -475,6 +528,9 @@ fn parse_mm_6_to_nm(value: &str) -> Option<i64> {
     if parts.next().is_some() {
         return None;
     }
+    if !frac_str.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
     let mut frac = frac_str.to_string();
     if frac.len() > 6 {
         return None;
@@ -484,10 +540,10 @@ fn parse_mm_6_to_nm(value: &str) -> Option<i64> {
     }
     let frac = frac.parse::<i64>().ok()?;
     let whole_nm = whole.checked_mul(1_000_000)?;
-    if whole >= 0 {
-        whole_nm.checked_add(frac)
-    } else {
+    if value.starts_with('-') {
         whole_nm.checked_sub(frac)
+    } else {
+        whole_nm.checked_add(frac)
     }
 }
 pub(crate) fn resolve_native_project_soldermask_context(

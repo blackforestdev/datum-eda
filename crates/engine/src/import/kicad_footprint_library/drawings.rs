@@ -1,32 +1,38 @@
 use super::{Node, Result, length, point, refusal};
 use crate::{
     ir::geometry::{Point, Polygon},
-    pool::Primitive,
+    pool::{FootprintCurve, FootprintDrawing, FootprintDrawingLayer, Primitive},
 };
 
 pub(super) struct Graphics {
+    pub drawings: Vec<FootprintDrawing>,
     pub courtyard: Polygon,
+    pub additional_courtyards: Vec<Polygon>,
     pub silkscreen: Vec<Primitive>,
     pub fab: Vec<Primitive>,
     pub mechanical: Vec<Primitive>,
 }
 
-pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphics> {
+pub(super) fn convert(root: &Node, source: &str, warnings: &mut Vec<String>) -> Result<Graphics> {
     let mut out = Graphics {
+        drawings: vec![],
         courtyard: Polygon::new(vec![]),
+        additional_courtyards: vec![],
         silkscreen: vec![],
         fab: vec![],
         mechanical: vec![],
     };
     let mut edges = Vec::new();
+    let mut rear_edges = Vec::new();
     let mut text_notice = false;
-    for node in root.items().iter().skip(2) {
+    let mut drawing_ids = std::collections::HashSet::new();
+    for (ordinal, node) in root.items().iter().skip(2).enumerate() {
         let Some(tag) = node.tag() else {
             return Err(refusal("unsupported root flag"));
         };
         if !matches!(
             tag,
-            "fp_line" | "fp_rect" | "fp_circle" | "fp_poly" | "fp_text" | "property"
+            "fp_line" | "fp_arc" | "fp_rect" | "fp_circle" | "fp_poly" | "fp_text" | "property"
         ) {
             if !matches!(
                 tag,
@@ -40,9 +46,12 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
                     | "pad"
                     | "model"
                     | "embedded_fonts"
+                    | "zone"
+                    | "zone_connect"
                     | "solder_mask_margin"
                     | "solder_paste_margin"
                     | "solder_paste_ratio"
+                    | "solder_paste_margin_ratio"
                     | "uuid"
                     | "tstamp"
             ) {
@@ -54,12 +63,23 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
         let target = match layer {
             "F.SilkS" => &mut out.silkscreen,
             "F.Fab" => &mut out.fab,
-            "F.CrtYd" => &mut out.mechanical,
+            "F.CrtYd" | "B.CrtYd" | "B.SilkS" | "B.Fab" | "Dwgs.User" | "Cmts.User" | "F.Adhes"
+            | "B.Adhes" => &mut out.mechanical,
             _ => return Err(refusal(format!("unsupported drawing layer {layer}"))),
         };
         if matches!(tag, "fp_text" | "property") {
-            if layer == "F.CrtYd" {
-                return Err(refusal("text cannot define a courtyard"));
+            if matches!(
+                layer,
+                "F.CrtYd"
+                    | "B.CrtYd"
+                    | "B.SilkS"
+                    | "B.Fab"
+                    | "Dwgs.User"
+                    | "Cmts.User"
+                    | "F.Adhes"
+                    | "B.Adhes"
+            ) {
+                return Err(refusal("layer-specific text requires native text geometry"));
             }
             let at = node.required_child("at")?;
             let rotation = if let Some(s) = at.atom(3) {
@@ -101,12 +121,42 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
             None => false,
             Some(fill) => match fill.required_atom(1)? {
                 "no" if fill.items().len() == 2 => false,
-                "yes" | "solid" if tag == "fp_poly" && fill.items().len() == 2 => true,
+                "yes" | "solid"
+                    if matches!(tag, "fp_poly" | "fp_rect" | "fp_circle")
+                        && fill.items().len() == 2 =>
+                {
+                    true
+                }
                 _ => return Err(refusal("unsupported footprint graphics fill")),
             },
         };
         if width < 0 || (width == 0 && !filled) {
             return Err(refusal("nonpositive graphics width"));
+        }
+        if matches!(
+            layer,
+            "F.CrtYd"
+                | "B.CrtYd"
+                | "B.SilkS"
+                | "B.Fab"
+                | "Dwgs.User"
+                | "Cmts.User"
+                | "F.Adhes"
+                | "B.Adhes"
+        ) && matches!(tag, "fp_line" | "fp_rect" | "fp_circle" | "fp_poly")
+        {
+            let boundary = if layer == "B.CrtYd" {
+                &mut rear_edges
+            } else {
+                &mut edges
+            };
+            let curve = super::layer_outlines::convert(node, tag, layer, filled, boundary)?;
+            let drawing = local_drawing(node, source, ordinal, layer, width, curve)?;
+            if !drawing_ids.insert(drawing.uuid) {
+                return Err(refusal("duplicate footprint drawing identity"));
+            }
+            out.drawings.push(drawing);
+            continue;
         }
         if tag == "fp_poly" {
             let mut vertices = node
@@ -144,17 +194,6 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
             if area == 0 {
                 return Err(refusal("polygon has no area"));
             }
-            if layer == "F.CrtYd" {
-                if filled {
-                    return Err(refusal("filled courtyard polygon is unsupported"));
-                }
-                edges.extend(
-                    vertices
-                        .iter()
-                        .copied()
-                        .zip(vertices.iter().copied().cycle().skip(1)),
-                );
-            }
             // The existing native projection uses closed polygons for filled
             // regions and polylines for strokes. Repeat the first point to
             // retain an unfilled polygon's closing segment without filling it.
@@ -177,37 +216,54 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
         })?)?;
         let b = point(node.required_child("end")?)?;
         let primitive = match tag {
-            "fp_line" => {
-                if layer == "F.CrtYd" {
-                    edges.push((a, b));
-                }
-                Primitive::Line {
+            "fp_arc" => {
+                let mid = point(node.required_child("mid")?)?;
+                let curve = FootprintCurve::Arc {
                     from: a,
+                    midpoint: mid,
                     to: b,
-                    width,
+                };
+                let drawing = local_drawing(node, source, ordinal, layer, width, curve)?;
+                if !drawing_ids.insert(drawing.uuid) {
+                    return Err(refusal("duplicate footprint drawing identity"));
                 }
+                out.drawings.push(drawing);
+                continue;
             }
+            "fp_line" => Primitive::Line {
+                from: a,
+                to: b,
+                width,
+            },
             "fp_rect" => {
                 let min = Point::new(a.x.min(b.x), a.y.min(b.y));
                 let max = Point::new(a.x.max(b.x), a.y.max(b.y));
-                if layer == "F.CrtYd" {
-                    let points = [
-                        min,
-                        Point::new(max.x, min.y),
-                        max,
-                        Point::new(min.x, max.y),
-                        min,
-                    ];
-                    edges.extend(points.windows(2).map(|p| (p[0], p[1])));
+                let corners = [min, Point::new(max.x, min.y), max, Point::new(min.x, max.y)];
+                if filled {
+                    if min.x == max.x || min.y == max.y {
+                        return Err(refusal("invalid filled rectangle"));
+                    }
+                    Primitive::Polygon {
+                        polygon: Polygon::new(corners.to_vec()),
+                        width,
+                    }
+                } else if layer == "F.SilkS" {
+                    // Placement projects a native Rect into a filled board polygon.
+                    // Carry the source outline as four connected strokes instead.
+                    let mut vertices = corners.to_vec();
+                    vertices.push(min);
+                    Primitive::Polygon {
+                        polygon: Polygon {
+                            vertices,
+                            closed: false,
+                        },
+                        width,
+                    }
+                } else {
+                    Primitive::Rect { min, max, width }
                 }
-                Primitive::Rect { min, max, width }
             }
             "fp_circle" => {
-                if layer == "F.CrtYd" {
-                    return Err(refusal(
-                        "curved courtyard is not represented by native Polygon",
-                    ));
-                }
                 let dx = i128::from(b.x) - i128::from(a.x);
                 let dy = i128::from(b.y) - i128::from(a.y);
                 let square = dx
@@ -215,8 +271,34 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
                     .and_then(|v| dy.checked_mul(dy).and_then(|w| v.checked_add(w)))
                     .ok_or_else(|| refusal("circle extent overflow"))?;
                 let radius = (square as u128).isqrt();
-                if radius == 0 || radius * radius != square as u128 || radius > i64::MAX as u128 {
+                // Some fabrication drawings carry a zero-radius stroked mark.
+                // Retain its exact centre, radius and pen width in the library.
+                if !filled && radius * radius != square as u128 {
+                    let curve = FootprintCurve::CircleThrough { center: a, rim: b };
+                    let drawing = local_drawing(node, source, ordinal, layer, width, curve)?;
+                    if !drawing_ids.insert(drawing.uuid) {
+                        return Err(refusal("duplicate footprint drawing identity"));
+                    }
+                    out.drawings.push(drawing);
+                    continue;
+                }
+                if (radius == 0 && layer != "F.Fab")
+                    || radius * radius != square as u128
+                    || radius > i64::MAX as u128
+                {
                     return Err(refusal("circle radius is not exact integer nanometres"));
+                }
+                if filled {
+                    let curve = FootprintCurve::FilledCircle {
+                        center: a,
+                        radius: radius as i64,
+                    };
+                    let drawing = local_drawing(node, source, ordinal, layer, width, curve)?;
+                    if !drawing_ids.insert(drawing.uuid) {
+                        return Err(refusal("duplicate footprint drawing identity"));
+                    }
+                    out.drawings.push(drawing);
+                    continue;
                 }
                 Primitive::Circle {
                     center: a,
@@ -228,19 +310,90 @@ pub(super) fn convert(root: &Node, warnings: &mut Vec<String>) -> Result<Graphic
         };
         target.push(primitive);
     }
+    for finding in out
+        .drawings
+        .iter()
+        .filter_map(|drawing| drawing.range_finding(false))
+    {
+        warnings.push(finding.message());
+    }
     if text_notice {
         warnings.push("Text contents/position/rotation retained; font, size and effects use native display defaults. Original source remains in provenance.".into());
         warnings.push("Footprint preview shows copper and supported outlines; retained reference/value text is not shown in this preview.".into());
     }
-    if edges.is_empty() {
+    use FootprintDrawingLayer::{BackCourtyard, FrontCourtyard};
+    let mut front = courtyard_contours(&out.drawings, FrontCourtyard, edges, warnings)?;
+    courtyard_contours(&out.drawings, BackCourtyard, rear_edges, warnings)?;
+    if !front.is_empty() {
+        out.courtyard = front.remove(0);
+        out.additional_courtyards = front;
+    }
+    if !out
+        .drawings
+        .iter()
+        .any(|d| matches!(d.layer, FrontCourtyard | BackCourtyard))
+    {
         warnings.push("No source courtyard; none has been synthesized.".into());
-    } else {
-        out.courtyard = stitch(edges)?;
     }
     Ok(out)
 }
 
-fn stitch(mut edges: Vec<(Point, Point)>) -> Result<Polygon> {
+// Both faces retain their exact native drawing paths. The legacy straight
+// courtyard field is a front-face projection only.
+fn courtyard_contours(
+    drawings: &[FootprintDrawing],
+    side: FootprintDrawingLayer,
+    mut edges: Vec<(Point, Point)>,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<Polygon>> {
+    if drawings
+        .iter()
+        .any(|d| d.layer == side && d.range_finding(false).is_some())
+    {
+        // Every authored stroke remains in drawings. This face has no certified clearance contour.
+        return Ok(Vec::new());
+    }
+    if crate::pool::open_source_courtyard(drawings, side).is_some() {
+        let notice =
+            "source-courtyard-open: original artwork retained; courtyard clearance unresolved.";
+        if !warnings.iter().any(|s| s == notice) {
+            warnings.push(notice.into());
+        }
+        return Ok(Vec::new());
+    }
+    if drawings
+        .iter()
+        .any(|d| d.layer == side && matches!(d.curve, FootprintCurve::Arc { .. }))
+    {
+        if super::curved_courtyard::closed_caps(drawings, side, &edges) {
+            return Ok(Vec::new());
+        }
+        return Err(refusal("unverified curved courtyard boundary"));
+    }
+    let mut contours = Vec::new();
+    while !edges.is_empty() {
+        let contour = stitch(&mut edges)?;
+        for prior in &contours {
+            let overlap = crate::board::occupied_copper::polygons_within(
+                prior,
+                &contour,
+                0,
+                crate::board::nominal_geometry::DistanceBoundary::Inclusive,
+            )
+            .map_err(|e| refusal(format!("courtyard contour comparison: {e:?}")))?;
+            if overlap {
+                return Err(refusal(
+                    "touching or nested courtyard contours require source review",
+                ));
+            }
+        }
+        contours.push(contour);
+    }
+    super::curved_courtyard::validate_separate_circles(drawings, side, &contours)?;
+    Ok(contours)
+}
+
+fn stitch(edges: &mut Vec<(Point, Point)>) -> Result<Polygon> {
     let (start, mut end) = edges.remove(0);
     let mut points = vec![start];
     while end != start {
@@ -257,8 +410,65 @@ fn stitch(mut edges: Vec<(Point, Point)>) -> Result<Polygon> {
         let edge = edges.remove(candidates[0]);
         end = if edge.0 == end { edge.1 } else { edge.0 };
     }
-    if !edges.is_empty() || points.len() < 3 {
-        return Err(refusal("multiple or degenerate courtyard contours"));
+    if points.len() < 3 {
+        return Err(refusal("degenerate courtyard contour"));
     }
-    Ok(Polygon::new(points))
+    let polygon = Polygon::new(points);
+    crate::board::occupied_copper::validate_polygon(&polygon)
+        .map_err(|e| refusal(format!("invalid courtyard contour: {e:?}")))?;
+    Ok(polygon)
+}
+
+fn local_drawing(
+    node: &Node,
+    source: &str,
+    ordinal: usize,
+    layer: &str,
+    width: i64,
+    curve: FootprintCurve,
+) -> Result<FootprintDrawing> {
+    let layer = match layer {
+        "F.SilkS" => FootprintDrawingLayer::FrontSilkscreen,
+        "F.Fab" => FootprintDrawingLayer::FrontFabrication,
+        "B.Fab" => FootprintDrawingLayer::BackFabrication,
+        "B.CrtYd" => FootprintDrawingLayer::BackCourtyard,
+        "F.CrtYd" => FootprintDrawingLayer::FrontCourtyard,
+        "B.SilkS" => FootprintDrawingLayer::BackSilkscreen,
+        "F.Adhes" => FootprintDrawingLayer::FrontAdhesive,
+        "B.Adhes" => FootprintDrawingLayer::BackAdhesive,
+        "Dwgs.User" => FootprintDrawingLayer::UserDrawings,
+        "Cmts.User" => FootprintDrawingLayer::UserComments,
+        _ => return Err(refusal("unsupported footprint curve layer")),
+    };
+    let uuid = match node.child("uuid").or_else(|| node.child("tstamp")) {
+        Some(id) => uuid::Uuid::parse_str(id.required_atom(1)?)
+            .map_err(|_| refusal("invalid source drawing UUID"))?,
+        None => super::identity(source, &format!("drawing:{ordinal}")),
+    };
+    let drawing = FootprintDrawing {
+        uuid,
+        layer,
+        width,
+        curve,
+    };
+    if drawing.range_finding(false).is_some() {
+        return Ok(drawing);
+    }
+    for geometry in drawing
+        .curve
+        .projected_geometry(Ok)
+        .map_err(|e| refusal(e.to_string()))?
+    {
+        let graphic = crate::board::graphics::BoardGraphic {
+            uuid,
+            layer: 0,
+            width,
+            geometry,
+            import_key: None,
+        };
+        graphic
+            .validate()
+            .map_err(|e| refusal(format!("invalid footprint curve: {e:?}")))?;
+    }
+    Ok(drawing)
 }

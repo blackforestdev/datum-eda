@@ -30,6 +30,10 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
     >,
 > {
     initialize_component_graphic_maps(project, component.uuid.to_string());
+    project
+        .board
+        .component_footprint_sources
+        .remove(&component.uuid.to_string());
     let model = ProjectResolver::new(&project.root)
         .resolve()
         .with_context(|| {
@@ -47,6 +51,12 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
         resolve_native_project_pool_footprint_for_component(project, &model, component)?;
     let Some(silkscreen_layer) = resolve_component_silkscreen_layer(project, component.layer)?
     else {
+        if footprint
+            .as_ref()
+            .is_some_and(|f| f.has_placement_features() || !f.stencil_windows.is_empty())
+        {
+            anyhow::bail!("Selected footprint needs source-bound graphics and process placement");
+        }
         return Ok(None);
     };
     let source = footprint.as_ref().map_or(eda_engine::api::native_write::board_components::pad_materialization::PadLandPatternSource::LegacyPackage,|f|eda_engine::api::native_write::board_components::pad_materialization::PadLandPatternSource::Footprint(f.uuid));
@@ -58,6 +68,13 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
                 .materialized_source_shard_value_by_relative_path(&s.relative_path)
                 .is_ok_and(|v| v["uuid"] == serde_json::json!(component.part))
     });
+    if !has_part_source
+        && footprint
+            .as_ref()
+            .is_some_and(|f| !f.stencil_windows.is_empty() || f.has_placement_features())
+    {
+        anyhow::bail!("Footprint process windows and drawings require frozen materialization");
+    }
     if let Some(selected) = footprint.as_ref().filter(|_| has_part_source) {
         let graphics =
             eda_engine::api::native_write::board_components::footprint_graphics::materialize(
@@ -66,6 +83,12 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
                 selected.uuid,
             )?;
         let key = component.uuid.to_string();
+        if let Some(drawings) = graphics.get("component_footprint_sources") {
+            project
+                .board
+                .component_footprint_sources
+                .insert(key.clone(), serde_json::from_value(drawings.clone())?);
+        }
         macro_rules! project_graphics {
             ($($field:ident),+ $(,)?) => { $(project.board.$field.insert(key.clone(), serde_json::from_value(graphics[stringify!($field)].clone())?);)+ };
         }
@@ -185,14 +208,13 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
         }
     }
 
-    if geometry.courtyard.closed && geometry.courtyard.vertices.len() >= 2 {
+    for courtyard in geometry
+        .courtyards
+        .into_iter()
+        .filter(|p| p.closed && p.vertices.len() >= 3)
+    {
         mechanical_polygons.push(NativeComponentMechanicalPolygon {
-            vertices: geometry
-                .courtyard
-                .vertices
-                .into_iter()
-                .map(native_point)
-                .collect(),
+            vertices: courtyard.vertices.into_iter().map(native_point).collect(),
             layer: PACKAGE_COURTYARD_MECHANICAL_LAYER_ID,
         });
     }
@@ -239,7 +261,7 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
 
 struct PoolLandPatternGeometry {
     pads: Vec<Pad>,
-    courtyard: Polygon,
+    courtyards: Vec<Polygon>,
     silkscreen: Vec<Primitive>,
     models_3d: Vec<ModelRef>,
 }
@@ -249,7 +271,9 @@ impl PoolLandPatternGeometry {
         if let Some(footprint) = footprint {
             return Self {
                 pads: footprint.pads.into_values().collect(),
-                courtyard: footprint.courtyard,
+                courtyards: std::iter::once(footprint.courtyard)
+                    .chain(footprint.additional_courtyards)
+                    .collect(),
                 silkscreen: footprint.silkscreen,
                 models_3d: if footprint.models_3d.is_empty() {
                     package.models_3d
@@ -260,7 +284,7 @@ impl PoolLandPatternGeometry {
         }
         Self {
             pads: package.pads.into_values().collect(),
-            courtyard: package.courtyard,
+            courtyards: vec![package.courtyard],
             silkscreen: package.silkscreen,
             models_3d: package.models_3d,
         }

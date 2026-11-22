@@ -9,7 +9,7 @@ mod codec;
 pub(crate) mod contribution;
 mod digest;
 mod exact_json;
-pub(crate) use exact_json::footprint_geometry_refresh;
+pub(crate) use exact_json::{footprint_geometry_refresh, unchanged_outside_fields};
 pub(crate) mod lock;
 pub(crate) mod manifest;
 mod projection;

@@ -60,12 +60,16 @@ pub(super) fn import(
     destination: &Path,
     batch_size: usize,
     refresh_source_geometry: bool,
+    preview_only: bool,
 ) -> Result<Value> {
     if batch_size == 0 {
         bail!("batch size must be positive");
     }
     let source = source.canonicalize()?;
-    let from = call(&source, json!({"action":"describe"}))?;
+    let from = call(
+        &source,
+        json!({"action":"describe","include_source_coverage":true}),
+    )?;
     let into = call(destination, json!({"action":"describe"}))?;
     if from["store_id"] == into["store_id"]
         || from["schema_version"] != 2
@@ -85,7 +89,7 @@ pub(super) fn import(
         .as_u64()
         .context("missing destination generation")?;
     let mut added = 0;
-    for group in missing.chunks(batch_size) {
+    for group in missing.chunks(batch_size).take_while(|_| !preview_only) {
         let mut pending = vec![group];
         while let Some(roots) = pending.pop() {
             let request = json!({
@@ -110,7 +114,9 @@ pub(super) fn import(
     }
     let mut revised = 0;
     let mut review_required = Vec::new();
-    if refresh_source_geometry {
+    let mut review_reasons = std::collections::BTreeMap::new();
+    let mut reviewed_groups = Vec::new();
+    if refresh_source_geometry || preview_only {
         for (id, base) in &present {
             let Some(candidate) = available.get(id) else {
                 continue;
@@ -126,22 +132,65 @@ pub(super) fn import(
             };
             let old = get(destination, &into, base)?;
             let new = get(&source, &from, candidate)?;
-            if old["revision"]["payload_ref"] == new["revision"]["payload_ref"] {
+            if old["revision"]["payload_ref"] == new["revision"]["payload_ref"]
+                && old["revision"]["dependencies"] == new["revision"]["dependencies"]
+            {
                 continue;
             }
-            if !may_refresh_geometry(&old, &new)? {
+            let sources = &new["provenance"]["sources"];
+            if sources != &old["provenance"]["sources"]
+                || new["provenance"]["origin_kind"] != "migration"
+                || !new["revision"]["parents"]
+                    .as_array()
+                    .is_some_and(Vec::is_empty)
+                || !sources
+                    .as_array()
+                    .is_some_and(|items| items.len() == 1 && items[0]["retained_blob"].is_string())
+            {
                 review_required.push(*id);
+                review_reasons.insert(
+                    *id,
+                    "source evidence or migration lineage differs".to_string(),
+                );
                 continue;
             }
-            // A normal revision starts a new timeline when redo is pending.
-            // Respect the same history boundary as selected imports. The
-            // generation check on revise also catches any intervening edit.
-            if !into["redo_transaction_id"].is_null() {
-                bail!("source geometry refresh would displace existing redo history");
+            let definition = json!({"kind":"footprints","object_id":id,"pool_path":"pool",
+                "fields":{"restore_source_geometry":sources[0]["retained_blob"]}});
+            let preview = call(
+                destination,
+                json!({"action":"preview_definition","store_id":into["store_id"],
+                "expected_generation":generation,"base":base,"definition":definition}),
+            );
+            let preview = match preview {
+                Ok(plan) => plan,
+                Err(error)
+                    if error
+                        .to_string()
+                        .contains("source geometry requires review:") =>
+                {
+                    review_required.push(*id);
+                    review_reasons.insert(*id, error.to_string());
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            let changes = preview["changes"]
+                .as_array()
+                .context("missing reviewed changes")?;
+            if changes.is_empty() {
+                continue;
+            }
+            reviewed_groups.push(json!({"footprint":base,"generation":generation,
+                "digest":preview["preview_digest"],"changes":changes,"affected_users":preview["affected_users"]}));
+            if preview_only {
+                continue;
             }
             let result = call(
                 destination,
-                json!({"action":"revise","request_id":Uuid::new_v4(),"store_id":into["store_id"],"expected_generation":generation,"base":base,"payload_json":new["payload_json"],"actor":"datum-eda","purpose":"Restore footprint geometry from identical retained KiCad source"}),
+                json!({"action":"commit_definition","request_id":Uuid::new_v4(),
+                "store_id":into["store_id"],"expected_generation":generation,"base":base,"definition":definition,
+                "expected_preview_digest":preview["preview_digest"],"actor":"datum-eda",
+                "purpose":"Restore footprint and padstack geometry from identical retained KiCad source"}),
             )?;
             generation = result["generation"]
                 .as_u64()
@@ -150,8 +199,9 @@ pub(super) fn import(
         }
     }
     Ok(
-        json!({"source_footprints":available.len(),"added_footprints":added,"existing_footprints":present.len(),
-              "revised_source_geometry":revised,"review_required":review_required,"generation":generation,"store_id":into["store_id"]}),
+        json!({"source_coverage":from["source_coverage"],"source_footprints":available.len(),"added_footprints":added,"existing_footprints":present.len(),
+              "revised_source_geometry":revised,"review_required":review_required,"review_reasons":review_reasons,"reviewed_groups":reviewed_groups,
+              "preview_only":preview_only,"missing_footprints":missing.len(),"generation":generation,"store_id":into["store_id"]}),
     )
 }
 
@@ -168,46 +218,4 @@ fn capacity_error(error: &anyhow::Error) -> bool {
     ]
     .iter()
     .any(|reason| message.contains(reason))
-}
-
-fn may_refresh_geometry(old: &Value, new: &Value) -> Result<bool> {
-    let pristine = |record: &Value| {
-        record["provenance"]["origin_kind"] == "migration"
-            && record["revision"]["parents"]
-                .as_array()
-                .is_some_and(Vec::is_empty)
-    };
-    let sources = &old["provenance"]["sources"];
-    if !pristine(old)
-        || !pristine(new)
-        || sources != &new["provenance"]["sources"]
-        || !sources.as_array().is_some_and(|rows| {
-            rows.len() == 1
-                && rows[0]["retained_blob"].is_string()
-                && rows[0]["locator"]
-                    .as_str()
-                    .is_some_and(|path| path.ends_with(".kicad_mod"))
-        })
-    {
-        return Ok(false);
-    }
-    let source = &sources[0];
-    Ok(
-        eda_engine::api::native_write::library_acquisition::verify_footprint_geometry_refresh(
-            Path::new(
-                source["locator"]
-                    .as_str()
-                    .context("missing source locator")?,
-            ),
-            source["retained_blob"]
-                .as_str()
-                .context("missing source fingerprint")?,
-            old["payload_json"]
-                .as_str()
-                .context("missing existing payload")?,
-            new["payload_json"]
-                .as_str()
-                .context("missing staged payload")?,
-        )?,
-    )
 }

@@ -18,6 +18,7 @@ pub struct BoardRouteDraft {
     basis: RouteBasis,
     edit_seed: Uuid,
     vertices: Vec<Point>,
+    clicked_pads: std::collections::BTreeMap<usize, Uuid>,
     width_nm: Option<i64>,
     posture: WireRouteConfig,
     pending: Option<RouteRequest>,
@@ -48,6 +49,7 @@ impl BoardRouteDraft {
             project_root: root,
             view,
             vertices: vec![basis.start],
+            clicked_pads: Default::default(),
             width_nm: basis.preferred_width_nm,
             basis,
             edit_seed: Uuid::new_v4(),
@@ -131,15 +133,40 @@ impl BoardRouteDraft {
     }
 
     pub fn append_vertex(&mut self, point: PointNm) -> Result<(), String> {
+        self.append_contact(point, None)
+    }
+
+    pub fn append_contact(&mut self, point: PointNm, pad: Option<Uuid>) -> Result<(), String> {
         self.editable()?;
         self.vertices = self.preview_points(Some(point))?;
+        let last = self.vertices.len() - 1;
+        if let Some(id) = pad {
+            self.clicked_pads.insert(last, id);
+        } else {
+            self.clicked_pads.remove(&last);
+        }
         Ok(())
+    }
+
+    pub fn contact_point(&self, pad: &crate::PadPrimitive) -> Result<PointNm, String> {
+        let layer = format!("L{}", self.basis.layer);
+        if !(pad.copper_layer_ids.contains(&layer)
+            || (pad.copper_layer_ids.is_empty() && pad.layer_id == layer))
+        {
+            return Err("Pad has no copper on the chosen routing layer".into());
+        }
+        if pad.net_uuid.as_deref().and_then(|s| s.parse().ok()) != Some(self.basis.net) {
+            return Err("Ending Pad must belong to the route Net".into());
+        }
+        pad.route_point()
+            .ok_or_else(|| "This Pad requires source-relative routing coordinates".into())
     }
 
     pub fn remove_last_vertex(&mut self) -> bool {
         if self.pending.is_some() || self.vertices.len() <= 1 {
             return false;
         }
+        self.clicked_pads.remove(&(self.vertices.len() - 1));
         self.vertices.pop();
         true
     }
@@ -159,7 +186,12 @@ impl BoardRouteDraft {
         }
         let request = RouteRequest {
             basis: self.basis.clone(),
-            end_pad,
+            end_pad: end_pad.or_else(|| {
+                cursor
+                    .is_none()
+                    .then(|| self.clicked_pads.get(&(self.vertices.len() - 1)).copied())
+                    .flatten()
+            }),
             points: self.preview_points(cursor)?,
             width_nm: self.width_nm.ok_or("Enter an explicit route width")?,
             edit_seed: self.edit_seed,

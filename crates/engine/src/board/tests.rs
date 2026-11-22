@@ -4,6 +4,9 @@ mod queries_and_netinfo;
 #[path = "tests/mod_tests_diagnostics_and_unrouted.rs"]
 mod diagnostics_and_unrouted;
 
+#[path = "tests/polygon_pad_contacts.rs"]
+mod polygon_pad_contacts;
+
 #[path = "tests/mod_tests_routing_substrate.rs"]
 mod routing_substrate;
 

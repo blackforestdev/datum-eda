@@ -98,8 +98,20 @@ pub(crate) struct NativeProjectExcellonDrillToolView {
     pub(crate) hits: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct DrillPath {
+    pub(crate) start: (i64, i64),
+    pub(crate) end: Option<(i64, i64)>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct NativeProjectExcellonDrillInspectionView {
+    pub(crate) plated: Option<bool>,
+    #[serde(skip)]
+    pub(crate) positions: std::collections::BTreeMap<String, Vec<DrillPath>>,
+    #[serde(skip)]
+    pub(crate) operations: Vec<(String, DrillPath)>,
+    pub(crate) slot_count: usize,
     pub(crate) action: String,
     pub(crate) drill_path: String,
     pub(crate) metric: bool,
@@ -137,6 +149,7 @@ pub(crate) struct NativeProjectExcellonDrillComparisonView {
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct NativeProjectDrillHoleClassBucketView {
+    pub(crate) plated: Option<bool>,
     pub(crate) class: String,
     pub(crate) from_layer: i32,
     pub(crate) to_layer: i32,
@@ -316,6 +329,7 @@ pub(crate) fn render_native_project_excellon_drill_inspection_text(
         format!("drill_path: {}", report.drill_path),
         format!("metric: {}", report.metric),
         format!("tool_count: {}", report.tool_count),
+        format!("slot_count: {}", report.slot_count),
         format!("hit_count: {}", report.hit_count),
     ];
     if !report.tools.is_empty() {
@@ -394,10 +408,11 @@ pub(crate) fn render_native_project_drill_hole_class_report_text(
         lines.push("classes:".to_string());
         for class in &report.classes {
             lines.push(format!(
-                "- class={} span=L{}-L{} via_count={} component_pad_count={} hit_count={} tool_count={}",
+                "- class={} span=L{}-L{} plating={} via_count={} component_pad_count={} hit_count={} tool_count={}",
                 class.class,
                 class.from_layer,
                 class.to_layer,
+                match class.plated { Some(true) => "plated", Some(false) => "non_plated", None => "unknown" },
                 class.via_count,
                 class.component_pad_count,
                 class.hit_count,

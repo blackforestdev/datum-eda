@@ -41,6 +41,9 @@ pub enum RuleType {
     HoleSize,
     SilkClearance,
     ProcessAperture,
+    /// Source boundary integrity check on a frozen native footprint.
+    CourtyardBoundary,
+    SourceArtwork,
     Connectivity,
     // M5+: Impedance, LengthMatch, DiffpairGap, DiffpairSkew
 }

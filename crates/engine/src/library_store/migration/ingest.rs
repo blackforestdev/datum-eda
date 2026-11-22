@@ -48,9 +48,12 @@ pub(super) fn next(conn: &mut Connection, limits: LibraryAssetLimits) -> Result<
         Err(error) => return Err(error),
     };
     if group.inputs.len() > limits.files {
-        return Err(refusal(
-            "migration source group exceeds configured admission",
-        ));
+        return Err(refusal(format!(
+            "migration source group exceeds configured admission: {} needs {} assets, host limit {}; checkpoint retained. Measure the selected libraries with pool migration-preflight, then resume with a sufficient host policy",
+            entry.locator.display(),
+            group.inputs.len(),
+            limits.files
+        )));
     }
     let mut charged = 0usize;
     let mut sources = Vec::<(std::sync::Arc<[u8]>, AssetDigest)>::new();

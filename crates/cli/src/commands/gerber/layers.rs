@@ -11,49 +11,12 @@ use copper_context::{NativeCopperLayerContext, resolve_native_project_copper_lay
 #[path = "process_context.rs"]
 mod process_context;
 
-fn resolve_native_project_paste_context(
-    project: &LoadedNativeProject,
-    layer: i32,
-) -> Result<(StackupLayer, i32, Vec<PlacedPad>)> {
-    if let Some(context) = process_context::resolve(project, layer, true)? {
-        return Ok(context);
-    }
-    let stackup = project
-        .board
-        .stackup
-        .layers
-        .iter()
-        .cloned()
-        .map(|value| serde_json::from_value(value).context("failed to parse board stackup layer"))
-        .collect::<Result<Vec<StackupLayer>>>()?;
-    let paste_layer = stackup
-        .iter()
-        .find(|entry| entry.id == layer)
-        .cloned()
-        .ok_or_else(|| {
-            anyhow::anyhow!("board stackup layer not found in native project: {layer}")
-        })?;
-    if !matches!(paste_layer.layer_type, StackupLayerType::Paste) {
-        bail!("board stackup layer is not a paste layer: {layer}");
-    }
-    let associated_copper_layer = stackup
-        .iter()
-        .filter(|entry| matches!(entry.layer_type, StackupLayerType::Copper))
-        .min_by(|a, b| {
-            (i64::from((a.id - layer).abs()), a.id).cmp(&(i64::from((b.id - layer).abs()), b.id))
-        })
-        .map(|entry| entry.id)
-        .ok_or_else(|| anyhow::anyhow!("no copper layer available to derive paste openings"))?;
-
-    let pads =
-        resolve_native_project_copper_layer_context(project, None, associated_copper_layer)?.pads;
-    Ok((paste_layer, associated_copper_layer, pads))
-}
+use process_context::{resolve_native_project_mask_context, resolve_native_project_paste_context};
 pub(crate) fn export_native_project_gerber_outline(
     root: &Path,
     output_path: &Path,
 ) -> Result<NativeProjectGerberOutlineExportView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let outline = native_outline_to_polygon(&project.board.outline);
     let gerber = render_rs274x_outline_default(&outline)
         .context("failed to render native board outline as RS-274X")?;
@@ -98,10 +61,10 @@ pub(crate) fn export_native_project_gerber_soldermask_layer(
     layer: i32,
     output_path: &Path,
 ) -> Result<NativeProjectGerberSoldermaskExportView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (_mask_layer, source_copper_layer, pads) =
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
+    let (_mask_layer, source_copper_layer, pads, windows) =
         resolve_native_project_mask_context(&project, layer)?;
-    let gerber = render_rs274x_soldermask_layer(layer, &pads)
+    let gerber = process_context::render(layer, &pads, false, windows.as_ref())
         .context("failed to render native board soldermask layer as RS-274X")?;
     std::fs::write(output_path, gerber)
         .with_context(|| format!("failed to write {}", output_path.display()))?;
@@ -113,7 +76,15 @@ pub(crate) fn export_native_project_gerber_soldermask_layer(
         gerber_path: output_path.display().to_string(),
         layer,
         source_copper_layer,
-        pad_count: pads.len(),
+        pad_count: pads.len()
+            + process_context::flash_count(
+                windows.as_ref(),
+                eda_engine::export::ProcessFlashKind::Pad,
+            ),
+        mask_opening_count: process_context::flash_count(
+            windows.as_ref(),
+            eda_engine::export::ProcessFlashKind::MaskOpening,
+        ),
     })
 }
 
@@ -122,24 +93,19 @@ pub(crate) fn export_native_project_gerber_silkscreen_layer(
     layer: i32,
     output_path: &Path,
 ) -> Result<NativeProjectGerberSilkscreenExportView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let component_text_count = count_native_component_silkscreen_texts(&project.board, layer);
     let component_line_count = count_native_component_silkscreen_lines(&project.board, layer);
-    let component_arc_count = count_native_component_silkscreen_arcs(&project.board, layer);
-    let component_circle_count = count_native_component_silkscreen_circles(&project.board, layer);
+    let (artwork, component_arc_count, component_circle_count) =
+        super::artwork::silkscreen_artwork(&project, layer)?;
     let component_polygon_count = count_native_component_silkscreen_polygons(&project.board, layer);
     let component_polyline_count =
         count_native_component_silkscreen_polylines(&project.board, layer);
     let (_silk_layer, texts, component_strokes) =
         resolve_native_project_silkscreen_context(&project, layer)?;
+
     let gerber = render_rs274x_silkscreen_layer(layer, &texts, &component_strokes)
-        .and_then(|base| {
-            eda_engine::export::append_rs274x_board_graphics(
-                &base,
-                layer,
-                &project.board.graphics.values().cloned().collect::<Vec<_>>(),
-            )
-        })
+        .and_then(|base| eda_engine::export::append_rs274x_board_graphics(&base, layer, &artwork))
         .context("failed to render native board silkscreen layer as RS-274X")?;
     std::fs::write(output_path, gerber)
         .with_context(|| format!("failed to write {}", output_path.display()))?;
@@ -171,10 +137,10 @@ pub(crate) fn export_native_project_gerber_paste_layer(
     layer: i32,
     output_path: &Path,
 ) -> Result<NativeProjectGerberPasteExportView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (_paste_layer, source_copper_layer, pads) =
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
+    let (_paste_layer, source_copper_layer, pads, windows) =
         resolve_native_project_paste_context(&project, layer)?;
-    let gerber = render_rs274x_paste_layer(layer, &pads)
+    let gerber = process_context::render(layer, &pads, true, windows.as_ref())
         .context("failed to render native board paste layer as RS-274X")?;
     std::fs::write(output_path, gerber)
         .with_context(|| format!("failed to write {}", output_path.display()))?;
@@ -186,6 +152,7 @@ pub(crate) fn export_native_project_gerber_paste_layer(
         gerber_path: output_path.display().to_string(),
         layer,
         source_copper_layer,
+        stencil_window_count: windows.as_ref().map_or(0, Vec::len),
         pad_count: pads.len(),
     })
 }
@@ -194,7 +161,7 @@ pub(crate) fn validate_native_project_gerber_outline(
     root: &Path,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberOutlineValidationView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let outline = native_outline_to_polygon(&project.board.outline);
     let expected = render_rs274x_outline_default(&outline)
         .context("failed to render expected native board outline as RS-274X")?;
@@ -247,10 +214,10 @@ pub(crate) fn validate_native_project_gerber_soldermask_layer(
     layer: i32,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberSoldermaskValidationView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (_mask_layer, source_copper_layer, pads) =
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
+    let (_mask_layer, source_copper_layer, pads, windows) =
         resolve_native_project_mask_context(&project, layer)?;
-    let expected = render_rs274x_soldermask_layer(layer, &pads)
+    let expected = process_context::render(layer, &pads, false, windows.as_ref())
         .context("failed to render expected native board soldermask layer as RS-274X")?;
     let actual = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
@@ -265,7 +232,15 @@ pub(crate) fn validate_native_project_gerber_soldermask_layer(
         matches_expected: actual == expected,
         expected_bytes: expected.len(),
         actual_bytes: actual.len(),
-        pad_count: pads.len(),
+        pad_count: pads.len()
+            + process_context::flash_count(
+                windows.as_ref(),
+                eda_engine::export::ProcessFlashKind::Pad,
+            ),
+        mask_opening_count: process_context::flash_count(
+            windows.as_ref(),
+            eda_engine::export::ProcessFlashKind::MaskOpening,
+        ),
     })
 }
 
@@ -274,24 +249,19 @@ pub(crate) fn validate_native_project_gerber_silkscreen_layer(
     layer: i32,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberSilkscreenValidationView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let component_text_count = count_native_component_silkscreen_texts(&project.board, layer);
     let component_line_count = count_native_component_silkscreen_lines(&project.board, layer);
-    let component_arc_count = count_native_component_silkscreen_arcs(&project.board, layer);
-    let component_circle_count = count_native_component_silkscreen_circles(&project.board, layer);
+    let (artwork, component_arc_count, component_circle_count) =
+        super::artwork::silkscreen_artwork(&project, layer)?;
     let component_polygon_count = count_native_component_silkscreen_polygons(&project.board, layer);
     let component_polyline_count =
         count_native_component_silkscreen_polylines(&project.board, layer);
     let (_silk_layer, texts, component_strokes) =
         resolve_native_project_silkscreen_context(&project, layer)?;
+
     let expected = render_rs274x_silkscreen_layer(layer, &texts, &component_strokes)
-        .and_then(|base| {
-            eda_engine::export::append_rs274x_board_graphics(
-                &base,
-                layer,
-                &project.board.graphics.values().cloned().collect::<Vec<_>>(),
-            )
-        })
+        .and_then(|base| eda_engine::export::append_rs274x_board_graphics(&base, layer, &artwork))
         .context("failed to render expected native board silkscreen layer as RS-274X")?;
     let actual = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
@@ -326,10 +296,10 @@ pub(crate) fn validate_native_project_gerber_paste_layer(
     layer: i32,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberPasteValidationView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (_paste_layer, source_copper_layer, pads) =
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
+    let (_paste_layer, source_copper_layer, pads, windows) =
         resolve_native_project_paste_context(&project, layer)?;
-    let expected = render_rs274x_paste_layer(layer, &pads)
+    let expected = process_context::render(layer, &pads, true, windows.as_ref())
         .context("failed to render expected native board paste layer as RS-274X")?;
     let actual = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
@@ -341,6 +311,7 @@ pub(crate) fn validate_native_project_gerber_paste_layer(
         gerber_path: gerber_path.display().to_string(),
         layer,
         source_copper_layer,
+        stencil_window_count: windows.as_ref().map_or(0, Vec::len),
         matches_expected: actual == expected,
         expected_bytes: expected.len(),
         actual_bytes: actual.len(),
@@ -352,7 +323,7 @@ pub(crate) fn compare_native_project_gerber_outline(
     root: &Path,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberOutlineComparisonView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let outline = native_outline_to_polygon(&project.board.outline);
     let actual_gerber = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
@@ -385,7 +356,7 @@ pub(crate) fn compare_native_project_gerber_copper_layer(
     layer: i32,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberCopperComparisonView> {
-    let (project, model) = load_native_project_with_resolved_board_and_model(root)?;
+    let (project, model) = crate::commands::gerber::artwork::load_output_board_and_model(root)?;
     let context = resolve_native_project_copper_layer_context(&project, Some(&model), layer)?;
     let actual_gerber = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
@@ -395,24 +366,38 @@ pub(crate) fn compare_native_project_gerber_copper_layer(
     let expected_pad_signatures = context
         .pads
         .iter()
-        .map(render_pad_flash_geometry)
-        .collect::<BTreeSet<_>>();
-    let expected_via_signatures = context
-        .vias
-        .iter()
-        .map(|via| render_circular_flash_geometry(via.diameter, &via.position))
-        .collect::<BTreeSet<_>>();
+        .map(|pad| {
+            if let Some(region) = context.source_bound.polygon_region(pad, layer)? {
+                return Ok(crate::commands::gerber::semantics::closed_region_signature(
+                    &region,
+                ));
+            }
+            Ok(crate::commands::gerber::semantics::process_signature(
+                context.source_bound.flash(pad, layer)?,
+                &pad.position,
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let expected_entries = gerber_copper_expected_entries(
-        &context.pads,
+        &expected_pad_signatures,
         &context.tracks,
         &context.zones,
         &context.vias,
     );
-    let actual_entries =
-        gerber_copper_actual_entries(&parsed, &expected_pad_signatures, &expected_via_signatures);
+    let actual_entries = gerber_copper_actual_entries(&parsed, &expected_entries);
     let actual_pad_count = actual_entries
         .iter()
         .filter(|((kind, _), _)| kind == "pad")
+        .map(|(_, count)| *count)
+        .sum();
+    let actual_via_count = actual_entries
+        .iter()
+        .filter(|((kind, _), _)| kind == "via")
+        .map(|(_, count)| *count)
+        .sum();
+    let actual_zone_count = actual_entries
+        .iter()
+        .filter(|((kind, _), _)| kind == "zone")
         .map(|(_, count)| *count)
         .sum();
     let (matched_count, missing_count, extra_count, matched, missing, extra) =
@@ -421,21 +406,6 @@ pub(crate) fn compare_native_project_gerber_copper_layer(
         .geometries
         .iter()
         .filter(|geometry| matches!(geometry, ParsedGerberGeometry::Stroke { .. }))
-        .count();
-    let actual_zone_count = parsed
-        .geometries
-        .iter()
-        .filter(|geometry| matches!(geometry, ParsedGerberGeometry::Region { .. }))
-        .count();
-    let actual_via_count = parsed
-        .geometries
-        .iter()
-        .filter(|geometry| match geometry {
-            ParsedGerberGeometry::Flash { aperture, position } => {
-                expected_via_signatures.contains(&render_parsed_flash_geometry(aperture, position))
-            }
-            _ => false,
-        })
         .count();
 
     Ok(NativeProjectGerberCopperComparisonView {
@@ -468,33 +438,33 @@ pub(crate) fn compare_native_project_gerber_soldermask_layer(
     layer: i32,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberSoldermaskComparisonView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (_mask_layer, source_copper_layer, pads) =
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
+    let (_mask_layer, source_copper_layer, pads, windows) =
         resolve_native_project_mask_context(&project, layer)?;
     let actual_gerber = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
     let parsed = parse_rs274x_subset(&actual_gerber)
         .context("failed to parse Gerber soldermask layer for semantic comparison")?;
 
-    let expected_pad_signatures = pads
+    let pads = if windows.is_some() {
+        pads
+    } else {
+        legacy_process_outlines(pads)
+    };
+    let expected_entries = process_context::expected(&pads, windows.as_ref())?;
+    let actual_entries = gerber_soldermask_actual_entries(&parsed, &expected_entries);
+    let actual_pad_count = actual_entries
         .iter()
-        .map(render_pad_flash_geometry)
-        .collect::<BTreeSet<_>>();
-    let expected_entries = gerber_soldermask_expected_entries(&pads);
-    let actual_entries = gerber_soldermask_actual_entries(&parsed, &expected_pad_signatures);
+        .filter(|((kind, _), _)| kind == "pad")
+        .map(|(_, count)| count)
+        .sum();
+    let actual_mask_opening_count = actual_entries
+        .iter()
+        .filter(|((kind, _), _)| kind == "mask_opening")
+        .map(|(_, count)| count)
+        .sum();
     let (matched_count, missing_count, extra_count, matched, missing, extra) =
         compare_entry_views(expected_entries, actual_entries);
-
-    let actual_pad_count = parsed
-        .geometries
-        .iter()
-        .filter(|geometry| match geometry {
-            ParsedGerberGeometry::Flash { aperture, position } => {
-                expected_pad_signatures.contains(&render_parsed_flash_geometry(aperture, position))
-            }
-            _ => false,
-        })
-        .count();
 
     Ok(NativeProjectGerberSoldermaskComparisonView {
         action: "compare_gerber_soldermask_layer".to_string(),
@@ -503,7 +473,11 @@ pub(crate) fn compare_native_project_gerber_soldermask_layer(
         gerber_path: gerber_path.display().to_string(),
         layer,
         source_copper_layer,
-        expected_pad_count: pads.len(),
+        expected_pad_count: pads.len()
+            + process_context::flash_count(
+                windows.as_ref(),
+                eda_engine::export::ProcessFlashKind::Pad,
+            ),
         actual_pad_count,
         matched_count,
         missing_count,
@@ -511,6 +485,11 @@ pub(crate) fn compare_native_project_gerber_soldermask_layer(
         matched,
         missing,
         extra,
+        expected_mask_opening_count: process_context::flash_count(
+            windows.as_ref(),
+            eda_engine::export::ProcessFlashKind::MaskOpening,
+        ),
+        actual_mask_opening_count,
     })
 }
 
@@ -519,24 +498,19 @@ pub(crate) fn compare_native_project_gerber_silkscreen_layer(
     layer: i32,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberSilkscreenComparisonView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let component_text_count = count_native_component_silkscreen_texts(&project.board, layer);
     let component_line_count = count_native_component_silkscreen_lines(&project.board, layer);
-    let component_arc_count = count_native_component_silkscreen_arcs(&project.board, layer);
-    let component_circle_count = count_native_component_silkscreen_circles(&project.board, layer);
+    let (artwork, component_arc_count, component_circle_count) =
+        super::artwork::silkscreen_artwork(&project, layer)?;
     let component_polygon_count = count_native_component_silkscreen_polygons(&project.board, layer);
     let component_polyline_count =
         count_native_component_silkscreen_polylines(&project.board, layer);
     let (_silk_layer, texts, component_strokes) =
         resolve_native_project_silkscreen_context(&project, layer)?;
+
     let expected_gerber = render_rs274x_silkscreen_layer(layer, &texts, &component_strokes)
-        .and_then(|base| {
-            eda_engine::export::append_rs274x_board_graphics(
-                &base,
-                layer,
-                &project.board.graphics.values().cloned().collect::<Vec<_>>(),
-            )
-        })
+        .and_then(|base| eda_engine::export::append_rs274x_board_graphics(&base, layer, &artwork))
         .context("failed to render expected native board silkscreen layer as RS-274X")?;
     let actual_gerber = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
@@ -584,33 +558,33 @@ pub(crate) fn compare_native_project_gerber_paste_layer(
     layer: i32,
     gerber_path: &Path,
 ) -> Result<NativeProjectGerberPasteComparisonView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (_paste_layer, source_copper_layer, pads) =
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
+    let (_paste_layer, source_copper_layer, pads, windows) =
         resolve_native_project_paste_context(&project, layer)?;
     let actual_gerber = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
     let parsed = parse_rs274x_subset(&actual_gerber)
         .context("failed to parse Gerber paste layer for semantic comparison")?;
 
-    let expected_pad_signatures = pads
+    let pads = if windows.is_some() {
+        pads
+    } else {
+        legacy_process_outlines(pads)
+    };
+    let expected_entries = process_context::expected(&pads, windows.as_ref())?;
+    let actual_entries = gerber_soldermask_actual_entries(&parsed, &expected_entries);
+    let actual_pad_count = actual_entries
         .iter()
-        .map(render_pad_flash_geometry)
-        .collect::<BTreeSet<_>>();
-    let expected_entries = gerber_soldermask_expected_entries(&pads);
-    let actual_entries = gerber_soldermask_actual_entries(&parsed, &expected_pad_signatures);
+        .filter(|((kind, _), _)| kind == "pad")
+        .map(|(_, count)| count)
+        .sum();
+    let actual_stencil_window_count = actual_entries
+        .iter()
+        .filter(|((kind, _), _)| kind == "stencil_window")
+        .map(|(_, count)| count)
+        .sum();
     let (matched_count, missing_count, extra_count, matched, missing, extra) =
         compare_entry_views(expected_entries, actual_entries);
-
-    let actual_pad_count = parsed
-        .geometries
-        .iter()
-        .filter(|geometry| match geometry {
-            ParsedGerberGeometry::Flash { aperture, position } => {
-                expected_pad_signatures.contains(&render_parsed_flash_geometry(aperture, position))
-            }
-            _ => false,
-        })
-        .count();
 
     Ok(NativeProjectGerberPasteComparisonView {
         action: "compare_gerber_paste_layer".to_string(),
@@ -619,6 +593,8 @@ pub(crate) fn compare_native_project_gerber_paste_layer(
         gerber_path: gerber_path.display().to_string(),
         layer,
         source_copper_layer,
+        expected_stencil_window_count: windows.as_ref().map_or(0, Vec::len),
+        actual_stencil_window_count,
         expected_pad_count: pads.len(),
         actual_pad_count,
         matched_count,
@@ -630,26 +606,49 @@ pub(crate) fn compare_native_project_gerber_paste_layer(
     })
 }
 
-fn resolve_native_project_mask_context(
-    project: &LoadedNativeProject,
-    layer: i32,
-) -> Result<(StackupLayer, i32, Vec<PlacedPad>)> {
-    if let Some(context) = process_context::resolve(project, layer, false)? {
-        return Ok(context);
+// Pre-capability boards historically use the copper bounding aperture. Preserve
+// that exchange behavior until the designer adopts explicit process authority.
+fn legacy_process_outlines(mut pads: Vec<PlacedPad>) -> Vec<PlacedPad> {
+    for pad in &mut pads {
+        if matches!(
+            pad.shape,
+            eda_engine::board::PadShape::RoundRect | eda_engine::board::PadShape::Oval
+        ) {
+            pad.shape = eda_engine::board::PadShape::Rect;
+        }
     }
-    let (mask, copper) = resolve_native_project_soldermask_context(project, layer)?;
-    let pads = resolve_native_project_copper_layer_context(project, None, copper)?.pads;
-    Ok((mask, copper, pads))
+    pads
 }
 
 /// Resolve every planned process adapter before any set artifact or journal mutation.
-pub(super) fn preflight_process_set(
+pub(crate) fn preflight_process_set(
     root: &Path,
     plan: &crate::NativeProjectGerberPlanView,
 ) -> Result<()> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let (project, model) = crate::commands::gerber::artwork::load_output_board_and_model(root)?;
+    if !project.board.component_footprint_sources.is_empty() {
+        let artwork = super::artwork::board_artwork(&project, true, None)?;
+        let base = render_rs274x_silkscreen_layer(0, &[], &[])?;
+        for layer in artwork
+            .iter()
+            .filter(|g| !project.board.graphics.contains_key(&g.uuid))
+            .map(|g| g.layer)
+            .collect::<BTreeSet<_>>()
+        {
+            anyhow::ensure!(
+                plan.artifacts.iter().any(|a| a.layer_id == Some(layer)),
+                "footprint drawing layer {layer} is absent from the fabrication set"
+            );
+            eda_engine::export::append_rs274x_board_graphics(&base, layer, &artwork)?;
+        }
+    }
     for artifact in &plan.artifacts {
         match (artifact.kind.as_str(), artifact.layer_id) {
+            ("copper", Some(layer)) => {
+                let copper =
+                    resolve_native_project_copper_layer_context(&project, Some(&model), layer)?;
+                command_project_gerber_copper_projection::render_copper_context(layer, &copper)?;
+            }
             ("soldermask", Some(layer)) => {
                 resolve_native_project_mask_context(&project, layer)?;
             }

@@ -39,11 +39,17 @@ pub(super) fn convert(
         "Source library data is unchecked; no manufacturer or standards approval is inferred.".into(),
         "Missing source mask/paste margins remain inherited and unresolved until an explicit project process basis is selected.".into(),
     ];
-    let (pads, padstacks) = pads::convert(&node, &source)?;
+    let pads::ConvertedPads {
+        pads,
+        padstacks,
+        stencil_windows,
+        mask_openings,
+        mounting_holes,
+    } = pads::convert(&node, &source)?;
     if pads.is_empty() {
         return Err(refusal("no supported physical pads"));
     }
-    let graphics = drawings::convert(&node, &mut warnings)?;
+    let graphics = drawings::convert(&node, &source, &mut warnings)?;
     let package_id = identity(&source, "package");
     let footprint_id = identity(&source, "footprint");
     let terminals = pads
@@ -90,6 +96,7 @@ pub(super) fn convert(
         package: package_id,
         pads,
         courtyard: graphics.courtyard,
+        additional_courtyards: graphics.additional_courtyards,
         silkscreen: graphics.silkscreen,
         fab: graphics.fab,
         assembly: vec![],
@@ -98,6 +105,12 @@ pub(super) fn convert(
         standards_basis: None,
         ipc_basis: None,
         process_aperture_policy: None,
+        process_basis: None,
+        drawings: graphics.drawings,
+        pour_keepouts: super::keepouts::convert(&node, &source)?,
+        mounting_holes,
+        stencil_windows,
+        mask_openings,
         tags,
     };
     Ok(ConvertedFootprint {

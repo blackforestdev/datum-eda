@@ -9,10 +9,17 @@ fn project_board_component_materialization_uses_part_default_footprint() {
         Some("Board Component Part Default Footprint".to_string()),
     )
     .expect("initial scaffold should succeed");
+    let mut stackup = silkscreen_stackup(21);
+    stackup["layers"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": 31, "name": "Bottom Copper", "layer_type": "Copper", "thickness_nm": 35000
+        }));
     configure_native_project_for_pool_materialization(
         &root,
         serde_json::json!([{ "path": "pool", "priority": 1 }]),
-        silkscreen_stackup(21),
+        stackup,
     );
 
     let pool_root = root.join("pool");
@@ -40,6 +47,11 @@ fn project_board_component_materialization_uses_part_default_footprint() {
             paste_policy: Default::default(),
             annular_ring_nm: None,
             thermal: None,
+            zone_connection: None,
+            pad_function: None,
+            mask_geometry: None,
+            routing_anchor_offset_nm: None,
+            process_faces: None,
             antipad: None,
         },
     );
@@ -52,13 +64,18 @@ fn project_board_component_materialization_uses_part_default_footprint() {
                 width_nm: 444_000,
                 height_nm: 555_000,
             }),
-            drill_nm: None,
-            plated: None,
-            layer_span: Default::default(),
+            drill_nm: Some(200_000),
+            plated: Some(true),
+            layer_span: eda_engine::pool::PadstackLayerSpan::Through,
             mask_policy: Default::default(),
             paste_policy: Default::default(),
             annular_ring_nm: None,
             thermal: None,
+            zone_connection: None,
+            pad_function: None,
+            mask_geometry: None,
+            routing_anchor_offset_nm: None,
+            process_faces: None,
             antipad: None,
         },
     );
@@ -112,6 +129,13 @@ fn project_board_component_materialization_uses_part_default_footprint() {
             standards_basis: None,
             ipc_basis: None,
             process_aperture_policy: Some("explicit".to_string()),
+            process_basis: None,
+            drawings: Vec::new(),
+            additional_courtyards: Vec::new(),
+            pour_keepouts: Vec::new(),
+            mounting_holes: Vec::new(),
+            stencil_windows: Vec::new(),
+            mask_openings: Vec::new(),
             tags: HashSet::new(),
         },
     );
@@ -146,6 +170,13 @@ fn project_board_component_materialization_uses_part_default_footprint() {
             standards_basis: None,
             ipc_basis: None,
             process_aperture_policy: Some("explicit".to_string()),
+            process_basis: None,
+            drawings: Vec::new(),
+            additional_courtyards: Vec::new(),
+            pour_keepouts: Vec::new(),
+            mounting_holes: Vec::new(),
+            stencil_windows: Vec::new(),
+            mask_openings: Vec::new(),
             tags: HashSet::new(),
         },
     );
@@ -193,7 +224,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
         "--value",
         "Driver",
         "--x-nm",
-        "0",
+        "10000000",
         "--y-nm",
         "0",
         "--layer",
@@ -263,7 +294,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     assert_eq!(projection.pads.len(), 2);
     assert_eq!(
         projection.pads[&first_id.parse().unwrap()].position,
-        Point::new(100000, 200000)
+        Point::new(10100000, 200000)
     );
     assert_eq!(projection.pads[&first_id.parse().unwrap()].net, None);
     execute(
@@ -291,7 +322,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
             .unwrap();
     assert_eq!(
         projection.pads[&first_id.parse().unwrap()].position,
-        Point::new(-200000, 100000)
+        Point::new(9800000, 100000)
     );
     let before = std::fs::read(&board_json).unwrap();
     let journal = std::fs::read(eda_engine::substrate::transaction_journal_path(&root)).unwrap();
@@ -300,19 +331,57 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     assert_eq!(physical.pads.len(), 2);
     assert_eq!(
         physical.pads[&first_id.parse().unwrap()].position,
-        Point::new(-200000, 100000)
+        Point::new(9800000, 100000)
     );
     let artifact = root.join("placed-pads.gbr");
     let export = export_native_project_gerber_copper_layer(&root, 1, &artifact).unwrap();
     assert_eq!(export.pad_count, 2);
     let cam = std::fs::read_to_string(&artifact).unwrap();
-    assert!(cam.contains("X-200000Y100000D03*"));
+    assert!(cam.contains("X9800000Y100000D03*"));
+    let nc = root.join("placed-holes.drl");
+    let holes = export_native_project_excellon_drill(&root, &nc).unwrap();
+    assert_eq!(holes.component_pad_count, 2);
+    let drill = std::fs::read_to_string(&nc).unwrap();
+    assert!(drill.contains("X9.800000Y0.100000"));
     assert!(cam.contains("R,0.555000X0.444000*%"));
     assert_eq!(std::fs::read(&board_json).unwrap(), before);
     assert_eq!(
         std::fs::read(eda_engine::substrate::transaction_journal_path(&root)).unwrap(),
         journal
     );
+    let manufacturing_dir = root.join("classified");
+    let result = export_native_project_manufacturing_set_without_output_run(
+        &root,
+        &manufacturing_dir,
+        Some("qualified"),
+        None,
+        Some("drill"),
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(result.excellon_hit_count, 2);
+    let classified = std::fs::read_to_string(manufacturing_dir.join("qualified-PTH.drl")).unwrap();
+    assert!(classified.contains(";TYPE=PLATED"));
+    assert!(classified.contains("X9.800000Y0.100000"));
+    execute(
+        Cli::try_parse_from([
+            "eda",
+            "project",
+            "flip-board-component",
+            root.to_str().unwrap(),
+            "--component",
+            &component_uuid,
+            "--layer",
+            "31",
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let rear_nc = root.join("placed-rear-holes.drl");
+    export_native_project_excellon_drill(&root, &rear_nc).unwrap();
+    let rear_drill = std::fs::read_to_string(&rear_nc).unwrap();
+    assert!(rear_drill.contains("X9.800000Y-0.100000"));
     execute(
         Cli::try_parse_from([
             "eda",
@@ -329,5 +398,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     .unwrap();
     assert!(export_native_project_gerber_copper_layer(&root, 1, &artifact).is_err());
     assert_eq!(std::fs::read_to_string(&artifact).unwrap(), cam);
+    assert!(export_native_project_excellon_drill(&root, &nc).is_err());
+    assert_eq!(std::fs::read_to_string(&nc).unwrap(), drill);
     let _ = std::fs::remove_dir_all(&root);
 }

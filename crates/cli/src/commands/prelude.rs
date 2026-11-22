@@ -10,13 +10,12 @@ pub(crate) use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(crate) use eda_engine::api::{CheckCodeCount, CheckSummary};
 pub(crate) use eda_engine::board::{
-    Board, BoardText, Dimension, Keepout, Net, NetClass, PadAperture, PadShape, PlacedPackage,
-    PlacedPad, Stackup, StackupLayer, StackupLayerType, Track, Via, Zone,
+    Board, BoardText, Dimension, Keepout, Net, NetClass, PadShape, PlacedPackage, PlacedPad,
+    Stackup, StackupLayer, StackupLayerType, Track, Via, Zone,
 };
 pub(crate) use eda_engine::connectivity::schematic_diagnostics;
 pub(crate) use eda_engine::export::{
-    render_rs274x_copper_layer, render_rs274x_outline_default, render_rs274x_paste_layer,
-    render_rs274x_silkscreen_layer, render_rs274x_soldermask_layer,
+    render_rs274x_outline_default, render_rs274x_silkscreen_layer,
 };
 pub(crate) use eda_engine::import::ids_sidecar::compute_source_hash_bytes;
 pub(crate) use eda_engine::ir::geometry::Polygon;

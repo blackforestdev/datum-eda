@@ -306,5 +306,7 @@ pub(super) fn default_rule_name(rule_type: &RuleType) -> String {
         RuleType::SilkClearance => "silk_clearance".to_string(),
         RuleType::ProcessAperture => "process_aperture".to_string(),
         RuleType::Connectivity => "connectivity".to_string(),
+        RuleType::SourceArtwork => "source_artwork".to_string(),
+        RuleType::CourtyardBoundary => "courtyard_boundary".to_string(),
     }
 }

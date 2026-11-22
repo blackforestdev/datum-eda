@@ -516,7 +516,8 @@ fn project_scene(
     // imported boards, while keeping scene.outline as the board-boundary view.
     let mut board_graphics =
         outline_board_graphics_from_outline(&outline, &inspect.board_uuid, &edge_cuts_layer_key);
-    board_graphics.extend(native_board_graphics::project(&board_value)?);
+    let (native_graphics, mut notices) = native_board_graphics::project(&board_value)?;
+    board_graphics.extend(native_graphics);
     let unrouted = eda_engine::substrate::ElectricalSelectionSnapshot::capture(model)
         .and_then(|snapshot| snapshot.unrouted_display(&model.model_revision));
     let (unrouted_primitives, unrouted_warning) = match unrouted {
@@ -553,7 +554,11 @@ fn project_scene(
         edge_cuts_layer_key,
     );
     placed_pad_projection::append_exact(&mut scene, &exact_projection)?;
-    placed_pad_projection::attach_native_process(&mut scene, &native_processes)?;
+    placed_pad_projection::attach_native_pad_details(
+        &mut scene,
+        &exact_projection.routing_anchors,
+        &native_processes,
+    )?;
     if let Some(layers) = scene_layers_from_native_stackup_value(&board_value) {
         scene.layers = layers;
     }
@@ -561,7 +566,9 @@ fn project_scene(
     for zone in &mut scene.zones {
         zone.fill_projection = ZoneFillProjection::capture(model, zone.zone_uuid.parse()?);
     }
-    Ok((scene, board_path, unrouted_warning))
+    notices.extend(unrouted_warning);
+    let notice = (!notices.is_empty()).then(|| notices.join("\n"));
+    Ok((scene, board_path, notice))
 }
 
 // These collections are the canonical sources of the CLI projections. Empty

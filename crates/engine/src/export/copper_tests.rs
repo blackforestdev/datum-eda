@@ -317,7 +317,7 @@ fn copper_refuses_oval_and_roundrect_in_every_degree_without_rectangle_substitut
     for shape in [PadShape::Oval, PadShape::RoundRect] {
         for ratio in [0, 1, 250_000, 500_000] {
             for rotation in (-360..=360).chain([i32::MIN, i32::MAX]) {
-                let pad = shape_regression_pad(shape, rotation, ratio);
+                let pad = shape_regression_pad(shape.clone(), rotation, ratio);
                 // A valid accepted pad precedes the unsupported pad: no partial
                 // layer may escape when unsupported geometry is encountered.
                 let mut circle = shape_regression_pad(PadShape::Circle, 0, ratio);
@@ -327,8 +327,8 @@ fn copper_refuses_oval_and_roundrect_in_every_degree_without_rectangle_substitut
                 let error = render_rs274x_copper_layer(1, &pads, &[], &[], &[])
                     .expect_err("authored shape must not silently become rectangular copper");
                 assert!(
-                    matches!(error, ExportError::UnsupportedPadShape { source_id, shape: actual }
-                    if source_id == id && actual == shape),
+                    matches!(error, ExportError::UnsupportedPadShape { source_id, shape: ref actual }
+                    if source_id == id && actual == &shape),
                     "shape={shape:?} rotation={rotation} ratio={ratio}: {error:?}"
                 );
             }
@@ -369,6 +369,80 @@ fn copper_retains_arbitrary_rectangle_rotation_refusal() {
         assert!(
             matches!(error, ExportError::UnsupportedPadRotation { source_id, rotation: actual }
             if source_id == id && actual == rotation)
+        );
+    }
+}
+
+#[test]
+fn only_bound_cardinal_curved_copper_uses_exact_flash_apertures() {
+    for rotation in [0, 90, 180, 270] {
+        let mut pad = shape_regression_pad(PadShape::RoundRect, rotation, 250_000);
+        pad.height = 1_000_001;
+        let render = |p: &PlacedPad| {
+            super::render_source_bound_copper_layer(
+                1,
+                std::slice::from_ref(p),
+                &[],
+                &[],
+                &[],
+                &super::SourceCopperPads::test_snapshot(p),
+            )
+        };
+        let bytes = render(&pad).unwrap();
+        let dimensions = if rotation % 180 == 0 {
+            "2.000000X1.000001"
+        } else {
+            "1.000001X2.000000"
+        };
+        assert!(
+            bytes.contains(&format!("DatumRoundRect,{dimensions}X0.25000025*%")),
+            "{bytes}"
+        );
+        assert!(bytes.contains("X500000Y250000D03*"));
+        pad.shape = PadShape::Oval;
+        let bytes = render(&pad).unwrap();
+        assert!(bytes.contains(&format!("%ADD10O,{dimensions}*%")));
+        pad.rotation = 30;
+        assert!(
+            matches!(render(&pad),Err(ExportError::UnsupportedPadRotation{source_id,..}) if source_id==pad.uuid)
+        );
+    }
+}
+
+#[test]
+fn changed_pad_sharing_a_source_identity_cannot_use_its_flash_authority() {
+    let mut pad = shape_regression_pad(PadShape::Oval, 0, 0);
+    let source = super::SourceCopperPads::test_snapshot(&pad);
+    assert!(source.flash(&pad, 1).is_ok());
+    pad.position.x += 1;
+    assert!(
+        matches!(source.flash(&pad, 1), Err(ExportError::InvalidSourceCopper {source_id,..}) if source_id == pad.uuid)
+    );
+}
+
+#[test]
+fn source_flash_requires_a_reached_layer_and_representable_centre() {
+    let mut pad = shape_regression_pad(PadShape::RoundRect, 90, 250_000);
+    pad.copper_layers = vec![1, 31];
+    for coordinate in [-9_999_999_999, 9_999_999_999] {
+        pad.position.x = coordinate;
+        pad.position.y = coordinate;
+        let source = super::SourceCopperPads::test_snapshot(&pad);
+        assert!(source.flash(&pad, 31).is_ok());
+        assert!(
+            matches!(source.flash(&pad, 2), Err(ExportError::InvalidSourceCopper {source_id,..}) if source_id == pad.uuid)
+        );
+    }
+    for (x, y) in [
+        (10_000_000_000, 0),
+        (0, -10_000_000_000),
+        (i64::MIN, i64::MAX),
+    ] {
+        pad.position.x = x;
+        pad.position.y = y;
+        let source = super::SourceCopperPads::test_snapshot(&pad);
+        assert!(
+            matches!(source.flash(&pad, 1), Err(ExportError::InvalidSourceCopper {source_id,..}) if source_id == pad.uuid)
         );
     }
 }

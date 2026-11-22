@@ -115,7 +115,11 @@ fn visit<'a>(
         emit(Region {
             target: &pad.object_id,
             layer_id: None,
-            shape: Shape::Rect(pad.bounds),
+            shape: if pad.copper_polygon.is_empty() {
+                Shape::Rect(pad.bounds)
+            } else {
+                Shape::Polygon(&pad.copper_polygon)
+            },
         })?;
     }
     for zone in &scene.zones {

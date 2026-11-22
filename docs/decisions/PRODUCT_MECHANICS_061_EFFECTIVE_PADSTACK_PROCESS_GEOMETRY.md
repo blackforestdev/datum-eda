@@ -115,6 +115,33 @@ Nonintegral ratio results and other rotations remain exact query data and requir
 explicit adapter support or refusal. Refusal does not qualify those manufacturing
 cases. PM058 rational-centre and rotated CAM obligations remain open separately.
 
+## Catalog fidelity amendment (qqq9)
+
+The manager ratified this finite extension on 2026-11-21 under the owner's footprint-fidelity grant after independent policy review recorded on qqq9. The existing scalar policies, project profiles, frozen records, and historical journal entries retain their established meanings.
+
+* A native Footprint retains its authored process selector through typed serialization. The absence of a selector remains observable.
+* A Padstack may retain an absolute paste margin and a relative per-edge clearance independently. An absent component requires the corresponding value from the explicitly selected footprint process basis. An explicit zero overrides that component. An explicit source layer list excluding paste on a face suppresses that opening. Missing membership authority remains unresolved under P02. With membership present, a fully authored pair resolves without consulting a basis. A partial pair requires an enabled basis and refuses a suppressed basis. Retain the original source bytes and authored fields through acquisition.
+* For KiCad 9 per-edge ratios, each axis uses its own copper dimension. Multiply that dimension by the declared ratio, round the source adjustment to the nearest integer nanometre with half values away from zero, then add the signed absolute margin on each edge. Use exact arithmetic. A KiCad ratio inherited from its footprint retains per-edge semantics. Only a native basis ratio uses the whole-dimension equation in P03. Refuse a source aperture requiring KiCad half-size clipping or dimension collapse and preserve the source for review.
+* A native rounded-rectangle process aperture carries the effective dimensions and its corner radius. For a source-defined corner ratio, the radius is that ratio times the shorter effective dimension. An exact Gerber flash may use a circle, rectangle, obround, or rounded-rectangle macro according to its geometry. A writer with insufficient precision must report the affected feature before publishing the output set.
+* A footprint-local stencil window has its own physical identity, local shape, position, orientation, and declared paste face. It contributes a stencil opening solely on that face. It creates no copper, pin, terminal, or mapping requirement. Independent openings follow placement and reflection and retain their frozen source through save, reopen, Undo and Redo. Stencil coverage is the area of the union of openings intersected with an explicitly identified land, divided by the area of that land. Absent or ambiguous association leaves coverage unknown and preserves the independent openings. Selection of a manufacturing basis and acceptance of a correction remain explicit.
+* Preserve source-authored mask-defined lands and segmented exposed-pad stencils. A finding about compliance needs a declared applicable rule and the measured geometry. Neither source import nor an aperture-size comparison certifies the assembly. The DOA2526 corrected land and the DFN stencil-window source in the [catalog audit](../reviews/library-picker-catalog-audit.md) serve as separate proof cases.
+
+### Process openings on polygon lands
+
+The appointed manager ratified the bounded qqq9 polygon rule on 2026-11-21 following independent review. A named undrilled surface terminal may retain a single filled, simple, zero-stroke polygon whose copper contains its entire circular anchor. Check the centre and every edge against the open anchor disk. Preserve the source pad identity, anchor and boundary separately. A suppressed opening contributes no aperture. With zero offset and zero relative resizing, use the exact land contour on its specified face. Refuse other offsets and scaling until the resulting occupied contour can be certified.
+
+### KiCad corner ratios finer than whole ppm
+
+The appointed manager ratified this source-specific rule on 2026-11-21 after independent policy review recorded on qqq9. Retain the exact decimal ratio, both source dimensions and the physical copper radius. Each dimension must be positive, integral and at most 2,147,483,637 nm on the verified KiCad 9 source grid. The ratio must lie in [0, 0.5] and require finer than whole-ppm precision. Reject contradictory corner authorities.
+
+Multiply the exact decimal by the shorter dimension. Accept its nearest integer nanometre only if its distance from the nearest half-integer exceeds (shorter dimension + 1) / 2^50 nm. This condition certifies agreement with source decimal-to-binary64 parsing and multiplication. Refuse ambiguous boundaries, clipping, arithmetic overflow and corners that exceed the physical half-side. For each enabled mask or paste opening, validate both resized axes and repeat the calculation with the retained decimal. Suppressed apertures stay absent. Native whole-ppm records retain exact rational radii and independent stencil windows retain their own dimensions and faces.
+
+### Source geometry for rectangular mask offsets and copper-free openings
+
+Under the qqq9 source-fidelity grant, a library Padstack may explicitly identify its mask geometry as an offset of rectangular copper. Resolve the mask policy and its selected inheritance first. A positive margin expands each dimension by twice the margin and gives the mask corners a radius equal to that margin. A zero or negative margin retains sharp corners. A tented mask has no opening. Reject the selector on other copper shapes. A rectangle without this selector continues to use P03. Source-rounded copper retains its source radius ratio on the resulting dimensions.
+
+A copper-free footprint opening retains its authored dimensions on each declared mask or paste face. A source with both memberships contributes an opening to each medium at the same local position. Keep its identity through placement, reflection and history. Copper-derived land margins do not resize this independent feature. Process inspection, rendering and manufacturing must preserve the resolved radius and layer identity.
+
 <!-- REQ:EFFECTIVE-PROCESS:PROCESS-P04 -->
 ## Frozen placements, staleness and reviewed updates
 

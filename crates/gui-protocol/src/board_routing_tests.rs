@@ -225,3 +225,35 @@ fn board_route_refuses_non_native_and_wrong_source_without_draft() {
         assert_eq!(state.tool, WorkspaceTool::Select);
     }
 }
+
+#[test]
+fn board_route_backspace_restores_clicked_pad_identity() {
+    let mut fixture = Fixture::new();
+    fixture.begin();
+    let mut draft = fixture.state.authoring.board_route.take().unwrap();
+    let first = PointNm {
+        x: draft.basis.start.x + 100_000,
+        y: draft.basis.start.y,
+    };
+    let second = PointNm {
+        x: first.x + 100_000,
+        y: first.y,
+    };
+    // An invalid terminal identity must still be refused after removing a later point.
+    let unavailable_pad = Uuid::from_u128(13);
+    draft.append_contact(first, Some(unavailable_pad)).unwrap();
+    draft.append_vertex(second).unwrap();
+    assert!(draft.remove_last_vertex());
+    assert!(draft.prepare_intent(&fixture.state, None, None).is_err());
+    assert!(draft.remove_last_vertex());
+    draft.append_vertex(first).unwrap();
+    assert!(
+        draft
+            .prepare_intent(&fixture.state, None, None)
+            .unwrap()
+            .board_route
+            .unwrap()
+            .end_pad
+            .is_none()
+    );
+}

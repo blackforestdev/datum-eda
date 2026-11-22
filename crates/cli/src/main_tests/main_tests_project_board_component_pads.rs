@@ -65,6 +65,11 @@ fn project_query_board_component_pads_reads_persisted_component_pads() {
         paste_policy: Default::default(),
         annular_ring_nm: None,
         thermal: None,
+        zone_connection: None,
+        pad_function: None,
+        mask_geometry: None,
+        routing_anchor_offset_nm: None,
+        process_faces: None,
         antipad: None,
     };
     std::fs::write(

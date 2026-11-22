@@ -8,8 +8,10 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, Default)]
 pub struct ComponentPadProjection {
+    pub routing_anchors: BTreeMap<Uuid, Point>,
     pub process_pads: BTreeMap<Uuid, super::process::PlacedProcessGeometry>,
     pub pads: BTreeMap<Uuid, PlacedPad>,
+    pub zone_connections: BTreeMap<Uuid, crate::pool::PadZoneConnection>,
     pub query_pads: BTreeMap<Uuid, QueryPadGeometry>,
     pub statuses: BTreeMap<Uuid, ComponentPadMaterializationStatus>,
     pub unavailable: BTreeMap<Uuid, String>,
@@ -213,11 +215,19 @@ pub(super) fn project_with_part_basis(
     for (key, values) in placements {
         let package_id =
             Uuid::parse_str(key).map_err(|_| invalid("invalid placement source key"))?;
+        let pads: Vec<ComponentPadSource> = serde_json::from_value(values.clone())?;
+        // Old board-coordinate groups have no package transform. They may coexist
+        // with journaled footprint placements in the same board.
+        if board["packages"].get(key).is_none() && pads.iter().all(|p| p.source_binding.is_none()) {
+            if !pads.is_empty() {
+                result.unadopted_packages.insert(package_id);
+            }
+            continue;
+        }
         let package: PlacedPackage = serde_json::from_value(board["packages"][key].clone())?;
         if package.uuid != package_id {
             return Err(invalid("placement key/source UUID mismatch"));
         }
-        let pads: Vec<ComponentPadSource> = serde_json::from_value(values.clone())?;
         for pad in pads {
             let Some(b) = &pad.source_binding else {
                 result.unadopted_packages.insert(package_id);
@@ -278,7 +288,21 @@ pub(super) fn project_with_part_basis(
                             &mut references,
                         );
                     }
+                    if let Some(connection) = b.frozen_geometry.zone_connection {
+                        result.zone_connections.insert(pad.uuid, connection);
+                    }
                     if let QueryPadGeometry::Integer(p) = &physical {
+                        if let Some(anchor) = b.frozen_geometry.explicit_routing_anchor()? {
+                            let front = stackup
+                                .layers
+                                .iter()
+                                .find(|l| l.layer_type == StackupLayerType::Copper)
+                                .ok_or_else(|| invalid("routing anchor lacks a copper face"))?;
+                            result.routing_anchors.insert(
+                                pad.uuid,
+                                place_cardinal_point(anchor, &package, package.layer != front.id)?,
+                            );
+                        }
                         result.pads.insert(pad.uuid, p.clone());
                     }
                     if result.query_pads.insert(pad.uuid, physical).is_some() {
@@ -318,51 +342,7 @@ pub(super) fn project_pad(
     let position = if exact {
         g.position
     } else {
-        let x = if back {
-            g.position
-                .x
-                .checked_neg()
-                .ok_or_else(|| invalid("placement reflection range"))?
-        } else {
-            g.position.x
-        };
-        let y = g.position.y;
-        let (x, y) = match package.rotation.rem_euclid(360) {
-            0 => (x, y),
-            90 => (
-                y.checked_neg()
-                    .ok_or_else(|| invalid("placement rotation range"))?,
-                x,
-            ),
-            180 => (
-                x.checked_neg()
-                    .ok_or_else(|| invalid("placement rotation range"))?,
-                y.checked_neg()
-                    .ok_or_else(|| invalid("placement rotation range"))?,
-            ),
-            270 => (
-                y,
-                x.checked_neg()
-                    .ok_or_else(|| invalid("placement rotation range"))?,
-            ),
-            _ => {
-                return Err(invalid(
-                    "exact local-point transform for this rotation is unavailable; no rounded authority",
-                ));
-            }
-        };
-        Point::new(
-            package
-                .position
-                .x
-                .checked_add(x)
-                .ok_or_else(|| invalid("placement position range"))?,
-            package
-                .position
-                .y
-                .checked_add(y)
-                .ok_or_else(|| invalid("placement position range"))?,
-        )
+        place_cardinal_point(g.position, package, back)?
     };
     let side_layer = |layer| {
         if back {
@@ -377,9 +357,20 @@ pub(super) fn project_pad(
             layer
         }
     };
-    let layer = side_layer(g.layer);
+    let layer = match g.layer_span {
+        PadstackLayerSpan::FrontSurface => side_layer(first),
+        PadstackLayerSpan::BackSurface if first == last => {
+            return Err(invalid(
+                "rear footprint land requires a distinct rear copper face",
+            ));
+        }
+        PadstackLayerSpan::BackSurface => side_layer(last),
+        _ => side_layer(g.layer),
+    };
     let (copper_layers, layer_connection) = match g.layer_span {
-        PadstackLayerSpan::PadLayer => (vec![layer], PadLayerConnection::Separate),
+        PadstackLayerSpan::PadLayer
+        | PadstackLayerSpan::FrontSurface
+        | PadstackLayerSpan::BackSurface => (vec![layer], PadLayerConnection::Separate),
         PadstackLayerSpan::Through => {
             let c = if g.plated == Some(true) {
                 PadLayerConnection::PlatedThrough
@@ -417,6 +408,22 @@ pub(super) fn project_pad(
             (copper[a.min(z)..=a.max(z)].to_vec(), c)
         }
     };
+    let mut shape = pad
+        .shape
+        .clone()
+        .ok_or_else(|| invalid("missing placed pad geometry"))?;
+    let mut rotation = if exact { 0 } else { package.rotation };
+    if let PadShape::Polygon(land) = &mut shape {
+        if exact {
+            return Err(invalid(
+                "noncardinal polygon placement requires exact transformed vertices",
+            ));
+        }
+        land.boundary = land
+            .oriented_boundary(Point::zero(), rotation, back)
+            .map_err(|e| invalid(format!("placed polygon copper: {e:?}")))?;
+        rotation = 0;
+    }
     let physical = PlacedPad {
         uuid: pad.uuid,
         package: package.uuid,
@@ -426,12 +433,12 @@ pub(super) fn project_pad(
         layer,
         copper_layers,
         layer_connection,
-        shape: pad.shape.unwrap(),
+        shape,
         diameter: pad.diameter_nm,
         width: pad.width_nm,
         height: pad.height_nm,
         drill: pad.drill_nm.unwrap_or(0),
-        rotation: if exact { 0 } else { package.rotation },
+        rotation,
         roundrect_rratio_ppm: pad.roundrect_rratio_ppm.unwrap_or(250000),
         mask_layers: vec![],
         paste_layers: vec![],
@@ -646,4 +653,56 @@ mod package_basis_tests {
         }
         std::fs::remove_dir_all(root).unwrap();
     }
+}
+
+pub(crate) fn place_cardinal_point(
+    local: Point,
+    package: &PlacedPackage,
+    back: bool,
+) -> Result<Point, EngineError> {
+    let x = if back {
+        local
+            .x
+            .checked_neg()
+            .ok_or_else(|| invalid("placement reflection range"))?
+    } else {
+        local.x
+    };
+    let y = local.y;
+    let (x, y) = match package.rotation.rem_euclid(360) {
+        0 => (x, y),
+        90 => (
+            y.checked_neg()
+                .ok_or_else(|| invalid("placement rotation range"))?,
+            x,
+        ),
+        180 => (
+            x.checked_neg()
+                .ok_or_else(|| invalid("placement rotation range"))?,
+            y.checked_neg()
+                .ok_or_else(|| invalid("placement rotation range"))?,
+        ),
+        270 => (
+            y,
+            x.checked_neg()
+                .ok_or_else(|| invalid("placement rotation range"))?,
+        ),
+        _ => {
+            return Err(invalid(
+                "exact local-point transform for this rotation is unavailable; no rounded authority",
+            ));
+        }
+    };
+    Ok(Point::new(
+        package
+            .position
+            .x
+            .checked_add(x)
+            .ok_or_else(|| invalid("placement position range"))?,
+        package
+            .position
+            .y
+            .checked_add(y)
+            .ok_or_else(|| invalid("placement position range"))?,
+    ))
 }

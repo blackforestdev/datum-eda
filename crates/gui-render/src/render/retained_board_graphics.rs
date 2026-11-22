@@ -28,7 +28,14 @@ pub(crate) fn push_retained_board_graphic_batches(
             // remain available to hit testing and the shared selection overlay.
             gfx.object_kind != "schematic_sheet_interface"
                 && gfx.object_kind != "schematic_field_tether"
-                && render_stage_for_layer(&gfx.layer_id, sl) == stage
+                && if matches!(
+                    gfx.primitive_kind.as_str(),
+                    "pour_keepout" | "mounting_bore"
+                ) {
+                    stage == RenderStage::Mechanical
+                } else {
+                    render_stage_for_layer(&gfx.layer_id, sl) == stage
+                }
         }) {
             out.source(Some(&gfx.object_id), Role::Material);
             strokes.source(Some(&gfx.object_id), Role::Material);
@@ -36,7 +43,41 @@ pub(crate) fn push_retained_board_graphic_batches(
             let command_stroke_start = strokes.len();
             let active_color =
                 board_graphic_world_color(&gfx.layer_id, sl, dim_unrelated_active(state));
-            if trace_graphics {
+            if gfx.primitive_kind == "pour_keepout" {
+                let ink = crate::design_tokens::content::KEEPOUT;
+                push_world_stroke_path(strokes, &gfx.path, ink, 0, 1.5);
+                // Cross each corner with a short inward hatch. Scale in source space
+                // so the retained geometry stays bounded and independent of zoom.
+                let vertices = &gfx.path;
+                if vertices.len() == 5 {
+                    for index in 0..4 {
+                        let corner = vertices[index];
+                        let opposite = vertices[(index + 2) % 4];
+                        let dx = i128::from(opposite.x) - i128::from(corner.x);
+                        let dy = i128::from(opposite.y) - i128::from(corner.y);
+                        let length = (dx.abs().min(dy.abs()) / 8).min(250_000);
+                        let tip = PointNm {
+                            x: (i128::from(corner.x) + dx.signum() * length) as i64,
+                            y: (i128::from(corner.y) + dy.signum() * length) as i64,
+                        };
+                        push_world_stroke_path(strokes, &[corner, tip], ink, 0, 1.0);
+                    }
+                }
+            } else if gfx.primitive_kind == "mounting_bore" {
+                super::push_world_polygon_fill_contours(
+                    out,
+                    &gfx.path,
+                    &[],
+                    crate::design_tokens::chrome::CANVAS,
+                );
+                push_world_stroke_path(
+                    strokes,
+                    &gfx.path,
+                    crate::design_tokens::content::EDGE,
+                    0,
+                    1.,
+                );
+            } else if trace_graphics {
                 let graphic_started = std::time::Instant::now();
                 let graphic_before = out.len();
                 push_board_graphic_semantic_stroke(out, strokes, gfx, active_color);

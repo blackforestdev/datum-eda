@@ -119,21 +119,36 @@ fn current(
         drill_nm: stack.drill_nm,
         layer_span: stack.layer_span,
         plated: stack.plated,
+        pad_function: stack.pad_function,
+        mask_geometry: stack.mask_geometry,
+        routing_anchor_offset_nm: stack.routing_anchor_offset_nm,
+        process_faces: stack.process_faces,
+        zone_connection: stack.zone_connection,
+        thermal_bridge_angle_microdegrees: stack
+            .thermal
+            .as_ref()
+            .and_then(|t| t.bridge_angle_microdegrees),
+        has_footprint_features: crate::pool::Footprint::source_has_placement_features(&footprint),
     };
     let capability = capability_from_board(board)?
         .ok_or_else(|| invalid("current process capability is absent"))?;
     let stackup: Stackup = serde_json::from_value(board["stackup"].clone())?;
     let copper = super::super::projection::project_pad(&candidate, placement, &stackup)?;
+    let frozen = &candidate.source_binding.as_ref().unwrap().frozen_geometry;
     let geometry = PlacedProcessGeometry {
         pad_id: pad.uuid,
         source_capability: Some(capability.clone()),
         center_nm: copper.center(),
         rotation: placement.rotation,
         reflected: placement.layer != capability.front.copper_layer,
-        membership: capability.membership(
+        membership: capability.membership_for_span(
             &stackup,
             &copper.terminal().copper_layers,
             &effective,
+            &frozen.layer_span,
+            frozen
+                .process_faces
+                .map(|s| (s, placement.layer != capability.front.copper_layer)),
         )?,
         effective,
     };

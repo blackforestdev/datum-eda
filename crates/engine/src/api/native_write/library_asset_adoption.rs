@@ -44,12 +44,31 @@ pub(crate) enum CandidateChange {
         base: AssetRevisionRef,
         payload: Value,
     },
+    ReviseGroup {
+        selected: Uuid,
+        changes: Vec<(AssetRevisionRef, Value)>,
+    },
     ReviseProvenance {
         base: AssetRevisionRef,
     },
 }
 
 impl CandidateChange {
+    pub(crate) fn revision_group(
+        selected: Uuid,
+        edits: impl IntoIterator<Item = (AssetRevisionRef, String)>,
+        limit: usize,
+    ) -> Result<Self, EngineError> {
+        let changes = edits
+            .into_iter()
+            .map(|(base, raw)| Ok((base, super::library_assets::edited_payload(&raw, limit)?)))
+            .collect::<Result<Vec<_>, EngineError>>()?;
+        if !changes.iter().any(|(r, _)| r.asset_id == selected) {
+            return Err(refusal("selected revision is outside the edit group"));
+        }
+        Ok(Self::ReviseGroup { selected, changes })
+    }
+
     /// A missing payload expresses an explicit declaration-only intent.
     pub(crate) fn revision(
         base: AssetRevisionRef,

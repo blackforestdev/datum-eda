@@ -52,6 +52,20 @@ pub(super) fn collect_foreign_pad_obstacles<'a>(
         if !pad_applies_to_layer(pad, zone.layer) {
             continue;
         }
+        if matches!(pad.shape, crate::board::PadShape::Polygon(_)) && pad.net != Some(zone.net) {
+            let Some(distance) = context.net_clearance_nm.get(&zone.net).copied() else {
+                return Some("foreign polygon pad clearance unavailable");
+            };
+            match crate::board::occupied_copper::pad_polygon_within(
+                pad,
+                &zone.polygon,
+                distance,
+                crate::board::nominal_geometry::DistanceBoundary::Inclusive,
+            ) {
+                Ok(false) => continue,
+                _ => return Some("zone requires a clearance cutout for a polygon copper pad"),
+            }
+        }
         let Some(bounds) = pad_bounds(pad) else {
             continue;
         };
@@ -113,38 +127,115 @@ pub(super) fn collect_foreign_via_obstacles(
     }
 }
 
-pub(super) fn has_same_net_thermal_anchor(context: &ZoneFillCopperContext, zone: &Zone) -> bool {
-    context.pads.iter().any(|pad| {
-        pad.net == Some(zone.net)
-            && pad_applies_to_layer(pad, zone.layer)
-            && pad_bounds(pad).is_some_and(|bounds| rect_intersects_polygon(&bounds, &zone.polygon))
-    }) || context.vias.iter().any(|via| {
-        via.net == zone.net
-            && via_applies_to_layer(via, zone.layer)
-            && rect_intersects_polygon(&via_bounds(via), &zone.polygon)
+fn same_net_pad_contact(pad: &PlacedPad, zone: &Zone) -> Result<bool, String> {
+    if pad.net != Some(zone.net) || !pad_applies_to_layer(pad, zone.layer) {
+        return Ok(false);
+    }
+    if matches!(pad.shape, crate::board::PadShape::Polygon(_)) {
+        return crate::board::occupied_copper::pad_polygon_within(
+            pad,
+            &zone.polygon,
+            0,
+            crate::board::nominal_geometry::DistanceBoundary::Inclusive,
+        )
+        .map_err(|e| {
+            format!(
+                "datum-eda fill-zones: cannot certify polygon pad {} contact with zone {}: {e:?}",
+                pad.uuid, zone.uuid
+            )
+        });
+    }
+    Ok(pad_bounds(pad).is_some_and(|bounds| rect_intersects_polygon(&bounds, &zone.polygon)))
+}
+
+pub(super) fn unsupported_pad_connection(
+    context: &ZoneFillCopperContext,
+    zone: &Zone,
+) -> Option<String> {
+    use crate::pool::PadZoneConnection as Z;
+    let mut first = None;
+    for pad in &context.pads {
+        let reason = match context.pad_zone_connections.get(&pad.uuid) {
+            Some(Z::Thermal) => "thermal relief",
+            Some(Z::Isolated) => "isolated cutout",
+            _ => continue,
+        };
+        match same_net_pad_contact(pad, zone) {
+            Err(reason) => return Some(reason),
+            Ok(true) => {
+                let candidate = (pad.uuid, reason);
+                first = Some(first.map_or(candidate, |old| std::cmp::min(old, candidate)));
+            }
+            Ok(false) => {}
+        }
+    }
+    first.map(|(id, reason)| {
+        format!("datum-eda fill-zones: unsupported {reason} for same-net pad {id}")
     })
 }
 
-fn pad_applies_to_layer(pad: &PlacedPad, layer: LayerId) -> bool {
-    pad.layer == layer || pad.copper_layers.contains(&layer)
+pub(super) fn inherited_thermal_anchor(
+    context: &ZoneFillCopperContext,
+    zone: &Zone,
+) -> Result<Option<(uuid::Uuid, &'static str)>, String> {
+    let mut first = None;
+    for pad in &context.pads {
+        if !context.pad_zone_connections.contains_key(&pad.uuid) && same_net_pad_contact(pad, zone)?
+        {
+            let candidate = (pad.uuid, "pad");
+            first = Some(first.map_or(candidate, |old| std::cmp::min(old, candidate)));
+        }
+    }
+    let vias = context
+        .vias
+        .iter()
+        .filter(|v| {
+            v.net == zone.net
+                && via_applies_to_layer(v, zone.layer)
+                && rect_intersects_polygon(&via_bounds(v), &zone.polygon)
+        })
+        .map(|v| (v.uuid, "via"));
+    Ok(first.into_iter().chain(vias).min())
 }
 
-fn via_applies_to_layer(via: &Via, layer: LayerId) -> bool {
+pub(super) fn pad_applies_to_layer(pad: &PlacedPad, layer: LayerId) -> bool {
+    if pad.copper_layers.is_empty() {
+        pad.layer == layer
+    } else {
+        pad.copper_layers.contains(&layer)
+    }
+}
+
+pub(super) fn via_applies_to_layer(via: &Via, layer: LayerId) -> bool {
     layer >= via.from_layer.min(via.to_layer) && layer <= via.from_layer.max(via.to_layer)
 }
 
 fn pad_bounds(pad: &PlacedPad) -> Option<Rect> {
     let half_width = match pad.shape {
+        crate::board::PadShape::Polygon(ref land) => {
+            return land
+                .oriented_boundary(pad.position, pad.rotation, false)
+                .ok()?
+                .bounding_box();
+        }
         crate::board::PadShape::Circle => pad.diameter / 2,
         crate::board::PadShape::Rect
         | crate::board::PadShape::Oval
-        | crate::board::PadShape::RoundRect => pad.width / 2,
+        | crate::board::PadShape::RoundRect
+        | crate::board::PadShape::SourceRoundRect(_) => pad.width / 2,
     };
     let half_height = match pad.shape {
+        crate::board::PadShape::Polygon(ref land) => {
+            return land
+                .oriented_boundary(pad.position, pad.rotation, false)
+                .ok()?
+                .bounding_box();
+        }
         crate::board::PadShape::Circle => pad.diameter / 2,
         crate::board::PadShape::Rect
         | crate::board::PadShape::Oval
-        | crate::board::PadShape::RoundRect => pad.height / 2,
+        | crate::board::PadShape::RoundRect
+        | crate::board::PadShape::SourceRoundRect(_) => pad.height / 2,
     };
     if half_width <= 0 || half_height <= 0 {
         return None;
@@ -222,19 +313,24 @@ pub(super) fn rectangular_multi_cutout_islands(
     zone: &Zone,
     obstacles: &[Rect],
     clearance_nm: i64,
+    keepout_count: usize,
 ) -> Option<(Vec<Polygon>, bool, bool)> {
     let zone_bounds = rectangular_polygon_bounds(&zone.polygon)?;
     let mut inflated_obstacles = Vec::new();
     let mut clipped_obstacles = false;
-    for obstacle in obstacles {
-        let inflated = inflate_rect(*obstacle, clearance_nm);
+    for (i, obstacle) in obstacles.iter().enumerate() {
+        let inflated = inflate_rect(*obstacle, if i < keepout_count { 0 } else { clearance_nm });
         let clipped = clip_rect_to_bounds(inflated, zone_bounds)?;
         clipped_obstacles |= clipped != inflated;
         inflated_obstacles.push(clipped);
     }
-    let original_obstacle_count = inflated_obstacles.len();
-    let inflated_obstacles = merge_overlapping_or_touching_rects(inflated_obstacles);
-    let merged_obstacles = inflated_obstacles.len() != original_obstacle_count;
+    // Keepout boundaries have no net clearance. Retain each exact rectangle
+    // so the cell decomposition preserves the concave corners of their union.
+    let foreign = inflated_obstacles.split_off(keepout_count);
+    let original_count = foreign.len();
+    let foreign = merge_overlapping_or_touching_rects(foreign);
+    let merged_obstacles = foreign.len() != original_count;
+    inflated_obstacles.extend(foreign);
 
     let mut x_edges = vec![zone_bounds.min.x, zone_bounds.max.x];
     let mut y_edges = vec![zone_bounds.min.y, zone_bounds.max.y];
@@ -410,13 +506,23 @@ fn point_on_segment(point: Point, from: Point, to: Point) -> bool {
 }
 
 fn orientation(a: Point, b: Point, c: Point) -> i32 {
-    let cross =
-        (b.y - a.y) as i128 * (c.x - b.x) as i128 - (b.x - a.x) as i128 * (c.y - b.y) as i128;
-    if cross == 0 {
-        0
-    } else if cross > 0 {
-        1
-    } else {
-        2
+    // Each difference spans at most u64::MAX. Compare signed products by
+    // magnitude so even opposite i64 extremes need no 129-bit subtraction.
+    let product = |u: i128, v: i128| (u.signum() * v.signum(), u.unsigned_abs() * v.unsigned_abs());
+    let x = |p: Point| i128::from(p.x);
+    let y = |p: Point| i128::from(p.y);
+    let left = product(y(b) - y(a), x(c) - x(b));
+    let right = product(x(b) - x(a), y(c) - y(b));
+    let order = left.0.cmp(&right.0).then_with(|| {
+        if left.0 < 0 {
+            right.1.cmp(&left.1)
+        } else {
+            left.1.cmp(&right.1)
+        }
+    });
+    match order {
+        std::cmp::Ordering::Equal => 0,
+        std::cmp::Ordering::Greater => 1,
+        std::cmp::Ordering::Less => 2,
     }
 }

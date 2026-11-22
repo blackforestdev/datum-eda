@@ -131,10 +131,34 @@ pub(super) fn run(
     let stage = parent.join(format!(".{name}.datum-migration.sqlite"));
     let plan_path = parent.join(format!(".{name}.datum-migration.json"));
     let source = cli_commit_source()?;
-    let call = |value| -> Result<Value> {
-        Ok(eda_engine::api::Engine::library_store_request_with_source(
-            &stage, value, source,
-        )?)
+    let call = |value: Value| -> Result<Value> {
+        // A CLI migration can yield to short-lived SQLite readers. The ordinary
+        // viewport remains fail-fast and each retry resumes the durable job.
+        let started = std::time::Instant::now();
+        loop {
+            match eda_engine::api::Engine::library_store_request_with_source(
+                &stage,
+                value.clone(),
+                source,
+            ) {
+                Ok(report) => return Ok(report),
+                Err(e)
+                    if e.is_database_busy()
+                        && started.elapsed() < std::time::Duration::from_secs(5) =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                Err(e) => {
+                    return Err(e).with_context(|| {
+                        format!(
+                            "{} on private checkpoint {}",
+                            value["action"],
+                            stage.display()
+                        )
+                    });
+                }
+            }
+        }
     };
     let plan: Value = if resume {
         if !sources.is_empty() || actor.is_some() || purpose.is_some() {
@@ -196,7 +220,7 @@ pub(super) fn run(
             ) => {
                 call(
                     json!({"action":"migration_step","store_id":store,"job_id":store,"max_items":batch_size}),
-                )?;
+                ).with_context(|| format!("migration phase {}", status["phase"]))?;
             }
             _ => bail!("migration returned an unknown checkpoint phase"),
         }

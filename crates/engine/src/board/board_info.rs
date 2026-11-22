@@ -136,6 +136,12 @@ impl Board {
     }
 
     pub fn unrouted(&self) -> Vec<Airwire> {
+        self.unrouted_with_failures().0
+    }
+    pub(super) fn unrouted_with_failures(
+        &self,
+    ) -> (Vec<Airwire>, Vec<(Uuid, super::net_graph::ContactFailure)>) {
+        let mut failures = Vec::new();
         let mut airwires = Vec::new();
 
         for net in self.nets.values() {
@@ -151,7 +157,13 @@ impl Board {
                 continue;
             }
 
-            let components = self.net_connected_pin_groups(net.uuid, &pad_points);
+            let components = match self.net_connected_pin_groups(net.uuid, &pad_points) {
+                Ok(groups) => groups,
+                Err(failure) => {
+                    failures.push((net.uuid, failure));
+                    continue;
+                }
+            };
             if components.len() < 2 {
                 continue;
             }
@@ -207,6 +219,6 @@ impl Board {
                 .then_with(|| a.to.component.cmp(&b.to.component))
                 .then_with(|| a.to.pin.cmp(&b.to.pin))
         });
-        airwires
+        (airwires, failures)
     }
 }

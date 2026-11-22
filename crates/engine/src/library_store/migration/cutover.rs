@@ -127,11 +127,39 @@ pub(in crate::library_store) fn finish(
     Ok(result)
 }
 
+/// Read historical source admission only for a published migration. Native stores
+/// can have assets without an original migration inventory.
+pub(in crate::library_store) fn published_source_coverage(
+    conn: &Connection,
+) -> Result<Value, EngineError> {
+    let has_job: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='migration_job')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has_job {
+        return Ok(Value::Null);
+    }
+    let complete: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM migration_job WHERE singleton=1 AND phase='complete')",
+        [],
+        |r| r.get(0),
+    )?;
+    if complete {
+        source_coverage(conn)
+    } else {
+        Ok(Value::Null)
+    }
+}
+
 /// Count original entries by kind. A publication can succeed even when some
 /// sources were refused, and one admitted footprint produces many native assets.
 fn source_coverage(conn: &Connection) -> Result<Value, EngineError> {
     let mut query = conn.prepare(
-        "SELECT json_extract(entry,'$.kind'),count(*),sum(status='staged'),sum(status='refused')
+        "SELECT json_extract(entry,'$.kind'),count(*),sum(status='staged'),sum(status='refused'),
+                sum(status='staged' AND EXISTS (SELECT 1 FROM json_each(warnings) WHERE value LIKE 'source-artwork-range:%')),
+                sum(status='staged' AND EXISTS (SELECT 1 FROM json_each(warnings) WHERE value LIKE 'source-courtyard-open:%')),
+                sum(status='staged' AND EXISTS (SELECT 1 FROM json_each(warnings) WHERE value LIKE 'source-artwork-range:%' OR value LIKE 'source-courtyard-open:%'))
          FROM migration_inventory GROUP BY 1 ORDER BY 1",
     )?;
     let mut by_kind = serde_json::Map::new();
@@ -142,11 +170,17 @@ fn source_coverage(conn: &Connection) -> Result<Value, EngineError> {
         let total: u64 = row.get(1)?;
         let imported: u64 = row.get(2)?;
         let refused: u64 = row.get(3)?;
-        complete &= imported == total;
-        by_kind.insert(
-            kind,
-            json!({"total":total,"imported":imported,"refused":refused}),
-        );
+        let artwork_limit: u64 = row.get(4)?;
+        let open_courtyard: u64 = row.get(5)?;
+        let affected: u64 = row.get(6)?;
+        complete &= imported == total && affected == 0;
+        let mut counts = json!({"total":total,"imported":imported,"refused":refused});
+        if affected > 0 {
+            counts["retained_with_unavailable_artwork"] = json!(artwork_limit);
+            counts["retained_with_open_courtyard"] = json!(open_courtyard);
+            counts["without_artwork_or_courtyard_findings"] = json!(imported - affected);
+        }
+        by_kind.insert(kind, counts);
     }
     Ok(json!({"complete":complete,"by_kind":by_kind}))
 }

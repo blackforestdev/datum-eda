@@ -8,6 +8,7 @@ impl PoolCommands {
                 destination,
                 add_missing_from,
                 refresh_source_geometry,
+                preview_source_geometry,
                 resume,
                 bundled,
                 footprints,
@@ -23,8 +24,9 @@ impl PoolCommands {
                         &destination,
                         batch_size,
                         refresh_source_geometry,
+                        preview_source_geometry,
                     )?;
-                    return Ok((render_output(format, &result), 0));
+                    return Ok((render_migration(format, &result), 0));
                 }
                 let sources =
                     super::migration::sources(bundled, footprints, native_pools, projects)?;
@@ -36,21 +38,7 @@ impl PoolCommands {
                     purpose,
                     batch_size,
                 )?;
-                let mut output = render_output(format, &result);
-                if matches!(format, OutputFormat::Text)
-                    && result["source_coverage"]["complete"] == false
-                {
-                    let mut summary = String::from("Partial library import");
-                    if let Some(counts) = result["source_coverage"]["by_kind"].as_object() {
-                        for (kind, count) in counts {
-                            summary.push_str(&format!(
-                                "\n{kind}: {} of {} imported, {} refused",
-                                count["imported"], count["total"], count["refused"]
-                            ));
-                        }
-                    }
-                    output = format!("{summary}\n{output}");
-                }
+                let output = render_migration(format, &result);
                 Ok((output, 0))
             }
             Self::MigrationPreflight {
@@ -107,4 +95,22 @@ impl PoolCommands {
             }
         }
     }
+}
+
+fn render_migration(format: &OutputFormat, result: &serde_json::Value) -> String {
+    let mut output = render_output(format, result);
+    if matches!(format, OutputFormat::Text) && result["source_coverage"]["complete"] == false {
+        let mut summary = String::from("Partial source library import");
+        if let Some(counts) = result["source_coverage"]["by_kind"].as_object() {
+            for (kind, count) in counts {
+                summary.push_str(&format!(
+                    "\n{kind}: {} of {} imported, {} refused",
+                    count["imported"], count["total"], count["refused"]
+                ));
+            }
+        }
+        output = format!("{summary}\n{output}");
+    }
+
+    output
 }

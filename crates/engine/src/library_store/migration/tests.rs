@@ -65,6 +65,18 @@ fn resumes_checkpoints_preserves_unknown_values_and_publishes_idempotently() {
         result["source_coverage"],
         json!({"complete":true, "by_kind":{"unit":{"total":1,"imported":1,"refused":0}}})
     );
+    let description = library_store::tests::request(
+        &destination,
+        json!({"action":"describe","include_source_coverage":true}),
+    )
+    .unwrap();
+    assert_eq!(description["source_coverage"], result["source_coverage"]);
+    assert!(
+        library_store::tests::request(&destination, json!({"action":"describe"}))
+            .unwrap()
+            .get("source_coverage")
+            .is_none()
+    );
     assert_eq!(
         library_store::tests::request(&private, finish).unwrap()["outcome"],
         "already_published"

@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 /// Existing FSLAX46Y46/MOMM coordinates and I/J use a 1 nm grid.
 pub const GERBER_GRID_NM: i64 = 1;
-const MAX_COORD_NM: i64 = 9_999_999_999;
+pub(super) const MAX_COORD_NM: i64 = 9_999_999_999;
 type Result<T> = std::result::Result<T, ArcWitnessError>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,10 +198,31 @@ pub fn validate_arc_output_primitive(
         .checked_add(abs(center[1].checked_sub(arc.center[1])?)?)?;
     let equal_radius = radii[0].compare(radii[1])? == Ordering::Equal && radii[0].numerator > 0;
     let orient = if arc.counterclockwise { 1 } else { -1 };
-    let source_cross = cross(arc.radial_vector(arc.from)?, arc.radial_vector(arc.to)?)?
-        .numerator
-        .signum()
-        * orient;
+    // The inscribed angle at the midpoint is obtuse on a minor arc,
+    // right on a semicircle, and acute on a major arc in either direction.
+    let a = [
+        i128::from(arc.from.x) - i128::from(arc.midpoint.x),
+        i128::from(arc.from.y) - i128::from(arc.midpoint.y),
+    ];
+    let b = [
+        i128::from(arc.to.x) - i128::from(arc.midpoint.x),
+        i128::from(arc.to.y) - i128::from(arc.midpoint.y),
+    ];
+    let x_sign = a[0].signum() * b[0].signum();
+    let y_sign = a[1].signum() * b[1].signum();
+    // Each difference of two i64 coordinates fits in u64 magnitude, so
+    // each product fits u128. Only the sign of their sum is needed.
+    let source_cross = if x_sign == y_sign {
+        -x_sign
+    } else {
+        let x_product = a[0].unsigned_abs() * b[0].unsigned_abs();
+        let y_product = a[1].unsigned_abs() * b[1].unsigned_abs();
+        match x_product.cmp(&y_product) {
+            Ordering::Greater => -x_sign,
+            Ordering::Less => -y_sign,
+            Ordering::Equal => 0,
+        }
+    };
     let output_cross = cross(start, end)?.numerator.signum() * orient;
     let sweep_preserved = equal_radius && source_cross == output_cross;
     let bound = error.checked_mul(R::integer(2))?;

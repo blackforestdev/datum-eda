@@ -216,6 +216,28 @@ fn render_rs274x_paste_layer_emits_pad_flashes() {
 }
 
 #[test]
+fn legacy_flash_order_survives_exact_rounded_apertures() {
+    let make = |shape: PadShape, width: i64, x: i64, rotation: i32| -> PlacedPad {
+        serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(x as u128), "package": uuid::Uuid::nil(),
+            "name": "test", "position": {"x":x,"y":0}, "layer":1, "shape":shape,
+            "width":width, "height":400_000, "rotation":rotation
+        }))
+        .unwrap()
+    };
+    let rect = make(PadShape::Rect, 2_000_000, 2, 0);
+    let oval = make(PadShape::Oval, 1_000_000, 1, 90);
+    let pads = [oval, rect];
+    let legacy = super::render_legacy_process_layer(3, &pads, true).unwrap();
+    assert!(legacy.contains("D11*\nX2Y0D03*\nD10*\nX1Y0D03*"));
+    assert!(legacy.contains("%ADD10R,1.000000X0.400000*%"));
+    let exact = render_rs274x_paste_layer(3, &pads).unwrap();
+    assert!(exact.contains("O,0.400000X1.000000"));
+    let angled = make(PadShape::RoundRect, 1_000_000, 3, 45);
+    assert!(render_rs274x_paste_layer(3, &[angled]).is_err());
+}
+
+#[test]
 fn render_rs274x_paste_layer_rejects_non_positive_rectangular_pad_width() {
     let pads = vec![PlacedPad {
         layer_connection: Default::default(),
@@ -440,4 +462,63 @@ fn render_excellon_drill_rejects_non_positive_drill() {
 
     let err = render_excellon_drill(&vias).expect_err("drill should fail");
     assert!(matches!(err, ExportError::InvalidViaDrill));
+}
+
+#[test]
+fn process_stencil_window_follows_placement_and_declared_face_without_copper() {
+    use crate::pool::process::{ProcessFace, ProcessSourceCapability};
+    use crate::pool::{PadstackAperture, StencilFace, StencilWindow};
+    let capability = ProcessSourceCapability {
+        version: 1,
+        front: ProcessFace {
+            copper_layer: 30,
+            mask_layer: Some(2),
+            paste_layer: Some(4),
+        },
+        back: ProcessFace {
+            copper_layer: 1,
+            mask_layer: Some(8),
+            paste_layer: Some(9),
+        },
+    };
+    let window = StencilWindow {
+        uuid: uuid::Uuid::from_u128(3),
+        face: StencilFace::Front,
+        center: Point::new(-387500, -620000),
+        rotation: 0,
+        aperture: PadstackAperture::Rect {
+            width_nm: 600000,
+            height_nm: 1050000,
+        },
+    };
+    let mut placement = crate::board::PlacedPackage {
+        uuid: uuid::Uuid::from_u128(2),
+        part: uuid::Uuid::nil(),
+        package: uuid::Uuid::nil(),
+        reference: "U1".into(),
+        value: String::new(),
+        position: Point::new(4000000, 3000000),
+        rotation: 90,
+        layer: 30,
+        locked: false,
+    };
+    for (copper, layer, other, y) in [(30, 4, 9, 2612500), (1, 9, 4, 3387500)] {
+        placement.layer = copper;
+        assert!(
+            stencil_window_for_layer(&window, &placement, &capability, other)
+                .unwrap()
+                .is_none()
+        );
+        let flash = stencil_window_for_layer(&window, &placement, &capability, layer)
+            .unwrap()
+            .unwrap();
+        assert_eq!(flash.source, window.uuid);
+        assert_eq!(flash.position, Point::new(4620000, y));
+        let gerber = render_paste_with_windows(layer, &[], &[flash]).unwrap();
+        assert!(gerber.contains("%ADD10R,1.050000X0.600000*%"));
+        assert!(gerber.contains(&format!("X4620000Y{y}D03*")));
+    }
+    let mut missing = capability;
+    missing.back.paste_layer = None;
+    assert!(stencil_window_for_layer(&window, &placement, &missing, 9).is_err());
 }

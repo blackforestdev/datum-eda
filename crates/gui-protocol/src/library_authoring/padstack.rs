@@ -8,27 +8,43 @@ impl LibraryDraft {
             "circle"
         } else if aperture.get("rect").is_some() {
             "rect"
+        } else if aperture.get("source_round_rect").is_some() {
+            "source_round_rect"
+        } else if aperture.get("polygon").is_some() {
+            "polygon"
         } else if aperture.get("round_rect").is_some() {
             "round_rect"
         } else {
             ""
         };
-        self.field(
-            "shape",
-            "Copper shape",
-            Some(&json!(shape)),
-            choices(&[
-                ("circle", "Circle"),
-                ("rect", "Rect"),
-                ("round_rect", "Rounded rectangle"),
-            ]),
-        );
+        let mut shapes = choices(&[
+            ("circle", "Circle"),
+            ("rect", "Rect"),
+            ("round_rect", "Rounded rectangle"),
+        ]);
+        if shape == "source_round_rect" {
+            shapes.extend(choices(&[(
+                "source_round_rect",
+                "Source rounded rectangle",
+            )]));
+            self.field(
+                "source_ratio",
+                "Source corner ratio",
+                aperture.pointer("/source_round_rect/corner/ratio_decimal"),
+                vec![],
+            );
+        }
+        if shape == "polygon" {
+            shapes.extend(choices(&[("polygon", "Source polygon")]));
+        }
+        self.field("shape", "Copper shape", Some(&json!(shape)), shapes);
         self.field(
             "width",
             "Diameter / width (nm)",
             aperture
                 .pointer("/circle/diameter_nm")
                 .or_else(|| aperture.pointer("/rect/width_nm"))
+                .or_else(|| aperture.pointer("/source_round_rect/width_nm"))
                 .or_else(|| aperture.pointer("/round_rect/width_nm")),
             vec![],
         );
@@ -37,6 +53,7 @@ impl LibraryDraft {
             "Rectangle height (nm)",
             aperture
                 .pointer("/rect/height_nm")
+                .or_else(|| aperture.pointer("/source_round_rect/height_nm"))
                 .or_else(|| aperture.pointer("/round_rect/height_nm")),
             vec![],
         );
@@ -123,11 +140,30 @@ impl LibraryDraft {
         if self.dirty.contains("rratio_ppm") && self.value("shape") != "round_rect" {
             return Err("Corner ratio applies only to Rounded rectangle copper geometry".into());
         }
-        if changed(&["shape", "width", "height", "rratio_ppm"]) {
+        if self.value("shape") == "polygon"
+            && ["width", "height", "rratio_ppm"]
+                .iter()
+                .any(|key| self.dirty.contains(key))
+        {
+            return Err("Source polygon copper is defined by its vertices".into());
+        }
+        if self.value("shape") != "polygon"
+            && changed(&["shape", "width", "height", "rratio_ppm", "source_ratio"])
+        {
             let aperture = match self.value("shape") {
                 "circle" => json!({"circle":{"diameter_nm":self.length("width")?}}),
                 "rect" => {
                     json!({"rect":{"width_nm":self.length("width")?,"height_nm":self.length("height")?}})
+                }
+                "source_round_rect" => {
+                    let (width, height) = (self.length("width")?, self.length("height")?);
+                    let corner = eda_engine::pool::SourceCornerRadius::from_source(
+                        self.value("source_ratio"),
+                        width,
+                        height,
+                    )
+                    .map_err(|e| format!("Invalid source corner ratio: {e:?}"))?;
+                    json!({"source_round_rect":{"width_nm":width,"height_nm":height,"corner":corner}})
                 }
                 "round_rect" => {
                     let ratio = self

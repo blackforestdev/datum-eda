@@ -4,7 +4,7 @@ use super::{PreparedWrite, WriteProvenance, build_place_board_zone, build_set_zo
 use crate::api::native_write::registry::{NativeWriteContext, NativeWriteVerb, parse_verb_params};
 use crate::board::nominal_geometry::DistanceBoundary;
 use crate::board::query_pad::QueryPadGeometry;
-use crate::board::{Keepout, Net, PadShape, Stackup, StackupLayerType, Zone, occupied_copper};
+use crate::board::{Keepout, Net, Stackup, StackupLayerType, Zone, occupied_copper};
 use crate::error::EngineError;
 use crate::ir::geometry::{Polygon, Rect};
 use crate::substrate::{
@@ -320,13 +320,29 @@ fn fill_context(
     if board.uuid != basis.source.board {
         return Err("Board source identity changed".into());
     }
+    let pad_projection =
+        crate::substrate::component_pad_source::component_pad_projection(model, value)
+            .map_err(|e| format!("Footprint zone connection unavailable: {e}"))?;
     let mut context = ZoneFillCopperContext {
+        pad_zone_connections: pad_projection.zone_connections,
         tracks: board.tracks.values().cloned().collect(),
         vias: board.vias.values().cloned().collect(),
         keepouts: serde_json::from_value::<Vec<Keepout>>(value["keepouts"].clone())
             .map_err(|e| e.to_string())?,
         ..Default::default()
     };
+    if value["component_footprint_sources"]
+        .as_object()
+        .is_some_and(|m| {
+            m.values()
+                .any(|source| source.get("pour_keepouts").is_some())
+        })
+    {
+        context.add_footprint_pour_keepouts(
+            crate::substrate::component_pad_source::validated_pour_keepouts(value)
+                .map_err(|e| e.to_string())?,
+        );
+    }
     for keepout in &context.keepouts {
         occupied_copper::validate_polygon(&keepout.polygon)
             .map_err(|e| format!("Keepout geometry unavailable: {e:?}"))?;
@@ -381,26 +397,7 @@ fn fill_context(
         // The legacy helper's layer-or-membership shortcut cannot add copper.
         pad.layer = zone.layer;
         pad.copper_layers = vec![zone.layer];
-        occupied_copper::validate_pad(&pad)
-            .map_err(|e| format!("Pad {} geometry unavailable: {e:?}", pad.uuid))?;
-        if pad.shape != PadShape::Circle {
-            if pad.rotation.rem_euclid(90) != 0 {
-                return Err(format!("Pad {} needs rotated obstacle support", pad.uuid));
-            }
-            if pad.rotation.rem_euclid(180) != 0 {
-                std::mem::swap(&mut pad.width, &mut pad.height);
-            }
-            pad.rotation = 0;
-        }
-        if (pad.shape == PadShape::Circle && pad.diameter % 2 != 0)
-            || (pad.shape != PadShape::Circle && (pad.width % 2 != 0 || pad.height % 2 != 0))
-        {
-            return Err(format!(
-                "Pad {} requires half-nanometre cutout bounds",
-                pad.uuid
-            ));
-        }
-        context.pads.push(pad);
+        context.push_qualified_pad(pad)?;
     }
     for track in &context.tracks {
         occupied_copper::track_layers(&board.stackup, track)

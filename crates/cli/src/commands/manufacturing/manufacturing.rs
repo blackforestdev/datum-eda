@@ -3,8 +3,8 @@ use std::{collections::BTreeSet, path::Path};
 
 use anyhow::{Context, Result};
 use eda_engine::substrate::{
-    ArtifactKind, ArtifactProductionProjection, DesignModel, OUTPUT_JOB_RUN_SCHEMA_VERSION,
-    OutputJobLogEntry, OutputJobLogLevel, OutputJobRun, OutputJobRunStatus, ProjectResolver,
+    ArtifactProductionProjection, DesignModel, OUTPUT_JOB_RUN_SCHEMA_VERSION, OutputJobLogEntry,
+    OutputJobLogLevel, OutputJobRun, OutputJobRunStatus,
 };
 use uuid::Uuid;
 
@@ -43,14 +43,12 @@ use crate::commands::gerber::plan::{
     terminal_origin_log_entries_from, terminal_origin_provenance_from,
 };
 use crate::{
-    NativeProjectGerberPlanArtifactView, ensure_native_project_gerber_set_output_job,
-    ensure_native_project_manufacturing_set_output_job, export_native_project_bom,
-    export_native_project_drill, export_native_project_excellon_drill,
+    NativeProjectGerberPlanArtifactView, export_native_project_bom, export_native_project_drill,
     export_native_project_gerber_set_from_plan, export_native_project_panel_drill,
-    export_native_project_panel_excellon_drill, export_native_project_panel_pnp,
-    export_native_project_pnp, load_native_project_with_resolved_board,
-    next_output_job_run_sequence, query_native_project_board_components,
-    query_native_project_board_vias, report_native_project_drill_hole_classes,
+    export_native_project_panel_pnp, export_native_project_pnp,
+    load_native_project_with_resolved_board, next_output_job_run_sequence,
+    query_native_project_board_components, query_native_project_board_vias,
+    report_native_project_drill_hole_classes,
 };
 use command_project_manufacturing_evidence::{
     artifact_metadata_path, commit_manufacturing_set_evidence, refresh_after_nested_evidence,
@@ -260,9 +258,6 @@ fn export_native_project_manufacturing_set_with_output_run(
     if persist_output_run {
         ensure_release_check_gate_clear(root)?;
     }
-    std::fs::create_dir_all(output_dir)
-        .with_context(|| format!("failed to create {}", output_dir.display()))?;
-
     let project = load_native_project_with_resolved_board(root)?;
     let scope = resolve_native_project_manufacturing_scope(
         root,
@@ -272,27 +267,9 @@ fn export_native_project_manufacturing_set_with_output_run(
         output_job_id,
         output_job_name,
     )?;
-    let projection = native_project_manufacturing_projection(root, &scope)?;
-    let output_job_id = if let Some(output_job_id) = scope.output_job_id {
-        output_job_id
-    } else {
-        let (output_job, _, _, _) = ensure_native_project_manufacturing_set_output_job(
-            root,
-            &scope.prefix,
-            None,
-            None,
-            None,
-            scope.variant,
-        )?;
-        output_job.id
-    };
-    if persist_output_run
-        && (scope.include.contains(&ArtifactKind::ManufacturingSet)
-            || scope.include.contains(&ArtifactKind::GerberSet))
-    {
-        ensure_native_project_gerber_set_output_job(root, &scope.prefix, None, None, None, None)?;
-    }
-    let mut model = ProjectResolver::new(root).resolve()?;
+    let mut projection = native_project_manufacturing_projection(root, &scope)?;
+    let (output_job_id, mut model) =
+        projection.prepare_export(root, output_dir, &scope, persist_output_run)?;
     let mut artifacts = Vec::new();
     let mut artifact_files = Vec::new();
     let mut production_projections = Vec::new();
@@ -346,27 +323,11 @@ fn export_native_project_manufacturing_set_with_output_run(
         .any(|entry| entry.kind == "drill_csv" || entry.kind == "excellon_drill")
     {
         let drill_csv_name = format!("{}-drill.csv", scope.prefix);
-        let excellon_name = format!("{}-drill.drl", scope.prefix);
-        let (drill_report, excellon_report) =
-            if let Some(panel_projection) = &scope.panel_projection {
-                (
-                    export_native_project_panel_drill(
-                        root,
-                        &output_dir.join(&drill_csv_name),
-                        panel_projection,
-                    )?,
-                    export_native_project_panel_excellon_drill(
-                        root,
-                        &output_dir.join(&excellon_name),
-                        panel_projection,
-                    )?,
-                )
-            } else {
-                (
-                    export_native_project_drill(root, &output_dir.join(&drill_csv_name))?,
-                    export_native_project_excellon_drill(root, &output_dir.join(&excellon_name))?,
-                )
-            };
+        let drill_report = if let Some(panel) = &scope.panel_projection {
+            export_native_project_panel_drill(root, &output_dir.join(&drill_csv_name), panel)?
+        } else {
+            export_native_project_drill(root, &output_dir.join(&drill_csv_name))?
+        };
         drill_csv_row_count = drill_report.rows;
         if let Some(panel_projection) = &scope.panel_projection {
             production_projections.push(panel_drill_csv_production_projection(
@@ -377,10 +338,6 @@ fn export_native_project_manufacturing_set_with_output_run(
                 drill_report.rows,
             )?);
         }
-        excellon_hit_count = excellon_report.hit_count;
-        production_projections.push(artifact_production_projection_from_view(
-            excellon_report.production_projection,
-        ));
         push_manufacturing_artifact_view(
             output_dir,
             &mut artifacts,
@@ -388,13 +345,20 @@ fn export_native_project_manufacturing_set_with_output_run(
             "drill_csv",
             &drill_csv_name,
         )?;
-        push_manufacturing_artifact_view(
-            output_dir,
-            &mut artifacts,
-            &mut artifact_files,
-            "excellon_drill",
-            &excellon_name,
-        )?;
+        for file in &projection.nc_files {
+            let report = file.write(output_dir)?;
+            excellon_hit_count += report.hit_count;
+            production_projections.push(artifact_production_projection_from_view(
+                report.production_projection,
+            ));
+            push_manufacturing_artifact_view(
+                output_dir,
+                &mut artifacts,
+                &mut artifact_files,
+                file.kind,
+                &file.filename,
+            )?;
+        }
     }
     if let Some(gerber_plan) = projection.gerber_plan {
         let gerber_report = export_native_project_gerber_set_from_plan(

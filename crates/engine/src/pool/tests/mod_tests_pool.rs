@@ -130,6 +130,13 @@ fn sample_footprint() -> Footprint {
         standards_basis: Some("IPC-7351 density B".into()),
         ipc_basis: None,
         process_aperture_policy: Some("explicit".into()),
+        process_basis: None,
+        drawings: Vec::new(),
+        additional_courtyards: Vec::new(),
+        pour_keepouts: Vec::new(),
+        mounting_holes: Vec::new(),
+        stencil_windows: Vec::new(),
+        mask_openings: Vec::new(),
         tags: HashSet::from(["soic".to_string()]),
     }
 }
@@ -281,10 +288,16 @@ fn sample_pool() -> Pool {
             paste_policy: PadstackPastePolicy::None,
             annular_ring_nm: Some(100_000),
             thermal: Some(PadstackThermal {
+                bridge_angle_microdegrees: None,
                 spoke_count: Some(4),
                 spoke_width_nm: Some(200_000),
                 gap_nm: Some(150_000),
             }),
+            zone_connection: None,
+            pad_function: None,
+            mask_geometry: None,
+            routing_anchor_offset_nm: None,
+            process_faces: None,
             antipad: Some(PadstackAntipad {
                 clearance_nm: Some(250_000),
                 aperture: None,
@@ -523,6 +536,22 @@ fn footprint_round_trip() {
     let json = serde_json::to_string(&footprint).unwrap();
     let decoded: Footprint = serde_json::from_str(&json).unwrap();
     assert_eq!(footprint, decoded);
+}
+
+#[test]
+fn footprint_round_trip_retains_selected_process_profile_and_legacy_absence() {
+    let mut raw = serde_json::to_value(sample_footprint()).unwrap();
+    assert!(raw.get("process_basis").is_none());
+    let selection = serde_json::json!({
+        "kind":"project_profile", "profile_id":Uuid::new_v4(),
+        "expected_object_revision":7, "expected_value_hash":"a".repeat(64)
+    });
+    raw["process_basis"] = selection.clone();
+    let footprint: Footprint = serde_json::from_value(raw).unwrap();
+    assert_eq!(
+        serde_json::to_value(footprint).unwrap()["process_basis"],
+        selection
+    );
 }
 
 #[test]

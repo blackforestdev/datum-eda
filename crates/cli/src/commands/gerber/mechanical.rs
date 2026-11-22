@@ -17,9 +17,8 @@ use self::support::{
 use crate::{
     LoadedNativeProject, NativeBoardRoot, NativePoint, NativeProjectGerberMechanicalComparisonView,
     NativeProjectGerberMechanicalExportView, NativeProjectGerberMechanicalValidationView,
-    ParsedGerber, ParsedGerberGeometry, compare_entry_views,
-    load_native_project_with_resolved_board, parse_rs274x_subset, render_parsed_flash_geometry,
-    render_region_geometry, render_stroke_geometry,
+    ParsedGerber, ParsedGerberGeometry, compare_entry_views, parse_rs274x_subset,
+    render_parsed_flash_geometry, render_region_geometry, render_stroke_geometry,
 };
 use anyhow::{Context, Result, bail};
 use eda_engine::board::{
@@ -282,7 +281,7 @@ pub(crate) fn export_native_project_gerber_mechanical_layer(
     layer: i32,
     output_path: &std::path::Path,
 ) -> Result<NativeProjectGerberMechanicalExportView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let dimension_count = count_native_board_dimensions(&project.board, layer);
     let board_text_count = count_native_board_texts(&project.board, layer);
     let component_text_count = project
@@ -324,14 +323,9 @@ pub(crate) fn export_native_project_gerber_mechanical_layer(
         .chain(board_text_strokes.iter().copied())
         .chain(component_text_strokes.iter().copied())
         .collect::<Vec<_>>();
+    let artwork = super::artwork::board_artwork(&project, true, Some(layer))?;
     let gerber = render_rs274x_mechanical_layer(layer, &all_polygons, &all_strokes)
-        .and_then(|base| {
-            eda_engine::export::append_rs274x_board_graphics(
-                &base,
-                layer,
-                &project.board.graphics.values().cloned().collect::<Vec<_>>(),
-            )
-        })
+        .and_then(|base| eda_engine::export::append_rs274x_board_graphics(&base, layer, &artwork))
         .context("failed to render native board mechanical layer as RS-274X")?;
     std::fs::write(output_path, gerber)
         .with_context(|| format!("failed to write {}", output_path.display()))?;
@@ -365,7 +359,7 @@ pub(crate) fn validate_native_project_gerber_mechanical_layer(
     layer: i32,
     gerber_path: &std::path::Path,
 ) -> Result<NativeProjectGerberMechanicalValidationView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let dimension_count = count_native_board_dimensions(&project.board, layer);
     let board_text_count = count_native_board_texts(&project.board, layer);
     let component_text_count = project
@@ -407,14 +401,9 @@ pub(crate) fn validate_native_project_gerber_mechanical_layer(
         .chain(board_text_strokes.iter().copied())
         .chain(component_text_strokes.iter().copied())
         .collect::<Vec<_>>();
+    let artwork = super::artwork::board_artwork(&project, true, Some(layer))?;
     let expected = render_rs274x_mechanical_layer(layer, &all_polygons, &all_strokes)
-        .and_then(|base| {
-            eda_engine::export::append_rs274x_board_graphics(
-                &base,
-                layer,
-                &project.board.graphics.values().cloned().collect::<Vec<_>>(),
-            )
-        })
+        .and_then(|base| eda_engine::export::append_rs274x_board_graphics(&base, layer, &artwork))
         .context("failed to render expected native board mechanical layer as RS-274X")?;
     let actual = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;

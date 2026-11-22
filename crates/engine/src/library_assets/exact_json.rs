@@ -60,24 +60,39 @@ pub(crate) fn footprint_geometry_refresh(
     proposed: &[u8],
     regenerated: &[u8],
 ) -> Result<bool, EngineError> {
-    let before = parse(old)?.value;
-    let candidate = parse(proposed)?.value;
-    if candidate != parse(regenerated)?.value {
+    if parse(proposed)?.value != parse(regenerated)?.value {
         return Ok(false);
     }
-    let (ExactValue::Object(mut before), ExactValue::Object(mut after)) = (before, candidate)
+    unchanged_outside_fields(
+        old,
+        proposed,
+        &[
+            "drawings",
+            "courtyard",
+            "additional_courtyards",
+            "silkscreen",
+            "fab",
+            "assembly",
+            "mechanical",
+            "stencil_windows",
+            "mask_openings",
+            "mounting_holes",
+            "pour_keepouts",
+        ],
+    )
+}
+
+pub(crate) fn unchanged_outside_fields(
+    old: &[u8],
+    new: &[u8],
+    fields: &[&str],
+) -> Result<bool, EngineError> {
+    let (ExactValue::Object(mut before), ExactValue::Object(mut after)) =
+        (parse(old)?.value, parse(new)?.value)
     else {
         return Ok(false);
     };
-    for field in [
-        "drawings",
-        "courtyard",
-        "silkscreen",
-        "fab",
-        "assembly",
-        "mechanical",
-        "stencil_windows",
-    ] {
+    for &field in fields {
         before.remove(field);
         after.remove(field);
     }

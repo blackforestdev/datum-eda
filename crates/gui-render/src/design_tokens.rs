@@ -51,6 +51,7 @@ pub(crate) mod content {
     pub(crate) const COPPER_IN2: Rgb = srgb(0xC2, 0xA1, 0x3A);
     pub(crate) const SILK_TOP: Rgb = srgb(0xE8, 0xE6, 0xDC);
     pub(crate) const SILK_BOTTOM: Rgb = srgb(0x96, 0x9B, 0xA1);
+    pub(crate) const KEEPOUT: Rgb = srgb(0xA8, 0x78, 0xCF);
     pub(crate) const MASK: Rgb = srgb(0x2F, 0xA3, 0x8C);
     pub(crate) const PASTE: Rgb = srgb(0x8C, 0x92, 0x99);
     pub(crate) const EDGE: Rgb = srgb(0xCB, 0xB2, 0x4A);

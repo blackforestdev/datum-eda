@@ -47,6 +47,7 @@ pub(crate) struct NativeProjectGerberSoldermaskExportView {
     pub(crate) layer: i32,
     pub(crate) source_copper_layer: i32,
     pub(crate) pad_count: usize,
+    pub(crate) mask_opening_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -59,6 +60,7 @@ pub(crate) struct NativeProjectGerberPasteExportView {
     pub(crate) layer: i32,
     pub(crate) source_copper_layer: i32,
     pub(crate) pad_count: usize,
+    pub(crate) stencil_window_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -105,6 +107,7 @@ pub(crate) struct NativeProjectGerberSoldermaskValidationView {
     pub(crate) expected_bytes: usize,
     pub(crate) actual_bytes: usize,
     pub(crate) pad_count: usize,
+    pub(crate) mask_opening_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -119,6 +122,7 @@ pub(crate) struct NativeProjectGerberPasteValidationView {
     pub(crate) expected_bytes: usize,
     pub(crate) actual_bytes: usize,
     pub(crate) pad_count: usize,
+    pub(crate) stencil_window_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -185,6 +189,8 @@ pub(crate) struct NativeProjectGerberSoldermaskComparisonView {
     pub(crate) matched: Vec<NativeProjectGerberGeometryEntryView>,
     pub(crate) missing: Vec<NativeProjectGerberGeometryEntryView>,
     pub(crate) extra: Vec<NativeProjectGerberGeometryEntryView>,
+    pub(crate) expected_mask_opening_count: usize,
+    pub(crate) actual_mask_opening_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -203,6 +209,8 @@ pub(crate) struct NativeProjectGerberPasteComparisonView {
     pub(crate) matched: Vec<NativeProjectGerberGeometryEntryView>,
     pub(crate) missing: Vec<NativeProjectGerberGeometryEntryView>,
     pub(crate) extra: Vec<NativeProjectGerberGeometryEntryView>,
+    pub(crate) expected_stencil_window_count: usize,
+    pub(crate) actual_stencil_window_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]

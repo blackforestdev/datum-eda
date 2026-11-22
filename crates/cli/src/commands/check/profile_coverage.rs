@@ -80,6 +80,8 @@ pub(crate) fn check_profile_drc_rules(profile_id: &str) -> &'static [RuleType] {
             RuleType::ViaHole,
             RuleType::ViaAnnularRing,
             RuleType::SilkClearance,
+            RuleType::CourtyardBoundary,
+            RuleType::SourceArtwork,
             RuleType::ProcessAperture,
         ],
         STANDARDS_CHECK_PROFILE => &[
@@ -152,6 +154,13 @@ pub(crate) fn check_run_coverage_for_profile(profile_id: &str) -> Vec<CheckRunCo
             None,
         ),
         coverage_entry(profile_id, "drc", "clearance_copper", "board_copper", None),
+        coverage_entry(
+            profile_id,
+            "drc",
+            "courtyard_boundary",
+            "placed_footprint_artwork",
+            None,
+        ),
         coverage_entry(
             profile_id,
             "drc",

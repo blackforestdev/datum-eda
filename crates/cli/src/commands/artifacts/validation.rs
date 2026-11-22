@@ -9,8 +9,8 @@ use uuid::Uuid;
 
 use super::artifacts::commit_artifact_metadata_evidence;
 use crate::{
-    compare_native_project_bom, compare_native_project_excellon_drill, compare_native_project_pnp,
-    compute_source_hash_bytes, render_expected_native_project_drill_csv,
+    compare_native_project_bom, compare_native_project_pnp, compute_source_hash_bytes,
+    render_expected_native_project_drill_csv,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -162,6 +162,29 @@ fn artifact_semantic_mismatches(root: &Path, artifact: &ArtifactMetadata) -> Res
         root.join(output_dir)
     };
     let mut mismatches = Vec::new();
+    let nc_files = if artifact.kind == ArtifactKind::Drill {
+        let mut csv = artifact
+            .files
+            .iter()
+            .filter_map(|f| f.path.to_str()?.strip_suffix("-drill.csv"));
+        let prefix = csv.next().context("missing drill CSV inventory")?;
+        anyhow::ensure!(csv.next().is_none(), "ambiguous drill CSV inventory");
+        let nc_files = crate::commands::drill::declared_nc_files(root, prefix, None)?;
+        for nc in &nc_files {
+            if artifact
+                .files
+                .iter()
+                .filter(|f| f.path == Path::new(&nc.filename))
+                .count()
+                != 1
+            {
+                mismatches.push(PathBuf::from(&nc.filename));
+            }
+        }
+        nc_files
+    } else {
+        Vec::new()
+    };
     for file in &artifact.files {
         if !artifact_file_path_is_safe(&file.path) {
             mismatches.push(file.path.clone());
@@ -183,9 +206,14 @@ fn artifact_semantic_mismatches(root: &Path, artifact: &ArtifactMetadata) -> Res
                     .with_context(|| format!("failed to read {}", artifact_path.display()))?;
                 actual_csv == expected_csv
             }
-            ArtifactKind::Drill if file.path.to_string_lossy().ends_with("-drill.drl") => {
-                let report = compare_native_project_excellon_drill(root, &artifact_path)?;
-                report.missing_count == 0 && report.extra_count == 0 && report.hit_drift_count == 0
+            ArtifactKind::Drill if file.path.extension().is_some_and(|e| e == "drl") => {
+                match nc_files
+                    .iter()
+                    .find(|nc| file.path == Path::new(&nc.filename))
+                {
+                    Some(nc) => nc.matches(&artifact_path)?,
+                    None => false,
+                }
             }
             _ => false,
         };

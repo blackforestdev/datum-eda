@@ -550,6 +550,7 @@ fn set_board_package_uuid_field(
 fn clear_board_package_materialization(board_value: &mut serde_json::Value, package_id: Uuid) {
     let key = package_id.to_string();
     for map_name in [
+        "component_footprint_sources",
         "component_silkscreen",
         "component_silkscreen_texts",
         "component_silkscreen_arcs",
@@ -569,7 +570,10 @@ fn clear_board_package_materialization(board_value: &mut serde_json::Value, pack
             .get_mut(map_name)
             .and_then(serde_json::Value::as_object_mut)
         {
-            map.remove(&key);
+            let removed = map.remove(&key).is_some();
+            if removed && map_name == "component_footprint_sources" && map.is_empty() {
+                board_value.as_object_mut().unwrap().remove(map_name);
+            }
         }
     }
 }
@@ -607,6 +611,11 @@ fn apply_board_package_materialization(
         let Some(value) = payload.get(map_name) else {
             continue;
         };
+        // Historic board roots acquire this optional map with the first
+        // placement that owns independent physical features.
+        if map_name == "component_footprint_sources" && board_value.get(map_name).is_none() {
+            board_value[map_name] = serde_json::json!({});
+        }
         let map = board_value
             .get_mut(map_name)
             .and_then(serde_json::Value::as_object_mut)
@@ -618,8 +627,9 @@ fn apply_board_package_materialization(
     Ok(())
 }
 
-pub(super) fn component_materialization_map_names() -> [&'static str; 14] {
+pub(super) fn component_materialization_map_names() -> [&'static str; 15] {
     [
+        "component_footprint_sources",
         "component_silkscreen",
         "component_silkscreen_texts",
         "component_silkscreen_arcs",

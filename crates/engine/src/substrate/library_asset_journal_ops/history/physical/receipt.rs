@@ -371,10 +371,36 @@ pub(super) fn verify(
         }
         let mut retained = current.clone();
         let mut proposed = materialized.clone();
-        for value in [&mut retained, &mut proposed] {
+        for (value, pads) in [(&mut retained, &old), (&mut proposed, &new)] {
             let fields = value
                 .as_object_mut()
                 .ok_or_else(|| invalid("invalid retained physical materialization"))?;
+            if let Some(raw) = fields.get_mut("component_footprint_sources") {
+                let digest = crate::substrate::component_pad_source::hash_value(raw)?;
+                if pads.is_empty()
+                    || !pads.iter().all(|p| {
+                        p.source_binding.as_ref().is_some_and(|b| {
+                            b.land_pattern.owner_value_hash == digest
+                                && b.frozen_geometry.has_footprint_features
+                                && raw["uuid"] == serde_json::json!(b.land_pattern.object_id)
+                        })
+                    })
+                {
+                    return Err(invalid(
+                        "physical receipt has an unauthenticated footprint drawing source",
+                    ));
+                }
+                if !crate::pool::Footprint::source_has_placement_features(raw) {
+                    return Err(invalid("physical receipt lacks its footprint features"));
+                }
+                *raw = serde_json::json!({"drawings":raw.get("drawings"),"mounting_holes":raw.get("mounting_holes"),"pour_keepouts":raw.get("pour_keepouts"),"stencil_windows":raw.get("stencil_windows"),"mask_openings":raw.get("mask_openings")});
+            } else if pads.iter().any(|p| {
+                p.source_binding
+                    .as_ref()
+                    .is_some_and(|b| b.frozen_geometry.has_footprint_features)
+            }) {
+                return Err(invalid("physical receipt lacks its pinned drawing source"));
+            }
             fields.remove("component_pads");
             fields.remove("pad_source_transition");
         }
@@ -420,6 +446,19 @@ pub(super) fn verify(
                 || binding.frozen_geometry.layer != old_binding.frozen_geometry.layer
                 || binding.frozen_geometry.layer_span != old_binding.frozen_geometry.layer_span
                 || binding.frozen_geometry.plated != old_binding.frozen_geometry.plated
+                || binding.frozen_geometry.pad_function != old_binding.frozen_geometry.pad_function
+                || binding.frozen_geometry.routing_anchor_offset_nm
+                    != old_binding.frozen_geometry.routing_anchor_offset_nm
+                || binding.frozen_geometry.mask_geometry
+                    != old_binding.frozen_geometry.mask_geometry
+                || binding.frozen_geometry.process_faces
+                    != old_binding.frozen_geometry.process_faces
+                || binding.frozen_geometry.zone_connection
+                    != old_binding.frozen_geometry.zone_connection
+                || binding.frozen_geometry.thermal_bridge_angle_microdegrees
+                    != old_binding
+                        .frozen_geometry
+                        .thermal_bridge_angle_microdegrees
             {
                 return Err(invalid(
                     "physical receipt changes source ownership or layer meaning",

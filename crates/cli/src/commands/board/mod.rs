@@ -85,7 +85,6 @@ pub(crate) use self::pad::{
     delete_native_project_board_pad, edit_native_project_board_pad, place_native_project_board_pad,
     query_native_project_board_pads, set_native_project_board_pad_net,
 };
-pub(crate) use self::routing_net::zone_fill_copper_context;
 pub(crate) use self::routing_net::{
     delete_native_project_board_track, delete_native_project_board_via,
     delete_native_project_board_zone, edit_native_project_board_track,
@@ -96,5 +95,6 @@ pub(crate) use self::routing_net::{
     query_native_project_board_vias, query_native_project_board_zones,
     query_native_project_zone_fills,
 };
+pub(crate) use self::routing_net::{preview_zone_fill, zone_fill_copper_context};
 pub(crate) use self::views::*;
 pub(crate) use self::views_mutations::*;

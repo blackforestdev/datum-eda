@@ -2,6 +2,11 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum ExportError {
+    #[error("source-bound copper pad {source_id}: {reason}")]
+    InvalidSourceCopper {
+        source_id: uuid::Uuid,
+        reason: String,
+    },
     #[error(
         "Pad {source_id} shape {shape:?} has no exact supported copper aperture; output refused"
     )]
@@ -66,4 +71,6 @@ pub enum ExportError {
     UnsupportedSilkscreenTextCharacter(char),
     #[error("drill export requires positive via drill diameters")]
     InvalidViaDrill,
+    #[error("drill slot requires two distinct cutter endpoints")]
+    InvalidDrillSlot,
 }

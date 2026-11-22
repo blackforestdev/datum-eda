@@ -17,7 +17,7 @@ mod sealing;
 #[cfg(test)]
 mod tests;
 
-pub(super) use cutover::finish;
+pub(super) use cutover::{finish, published_source_coverage};
 pub(crate) use inventory::Source;
 pub(super) use job::{begin, status};
 

@@ -2,6 +2,38 @@
 use super::*;
 
 #[test]
+fn board_registers_placement_without_claiming_frozen_footprint_ids() {
+    let root = temp_project_root("frozen_footprint_ids");
+    write_minimal_project(&root, Uuid::new_v4(), Uuid::new_v4());
+    let shard = super::super::source_shard::read_source_shard(
+        &root,
+        SourceShardKind::BoardRoot,
+        "board/board.json",
+        None,
+    )
+    .unwrap();
+    let placement = Uuid::new_v4();
+    let footprint = Uuid::new_v4();
+    let source_pad = Uuid::new_v4();
+    let value = serde_json::json!({
+        "packages": {placement.to_string(): {"uuid": placement}},
+        "component_footprint_sources": {placement.to_string(): {
+            "uuid": footprint,
+            "pads": [{"uuid": source_pad, "import_key": "borrowed-pad"}]
+        }}
+    });
+    let mut objects = Default::default();
+    let mut imports = Default::default();
+    super::super::collect_uuid_objects(&value, &shard, "board", &mut objects, &mut imports);
+    assert_eq!(objects.len(), 1);
+    assert_eq!(objects[&placement].domain, "board");
+    assert!(!objects.contains_key(&footprint));
+    assert!(!objects.contains_key(&source_pad));
+    assert!(imports.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn loaded_source_snapshot_preserves_descriptor_bytes_and_native_refusals() {
     let root = temp_project_root("loaded_source_snapshot");
     write_minimal_project(&root, Uuid::new_v4(), Uuid::new_v4());

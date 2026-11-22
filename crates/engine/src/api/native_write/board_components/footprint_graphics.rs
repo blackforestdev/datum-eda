@@ -14,7 +14,8 @@ pub fn materialize(
     footprint: Uuid,
 ) -> Result<Value, EngineError> {
     let pin = source::capture_root(model, footprint, SourceShardTaxon::PoolFootprint)?;
-    let footprint: Footprint = serde_json::from_value(source::source_value(model, &pin)?)?;
+    let raw_footprint = source::source_value(model, &pin)?;
+    let footprint: Footprint = serde_json::from_value(raw_footprint.clone())?;
     let pin = source::capture_root(model, placement.package, SourceShardTaxon::PoolPackage)?;
     let package: Package = serde_json::from_value(source::source_value(model, &pin)?)?;
     if footprint.package != placement.package {
@@ -23,6 +24,7 @@ pub fn materialize(
         ));
     }
     let board = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
+    source::process::validate_stencil_placement(&footprint, placement, &board)?;
     let layers: Vec<StackupLayer> = serde_json::from_value(board["stackup"]["layers"].clone())?;
     let layer = layers
         .iter()
@@ -32,6 +34,7 @@ pub fn materialize(
             EngineError::Validation("Footprint graphics require a board silkscreen layer".into())
         })?
         .id;
+    let has_features = footprint.has_placement_features();
     let mut lines = vec![];
     let mut arcs = vec![];
     let mut circles = vec![];
@@ -51,20 +54,33 @@ pub fn materialize(
             Primitive::Text { text, position, rotation } => texts.push(json!({"text":text,"position":position,"rotation":rotation,"height_nm":1000000,"stroke_width_nm":150000,"layer":layer})),
         }
     }
-    let courtyard = if footprint.courtyard.closed && footprint.courtyard.vertices.len() >= 2 {
-        vec![json!({"vertices":footprint.courtyard.vertices,"layer":41})]
-    } else {
-        vec![]
-    };
+    // Current imports own their exact courtyard artwork. Older native records
+    // retain the original materialization of their polygon.
+    let authored_courtyard = footprint
+        .drawings
+        .iter()
+        .any(|d| d.layer == crate::pool::FootprintDrawingLayer::FrontCourtyard);
+    let courtyard: Vec<_> = std::iter::once(footprint.courtyard)
+        .chain(footprint.additional_courtyards)
+        .filter(|p| !authored_courtyard && p.closed && p.vertices.len() >= 3)
+        .map(|p| json!({"vertices":p.vertices,"layer":41}))
+        .collect();
     let models = if footprint.models_3d.is_empty() {
         package.models_3d
     } else {
         footprint.models_3d
     };
-    Ok(
-        json!({"component_silkscreen":lines,"component_silkscreen_arcs":arcs,
+    let mut payload = json!({"component_silkscreen":lines,"component_silkscreen_arcs":arcs,
         "component_silkscreen_circles":circles,"component_silkscreen_texts":texts,
         "component_silkscreen_polygons":polygons,"component_silkscreen_polylines":polylines,
-        "component_mechanical_polygons":courtyard,"component_models_3d":models}),
-    )
+        "component_mechanical_polygons":courtyard,"component_models_3d":models});
+    if has_features {
+        let stackup = crate::board::Stackup { layers };
+        for area in &footprint.pour_keepouts {
+            area.placed(placement, &stackup)?;
+        }
+        crate::pool::placed_footprint_drawings(&footprint.drawings, placement, &stackup)?;
+        payload["component_footprint_sources"] = raw_footprint;
+    }
+    Ok(payload)
 }

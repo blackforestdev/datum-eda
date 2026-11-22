@@ -95,6 +95,9 @@ pub(crate) fn validate_update_policy(
                 {
                     records.insert(pad.uuid, serde_json::json!({"version": snapshot.version,
                         "effective": snapshot.effective, "membership": snapshot.membership,
+                        "stencil_windows": snapshot.raw_footprint.get("stencil_windows"),
+                        "mask_openings": snapshot.raw_footprint.get("mask_openings"),
+                        "mounting_holes": snapshot.raw_footprint.get("mounting_holes"),
                         "profile": snapshot.profile, "stackup_value_hash": snapshot.stackup_value_hash}));
                 }
             }
@@ -258,7 +261,7 @@ pub(crate) fn validate_dependency_layers(
     )?;
     let physical = super::projection::project_pad(pad, &pose, &snapshot.stackup)?;
     let current_pose = snapshot.project(pad, &pose)?;
-    let layers: std::collections::BTreeSet<_> = snapshot
+    let mut layers: std::collections::BTreeSet<_> = snapshot
         .membership
         .mask_layers
         .iter()
@@ -268,6 +271,46 @@ pub(crate) fn validate_dependency_layers(
         .chain(&physical.terminal().copper_layers)
         .copied()
         .collect();
+    for (key, paste) in [("stencil_windows", true), ("mask_openings", false)] {
+        let Some(raw) = snapshot.raw_footprint.get(key) else {
+            continue;
+        };
+        let windows: Vec<crate::pool::StencilWindow> = serde_json::from_value(raw.clone())?;
+        for window in windows {
+            for pose_layer in [pose.layer, snapshot.transform_basis.layer] {
+                let frozen = window
+                    .face
+                    .process_layer(pose_layer, &snapshot.capability, paste)?;
+                let current = window.face.process_layer(pose_layer, &capability, paste)?;
+                if frozen != current {
+                    return Err(invalid(format!(
+                        "association edit would orphan frozen stencil window {}",
+                        window.uuid
+                    )));
+                }
+                layers.insert(frozen);
+            }
+        }
+    }
+    if snapshot.raw_footprint["mounting_holes"]
+        .as_array()
+        .is_some_and(|holes| holes.iter().any(|h| h["mask_both_faces"] == true))
+    {
+        for (frozen, current) in [
+            (&snapshot.capability.front, &capability.front),
+            (&snapshot.capability.back, &capability.back),
+        ] {
+            let mask = frozen
+                .mask_layer
+                .ok_or_else(|| invalid("missing frozen mounting hole mask face"))?;
+            if current.mask_layer != Some(mask) || current.copper_layer != frozen.copper_layer {
+                return Err(invalid(
+                    "association edit would orphan frozen mounting hole mask",
+                ));
+            }
+            layers.insert(mask);
+        }
+    }
     for id in layers {
         let old = snapshot
             .stackup
@@ -315,15 +358,42 @@ fn capture_with_sources(
     placement: &PlacedPackage,
     read: &impl Fn(&super::PinnedPadLibrarySource) -> Result<Value, EngineError>,
 ) -> Result<Option<FrozenProcessSnapshot>, EngineError> {
-    let Some(capability) = capability_from_board(board)? else {
-        return Ok(None);
-    };
     let binding = pad
         .source_binding
         .as_ref()
         .ok_or_else(|| invalid("missing source binding for process materialization"))?;
-    let raw_padstack = read(&binding.padstack)?;
     let raw_footprint = read(&binding.land_pattern)?;
+    let masks = raw_footprint
+        .get("mask_openings")
+        .map(|raw| serde_json::from_value::<Vec<crate::pool::ProcessOpening>>(raw.clone()))
+        .transpose()?
+        .unwrap_or_default();
+    let windows = raw_footprint
+        .get("stencil_windows")
+        .map(|raw| serde_json::from_value::<Vec<crate::pool::StencilWindow>>(raw.clone()))
+        .transpose()?
+        .unwrap_or_default();
+    let Some(capability) = capability_from_board(board)? else {
+        if windows.is_empty() && masks.is_empty() {
+            if binding.frozen_geometry.layer_span.is_surface_relative() {
+                let stackup = serde_json::from_value(board["stackup"].clone())?;
+                super::projection::project_pad(pad, placement, &stackup)?;
+            }
+            return Ok(None);
+        }
+        return Err(invalid(
+            "stencil windows require a frozen board process capability",
+        ));
+    };
+    let raw_padstack = read(&binding.padstack)?;
+    for opening in masks {
+        opening
+            .face
+            .process_layer(placement.layer, &capability, false)?;
+    }
+    for window in windows {
+        window.face.paste_layer(placement.layer, &capability)?;
+    }
     let selector: Option<ProcessBasisSelector> = raw_footprint
         .get("process_basis")
         .map(|v| serde_json::from_value(v.clone()))
@@ -362,8 +432,16 @@ fn capture_with_sources(
         })?;
     let stackup: Stackup = serde_json::from_value(board["stackup"].clone())?;
     let projected = super::projection::project_pad(pad, placement, &stackup)?;
-    let membership =
-        capability.membership(&stackup, &projected.terminal().copper_layers, &effective)?;
+    let membership = capability.membership_for_span(
+        &stackup,
+        &projected.terminal().copper_layers,
+        &effective,
+        &binding.frozen_geometry.layer_span,
+        binding
+            .frozen_geometry
+            .process_faces
+            .map(|s| (s, placement.layer != capability.front.copper_layer)),
+    )?;
     let stackup_value_hash = stackup_hash(&stackup, &capability)?;
     Ok(Some(FrozenProcessSnapshot {
         version: 1,
@@ -380,6 +458,21 @@ fn capture_with_sources(
 }
 
 impl FrozenProcessSnapshot {
+    pub fn mounting_mask_diameter(
+        &self,
+        hole: &crate::pool::MountingHole,
+    ) -> Result<Option<i64>, EngineError> {
+        let basis = if hole.mask_both_faces && hole.mask_margin_nm.is_none() {
+            Some(crate::pool::process::resolve_footprint_basis(
+                &self.raw_footprint,
+                pinned(&self.profile),
+            )?)
+        } else {
+            None
+        };
+        hole.mask_diameter(basis.as_ref())
+    }
+
     pub fn validate(&self, pad: &ComponentPadSource) -> Result<(), EngineError> {
         if self.version != 1 || self.effective.resolver_version != 1 {
             return Err(invalid(
@@ -390,11 +483,30 @@ impl FrozenProcessSnapshot {
             .source_binding
             .as_ref()
             .ok_or_else(|| invalid("process snapshot lacks binding"))?;
-        if self.transform_basis.uuid != binding.package_id
+        if crate::pool::Footprint::source_has_placement_features(&self.raw_footprint)
+            != binding.frozen_geometry.has_footprint_features
+            || self.transform_basis.uuid != binding.package_id
             || hash(&self.raw_padstack)? != binding.padstack.owner_value_hash
             || hash(&self.raw_footprint)? != binding.land_pattern.owner_value_hash
             || self.raw_padstack["uuid"] != serde_json::json!(binding.padstack.object_id)
             || self.raw_footprint["uuid"] != serde_json::json!(binding.land_pattern.object_id)
+            || self.raw_padstack["thermal"]["bridge_angle_microdegrees"]
+                != serde_json::to_value(binding.frozen_geometry.thermal_bridge_angle_microdegrees)?
+            || self.raw_padstack["routing_anchor_offset_nm"]
+                != serde_json::to_value(binding.frozen_geometry.routing_anchor_offset_nm)?
+            || self.raw_padstack["mask_geometry"]
+                != serde_json::to_value(binding.frozen_geometry.mask_geometry)?
+            || self.raw_padstack["process_faces"]
+                != serde_json::to_value(binding.frozen_geometry.process_faces)?
+            || self.raw_padstack["zone_connection"]
+                != serde_json::to_value(binding.frozen_geometry.zone_connection)?
+            || self
+                .raw_padstack
+                .get("layer_span")
+                .map(|raw| serde_json::from_value(raw.clone()))
+                .transpose()?
+                .unwrap_or(crate::pool::PadstackLayerSpan::PadLayer)
+                != binding.frozen_geometry.layer_span
             || self.raw_padstack["aperture"]
                 != serde_json::to_value(&binding.frozen_geometry.aperture)?
         {
@@ -421,10 +533,17 @@ impl FrozenProcessSnapshot {
             ));
         }
         let physical = super::projection::project_pad(pad, &self.transform_basis, &self.stackup)?;
-        if self.capability.membership(
+        if self.capability.membership_for_span(
             &self.stackup,
             &physical.terminal().copper_layers,
             &self.effective,
+            &binding.frozen_geometry.layer_span,
+            binding.frozen_geometry.process_faces.map(|s| {
+                (
+                    s,
+                    self.transform_basis.layer != self.capability.front.copper_layer,
+                )
+            }),
         )? != self.membership
         {
             return Err(invalid("frozen process membership mismatch"));
@@ -500,6 +619,11 @@ impl FrozenProcessSnapshot {
         placement: &PlacedPackage,
     ) -> Result<PlacedProcessGeometry, EngineError> {
         let projected = super::projection::project_pad(pad, placement, &self.stackup)?;
+        let frozen = &pad
+            .source_binding
+            .as_ref()
+            .ok_or_else(|| invalid("process geometry lacks binding"))?
+            .frozen_geometry;
         Ok(PlacedProcessGeometry {
             pad_id: pad.uuid,
             source_capability: Some(self.capability.clone()),
@@ -507,10 +631,14 @@ impl FrozenProcessSnapshot {
             rotation: placement.rotation,
             reflected: placement.layer != self.capability.front.copper_layer,
             effective: self.effective.clone(),
-            membership: self.capability.membership(
+            membership: self.capability.membership_for_span(
                 &self.stackup,
                 &projected.terminal().copper_layers,
                 &self.effective,
+                &frozen.layer_span,
+                frozen
+                    .process_faces
+                    .map(|s| (s, placement.layer != self.capability.front.copper_layer)),
             )?,
         })
     }
@@ -518,3 +646,64 @@ impl FrozenProcessSnapshot {
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn validate_stencil_placement(
+    footprint: &crate::pool::Footprint,
+    placement: &PlacedPackage,
+    board: &Value,
+) -> Result<(), EngineError> {
+    if !footprint.mounting_holes.is_empty() {
+        let stackup: crate::board::Stackup = serde_json::from_value(board["stackup"].clone())?;
+        let mut seen = std::collections::BTreeSet::new();
+        for hole in &footprint.mounting_holes {
+            hole.placed_bore(placement, &stackup)?;
+            if !seen.insert(hole.uuid) {
+                return Err(invalid("duplicate mounting hole identity"));
+            }
+        }
+        if footprint.mounting_holes.iter().any(|h| h.mask_both_faces) {
+            let cap = crate::substrate::process_operations::capability_from_board(board)?
+                .ok_or_else(|| invalid("mounting hole mask requires declared process faces"))?;
+            cap.validate(&stackup)?;
+            if cap.front.mask_layer.is_none() || cap.back.mask_layer.is_none() {
+                return Err(invalid(
+                    "mounting hole mask requires both exterior mask faces",
+                ));
+            }
+        }
+    }
+    for (openings, paste) in [
+        (&footprint.stencil_windows, true),
+        (&footprint.mask_openings, false),
+    ] {
+        if openings.is_empty() {
+            continue;
+        }
+        let capability = crate::substrate::process_operations::capability_from_board(board)?
+            .ok_or_else(|| {
+                crate::error::EngineError::Validation(
+                    "Footprint stencil windows require explicit board process-layer associations"
+                        .into(),
+                )
+            })?;
+        let stackup: crate::board::Stackup = serde_json::from_value(board["stackup"].clone())?;
+        capability.validate(&stackup)?;
+        if footprint.pads.is_empty() {
+            return Err(crate::error::EngineError::Validation(
+                "Stencil-only footprint has no supported frozen placement source".into(),
+            ));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for window in openings {
+            if !seen.insert(window.uuid) {
+                return Err(crate::error::EngineError::Validation(
+                    "Duplicate stencil window identity".into(),
+                ));
+            }
+            window
+                .face
+                .process_layer(placement.layer, &capability, paste)?;
+        }
+    }
+    Ok(())
+}

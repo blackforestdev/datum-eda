@@ -253,7 +253,7 @@ pub(super) fn sorted_values<T>(map: &std::collections::HashMap<Uuid, T>) -> Vec<
     entries.into_iter().map(|(_, value)| value).collect()
 }
 
-pub(super) fn arc_path_points(arc: eda_engine::ir::geometry::Arc) -> Vec<PointNm> {
+pub(crate) fn arc_path_points(arc: eda_engine::ir::geometry::Arc) -> Vec<PointNm> {
     let mut sweep = i64::from(arc.end_angle) - i64::from(arc.start_angle);
     if sweep == 0 {
         sweep = 3600;

@@ -1,6 +1,7 @@
 use super::super::route::tests::{Fixture, fixture, provenance};
 use super::*;
 use crate::api::native_write::{self as native, BatchComposer, commit_prepared};
+use crate::board::PadShape;
 use crate::ir::geometry::Point;
 use crate::substrate::{Operation, ProjectResolver};
 use serde_json::json;

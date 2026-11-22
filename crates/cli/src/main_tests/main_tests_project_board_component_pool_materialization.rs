@@ -275,7 +275,6 @@ pub(super) fn compare_mechanical_layer(
     let output = execute(cli).expect("compare should succeed");
     serde_json::from_str(&output).expect("report JSON")
 }
-
 #[test]
 fn project_board_component_materializes_supported_pool_graphics_into_persisted_board_state() {
     let root = unique_project_root("datum-eda-cli-project-board-component-pool");
@@ -298,56 +297,32 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
     write_pool_padstack(
         &pool_root,
         &Padstack {
-            uuid: padstack_circle_uuid,
-            name: "round-0.5mm".to_string(),
             aperture: Some(PadstackAperture::Circle {
                 diameter_nm: 500_000,
             }),
             drill_nm: Some(300_000),
-            plated: None,
-            layer_span: Default::default(),
-            mask_policy: Default::default(),
-            paste_policy: Default::default(),
-            annular_ring_nm: None,
-            thermal: None,
-            antipad: None,
+            ..Padstack::new(padstack_circle_uuid, "round-0.5mm".to_string())
         },
     );
     write_pool_padstack(
         &pool_root,
         &Padstack {
-            uuid: padstack_rect_uuid,
-            name: "rect-0.8x0.4mm".to_string(),
             aperture: Some(PadstackAperture::Rect {
                 width_nm: 800_000,
                 height_nm: 400_000,
             }),
             drill_nm: Some(350_000),
-            plated: None,
-            layer_span: Default::default(),
-            mask_policy: Default::default(),
-            paste_policy: Default::default(),
-            annular_ring_nm: None,
-            thermal: None,
-            antipad: None,
+            ..Padstack::new(padstack_rect_uuid, "rect-0.8x0.4mm".to_string())
         },
     );
     write_pool_padstack(
         &pool_root,
         &Padstack {
-            uuid: replacement_padstack_uuid,
-            name: "round-0.6mm".to_string(),
             aperture: Some(PadstackAperture::Circle {
                 diameter_nm: 600_000,
             }),
             drill_nm: Some(325_000),
-            plated: None,
-            layer_span: Default::default(),
-            mask_policy: Default::default(),
-            paste_policy: Default::default(),
-            annular_ring_nm: None,
-            thermal: None,
-            antipad: None,
+            ..Padstack::new(replacement_padstack_uuid, "round-0.6mm".to_string())
         },
     );
     write_pool_package(
@@ -557,7 +532,6 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
             tags: HashSet::new(),
         },
     );
-
     let part_uuid = Uuid::new_v4();
     let place_cli = Cli::try_parse_from([
         "eda",
@@ -1278,38 +1252,22 @@ fn project_board_component_materialization_prefers_footprint_over_legacy_package
     write_pool_padstack(
         &pool_root,
         &Padstack {
-            uuid: legacy_padstack_uuid,
-            name: "legacy-padstack".to_string(),
             aperture: Some(PadstackAperture::Circle {
                 diameter_nm: 111_000,
             }),
             drill_nm: None,
-            plated: None,
-            layer_span: Default::default(),
-            mask_policy: Default::default(),
-            paste_policy: Default::default(),
-            annular_ring_nm: None,
-            thermal: None,
-            antipad: None,
+            ..Padstack::new(legacy_padstack_uuid, "legacy-padstack".to_string())
         },
     );
     write_pool_padstack(
         &pool_root,
         &Padstack {
-            uuid: footprint_padstack_uuid,
-            name: "footprint-padstack".to_string(),
             aperture: Some(PadstackAperture::Rect {
                 width_nm: 222_000,
                 height_nm: 333_000,
             }),
             drill_nm: None,
-            plated: None,
-            layer_span: Default::default(),
-            mask_policy: Default::default(),
-            paste_policy: Default::default(),
-            annular_ring_nm: None,
-            thermal: None,
-            antipad: None,
+            ..Padstack::new(footprint_padstack_uuid, "footprint-padstack".to_string())
         },
     );
     write_pool_package(
@@ -1362,25 +1320,16 @@ fn project_board_component_materialization_prefers_footprint_over_legacy_package
                 eda_engine::pool::Pad {
                     uuid: footprint_pad_uuid,
                     name: "FP1".to_string(),
-                    position: Point {
-                        x: 100_000,
-                        y: 200_000,
-                    },
+                    position: Point::new(100_000, 200_000),
                     padstack: footprint_padstack_uuid,
                     layer: 1,
                 },
             )]),
-            courtyard: Polygon {
-                vertices: vec![
-                    Point { x: 0, y: 0 },
-                    Point { x: 1_000_000, y: 0 },
-                    Point {
-                        x: 1_000_000,
-                        y: 500_000,
-                    },
-                ],
-                closed: true,
-            },
+            courtyard: Polygon::new(vec![
+                Point { x: 0, y: 0 },
+                Point { x: 1_000_000, y: 0 },
+                Point::new(1_000_000, 500_000),
+            ]),
             silkscreen: vec![Primitive::Line {
                 from: Point { x: 0, y: 0 },
                 to: Point { x: 1_000_000, y: 0 },
@@ -1393,6 +1342,13 @@ fn project_board_component_materialization_prefers_footprint_over_legacy_package
             standards_basis: Some("fixture-footprint".to_string()),
             ipc_basis: None,
             process_aperture_policy: Some("explicit".to_string()),
+            process_basis: None,
+            drawings: Vec::new(),
+            additional_courtyards: Vec::new(),
+            pour_keepouts: Vec::new(),
+            mounting_holes: Vec::new(),
+            stencil_windows: Vec::new(),
+            mask_openings: Vec::new(),
             tags: HashSet::new(),
         },
     );

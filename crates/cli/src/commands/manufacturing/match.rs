@@ -54,6 +54,16 @@ pub(super) fn manufacturing_artifact_matches(
             .with_context(|| format!("failed to read {}", artifact_path.display()))?;
         return Ok(actual_csv == expected_csv);
     }
+    if let Some(prefix) = filename
+        .strip_suffix("-PTH.drl")
+        .or_else(|| filename.strip_suffix("-NPTH.drl"))
+    {
+        let files = crate::commands::drill::declared_nc_files(root, prefix, panel_projection)?;
+        return match files.iter().find(|f| f.filename == filename) {
+            Some(file) => file.matches(artifact_path),
+            None => Ok(false),
+        };
+    }
     if filename.ends_with("-drill.drl") {
         if let Some(panel_projection) = panel_projection {
             let expected =

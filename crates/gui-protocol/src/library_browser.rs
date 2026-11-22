@@ -221,7 +221,6 @@ impl LibraryBrowser {
         raw: &Value,
         index: usize,
     ) -> Result<eda_engine::pool::process::EffectivePadstackProcess, String> {
-        let model = self.basis.as_ref().ok_or("Resolved source unavailable")?;
         let stack = if kind == "padstacks" {
             raw
         } else {
@@ -245,15 +244,17 @@ impl LibraryBrowser {
             }
             &candidates[0].raw
         };
-        eda_engine::api::native_write::process::inspect_materialized_process(
-            model,
-            if kind == "footprints" {
-                raw
-            } else {
-                &Value::Null
-            },
-            stack,
-        )
+        let footprint = if kind == "footprints" {
+            raw
+        } else {
+            &Value::Null
+        };
+        match &self.basis {
+            Some(model) => eda_engine::api::native_write::process::inspect_materialized_process(
+                model, footprint, stack,
+            ),
+            None => eda_engine::pool::process::resolve_padstack_process(stack, footprint, None),
+        }
         .map_err(|e| e.to_string())
     }
     /// Leaf metadata remains inspectable without squeezing entire JSON maps

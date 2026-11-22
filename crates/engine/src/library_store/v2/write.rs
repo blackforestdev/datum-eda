@@ -74,6 +74,13 @@ pub(super) fn request(
             changed_at,
             ..
         } => {
+            if definition.fields.contains_key("restore_source_geometry")
+                && super::history::hints(conn)?.1.is_some()
+            {
+                return Err(refusal(
+                    "source geometry refresh would displace existing redo history",
+                ));
+            }
             let plan = super::super::authoring::plan(conn, expected, base, definition)?;
             if plan.preview_digest != expected_preview_digest {
                 return Err(refusal(

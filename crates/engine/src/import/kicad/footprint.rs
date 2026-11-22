@@ -75,6 +75,13 @@ pub fn import_footprint_document_with_import_map(
         standards_basis: None,
         ipc_basis: None,
         process_aperture_policy: Some("import_preserved".to_string()),
+        process_basis: None,
+        drawings: Vec::new(),
+        additional_courtyards: Vec::new(),
+        pour_keepouts: Vec::new(),
+        mounting_holes: Vec::new(),
+        stencil_windows: Vec::new(),
+        mask_openings: Vec::new(),
         tags: std::collections::HashSet::from([
             "source:kicad".to_string(),
             "imported:footprint".to_string(),

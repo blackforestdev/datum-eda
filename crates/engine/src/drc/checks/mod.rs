@@ -7,6 +7,7 @@ use crate::ir::geometry::{LayerId, Point};
 use crate::rules::ast::RuleType;
 
 use super::{DrcLocation, DrcSeverity, DrcViolation};
+mod paste_reduction;
 
 pub(super) fn run_connectivity_checks(board: &Board) -> Vec<DrcViolation> {
     let mut violations = Vec::new();
@@ -319,7 +320,6 @@ pub(super) fn run_silk_clearance_checks(board: &Board) -> Vec<DrcViolation> {
 pub(super) fn run_process_aperture_checks(board: &Board) -> Vec<DrcViolation> {
     let mut violations = Vec::new();
     let required_mask_expansion = board.pad_expansion_setup.pad_to_mask_clearance_nm.max(0);
-    let required_paste_reduction = (-board.pad_expansion_setup.pad_to_paste_clearance_nm).max(0);
 
     let mut pads: Vec<&PlacedPad> = board.pads.values().collect();
     pads.sort_by_key(|pad| pad.uuid);
@@ -374,24 +374,8 @@ pub(super) fn run_process_aperture_checks(board: &Board) -> Vec<DrcViolation> {
             ));
         }
 
-        if required_paste_reduction > 0
-            && !pad.paste_layers.is_empty()
-            && pad.solder_paste_margin_nm > -required_paste_reduction
-        {
-            let actual_reduction = (-pad.solder_paste_margin_nm).max(0);
-            let code = if pad.solder_paste_margin_nm == 0 {
-                "pad_paste_reduction_missing"
-            } else {
-                "pad_paste_reduction_below_rule"
-            };
-            violations.push(pad_process_aperture_violation(
-                pad,
-                code,
-                format!(
-                    "pad {} paste reduction {}nm is below required {}nm",
-                    pad.name, actual_reduction, required_paste_reduction
-                ),
-            ));
+        if let Some(finding) = paste_reduction::check(pad, &board.pad_expansion_setup) {
+            violations.push(finding);
         }
     }
 

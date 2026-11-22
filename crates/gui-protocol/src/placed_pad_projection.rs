@@ -32,6 +32,21 @@ pub(super) fn project(
     }
     Ok(board)
 }
+pub(super) fn polygon_outline(
+    land: &eda_engine::pool::PolygonLand,
+    x: i64,
+    y: i64,
+    rotation: i32,
+) -> Result<Vec<PointNm>> {
+    let boundary = land
+        .oriented_boundary(eda_engine::ir::geometry::Point::new(x, y), rotation, false)
+        .map_err(|e| anyhow::anyhow!("invalid board polygon pad: {e:?}"))?;
+    Ok(boundary
+        .vertices
+        .into_iter()
+        .map(|p| PointNm { x: p.x, y: p.y })
+        .collect())
+}
 pub(super) fn extract_pads(board: &Value) -> Result<Vec<BoardPadPayload>> {
     let pads_map = board
         .get("pads")
@@ -42,7 +57,26 @@ pub(super) fn extract_pads(board: &Value) -> Result<Vec<BoardPadPayload>> {
     for (_key, value) in pads_map {
         let pad: EnginePadPayload =
             serde_json::from_value(value).context("failed to parse board pad")?;
+        let copper_polygon = match &pad.shape {
+            EnginePadShape::Polygon(land) => polygon_outline(
+                land,
+                pad.position.x,
+                pad.position.y,
+                pad.rotation.unwrap_or(0),
+            )?,
+            _ => vec![],
+        };
         pads.push(BoardPadPayload {
+            source_radius_nm: match &pad.shape {
+                EnginePadShape::SourceRoundRect(corner) => {
+                    corner
+                        .validate(pad.width, pad.height)
+                        .map_err(|e| anyhow::anyhow!("invalid source corner: {e:?}"))?;
+                    Some(corner.copper_radius_nm)
+                }
+                _ => None,
+            },
+            copper_polygon,
             uuid: pad.uuid.to_string(),
             package: pad.package.to_string(),
             name: pad.name,
@@ -124,6 +158,14 @@ pub(super) fn append_exact(
             max_y: y.1,
         };
         scene.pads.push(PadPrimitive {
+            source_radius_nm: match &pad.shape {
+                eda_engine::board::PadShape::SourceRoundRect(corner) => {
+                    Some(corner.copper_radius_nm)
+                }
+                _ => None,
+            },
+            copper_polygon: vec![],
+            routing_anchor: None,
             native_process: None,
             object_id: format!("pad:{}", pad.uuid),
             object_kind: "pad".into(),
@@ -148,10 +190,12 @@ pub(super) fn append_exact(
                 back: exact.back,
             },
             bounds,
-            shape_kind: match pad.shape {
+            shape_kind: match &pad.shape {
                 eda_engine::board::PadShape::Circle => "circle",
                 eda_engine::board::PadShape::Rect => "rect",
-                _ => unreachable!("frozen source validator owns aperture support"),
+                eda_engine::board::PadShape::RoundRect
+                | eda_engine::board::PadShape::SourceRoundRect(_) => "roundrect",
+                shape => anyhow::bail!("unsupported exact placed pad shape {shape:?}"),
             }
             .into(),
             roundrect_rratio_ppm: pad.roundrect_rratio_ppm,
@@ -185,6 +229,9 @@ pub(super) fn append_exact(
 pub(super) fn integer_primitive(pad: BoardPadPayload) -> PadPrimitive {
     let bounds = pad_bounds(&pad);
     PadPrimitive {
+        source_radius_nm: pad.source_radius_nm,
+        copper_polygon: pad.copper_polygon,
+        routing_anchor: None,
         native_process: None,
         object_id: format!("pad:{}", pad.uuid),
         object_kind: "pad".to_string(),
@@ -214,8 +261,9 @@ mod exact30_tests;
 #[cfg(test)]
 mod process_tests;
 
-pub(super) fn attach_native_process(
+pub(super) fn attach_native_pad_details(
     scene: &mut BoardReviewSceneV1,
+    anchors: &std::collections::BTreeMap<uuid::Uuid, eda_engine::ir::geometry::Point>,
     processes: &std::collections::BTreeMap<
         uuid::Uuid,
         eda_engine::substrate::component_pad_source::process::PlacedProcessGeometry,
@@ -225,6 +273,7 @@ pub(super) fn attach_native_process(
         let Ok(id) = uuid::Uuid::parse_str(&pad.pad_uuid) else {
             continue;
         };
+        pad.routing_anchor = anchors.get(&id).map(|p| PointNm { x: p.x, y: p.y });
         if let Some(process) = processes.get(&id) {
             pad.mask_layer_ids = process
                 .membership
@@ -290,4 +339,66 @@ pub(super) fn native_processes(
         );
     }
     Ok(processes)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct EnginePadPayload {
+    uuid: uuid::Uuid,
+    package: uuid::Uuid,
+    name: String,
+    net: Option<uuid::Uuid>,
+    position: EnginePointPayload,
+    layer: i32,
+    #[serde(default)]
+    shape: EnginePadShape,
+    #[serde(default)]
+    diameter: i64,
+    #[serde(default)]
+    width: i64,
+    #[serde(default)]
+    height: i64,
+    #[serde(default = "default_roundrect_rratio_ppm")]
+    roundrect_rratio_ppm: u32,
+    #[serde(default)]
+    copper_layers: Vec<i32>,
+    #[serde(default)]
+    mask_layers: Vec<i32>,
+    #[serde(default)]
+    paste_layers: Vec<i32>,
+    #[serde(default)]
+    solder_mask_margin_nm: i64,
+    #[serde(default)]
+    solder_paste_margin_nm: i64,
+    #[serde(default)]
+    solder_paste_margin_ratio_ppm: i32,
+    #[serde(default)]
+    drill: i64,
+    #[serde(default)]
+    rotation: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum EnginePadShape {
+    #[default]
+    Circle,
+    Rect,
+    Oval,
+    RoundRect,
+    Polygon(eda_engine::pool::PolygonLand),
+    SourceRoundRect(eda_engine::pool::SourceCornerRadius),
+}
+
+impl std::fmt::Display for EnginePadShape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EnginePadShape::Polygon(_) => write!(f, "polygon"),
+            EnginePadShape::Circle => write!(f, "circle"),
+            EnginePadShape::Rect => write!(f, "rect"),
+            EnginePadShape::Oval => write!(f, "oval"),
+            EnginePadShape::RoundRect | EnginePadShape::SourceRoundRect(_) => {
+                write!(f, "roundrect")
+            }
+        }
+    }
 }

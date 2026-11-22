@@ -264,3 +264,18 @@ pub(super) fn fixture(
     }
     (root, model, placements, library_pad)
 }
+
+#[test]
+fn native_round_rect_pad_shape_normalizes_to_renderer_shape_name() {
+    let pad: EnginePadPayload = serde_json::from_value(serde_json::json!({
+        "uuid": "00000000-0000-0000-0000-000000000001",
+        "package": "00000000-0000-0000-0000-000000000002",
+        "name": "1",
+        "position": { "x": 0, "y": 0 },
+        "layer": 0,
+        "shape": "round_rect"
+    }))
+    .expect("engine pad should decode");
+
+    assert_eq!(pad.shape.to_string(), "roundrect");
+}

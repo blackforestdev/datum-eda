@@ -139,7 +139,23 @@ fn terminal(
     if board["nets"].get(net.to_string()).is_none() {
         return Err(invalid("Pad Net has no current board source"));
     }
-    Ok((pad.position, net))
+    let anchor = projection
+        .routing_anchors
+        .get(&id)
+        .copied()
+        .unwrap_or(pad.position);
+    if anchor != pad.position
+        && !occupied_copper::pad_contains_point(&pad, anchor).map_err(|e| {
+            invalid(format!(
+                "Routing anchor cannot be checked against its land: {e:?}"
+            ))
+        })?
+    {
+        return Err(invalid(
+            "The source routing anchor falls outside its copper land",
+        ));
+    }
+    Ok((anchor, net))
 }
 
 /// Prepare exactly one complete straight-segment chain. No autorouting, derived
@@ -172,7 +188,7 @@ pub fn prepare_route(
         || request.points.first() != Some(&basis.start)
     {
         return Err(invalid(
-            "Route needs a retained edit identity and at least two points starting at the Pad centre",
+            "Route needs a retained edit identity and at least two points starting at the Pad routing anchor",
         ));
     }
     if let Some(end) = request.end_pad {
@@ -181,7 +197,7 @@ pub fn prepare_route(
         let (position, net) = terminal(model, &board, &stackup, end, basis.layer)?;
         if net != basis.net || request.points.last() != Some(&position) {
             return Err(invalid(
-                "Ending Pad must be on the same Net and its centre must terminate the chain",
+                "Ending Pad must be on the same Net and its routing anchor must terminate the chain",
             ));
         }
     }

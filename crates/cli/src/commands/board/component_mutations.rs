@@ -15,7 +15,9 @@ use eda_engine::api::native_write::board_components::{
 use eda_engine::api::native_write::{WriteProvenance, commit_prepared};
 use eda_engine::board::PlacedPackage;
 use eda_engine::ir::geometry::Point;
-use eda_engine::substrate::ProjectResolver;
+use eda_engine::substrate::{
+    ProjectResolver, component_pad_source::component_materialization_preimage,
+};
 use uuid::Uuid;
 
 use crate::{
@@ -159,7 +161,7 @@ pub(crate) fn set_native_project_board_component_package(
     component_uuid: Uuid,
     package_uuid: Uuid,
 ) -> Result<NativeProjectBoardComponentMutationReportView> {
-    let (mut project, _model) = load_native_project_with_resolved_board_and_model(root)?;
+    let (mut project, model) = load_native_project_with_resolved_board_and_model(root)?;
     let key = component_uuid.to_string();
     let entry = project.board.packages.get(&key).cloned().ok_or_else(|| {
         anyhow::anyhow!("board component not found in native project: {component_uuid}")
@@ -170,7 +172,7 @@ pub(crate) fn set_native_project_board_component_package(
             project.board_path.display()
         )
     })?;
-    let previous_materialized = component_materialization_payload(&project, &key);
+    let previous_materialized = component_materialization_preimage(&model, component_uuid)?;
     component.package = package_uuid;
     project.board.packages.insert(
         key.clone(),
@@ -217,12 +219,8 @@ pub(crate) fn current_board_component_materialization_payload(
     root: &Path,
     component_uuid: Uuid,
 ) -> Result<serde_json::Value> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let key = component_uuid.to_string();
-    if !project.board.packages.contains_key(&key) {
-        anyhow::bail!("board component not found in native project: {component_uuid}");
-    }
-    Ok(component_materialization_payload(&project, &key))
+    let model = ProjectResolver::new(root).resolve()?;
+    Ok(component_materialization_preimage(&model, component_uuid)?)
 }
 
 pub(crate) fn board_package_materialization_payload_for_component(
@@ -246,6 +244,7 @@ pub(crate) fn board_package_materialization_payload_for_component(
 }
 
 fn clear_loaded_component_materialization(project: &mut super::LoadedNativeProject, key: &str) {
+    project.board.component_footprint_sources.remove(key);
     project.board.component_silkscreen.remove(key);
     project.board.component_silkscreen_texts.remove(key);
     project.board.component_silkscreen_arcs.remove(key);
@@ -469,7 +468,7 @@ pub(crate) fn delete_native_project_board_component(
     root: &Path,
     component_uuid: Uuid,
 ) -> Result<NativeProjectBoardComponentMutationReportView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let (project, mut model) = load_native_project_with_resolved_board_and_model(root)?;
     let value = project
         .board
         .packages
@@ -486,8 +485,7 @@ pub(crate) fn delete_native_project_board_component(
     })?;
     let report =
         native_project_board_component_report("delete_board_component", &project, component);
-    let materialized = component_materialization_payload(&project, &component_uuid.to_string());
-    let mut model = ProjectResolver::new(root).resolve()?;
+    let materialized = component_materialization_preimage(&model, component_uuid)?;
     let prepared = build_delete_board_package(
         &model,
         cli_provenance("delete board component")?,

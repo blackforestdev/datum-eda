@@ -11,7 +11,11 @@ use super::{
     IpcFootprintBasis, Padstack, PadstackAperture, PadstackMaskPolicy, PadstackPastePolicy,
 };
 
+mod aperture;
+use aperture::effective_aperture;
 mod faces;
+mod paste;
+use paste::DimensionRatio;
 #[cfg(test)]
 mod tests;
 pub use faces::{ProcessFace, ProcessMembership, ProcessSourceCapability};
@@ -28,7 +32,12 @@ pub struct ConcreteProcessBasis {
 
 impl ConcreteProcessBasis {
     pub fn validate(&self) -> Result<(), EngineError> {
-        if self.mask == PadstackMaskPolicy::Inherit || self.paste == PadstackPastePolicy::Inherit {
+        if self.mask == PadstackMaskPolicy::Inherit
+            || matches!(
+                self.paste,
+                PadstackPastePolicy::Inherit | PadstackPastePolicy::PerEdgeOverrides { .. }
+            )
+        {
             return Err(error("a concrete basis cannot inherit"));
         }
         if self.declared_basis.trim().is_empty() || self.provenance.is_null() {
@@ -73,6 +82,10 @@ pub struct PinnedProcessProfile<'a> {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EffectiveProcessAperture {
     Suppressed,
+    /// Exact opening relative to the electrical anchor in footprint axes.
+    Polygon {
+        boundary: crate::ir::geometry::Polygon,
+    },
     Circle {
         diameter_nm: Quadratic3,
     },
@@ -114,8 +127,8 @@ pub fn resolve_padstack_process(
         .transpose()
         .map_err(|e| error(&format!("invalid Footprint process_basis: {e}")))?;
     validate_selected_profile(selector.as_ref(), profile.as_ref())?;
-    let inherits = padstack.mask_policy == PadstackMaskPolicy::Inherit
-        || padstack.paste_policy == PadstackPastePolicy::Inherit;
+    let inherits =
+        padstack.mask_policy == PadstackMaskPolicy::Inherit || padstack.paste_policy.needs_basis();
     let basis = if inherits {
         Some(resolve_basis(selector.as_ref(), raw_footprint, profile)?)
     } else {
@@ -131,28 +144,35 @@ pub fn resolve_padstack_process(
         PadstackMaskPolicy::ExpansionNm(margin) => (true, *margin),
         PadstackMaskPolicy::Inherit => return Err(error("recursive mask inheritance")),
     };
-    let (paste, ratio) = match &padstack.paste_policy {
-        PadstackPastePolicy::Inherit => {
-            let basis = basis.as_ref().expect("resolved inherited basis");
-            (&basis.paste, basis.paste_ratio_ppm)
+    let (paste_enabled, paste_margin, ratio) =
+        paste::resolve(&padstack.paste_policy, basis.as_ref())?;
+    let mask = effective_aperture(
+        padstack.aperture.as_ref(),
+        mask_enabled,
+        mask_margin,
+        DimensionRatio::Whole(0),
+        "mask",
+    )?;
+    let mask = match (padstack.mask_geometry, mask) {
+        (Some(_), _) if !matches!(padstack.aperture, Some(PadstackAperture::Rect { .. })) => {
+            return Err(error("offset rectangle mask requires rectangular copper"));
         }
-        policy => (policy, 0),
-    };
-    let (paste_enabled, paste_margin) = match paste {
-        PadstackPastePolicy::None => (false, 0),
-        PadstackPastePolicy::Aperture => (true, 0),
-        PadstackPastePolicy::ExpansionNm(margin) => (true, *margin),
-        PadstackPastePolicy::Inherit => return Err(error("recursive paste inheritance")),
+        (
+            Some(super::PadstackMaskGeometry::OffsetRectangle),
+            EffectiveProcessAperture::Rect {
+                width_nm,
+                height_nm,
+            },
+        ) if mask_margin > 0 => EffectiveProcessAperture::RoundRect {
+            width_nm,
+            height_nm,
+            radius_nm: Quadratic3::rational(Rational::integer(i128::from(mask_margin))),
+        },
+        (_, aperture) => aperture,
     };
     Ok(EffectivePadstackProcess {
         resolver_version: 1,
-        mask: effective_aperture(
-            padstack.aperture.as_ref(),
-            mask_enabled,
-            mask_margin,
-            0,
-            "mask",
-        )?,
+        mask,
         paste: effective_aperture(
             padstack.aperture.as_ref(),
             paste_enabled,
@@ -192,6 +212,19 @@ fn validate_selected_profile(
     Ok(())
 }
 
+/// Resolve an independently inherited physical feature against the footprint's own selector.
+pub fn resolve_footprint_basis(
+    footprint: &Value,
+    profile: Option<PinnedProcessProfile<'_>>,
+) -> Result<ConcreteProcessBasis, EngineError> {
+    let selector: Option<ProcessBasisSelector> = footprint
+        .get("process_basis")
+        .map(|v| serde_json::from_value(v.clone()))
+        .transpose()?;
+    validate_selected_profile(selector.as_ref(), profile.as_ref())?;
+    resolve_basis(selector.as_ref(), footprint, profile)
+}
+
 fn resolve_basis(
     selector: Option<&ProcessBasisSelector>,
     footprint: &Value,
@@ -229,80 +262,6 @@ fn resolve_basis(
         };
     basis.validate()?;
     Ok(basis)
-}
-
-fn effective_aperture(
-    copper: Option<&PadstackAperture>,
-    enabled: bool,
-    margin: i64,
-    ratio: i64,
-    process: &str,
-) -> Result<EffectiveProcessAperture, EngineError> {
-    if !enabled {
-        return Ok(EffectiveProcessAperture::Suppressed);
-    }
-    let dimension = |nm: i64| -> Result<Quadratic3, EngineError> {
-        if nm <= 0 {
-            return Err(error(&format!("{process}: nonpositive copper dimension")));
-        }
-        let factor = Rational::new(i128::from(ratio) + 1_000_000, 1_000_000)
-            .map_err(|_| error(&format!("{process}: ratio arithmetic overflow")))?;
-        let result = Rational::integer(i128::from(nm))
-            .checked_mul(factor)
-            .and_then(|v| v.checked_add(Rational::integer(i128::from(margin) * 2)))
-            .map_err(|_| error(&format!("{process}: dimension arithmetic overflow")))?;
-        if result.numerator <= 0 {
-            return Err(error(&format!("{process}: collapsed aperture")));
-        }
-        if result
-            .compare(Rational::integer(i128::from(i64::MAX)))
-            .map_err(|_| error(&format!("{process}: dimension arithmetic overflow")))?
-            == std::cmp::Ordering::Greater
-        {
-            return Err(error(&format!(
-                "{process}: dimension exceeds native nanometre domain"
-            )));
-        }
-        Ok(Quadratic3::rational(result))
-    };
-    match copper.ok_or_else(|| error(&format!("{process}: missing copper aperture")))? {
-        PadstackAperture::Circle { diameter_nm } => Ok(EffectiveProcessAperture::Circle {
-            diameter_nm: dimension(*diameter_nm)?,
-        }),
-        PadstackAperture::Rect {
-            width_nm,
-            height_nm,
-        } => Ok(EffectiveProcessAperture::Rect {
-            width_nm: dimension(*width_nm)?,
-            height_nm: dimension(*height_nm)?,
-        }),
-        PadstackAperture::RoundRect {
-            width_nm,
-            height_nm,
-            rratio_ppm,
-        } => {
-            if *rratio_ppm > 500_000 {
-                return Err(error(&format!(
-                    "{process}: roundrect ratio exceeds half the shorter side"
-                )));
-            }
-            if margin != 0 || ratio != 0 {
-                return Err(error(&format!(
-                    "{process}: rounded process margins and scaling are unsupported"
-                )));
-            }
-            let radius = Rational::new(
-                i128::from((*width_nm).min(*height_nm)) * i128::from(*rratio_ppm),
-                1_000_000,
-            )
-            .map_err(|_| error(&format!("{process}: corner-radius arithmetic overflow")))?;
-            Ok(EffectiveProcessAperture::RoundRect {
-                width_nm: dimension(*width_nm)?,
-                height_nm: dimension(*height_nm)?,
-                radius_nm: Quadratic3::rational(radius),
-            })
-        }
-    }
 }
 
 pub(super) fn error(reason: &str) -> EngineError {

@@ -22,12 +22,15 @@ mod validation;
 pub(crate) use pins::hash_value;
 pub(crate) use pins::incarnation as source_incarnation;
 pub(crate) use pins::{capture_pad, capture_root, check_pin, continuity, source_value};
+pub(crate) use projection::place_cardinal_point;
 pub(in crate::substrate) use projection::projection_with_metadata_basis;
 pub use projection::{ComponentPadProjection, component_pad_projection};
 pub(crate) use projection::{
     project_value, projection_with_operations, projection_with_package_basis,
     projection_with_part_basis, validate_library_basis,
 };
+pub(crate) use validation::stored_materialization;
+pub use validation::{component_materialization_preimage, validated_pour_keepouts};
 pub(crate) use validation::{touches, touches_batch, validate_batch, validate_native};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +56,20 @@ pub struct FrozenPadGeometry {
     pub drill_nm: Option<i64>,
     pub layer_span: PadstackLayerSpan,
     pub plated: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pad_function: Option<crate::pool::PadFunction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask_geometry: Option<crate::pool::PadstackMaskGeometry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing_anchor_offset_nm: Option<crate::ir::geometry::Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_faces: Option<crate::pool::PadstackProcessFaces>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone_connection: Option<crate::pool::PadZoneConnection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal_bridge_angle_microdegrees: Option<i32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_footprint_features: bool,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -104,6 +121,25 @@ pub enum ComponentPadMaterializationStatus {
 pub(crate) fn invalid(reason: impl Into<String>) -> EngineError {
     EngineError::Validation(format!("component Pad authority: {}", reason.into()))
 }
+impl FrozenPadGeometry {
+    /// Library-local routing point for a pad whose physical land is displaced.
+    pub fn explicit_routing_anchor(&self) -> Result<Option<Point>, EngineError> {
+        self.routing_anchor_offset_nm
+            .map(|offset| {
+                if self.drill_nm.is_some() || !self.layer_span.is_surface_relative() {
+                    return Err(invalid(
+                        "a displaced surface routing anchor requires an undrilled exterior pad",
+                    ));
+                }
+                let overflow = || invalid("routing anchor coordinate overflow");
+                Ok(Point::new(
+                    self.position.x.checked_add(offset.x).ok_or_else(overflow)?,
+                    self.position.y.checked_add(offset.y).ok_or_else(overflow)?,
+                ))
+            })
+            .transpose()
+    }
+}
 impl ComponentPadSource {
     pub fn validate_frozen(&self) -> Result<(), EngineError> {
         let b = self
@@ -111,6 +147,7 @@ impl ComponentPadSource {
             .as_ref()
             .ok_or_else(|| invalid("explicit journaled adoption required"))?;
         let g = &b.frozen_geometry;
+        g.explicit_routing_anchor()?;
         if let Some(snapshot) = &b.process_snapshot {
             snapshot.validate(self)?;
         }
@@ -124,6 +161,12 @@ impl ComponentPadSource {
             ));
         }
         let aperture = match self.shape {
+            Some(PadShape::SourceRoundRect(ref corner)) => PadstackAperture::SourceRoundRect {
+                width_nm: self.width_nm,
+                height_nm: self.height_nm,
+                corner: corner.clone(),
+            },
+            Some(PadShape::Polygon(ref land)) => PadstackAperture::Polygon(land.clone()),
             Some(PadShape::Circle) => PadstackAperture::Circle {
                 diameter_nm: self.diameter_nm,
             },
@@ -152,6 +195,13 @@ impl ComponentPadSource {
             return Err(invalid("frozen materialization/source binding mismatch"));
         }
         match aperture {
+            PadstackAperture::SourceRoundRect {
+                width_nm,
+                height_nm,
+                ref corner,
+            } if corner.validate(width_nm, height_nm).is_ok() => {}
+            PadstackAperture::Polygon(ref land)
+                if land.validate().is_ok() && self.drill_nm.is_none() => {}
             PadstackAperture::Circle { diameter_nm } if diameter_nm > 0 => {}
             PadstackAperture::Rect {
                 width_nm,

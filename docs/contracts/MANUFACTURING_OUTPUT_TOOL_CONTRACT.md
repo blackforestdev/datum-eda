@@ -257,7 +257,7 @@ pnp export tools — they are now `--include` scopes.
      evidence for cases requiring real pour solving. Remaining work is the
      real solver/projection side: clearance subtraction, antipads, thermals,
      obstacle handling, multi-island decomposition, and richer provenance.
-  5. **Drill gaps.** No separate plated/non-plated files, no route/slot
+  5. **Drill gaps at baseline.** No separate plated/non-plated files, no route/slot
      (G85), no board-edge cutouts; the legacy `drill.csv` is a redundant
      second format alongside `.drl`.
   6. **Assembly/supply gaps.** No MPN/supply columns, no top/bottom PnP
@@ -469,7 +469,7 @@ fabricating a KiCad zone.
   netclass clearance exist; `fill_zones` persistence is now journaled
   generated evidence. General pour solving for obstacles, thermals, antipads,
   arbitrary clearance subtraction, and richer fill provenance remain pending.
-- Drill: plated/non-plated separation, route/slot (G85), board-edge
+- Drill at baseline (see the source-classified drill decision below): plated/non-plated separation, route/slot (G85), board-edge
   cutouts; legacy `drill.csv` is a redundant second format.
 - Assembly extras: MPN/supply columns, top/bottom PnP split, fiducial
   flags (deferred per Standards Audit Batch 1).
@@ -496,9 +496,6 @@ fabricating a KiCad zone.
 4. **T0 unification:** unify report/manifest/export onto one T0
    projection now (removes the triple-recompute divergence risk), or
    accept the current triple-recompute until panelization forces it?
-6. **Plated vs non-plated drill:** separate NC files (fab-standard) or a
-   single combined Excellon with a tool-class column for the first
-   slice?
 7. **Panelization:** defer entirely to M8, or land a minimal panel
    object + isolation drift gate during M7 manufacturing work?
 8. **Daemon routing:** should manufacturing export ever route through
@@ -506,6 +503,21 @@ fabricating a KiCad zone.
    CLI-bridged projection the intended permanent architecture for
    read-only outputs?
 
+
+## Source-classified drill output
+
+Question 6 was resolved on 2026-11-21 under the standing PM059 delegation in
+`dat-remaining-footprint-coverage-qqq9`. For source-classified footprints, the
+manufacturing set declares separate NC artifacts for plated and non-plated
+holes. Each artifact identifies its plating class in the inventory and in the
+file. Holes of equal diameter keep their own class and placed coordinates.
+A single-file command must select one class or refuse a mixed projection
+before writing. Unknown source plating withholds the affected classified output and identifies
+the source hole in the finding. Legacy supported cases retain their existing
+behavior. Every supported slot retains its identity, endpoints and cutter
+diameter. An unsupported slot withholds the affected output and identifies the
+source feature in the finding.
+The decision sets the contract for the catalog repair. Qualification remains open.
 
 ## Authored Track arc output policy — PM054 C07
 
@@ -547,7 +559,17 @@ Native bound component-Pads reuse the journal-owned frozen-geometry projection
 for copper/mask consumer contexts. Per-placement IDs, placement translation,
 quarter-turn rotation, side reflection and declared copper span are preserved;
 unbound historical consumers retain their existing behavior. Copper rectangular
-apertures swap dimensions exactly for quarter turns. Unsupported local-point or
+apertures swap dimensions exactly for quarter turns. Copper flashes for
+validated source-bound oval and rounded rectangular pads use the existing exact
+aperture kernel with the once-transformed physical centre, dimensions, layer,
+cardinal pose and copper radius, including a representable fractional radius.
+Mask and paste margins apply only to their own openings. Inspection, validation
+and semantic comparison retain the flash as a land and distinguish different
+radii, capsules and square corners even when width and height match. A missing
+or malformed radius, an unrepresentable radius or dimension, a nonpositive
+dimension, or an unsupported pose causes refusal with the source pad identity
+before any artifact is published or an output job changes. Set preflight covers every planned copper
+layer. PM054 Track arc admission continues to use its existing witnesses. Unsupported local-point or
 rectangular output rotation refuses before replacing the artifact, rather than
 using unrotated or rounded geometry. Focused positive copper correspondence and
 non-mutation proof do not certify absent mask/paste policy, arbitrary rotations,
@@ -556,12 +578,21 @@ obligations under their owning contracts and C04/C05/C06 boundaries.
 
 ### PM061 effective mask/paste consumption
 
+A qualified polygon land exports one Gerber region per reached copper layer and one per enabled zero-resize process opening. Retain each pad or opening occurrence when other contours coincide. Inspection and comparison must detect a vertex change that preserves overall bounds. A process request outside the qualified offset domain must identify the affected source before publishing output.
+
+For a bound source-precision rounded rectangle, export and compare the validated physical copper corner and each independently resolved process corner using its actual radius, face, centre, dimensions and orientation. A change to a radius alone changes the aperture signature. PM061 defines the qualified source conversion and refusal conditions.
+
+The following records the delivered baseline. The ratified [catalog fidelity amendment](../decisions/PRODUCT_MECHANICS_061_EFFECTIVE_PADSTACK_PROCESS_GEOMETRY.md#catalog-fidelity-amendment-qqq9) extends the contract to source per-edge overrides, exact rounded flashes and physically independent stencil windows. Placement freezes their geometry and face, and CAM must preserve each supported opening or identify the feature preventing output before publication. Delivery evidence for those extensions is tracked separately under qqq9.
+
 Explicit capability selects typed physical-face associations; historical boards
 retain their existing nominal-aperture export behavior. Bound component Pads
 consume frozen process snapshots; source-preserved Pads consume explicit authored
 membership and used dimensions/margins/ratio. Integer-nanometre circles and
-quarter-turn rectangles use exact effective dimensions and centres.
-Unsupported/nonintegral results refuse with source identity before publication.
+quarter-turn rectangles use exact effective dimensions and centres. For library
+lands with explicit rectangular offset geometry, write the frozen mask radius as
+an aperture parameter. Count this flash as a land. Independently drawn mask and
+paste openings carry their own face, source identity and feature count.
+The Gerber adapter preserves representable fractional corner radii in its decimal aperture parameters. Coordinates and dimensions outside the supported exact representation refuse with source identity before publication.
 Gerber-set process preflight resolves all planned mask/paste adapters before set
 artifact or journal mutation; this is not general I/O or concurrency atomicity.
 Unknown standards basis remains separately reported and supplies no fabricated

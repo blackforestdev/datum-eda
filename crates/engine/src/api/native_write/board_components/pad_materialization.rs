@@ -83,18 +83,7 @@ fn build_with_sources(
     let (mut pads, transition) = materialize(model, request, &board, None, target)?;
     let binding_updates =
         component_binding::refresh_with_sources(model, request, &board, &mut pads, target)?;
-    let mut previous = serde_json::Map::new();
-    // Preserve the full historical materialization, including unaffected graphics.
-    for (name, map) in board
-        .as_object()
-        .ok_or_else(|| invalid("invalid BoardRoot"))?
-    {
-        if name.starts_with("component_")
-            && let Some(value) = map.get(&key)
-        {
-            previous.insert(name.clone(), value.clone());
-        }
-    }
+    let previous = source::stored_materialization(&board, request.placement.uuid)?;
     let mut guards: BTreeSet<_> = pads
         .iter()
         .flat_map(|p| {
@@ -131,6 +120,11 @@ fn build_with_sources(
             .map(|pin| pin.profile.uuid)
     }));
     let mut next = previous.clone();
+    let land = match target {
+        Some(target) => target.source_value(&transition.target_land_pattern)?,
+        None => source::source_value(model, &transition.target_land_pattern)?,
+    };
+    transition.set_placement_feature_source(&land, &mut next);
     next.insert("component_pads".into(), serde_json::to_value(pads)?);
     next.insert(
         "pad_source_transition".into(),
@@ -197,6 +191,8 @@ pub fn prepare_component_pad_materialization(
         .as_object()
         .cloned()
         .ok_or_else(|| invalid("materialization must be an object"))?;
+    let land = source::source_value(model, &transition.target_land_pattern)?;
+    transition.set_placement_feature_source(&land, &mut value);
     value.insert("component_pads".into(), serde_json::to_value(pads)?);
     value.insert(
         "pad_source_transition".into(),
@@ -233,6 +229,7 @@ fn materialize(
             if footprint.package != placement.package {
                 return Err(invalid("selected Footprint belongs to another Package"));
             }
+            source::process::validate_stencil_placement(&footprint, placement, board)?;
             (owner, footprint.pads.into_values().collect())
         }
         PadLandPatternSource::LegacyPackage => {
@@ -369,6 +366,8 @@ fn materialize(
             .map(|p| p.uuid)
             .collect(),
     };
+    let has_footprint_features = owner.object_id != package_pin.object_id
+        && crate::pool::Footprint::source_has_placement_features(&read(&owner)?);
     let mut result = Vec::new();
     let mut library_ids = BTreeSet::new();
     for pad in pads {
@@ -403,6 +402,16 @@ fn materialize(
             drill_nm: padstack.drill_nm,
             layer_span: padstack.layer_span.clone(),
             plated: padstack.plated,
+            pad_function: padstack.pad_function,
+            mask_geometry: padstack.mask_geometry,
+            routing_anchor_offset_nm: padstack.routing_anchor_offset_nm,
+            process_faces: padstack.process_faces,
+            zone_connection: padstack.zone_connection,
+            thermal_bridge_angle_microdegrees: padstack
+                .thermal
+                .as_ref()
+                .and_then(|t| t.bridge_angle_microdegrees),
+            has_footprint_features,
         };
         let (shape, diameter_nm, width_nm, height_nm, roundrect_rratio_ppm) =
             aperture::dimensions(&aperture)?;
@@ -552,3 +561,26 @@ mod proposal_tests;
 
 #[cfg(test)]
 mod component_binding_tests;
+
+impl ComponentPadTransition {
+    pub(crate) fn placement_feature_source<'a>(
+        &self,
+        source: &'a serde_json::Value,
+    ) -> Option<&'a serde_json::Value> {
+        (self.target_land_pattern.object_id != self.target_package.object_id
+            && crate::pool::Footprint::source_has_placement_features(source))
+        .then_some(source)
+    }
+
+    fn set_placement_feature_source(
+        &self,
+        land: &serde_json::Value,
+        fields: &mut serde_json::Map<String, serde_json::Value>,
+    ) {
+        if let Some(drawings) = self.placement_feature_source(land) {
+            fields.insert("component_footprint_sources".into(), drawings.clone());
+        } else {
+            fields.remove("component_footprint_sources");
+        }
+    }
+}

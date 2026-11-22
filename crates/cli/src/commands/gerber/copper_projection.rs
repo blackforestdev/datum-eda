@@ -1,6 +1,5 @@
 use super::*;
 use crate::NativeProjectProductionProjectionView;
-use crate::load_native_project_with_resolved_board_and_model;
 
 pub(super) struct NativeGerberCopperProjection {
     pub(super) project_root: String,
@@ -30,16 +29,9 @@ pub(super) fn render_native_project_gerber_copper_projection(
     root: &Path,
     layer: i32,
 ) -> Result<NativeGerberCopperProjection> {
-    let (project, model) = load_native_project_with_resolved_board_and_model(root)?;
+    let (project, model) = crate::commands::gerber::artwork::load_output_board_and_model(root)?;
     let context = resolve_native_project_copper_layer_context(&project, Some(&model), layer)?;
-    let gerber = render_rs274x_copper_layer(
-        layer,
-        &context.pads,
-        &context.tracks,
-        &context.zones,
-        &context.vias,
-    )
-    .context("failed to render native board copper layer as RS-274X")?;
+    let gerber = render_copper_context(layer, &context)?;
     let production_projection = production_projection_view(
         "gerber_copper_layer",
         "datum.production_projection.gerber_copper_layer.v1",
@@ -54,4 +46,19 @@ pub(super) fn render_native_project_gerber_copper_projection(
         context,
         production_projection,
     })
+}
+
+pub(super) fn render_copper_context(
+    layer: i32,
+    context: &NativeCopperLayerContext,
+) -> Result<String> {
+    eda_engine::export::render_source_bound_copper_layer(
+        layer,
+        &context.pads,
+        &context.tracks,
+        &context.zones,
+        &context.vias,
+        &context.source_bound,
+    )
+    .context("failed to render native board copper layer as RS-274X")
 }

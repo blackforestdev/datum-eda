@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use eda_engine::substrate::{ArtifactProductionProjection, DesignModel, PanelProjection};
 use uuid::Uuid;
 
-use super::{compute_source_hash_bytes, load_native_project_with_resolved_board};
+use super::compute_source_hash_bytes;
 
 pub(crate) fn panelize_and_rewrite_rs274x_gerber_file(
     root: &Path,
@@ -24,7 +24,7 @@ pub(crate) fn panelize_rs274x_gerber(
     base: &str,
     panel_projection: &PanelProjection,
 ) -> Result<String> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let instances = panel_gerber_instances(&project.board.uuid, panel_projection)?;
     let (header, body) = split_rs274x_body(base)?;
     let mut panel = header.to_string();

@@ -116,12 +116,31 @@ pub(super) fn load_scene_from_kicad_import(
         .values()
         .map(|p| {
             let shape_str = match p.shape {
+                eda_engine::board::PadShape::Polygon(_) => "polygon",
                 eda_engine::board::PadShape::Circle => "circle",
                 eda_engine::board::PadShape::Rect => "rect",
                 eda_engine::board::PadShape::Oval => "oval",
-                eda_engine::board::PadShape::RoundRect => "roundrect",
+                eda_engine::board::PadShape::RoundRect
+                | eda_engine::board::PadShape::SourceRoundRect(_) => "roundrect",
             };
-            BoardPadPayload {
+            Ok(BoardPadPayload {
+                source_radius_nm: match &p.shape {
+                    eda_engine::board::PadShape::SourceRoundRect(corner) => {
+                        Some(corner.copper_radius_nm)
+                    }
+                    _ => None,
+                },
+                copper_polygon: match &p.shape {
+                    eda_engine::board::PadShape::Polygon(land) => {
+                        crate::placed_pad_projection::polygon_outline(
+                            land,
+                            p.position.x,
+                            p.position.y,
+                            p.rotation,
+                        )?
+                    }
+                    _ => vec![],
+                },
                 uuid: p.uuid.to_string(),
                 package: p.package.to_string(),
                 name: p.name.clone(),
@@ -144,9 +163,9 @@ pub(super) fn load_scene_from_kicad_import(
                 solder_paste_margin_ratio_ppm: p.solder_paste_margin_ratio_ppm,
                 drill: if p.drill > 0 { Some(p.drill) } else { None },
                 rotation: p.rotation,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>>>()?;
 
     let track_payloads: Vec<BoardTrackPayload> = board
         .tracks

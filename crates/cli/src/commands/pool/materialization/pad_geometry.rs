@@ -6,22 +6,34 @@ pub(super) fn native_component_pad(
     pad: eda_engine::pool::Pad,
     padstack: Option<&Padstack>,
 ) -> NativeComponentPad {
-    let (shape, diameter_nm, width_nm, height_nm) =
-        match padstack.and_then(|padstack| padstack.aperture.as_ref()) {
-            Some(PadstackAperture::Circle { diameter_nm }) => {
-                (Some(PadShape::Circle), *diameter_nm, 0, 0)
-            }
-            Some(PadstackAperture::Rect {
-                width_nm,
-                height_nm,
-            }) => (Some(PadShape::Rect), 0, *width_nm, *height_nm),
-            Some(PadstackAperture::RoundRect {
-                width_nm,
-                height_nm,
-                ..
-            }) => (Some(PadShape::RoundRect), 0, *width_nm, *height_nm),
-            None => (None, 0, 0, 0),
-        };
+    let (shape, diameter_nm, width_nm, height_nm) = match padstack
+        .and_then(|padstack| padstack.aperture.as_ref())
+    {
+        Some(PadstackAperture::Circle { diameter_nm }) => {
+            (Some(PadShape::Circle), *diameter_nm, 0, 0)
+        }
+        Some(PadstackAperture::Rect {
+            width_nm,
+            height_nm,
+        }) => (Some(PadShape::Rect), 0, *width_nm, *height_nm),
+        Some(PadstackAperture::RoundRect {
+            width_nm,
+            height_nm,
+            ..
+        }) => (Some(PadShape::RoundRect), 0, *width_nm, *height_nm),
+        Some(PadstackAperture::SourceRoundRect {
+            width_nm,
+            height_nm,
+            corner,
+        }) => (
+            Some(PadShape::SourceRoundRect(corner.clone())),
+            0,
+            *width_nm,
+            *height_nm,
+        ),
+        Some(PadstackAperture::Polygon(land)) => (Some(PadShape::Polygon(land.clone())), 0, 0, 0),
+        None => (None, 0, 0, 0),
+    };
     NativeComponentPad {
         source_binding: None,
         uuid: pad.uuid,

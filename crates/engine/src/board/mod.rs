@@ -73,7 +73,18 @@ impl Board {
         }
         let unrouted_by_net: HashMap<Uuid, usize> = {
             let mut counts = HashMap::new();
-            for airwire in self.unrouted() {
+            let (airwires, failures) = self.unrouted_with_failures();
+            for (net, (pad, error)) in failures {
+                diagnostics.push(ConnectivityDiagnosticInfo {
+                    kind: "nominal_connectivity_unavailable".into(),
+                    severity: "warning".into(),
+                    message: format!(
+                        "polygon pad {pad} contact on net {net} could not be resolved: {error:?}"
+                    ),
+                    objects: vec![net, pad],
+                });
+            }
+            for airwire in airwires {
                 *counts.entry(airwire.net).or_insert(0) += 1;
             }
             counts
@@ -154,7 +165,7 @@ impl Board {
                     } else {
                         pad.copper_layers.clone()
                     },
-                    shape: pad.shape,
+                    shape: pad.shape.clone(),
                     diameter: pad.diameter,
                     width: pad.width,
                     height: pad.height,
@@ -173,8 +184,12 @@ impl Board {
         pins
     }
 
-    fn net_connected_pin_groups(&self, net: Uuid, pads: &[PadPoint]) -> Vec<Vec<PadPoint>> {
-        let graph = BoardNetGraph::build(self, net, pads);
+    fn net_connected_pin_groups(
+        &self,
+        net: Uuid,
+        pads: &[PadPoint],
+    ) -> Result<Vec<Vec<PadPoint>>, net_graph::ContactFailure> {
+        let graph = BoardNetGraph::build(self, net, pads)?;
         let mut pad_groups: HashMap<usize, Vec<PadPoint>> = HashMap::new();
         for (pad_idx, pad) in pads.iter().enumerate() {
             let root = graph.root_of_pad(pad_idx);
@@ -196,7 +211,7 @@ impl Board {
                 .cmp(&b[0].component)
                 .then_with(|| a[0].pin.cmp(&b[0].pin))
         });
-        groups
+        Ok(groups)
     }
 }
 

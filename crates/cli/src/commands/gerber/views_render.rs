@@ -43,6 +43,7 @@ pub(crate) fn render_native_project_gerber_soldermask_export_text(
         format!("project_root: {}", report.project_root),
         format!("board_path: {}", report.board_path),
         format!("gerber_path: {}", report.gerber_path),
+        format!("mask_opening_count: {}", report.mask_opening_count),
         format!("layer: {}", report.layer),
         format!("source_copper_layer: {}", report.source_copper_layer),
         format!("pad_count: {}", report.pad_count),
@@ -60,6 +61,7 @@ pub(crate) fn render_native_project_gerber_paste_export_text(
         format!("gerber_path: {}", report.gerber_path),
         format!("layer: {}", report.layer),
         format!("source_copper_layer: {}", report.source_copper_layer),
+        format!("stencil_window_count: {}", report.stencil_window_count),
         format!("pad_count: {}", report.pad_count),
     ]
     .join("\n")
@@ -110,6 +112,7 @@ pub(crate) fn render_native_project_gerber_soldermask_validation_text(
         format!("project_root: {}", report.project_root),
         format!("board_path: {}", report.board_path),
         format!("gerber_path: {}", report.gerber_path),
+        format!("mask_opening_count: {}", report.mask_opening_count),
         format!("layer: {}", report.layer),
         format!("source_copper_layer: {}", report.source_copper_layer),
         format!("matches_expected: {}", report.matches_expected),
@@ -130,6 +133,7 @@ pub(crate) fn render_native_project_gerber_paste_validation_text(
         format!("gerber_path: {}", report.gerber_path),
         format!("layer: {}", report.layer),
         format!("source_copper_layer: {}", report.source_copper_layer),
+        format!("stencil_window_count: {}", report.stencil_window_count),
         format!("matches_expected: {}", report.matches_expected),
         format!("expected_bytes: {}", report.expected_bytes),
         format!("actual_bytes: {}", report.actual_bytes),
@@ -193,6 +197,14 @@ pub(crate) fn render_native_project_gerber_soldermask_comparison_text(
         format!("project_root: {}", report.project_root),
         format!("board_path: {}", report.board_path),
         format!("gerber_path: {}", report.gerber_path),
+        format!(
+            "expected_mask_opening_count: {}",
+            report.expected_mask_opening_count
+        ),
+        format!(
+            "actual_mask_opening_count: {}",
+            report.actual_mask_opening_count
+        ),
         format!("layer: {}", report.layer),
         format!("source_copper_layer: {}", report.source_copper_layer),
         format!("expected_pad_count: {}", report.expected_pad_count),
@@ -217,6 +229,14 @@ pub(crate) fn render_native_project_gerber_paste_comparison_text(
         format!("gerber_path: {}", report.gerber_path),
         format!("layer: {}", report.layer),
         format!("source_copper_layer: {}", report.source_copper_layer),
+        format!(
+            "expected_stencil_window_count: {}",
+            report.expected_stencil_window_count
+        ),
+        format!(
+            "actual_stencil_window_count: {}",
+            report.actual_stencil_window_count
+        ),
         format!("expected_pad_count: {}", report.expected_pad_count),
         format!("actual_pad_count: {}", report.actual_pad_count),
         format!("matched_count: {}", report.matched_count),

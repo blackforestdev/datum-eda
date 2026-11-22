@@ -7,7 +7,7 @@ pub mod catalog;
 pub use catalog::LibrarySourceSymbol;
 #[path = "library_footprint_acquisition.rs"]
 mod footprint;
-pub use footprint::FootprintAcquisitionPreview;
+pub use footprint::{FootprintAcquisitionPreview, FootprintOutline};
 #[path = "library_native_part_acquisition.rs"]
 mod native_part;
 pub use native_part::NativePartAcquisitionPreview;

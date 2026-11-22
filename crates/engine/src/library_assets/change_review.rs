@@ -452,20 +452,44 @@ fn classify(
             (AssetKind::Symbol, _, ["fields", _, "position", ..]) => C::Geometry,
             (AssetKind::PinPadMap, "mappings" | "part" | "footprint", _)
             | (AssetKind::Part, "pad_map", _) => C::Mapping,
+            (
+                AssetKind::Padstack,
+                "pad_function" | "zone_connection" | "process_faces" | "mask_geometry",
+                _,
+            ) => C::Property,
             (AssetKind::Unit, "pins", _) | (AssetKind::Entity, "gates", _) => {
                 C::ElectricalDefinition
             }
             (AssetKind::Symbol, "drawings" | "pin_anchors", _)
             | (
                 AssetKind::Footprint,
-                "pads" | "courtyard" | "silkscreen" | "fab" | "assembly" | "mechanical",
+                "drawings"
+                | "pads"
+                | "courtyard"
+                | "additional_courtyards"
+                | "silkscreen"
+                | "fab"
+                | "assembly"
+                | "mechanical"
+                | "stencil_windows"
+                | "mask_openings"
+                | "mounting_holes"
+                | "pour_keepouts",
                 _,
             )
             | (AssetKind::Package, "pads", _)
             | (
                 AssetKind::Padstack,
-                "aperture" | "drill_nm" | "plated" | "layer_span" | "mask_policy" | "paste_policy"
-                | "annular_ring_nm" | "thermal" | "antipad",
+                "routing_anchor_offset_nm"
+                | "aperture"
+                | "drill_nm"
+                | "plated"
+                | "layer_span"
+                | "mask_policy"
+                | "paste_policy"
+                | "annular_ring_nm"
+                | "thermal"
+                | "antipad",
                 _,
             ) => C::Geometry,
             (
@@ -525,16 +549,34 @@ fn unit(kind: AssetKind, path: &[String]) -> Option<ReviewUnit> {
         | (AssetKind::Padstack, ["mask_policy" | "paste_policy", "expansion_nm"]) => {
             Some(U::Nanometres)
         }
-        (AssetKind::Padstack, ["aperture", "circle", "diameter_nm"])
+        (AssetKind::Padstack, ["aperture", "polygon", "boundary", "vertices", _, "x" | "y"])
+        | (AssetKind::Padstack, ["aperture", "polygon", "anchor_diameter_nm"])
+        | (AssetKind::Padstack, ["aperture", "circle", "diameter_nm"])
         | (AssetKind::Padstack, ["antipad", "aperture", "circle", "diameter_nm"])
-        | (AssetKind::Padstack, ["aperture", "rect" | "round_rect", "width_nm" | "height_nm"])
+        | (
+            AssetKind::Padstack,
+            [
+                "aperture",
+                "rect" | "round_rect" | "source_round_rect",
+                "width_nm" | "height_nm",
+            ],
+        )
         | (
             AssetKind::Padstack,
             [
                 "antipad",
                 "aperture",
-                "rect" | "round_rect",
+                "rect" | "round_rect" | "source_round_rect",
                 "width_nm" | "height_nm",
+            ],
+        ) => Some(U::Nanometres),
+        (
+            AssetKind::Padstack,
+            [
+                "aperture",
+                "source_round_rect",
+                "corner",
+                "copper_radius_nm",
             ],
         ) => Some(U::Nanometres),
         (AssetKind::Padstack, ["aperture", "round_rect", "rratio_ppm"]) => Some(U::PartsPerMillion),
@@ -543,7 +585,10 @@ fn unit(kind: AssetKind, path: &[String]) -> Option<ReviewUnit> {
         | (AssetKind::Symbol, ["pin_anchors", _, "style", "length_nm"])
         | (AssetKind::Symbol, ["pin_anchors", _, "length_nm"]) => Some(U::Nanometres),
         (AssetKind::Symbol, ["fields", _, "position", "x" | "y"]) => Some(U::Nanometres),
-        (AssetKind::Footprint, ["courtyard", "vertices", _, "x" | "y"]) => Some(U::Nanometres),
+        (AssetKind::Footprint, ["courtyard", "vertices", _, "x" | "y"])
+        | (AssetKind::Footprint, ["additional_courtyards", _, "vertices", _, "x" | "y"]) => {
+            Some(U::Nanometres)
+        }
         _ => None,
     }
 }

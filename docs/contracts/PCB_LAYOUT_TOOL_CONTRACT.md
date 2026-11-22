@@ -17,6 +17,9 @@ historical missing-operation lists do not override them. Engine and shared-draft
 support is recorded under `dat-practical-pcb-design-3qbp`; the reviewed visual
 study does not establish delivery of native Route/Zone GUI controls.
 
+For a footprint-local polygon terminal, preserve its electrical anchor through placement, flip and rotation. Contact with traces, pads, vias and zones depends on the occupied polygon and reached layers. Unsupported poses and clearance interactions must report the source that prevents a determination.
+
+
 ## Driven by
 
 - `docs/decisions/PRODUCT_MECHANICS_000..012` (ratified product mechanics)
@@ -233,7 +236,25 @@ read named below folds under DatumQueryTool (`datum-eda query pcb.*`); every
   `search_pool`/`get_package`); free board area; `ComponentInstance`
   whose derived relationship status is `PendingImplementation` and needs
   placement.
-- **Validating checks:** `run_drc` courtyard/clearance after commit;
+- **Validating checks:** `run_drc` courtyard/clearance after commit.
+  For source artwork with an open courtyard, placement preserves the source
+  identity and the two unjoined ends through rotation, flip, save, reopen
+  and history. Board checks identify the placement, the physical face and
+  the endpoint coordinates. A check that requires a closed courtyard reports
+  unresolved clearance. Independent copper and drill checks may proceed.
+  Acknowledging the finding leaves the physical boundary open. The
+  board retains the three anchors, face, stroke identity and role of a source
+  fabrication or courtyard arc whose circular geometry exceeds the exact
+  arithmetic range. Board review and checks identify the affected placement.
+  The affected artifact and any set that requires it refuse before publishing
+  any file or mutating an output job. Each finding names the placement and
+  source feature. Independently requested unaffected outputs may proceed with
+  those findings. For a simple, nondegenerate x-monotone pour-only polygon
+  strictly inside one axis-aligned rectangular island on its declared copper
+  face, the solver subtracts the exact polygon without adding a margin. This
+  requires verified separation from other obstacles and their clearances.
+  Each source restriction flag retains its meaning. Unsupported combinations,
+  touching boundaries and interacting obstacles refuse without a partial fill. The
   resolver relationship status flips `PendingImplementation` →
   `Implemented`.
 - **Proof slice:** datum-test — place one of the 43 footprints at a known

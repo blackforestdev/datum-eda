@@ -5,7 +5,7 @@ pub(crate) fn compare_native_project_gerber_mechanical_layer(
     layer: i32,
     gerber_path: &std::path::Path,
 ) -> Result<NativeProjectGerberMechanicalComparisonView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let dimension_count = count_native_board_dimensions(&project.board, layer);
     let board_text_count = count_native_board_texts(&project.board, layer);
     let component_text_count = project
@@ -91,37 +91,33 @@ pub(crate) fn compare_native_project_gerber_mechanical_layer(
         &expected_board_text_signatures,
         &expected_component_text_signatures,
     );
-    let (expected_entries, actual_entries) =
-        if project.board.graphics.values().any(|g| g.layer == layer) {
-            let all_polygons: Vec<_> = polygons
-                .iter()
-                .chain(component_polygons.iter())
-                .cloned()
-                .collect();
-            let all_strokes: Vec<_> = component_strokes
-                .iter()
-                .chain(component_polyline_strokes.iter())
-                .chain(component_circle_strokes.iter())
-                .chain(component_arc_strokes.iter())
-                .chain(dimension_strokes.iter())
-                .chain(board_text_strokes.iter())
-                .chain(component_text_strokes.iter())
-                .copied()
-                .collect();
-            let base = render_rs274x_mechanical_layer(layer, &all_polygons, &all_strokes)?;
-            let expected = eda_engine::export::append_rs274x_board_graphics(
-                &base,
-                layer,
-                &project.board.graphics.values().cloned().collect::<Vec<_>>(),
-            )?;
-            let expected = parse_rs274x_subset(&expected)?;
-            (
-                super::super::semantics::gerber_silkscreen_expected_entries(&expected),
-                super::super::semantics::gerber_silkscreen_expected_entries(&parsed),
-            )
-        } else {
-            (expected_entries, actual_entries)
-        };
+    let artwork = super::super::artwork::board_artwork(&project, true, Some(layer))?;
+    let (expected_entries, actual_entries) = if artwork.iter().any(|g| g.layer == layer) {
+        let all_polygons: Vec<_> = polygons
+            .iter()
+            .chain(component_polygons.iter())
+            .cloned()
+            .collect();
+        let all_strokes: Vec<_> = component_strokes
+            .iter()
+            .chain(component_polyline_strokes.iter())
+            .chain(component_circle_strokes.iter())
+            .chain(component_arc_strokes.iter())
+            .chain(dimension_strokes.iter())
+            .chain(board_text_strokes.iter())
+            .chain(component_text_strokes.iter())
+            .copied()
+            .collect();
+        let base = render_rs274x_mechanical_layer(layer, &all_polygons, &all_strokes)?;
+        let expected = eda_engine::export::append_rs274x_board_graphics(&base, layer, &artwork)?;
+        let expected = parse_rs274x_subset(&expected)?;
+        (
+            super::super::semantics::gerber_silkscreen_expected_entries(&expected),
+            super::super::semantics::gerber_silkscreen_expected_entries(&parsed),
+        )
+    } else {
+        (expected_entries, actual_entries)
+    };
     let (matched_count, missing_count, extra_count, matched, missing, extra) =
         compare_entry_views(expected_entries, actual_entries);
 

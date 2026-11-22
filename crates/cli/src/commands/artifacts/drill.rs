@@ -12,8 +12,8 @@ use super::{
 };
 use super::{
     artifact_production_projection_from_view, export_native_project_drill,
-    export_native_project_excellon_drill, find_native_project_output_job_for_scope,
-    generic_output_job_run, load_native_project_with_resolved_board, sanitize_export_prefix,
+    find_native_project_output_job_for_scope, generic_output_job_run,
+    load_native_project_with_resolved_board, sanitize_export_prefix,
 };
 use crate::commands::manufacturing::manufacturing::{
     NativeProjectManufacturingScope, project_manufacturing_projection,
@@ -25,7 +25,6 @@ pub(super) fn generate_drill_artifact(
     prefix_override: Option<&str>,
     persist_output_runs: bool,
 ) -> Result<NativeProjectArtifactGenerateEntryView> {
-    std::fs::create_dir_all(output_dir)?;
     let project = load_native_project_with_resolved_board(root)?;
     let prefix = sanitize_export_prefix(prefix_override.unwrap_or(&project.board.name));
     let mut model = ProjectResolver::new(root).resolve()?;
@@ -40,14 +39,23 @@ pub(super) fn generate_drill_artifact(
     };
     let projection = project_manufacturing_projection(root, &scope)?;
     let drill_csv_name = projection_file_name(&projection.entries, "drill_csv")?;
-    let excellon_name = projection_file_name(&projection.entries, "excellon_drill")?;
+    std::fs::create_dir_all(output_dir)?;
     let drill_csv_report = export_native_project_drill(root, &output_dir.join(&drill_csv_name))?;
-    let excellon_report =
-        export_native_project_excellon_drill(root, &output_dir.join(&excellon_name))?;
-    let files = vec![
-        artifact_file_from_output(output_dir, &drill_csv_name)?,
-        artifact_file_from_output(output_dir, &excellon_name)?,
-    ];
+    let mut files = vec![artifact_file_from_output(output_dir, &drill_csv_name)?];
+    let mut projections = Vec::new();
+    let mut reports = serde_json::Map::new();
+    reports.insert(
+        "drill_csv".to_string(),
+        serde_json::to_value(drill_csv_report)?,
+    );
+    for file in &projection.nc_files {
+        let report = file.write(output_dir)?;
+        projections.push(artifact_production_projection_from_view(
+            report.production_projection.clone(),
+        ));
+        files.push(artifact_file_from_output(output_dir, &file.filename)?);
+        reports.insert(file.kind.to_owned(), serde_json::to_value(report)?);
+    }
     let output_job = find_native_project_output_job_for_scope(&model, &prefix, ArtifactKind::Drill);
     let artifact_metadata = generated_artifact_metadata(
         &model,
@@ -57,9 +65,7 @@ pub(super) fn generate_drill_artifact(
         output_job,
         output_dir,
         files,
-        vec![artifact_production_projection_from_view(
-            excellon_report.production_projection.clone(),
-        )],
+        projections,
     );
     let output_job_run = if persist_output_runs {
         artifact_metadata.output_job.map(|output_job| {
@@ -106,10 +112,7 @@ pub(super) fn generate_drill_artifact(
                 .as_ref()
                 .map(|(_, path)| path.display().to_string()),
             "projection": projection,
-            "source_reports": {
-                "drill_csv": drill_csv_report,
-                "excellon_drill": excellon_report,
-            },
+            "source_reports": reports,
         }),
     })
 }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 /// A point in nanometer coordinates.
 /// All coordinates in the engine are i64 nanometers — no floating point.
 /// See docs/CANONICAL_IR.md §2.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Point {
     pub x: i64,
     pub y: i64,
@@ -59,7 +59,7 @@ impl Rect {
 }
 
 /// A polygon defined by vertices with explicit closure semantics.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Polygon {
     pub vertices: Vec<Point>,
     pub closed: bool,

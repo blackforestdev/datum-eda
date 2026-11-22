@@ -1,11 +1,10 @@
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Result, anyhow};
 use serde::Serialize;
 
 use crate::{
-    ParsedGerberAperture, ParsedGerberGeometry, inspect_excellon_drill, inspect_gerber,
+    ParsedGerberAperture, ParsedGerberGeometry, inspect_excellon_contents, inspect_gerber,
     parse_rs274x_subset,
 };
 
@@ -78,12 +77,13 @@ pub(crate) fn inspect_artifact_preview_file(
         ));
     }
     if extension == "drl" {
-        let inspection = inspect_excellon_drill(path)?;
+        let inspection = inspect_excellon_contents(path, std::str::from_utf8(bytes)?)?;
+        let primitives = excellon_preview_primitives(&inspection);
         return Ok((
             "excellon_drill".to_string(),
             true,
             serde_json::to_value(inspection)?,
-            excellon_preview_primitives(bytes)?,
+            primitives,
         ));
     }
     if extension == "csv" {
@@ -181,6 +181,24 @@ fn gerber_preview_primitives(
                         exact_geometry = Some(serde_json::json!({"kind":"polygon", "outer":outer, "holes":holes}));
                         (None, None, None)
                     }
+                    ParsedGerberAperture::Process(process) => {
+                        use eda_engine::export::ProcessFlashAperture::*;
+                        match process {
+                            Circle(d) => (Some(*d), None, None),
+                            Rect(w, h) => (None, Some(*w), Some(*h)),
+                            Obround(w, h) => {
+                                exact_geometry = Some(serde_json::json!({"kind":"obround"}));
+                                (None, Some(*w), Some(*h))
+                            }
+                            RoundRect(w, h, r) => {
+                                exact_geometry = Some(match r.integer_nm() {
+                                    Some(nm) => serde_json::json!({"kind":"round_rect","radius_nm":nm}),
+                                    None => serde_json::json!({"kind":"round_rect","radius_mm":r.mm()}),
+                                });
+                                (None, Some(*w), Some(*h))
+                            }
+                        }
+                    }
                     ParsedGerberAperture::Rect {
                         width_nm,
                         height_nm,
@@ -218,83 +236,36 @@ fn gerber_preview_primitives(
         .collect()
 }
 
-fn excellon_preview_primitives(bytes: &[u8]) -> Result<Vec<NativeProjectArtifactPreviewPrimitive>> {
-    let contents = std::str::from_utf8(bytes)
-        .map_err(|error| anyhow!("failed to decode Excellon preview as UTF-8: {error}"))?;
-    let mut tools = BTreeMap::<String, String>::new();
-    let mut current_tool = None::<String>;
-    let mut primitives = Vec::new();
-    for raw_line in contents.lines() {
-        let line = raw_line.trim();
-        if line.is_empty() || line == "M48" || line == "%" || line == "M30" || line == "METRIC,TZ" {
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix('T') {
-            if let Some((tool_digits, diameter)) = rest.split_once('C') {
-                tools.insert(format!("T{tool_digits}"), diameter.to_string());
-                continue;
-            }
-            current_tool = Some(format!("T{rest}"));
-            continue;
-        }
-        if line.starts_with('X') {
-            let Some(tool) = current_tool.clone() else {
-                continue;
-            };
-            let Some(diameter_mm) = tools.get(&tool).cloned() else {
-                continue;
-            };
-            let (x_nm, y_nm) = parse_excellon_hit_coordinates(line)?;
-            primitives.push((tool, diameter_mm, x_nm, y_nm));
-        }
-    }
-    Ok(primitives
-        .into_iter()
+fn excellon_preview_primitives(
+    inspection: &crate::NativeProjectExcellonDrillInspectionView,
+) -> Vec<NativeProjectArtifactPreviewPrimitive> {
+    let diameters: std::collections::BTreeMap<_, _> = inspection
+        .tools
+        .iter()
+        .map(|t| (&t.tool, &t.diameter_mm))
+        .collect();
+    inspection
+        .operations
+        .iter()
         .take(MAX_PREVIEW_PRIMITIVES)
-        .map(
-            |(tool, diameter_mm, x_nm, y_nm)| NativeProjectArtifactPreviewPrimitive {
-                exact_geometry: None,
-                kind: "drill_hit",
-                aperture_diameter_nm: None,
-                aperture_width_nm: None,
-                aperture_height_nm: None,
-                tool: Some(tool),
-                diameter_mm: Some(diameter_mm),
-                points: vec![NativeProjectArtifactPreviewPoint { x_nm, y_nm }],
+        .map(|(tool, path)| NativeProjectArtifactPreviewPrimitive {
+            exact_geometry: None,
+            kind: if path.end.is_some() {
+                "drill_slot"
+            } else {
+                "drill_hit"
             },
-        )
-        .collect())
-}
-
-fn parse_excellon_hit_coordinates(line: &str) -> Result<(i64, i64)> {
-    let rest = line
-        .strip_prefix('X')
-        .ok_or_else(|| anyhow!("Excellon hit must start with X"))?;
-    let (x, y) = rest
-        .split_once('Y')
-        .ok_or_else(|| anyhow!("Excellon hit must include Y coordinate"))?;
-    Ok((parse_decimal_mm_to_nm(x)?, parse_decimal_mm_to_nm(y)?))
-}
-
-fn parse_decimal_mm_to_nm(value: &str) -> Result<i64> {
-    let sign = if value.starts_with('-') { -1 } else { 1 };
-    let value = value.trim_start_matches('-');
-    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
-    let whole_nm = whole
-        .parse::<i64>()
-        .map_err(|error| anyhow!("invalid Excellon whole millimeter coordinate: {error}"))?
-        * 1_000_000;
-    let mut fraction = fraction.to_string();
-    if fraction.len() > 6 {
-        fraction.truncate(6);
-    }
-    while fraction.len() < 6 {
-        fraction.push('0');
-    }
-    let fraction_nm = fraction
-        .parse::<i64>()
-        .map_err(|error| anyhow!("invalid Excellon fractional millimeter coordinate: {error}"))?;
-    Ok(sign * (whole_nm + fraction_nm))
+            aperture_diameter_nm: None,
+            aperture_width_nm: None,
+            aperture_height_nm: None,
+            tool: Some(tool.clone()),
+            diameter_mm: Some(diameters[tool].to_string()),
+            points: std::iter::once(path.start)
+                .chain(path.end)
+                .map(|(x_nm, y_nm)| NativeProjectArtifactPreviewPoint { x_nm, y_nm })
+                .collect(),
+        })
+        .collect()
 }
 
 fn preview_points(

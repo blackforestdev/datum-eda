@@ -267,7 +267,7 @@ fn merge_pads(raw: &mut Map<String, Value>, next: Value) -> Result<(), EngineErr
 
 fn validate_padstack(raw: &Value) -> Result<(), EngineError> {
     let stack: crate::pool::Padstack = serde_json::from_value(raw.clone())?;
-    use crate::pool::{PadstackAperture, PadstackMaskPolicy, PadstackPastePolicy};
+    use crate::pool::{PadstackAperture, PadstackMaskPolicy};
     let dimensions: Vec<i64> = match stack.aperture {
         Some(PadstackAperture::Circle { diameter_nm }) => vec![diameter_nm],
         Some(PadstackAperture::Rect {
@@ -284,7 +284,22 @@ fn validate_padstack(raw: &Value) -> Result<(), EngineError> {
             }
             vec![width_nm, height_nm]
         }
-        None => return Err(refusal("Choose supported Circle or Rect copper geometry")),
+        Some(PadstackAperture::SourceRoundRect {
+            width_nm,
+            height_nm,
+            ref corner,
+        }) => {
+            corner
+                .validate(width_nm, height_nm)
+                .map_err(|e| refusal(&format!("Invalid source radius: {e:?}")))?;
+            vec![width_nm, height_nm]
+        }
+        Some(PadstackAperture::Polygon(ref land)) => {
+            land.validate()
+                .map_err(|e| refusal(&format!("Invalid polygon copper land: {e:?}")))?;
+            vec![land.anchor_diameter_nm]
+        }
+        None => return Err(refusal("Choose a copper aperture")),
     };
     if dimensions.iter().any(|d| *d <= 0) || stack.drill_nm.is_some_and(|d| d <= 0) {
         return Err(refusal(
@@ -299,7 +314,16 @@ fn validate_padstack(raw: &Value) -> Result<(), EngineError> {
         input["paste_policy"] = json!("none");
         crate::pool::process::resolve_padstack_process(&input, &json!({}), None)?;
     }
-    if stack.paste_policy != PadstackPastePolicy::Inherit {
+    if matches!(
+        stack.paste_policy,
+        crate::pool::PadstackPastePolicy::PerEdgeOverrides {
+            margin_nm: None,
+            ratio_ppm: None,
+        }
+    ) {
+        return Err(refusal("Empty per-edge paste override"));
+    }
+    if !stack.paste_policy.needs_basis() {
         let mut input = raw.clone();
         input["mask_policy"] = json!("tented");
         crate::pool::process::resolve_padstack_process(&input, &json!({}), None)?;

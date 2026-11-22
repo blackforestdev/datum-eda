@@ -6,6 +6,27 @@ pub(super) fn dimensions(
     aperture: &PadstackAperture,
 ) -> Result<(PadShape, i64, i64, i64, Option<u32>), EngineError> {
     Ok(match *aperture {
+        PadstackAperture::SourceRoundRect {
+            width_nm,
+            height_nm,
+            ref corner,
+        } => {
+            corner
+                .validate(width_nm, height_nm)
+                .map_err(|e| invalid(&format!("invalid source radius: {e:?}")))?;
+            (
+                PadShape::SourceRoundRect(corner.clone()),
+                0,
+                width_nm,
+                height_nm,
+                None,
+            )
+        }
+        PadstackAperture::Polygon(ref land) => {
+            land.validate()
+                .map_err(|e| invalid(&format!("invalid polygon copper: {e:?}")))?;
+            (PadShape::Polygon(land.clone()), 0, 0, 0, None)
+        }
         PadstackAperture::Circle { diameter_nm } if diameter_nm > 0 => {
             (PadShape::Circle, diameter_nm, 0, 0, None)
         }
@@ -44,7 +65,7 @@ pub(super) fn validate_legacy(
                 && old.padstack == pad.padstack
                 && old.layer == pad.layer
                 && old.drill_nm == stack.drill_nm
-                && old.shape == Some(shape)
+                && old.shape.as_ref() == Some(&shape)
                 && old.diameter_nm == diameter
                 && old.width_nm == width
                 && old.height_nm == height

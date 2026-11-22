@@ -11,10 +11,16 @@ use crate::{
 };
 
 mod convert;
+mod curved_courtyard;
+mod custom_pads;
 mod drawings;
+mod keepouts;
+mod layer_outlines;
+mod mounting_holes;
 mod pads;
 #[cfg(test)]
 mod polygon_tests;
+mod slots;
 #[cfg(test)]
 mod tests;
 
@@ -47,11 +53,27 @@ fn read(path: &Path) -> Result<(PathBuf, String, Node)> {
         return Err(refusal("choose a .kicad_mod library source"));
     }
     let text = std::fs::read_to_string(&path)?;
-    let node = sexpr::parse(&text)?;
+    let node = parse_document(&text)?;
+    Ok((path, text, node))
+}
+
+fn parse_document(text: &str) -> Result<Node> {
+    let node = sexpr::parse(text)?;
     if !matches!(node.tag(), Some("footprint" | "module")) {
         return Err(refusal("expected footprint or module root"));
     }
-    Ok((path, text, node))
+    Ok(node)
+}
+
+/// Restore using the recorded locator for identity and the verified database
+/// blob for geometry. The source installation may have moved since migration.
+pub(crate) fn convert_retained(path: &Path, text: String) -> Result<ConvertedFootprint> {
+    if path.extension().and_then(|s| s.to_str()) != Some("kicad_mod") {
+        return Err(refusal("expected retained KiCad footprint locator"));
+    }
+    let node = parse_document(&text)?;
+    let hash = compute_source_hash_bytes(text.as_bytes());
+    convert::convert(path.to_owned(), text, node, hash)
 }
 
 pub fn catalog(path: &Path) -> Result<FootprintSummary> {

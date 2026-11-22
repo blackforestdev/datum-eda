@@ -10,8 +10,8 @@ use uuid::Uuid;
 use super::generated_evidence::{persist_generated_evidence, validate_filename_uuid};
 use super::zone_fill_geometry::{
     collect_foreign_pad_obstacles, collect_foreign_track_obstacles, collect_foreign_via_obstacles,
-    collect_keepout_obstacles, has_same_net_thermal_anchor, polygon_has_area,
-    polygon_self_intersects, rectangular_cutout_islands, rectangular_multi_cutout_islands,
+    collect_keepout_obstacles, inherited_thermal_anchor, polygon_has_area, polygon_self_intersects,
+    rectangular_cutout_islands, rectangular_multi_cutout_islands,
 };
 use super::{
     DesignModel, DomainObject, ModelRevision, ObjectId, ObjectRevision, ResolveDiagnostic,
@@ -65,16 +65,71 @@ impl DesignModel {
 #[derive(Debug, Clone, Default)]
 pub struct ZoneFillCopperContext {
     pub pads: Vec<PlacedPad>,
+    pub pad_zone_connections: BTreeMap<Uuid, crate::pool::PadZoneConnection>,
     pub tracks: Vec<Track>,
     pub vias: Vec<Via>,
     pub keepouts: Vec<Keepout>,
+    pub footprint_polygon_keepouts: Vec<Keepout>,
     pub net_clearance_nm: BTreeMap<Uuid, i64>,
+}
+
+impl ZoneFillCopperContext {
+    pub fn add_footprint_pour_keepouts(&mut self, keepouts: Vec<Keepout>) {
+        for area in keepouts {
+            if is_axis_aligned_rectangle(&area.polygon) {
+                self.keepouts.push(area);
+            } else {
+                self.footprint_polygon_keepouts.push(area);
+            }
+        }
+    }
+
+    /// Bound the fully placed copper, preserving its actual occupied layers.
+    pub fn push_qualified_pad(&mut self, mut pad: PlacedPad) -> Result<(), String> {
+        use crate::board::{PadShape, occupied_copper};
+        occupied_copper::validate_pad(&pad)
+            .map_err(|e| format!("Pad {} geometry unavailable: {e:?}", pad.uuid))?;
+        if matches!(pad.shape, PadShape::Polygon(_)) {
+            self.pads.push(pad);
+            return Ok(());
+        }
+        if pad.shape != PadShape::Circle {
+            if pad.rotation.rem_euclid(90) != 0 {
+                return Err(format!("Pad {} needs rotated obstacle support", pad.uuid));
+            }
+            if pad.rotation.rem_euclid(180) != 0 {
+                std::mem::swap(&mut pad.width, &mut pad.height);
+            }
+            pad.rotation = 0;
+        }
+        if (pad.shape == PadShape::Circle && pad.diameter % 2 != 0)
+            || (pad.shape != PadShape::Circle && (pad.width % 2 != 0 || pad.height % 2 != 0))
+        {
+            return Err(format!(
+                "Pad {} requires half-nanometre cutout bounds",
+                pad.uuid
+            ));
+        }
+        self.pads.push(pad);
+        Ok(())
+    }
 }
 
 pub fn compute_bounded_zone_fill(
     zone: &Zone,
     context: &ZoneFillCopperContext,
 ) -> (ZoneFillState, Vec<Polygon>, String) {
+    match super::zone_fill_source_keepout::fill(zone, context) {
+        Err(reason) => return unsupported(reason),
+        Ok(Some(islands)) => {
+            return (
+                ZoneFillState::Filled,
+                islands,
+                "datum-eda fill-zones: exact interior source polygon pour cutout".into(),
+            );
+        }
+        Ok(None) => {}
+    }
     // The bounded cutout producer has no certified arc obstacle construction.
     // Refuse by authored source instead of passing a curve through chord bounds.
     if let Some(track) = context
@@ -90,12 +145,25 @@ pub fn compute_bounded_zone_fill(
             track.uuid
         ));
     }
+    if let Some(reason) = super::zone_fill_geometry::unsupported_pad_connection(context, zone) {
+        return unsupported(&reason);
+    }
     let thermal_requested =
         zone.thermal_relief || zone.thermal_gap != 0 || zone.thermal_spoke_width != 0;
-    if thermal_requested && has_same_net_thermal_anchor(context, zone) {
-        return unsupported(
-            "datum-eda fill-zones: unsupported because thermal relief generation for same-net pad/via anchors is not implemented",
-        );
+    let inherited = if thermal_requested {
+        match inherited_thermal_anchor(context, zone) {
+            Ok(anchor) => anchor,
+            Err(reason) => return unsupported(&reason),
+        }
+    } else {
+        None
+    };
+    if let Some((id, kind)) = inherited {
+        let reason = "datum-eda fill-zones: unsupported because thermal relief generation for same-net pad/via anchors is not implemented";
+        if context.pad_zone_connections.is_empty() {
+            return unsupported(reason);
+        }
+        return unsupported(&format!("{reason}; {kind} {id} inherits the zone setting"));
     }
     if !polygon_has_area(&zone.polygon) {
         return unsupported(
@@ -137,7 +205,12 @@ pub fn compute_bounded_zone_fill(
         };
         if foreign_obstacles.len() > 1 {
             let Some((islands, merged_obstacles, clipped_obstacles)) =
-                rectangular_multi_cutout_islands(zone, &foreign_obstacles, clearance_nm)
+                rectangular_multi_cutout_islands(
+                    zone,
+                    &foreign_obstacles,
+                    clearance_nm,
+                    keepout_obstacle_count,
+                )
             else {
                 return unsupported(
                     "datum-eda fill-zones: unsupported because obstacle cutouts cover the bounded rectangular solver envelope",
@@ -157,7 +230,7 @@ pub fn compute_bounded_zone_fill(
             return (
                 ZoneFillState::Filled,
                 islands,
-                zone_fill_provenance(provenance, thermal_requested),
+                zone_fill_provenance(provenance, thermal_requested, context),
             );
         }
         let Some((islands, clipped_obstacle)) =
@@ -179,7 +252,7 @@ pub fn compute_bounded_zone_fill(
         return (
             ZoneFillState::Filled,
             islands,
-            zone_fill_provenance(provenance, thermal_requested),
+            zone_fill_provenance(provenance, thermal_requested, context),
         );
     }
     (
@@ -188,11 +261,12 @@ pub fn compute_bounded_zone_fill(
         zone_fill_provenance(
             "datum-eda fill-zones: bounded same-net polygon island fill v1; no clearance subtraction required",
             thermal_requested,
+            context,
         ),
     )
 }
 
-fn is_axis_aligned_rectangle(polygon: &Polygon) -> bool {
+pub(super) fn is_axis_aligned_rectangle(polygon: &Polygon) -> bool {
     if !polygon.closed {
         return false;
     }
@@ -225,8 +299,16 @@ fn unsupported(reason: &str) -> (ZoneFillState, Vec<Polygon>, String) {
     (ZoneFillState::Unsupported, Vec::new(), reason.to_string())
 }
 
-fn zone_fill_provenance(base: &str, thermal_passthrough: bool) -> String {
-    if thermal_passthrough {
+fn zone_fill_provenance(
+    base: &str,
+    thermal_passthrough: bool,
+    context: &ZoneFillCopperContext,
+) -> String {
+    if thermal_passthrough && !context.pad_zone_connections.is_empty() {
+        format!(
+            "{base}; no intersecting same-net anchor requires thermal spokes after applying pad overrides"
+        )
+    } else if thermal_passthrough {
         format!(
             "{base}; thermal relief requested but no same-net pad/via anchors intersected the bounded fill"
         )
@@ -504,9 +586,158 @@ fn validate_filled_island(island: &Polygon, index: usize) -> Result<(), String> 
 }
 
 #[cfg(test)]
-mod arc_obstacle_tests {
+mod bounded_fill_tests {
     use super::*;
     use crate::ir::geometry::Point;
+    #[test]
+    fn pour_keepouts_preserve_concave_union_alongside_foreign_copper_clearance() {
+        use crate::ir::geometry::Rect;
+        let rect = |x, y, u, v| Rect::new(Point::new(x, y), Point::new(u, v));
+        let zone = Zone {
+            uuid: Uuid::from_u128(1),
+            net: Uuid::from_u128(2),
+            polygon: Polygon::new(vec![
+                Point::new(0, 0),
+                Point::new(100, 0),
+                Point::new(100, 100),
+                Point::new(0, 100),
+            ]),
+            layer: 7,
+            priority: 0,
+            thermal_relief: false,
+            thermal_gap: 0,
+            thermal_spoke_width: 0,
+        };
+        let (islands, _, _) = rectangular_multi_cutout_islands(
+            &zone,
+            &[
+                rect(10, 10, 50, 20),
+                rect(10, 20, 20, 50),
+                rect(70, 70, 80, 80),
+            ],
+            5,
+            2,
+        )
+        .unwrap();
+        let filled: i64 = islands
+            .iter()
+            .map(|island| {
+                let r = island.bounding_box().unwrap();
+                (r.max.x - r.min.x) * (r.max.y - r.min.y)
+            })
+            .sum();
+        assert_eq!(filled, 10_000 - 400 - 300 - 400);
+    }
+    #[test]
+    fn solid_connection_applies_only_to_that_pad_and_never_overrides_another_anchor() {
+        use crate::pool::PadZoneConnection as Z;
+        let net = Uuid::from_u128(1);
+        let mut zone = Zone {
+            uuid: Uuid::from_u128(2),
+            net,
+            polygon: Polygon::new(vec![
+                Point::new(0, 0),
+                Point::new(100, 0),
+                Point::new(100, 100),
+                Point::new(0, 100),
+            ]),
+            layer: 1,
+            priority: 0,
+            thermal_relief: true,
+            thermal_gap: 0,
+            thermal_spoke_width: 0,
+        };
+        let pad: PlacedPad = serde_json::from_value(serde_json::json!({
+            "uuid":Uuid::from_u128(5),"package":Uuid::from_u128(3),"net":net,"name":"1",
+            "position":{"x":20,"y":20},"layer":1,"diameter":10
+        }))
+        .unwrap();
+        let id = pad.uuid;
+        let mut context = ZoneFillCopperContext {
+            pads: vec![pad],
+            ..Default::default()
+        };
+        assert_eq!(
+            compute_bounded_zone_fill(&zone, &context).0,
+            ZoneFillState::Unsupported
+        );
+        context.pad_zone_connections.insert(id, Z::Solid);
+        assert_eq!(
+            compute_bounded_zone_fill(&zone, &context).0,
+            ZoneFillState::Filled
+        );
+        context.vias.push(Via {
+            uuid: Uuid::from_u128(4),
+            net,
+            position: Point::new(50, 50),
+            diameter: 10,
+            drill: 4,
+            from_layer: 1,
+            to_layer: 31,
+        });
+        assert_eq!(
+            compute_bounded_zone_fill(&zone, &context).0,
+            ZoneFillState::Unsupported
+        );
+        context.vias.clear();
+        zone.thermal_relief = false;
+        for (style, reason) in [(Z::Thermal, "thermal"), (Z::Isolated, "isolated")] {
+            context.pad_zone_connections.insert(id, style);
+            let (state, islands, message) = compute_bounded_zone_fill(&zone, &context);
+            assert_eq!(state, ZoneFillState::Unsupported);
+            assert!(islands.is_empty() && message.contains(reason));
+        }
+    }
+    #[test]
+    fn polygon_notch_leaves_room_for_a_same_net_zone() {
+        use crate::pool::{PadZoneConnection, PolygonLand};
+        let net = Uuid::from_u128(1);
+        let id = Uuid::from_u128(2);
+        let outline = |points: &[(i64, i64)]| {
+            Polygon::new(points.iter().map(|&(x, y)| Point::new(x, y)).collect())
+        };
+        let zone = Zone {
+            uuid: Uuid::from_u128(3),
+            net,
+            polygon: outline(&[(4, 4), (8, 4), (8, 8), (4, 8)]),
+            layer: 1,
+            priority: 0,
+            thermal_relief: true,
+            thermal_gap: 0,
+            thermal_spoke_width: 0,
+        };
+        let mut pad: PlacedPad = serde_json::from_value(serde_json::json!({
+            "uuid":id, "package":Uuid::from_u128(4), "net":net, "name":"1",
+            "position":{"x":0,"y":0}, "layer":1, "diameter":4
+        }))
+        .unwrap();
+        pad.shape = crate::board::PadShape::Polygon(PolygonLand {
+            boundary: outline(&[(-10, -10), (10, -10), (10, 2), (2, 2), (2, 10), (-10, 10)]),
+            anchor_diameter_nm: 4,
+        });
+        let mut context = ZoneFillCopperContext {
+            pads: vec![pad],
+            ..Default::default()
+        };
+        for style in [
+            None,
+            Some(PadZoneConnection::Thermal),
+            Some(PadZoneConnection::Isolated),
+        ] {
+            if let Some(style) = style {
+                context.pad_zone_connections.insert(id, style);
+            }
+            context.pads[0].position = Point::new(0, 0);
+            assert_eq!(
+                compute_bounded_zone_fill(&zone, &context).0,
+                ZoneFillState::Filled
+            );
+            context.pads[0].position = Point::new(6, 6);
+            let (state, _, reason) = compute_bounded_zone_fill(&zone, &context);
+            assert_eq!(state, ZoneFillState::Unsupported);
+            assert!(reason.contains(&id.to_string()), "{reason}");
+        }
+    }
     #[test]
     fn bounded_fill_discloses_authored_arc_instead_of_using_chord_bounds() {
         let net = Uuid::from_u128(1);

@@ -6,6 +6,7 @@ mod checks;
 mod fingerprint;
 mod native_process;
 mod nominal_connectivity;
+mod source_courtyard;
 mod types;
 mod zone_fill_projection;
 use fingerprint::attach_drc_violation_fingerprints;
@@ -49,9 +50,15 @@ fn run_with_nominal_overrides(
         waivers,
         clearance,
         connectivity,
-        None,
-        None,
+        NativeChecks::default(),
     )
+}
+
+#[derive(Default)]
+struct NativeChecks {
+    process: Option<Vec<DrcViolation>>,
+    width: Option<Vec<DrcViolation>>,
+    courtyard: Option<Vec<DrcViolation>>,
 }
 
 fn run_with_nominal_and_process_overrides(
@@ -60,9 +67,13 @@ fn run_with_nominal_and_process_overrides(
     waivers: &[CheckWaiver],
     clearance: Option<Vec<DrcViolation>>,
     connectivity: Option<Vec<DrcViolation>>,
-    process: Option<Vec<DrcViolation>>,
-    width: Option<Vec<DrcViolation>>,
+    checks: NativeChecks,
 ) -> DrcReport {
+    let NativeChecks {
+        process,
+        width,
+        courtyard,
+    } = checks;
     let run_all = selected_rules.is_empty();
     let mut violations = Vec::new();
     let mut unsupported_rules = Vec::new();
@@ -76,7 +87,9 @@ fn run_with_nominal_and_process_overrides(
                 | RuleType::ViaAnnularRing
                 | RuleType::SilkClearance
                 | RuleType::ProcessAperture
-        ) && !unsupported_rules.contains(rule)
+        ) && !(matches!(rule, RuleType::CourtyardBoundary | RuleType::SourceArtwork)
+            && courtyard.is_some())
+            && !unsupported_rules.contains(rule)
         {
             unsupported_rules.push(rule.clone());
         }
@@ -104,6 +117,18 @@ fn run_with_nominal_and_process_overrides(
         violations.extend(process.unwrap_or_else(|| checks::run_process_aperture_checks(board)));
     }
 
+    let courtyard = courtyard.map(|findings| {
+        findings
+            .into_iter()
+            .filter(|f| run_all || selected_rules.contains(&f.rule_type))
+            .collect::<Vec<_>>()
+    });
+    let unresolved_courtyard = courtyard
+        .as_ref()
+        .is_some_and(|findings| !findings.is_empty());
+    if let Some(findings) = courtyard {
+        violations.extend(findings);
+    }
     violations.sort_by(|a, b| {
         a.code
             .cmp(&b.code)
@@ -131,7 +156,7 @@ fn run_with_nominal_and_process_overrides(
     }
 
     DrcReport {
-        passed: summary.errors == 0 && unsupported_rules.is_empty(),
+        passed: summary.errors == 0 && unsupported_rules.is_empty() && !unresolved_courtyard,
         unsupported_rules,
         violations,
         summary,

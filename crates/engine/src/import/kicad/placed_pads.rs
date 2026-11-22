@@ -64,7 +64,7 @@ pub(super) fn footprint_pads(
                 "imported pad {package_uuid}/{name} has unsupported or missing shape in the pad head"
             ))
         })?;
-        let (diameter, width, height) = parse_pad_geometry_anywhere(&pad_block, shape);
+        let (diameter, width, height) = parse_pad_geometry_anywhere(&pad_block, shape.clone());
         let roundrect_rratio_ppm = parse_pad_roundrect_rratio_ppm_anywhere(&pad_block);
         let pad_local_rotation = block_at_rotation_anywhere(&pad_block).unwrap_or(0);
         // M7-IMP-010: pad primary copper layer comes from the pad's own

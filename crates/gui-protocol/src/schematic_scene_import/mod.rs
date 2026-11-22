@@ -18,6 +18,7 @@ mod power;
 mod symbols;
 
 use buses::*;
+pub(crate) use common::arc_path_points;
 pub use common::schematic_stroke;
 use common::*;
 use drawings::*;

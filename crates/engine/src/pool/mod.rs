@@ -7,19 +7,38 @@ use uuid::Uuid;
 use crate::ir::geometry::{Arc, LayerId, Point, Polygon};
 
 mod footprint;
+mod footprint_artwork_limit;
+pub use footprint_artwork_limit::ArtworkRangeFinding;
+mod footprint_courtyard;
+mod footprint_drawing;
 mod ipc_footprint;
 mod library_graph;
 mod library_graph_diagnostics;
 mod library_graph_diagnostics_ipc;
 mod library_graph_pin_pad_map_compat;
+pub use footprint_courtyard::{OpenCourtyard, open_source_courtyard};
+mod footprint_keepout;
+pub use footprint_keepout::CopperPourKeepout;
+mod mounting_hole;
+mod slot_bore;
+pub use mounting_hole::MountingHole;
+pub use slot_bore::SlotBore;
 mod package;
 mod padstack;
+mod polygon_land;
+mod source_corner;
+pub use polygon_land::PolygonLand;
+pub use source_corner::SourceCornerRadius;
 mod pin;
 mod pin_pad_map;
 pub mod process;
 mod symbol;
 
-pub use footprint::Footprint;
+pub use footprint::{Footprint, FootprintFace, ProcessOpening, StencilFace, StencilWindow};
+pub use footprint_drawing::{
+    FootprintCurve, FootprintDrawing, FootprintDrawingLayer, FootprintDrawingProjection,
+    placed_footprint_drawings,
+};
 pub use ipc_footprint::{
     GeneratedIpcFootprint, IpcDensityLevel, IpcFootprintBasis, IpcJValues, IpcSoicSpec,
     IpcSourceDimensions, IpcTwoTerminalChipSpec, generate_ipc7351b_soic,
@@ -32,8 +51,9 @@ pub use library_graph::{
 };
 pub use package::{Package, PackageBodyDimensions, PackageTerminal};
 pub use padstack::{
-    Padstack, PadstackAntipad, PadstackAperture, PadstackLayerSpan, PadstackMaskPolicy,
-    PadstackPastePolicy, PadstackThermal,
+    PadFunction, PadZoneConnection, Padstack, PadstackAntipad, PadstackAperture, PadstackLayerSpan,
+    PadstackMaskGeometry, PadstackMaskPolicy, PadstackPastePolicy, PadstackProcessFaces,
+    PadstackThermal,
 };
 pub use pin::{AlternateName, LibraryPinElectricalType, Pin, PinDirection, Unit};
 pub use pin_pad_map::PinPadMap;

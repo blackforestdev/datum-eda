@@ -141,6 +141,13 @@ pub(crate) fn process_messages(
             }
         }
     }
+    if let Some(windows) = raw
+        .get("stencil_windows")
+        .and_then(Value::as_array)
+        .filter(|w| !w.is_empty())
+    {
+        messages.push(format!("Independent stencil windows · {}", windows.len()));
+    }
     messages
 }
 
@@ -214,11 +221,48 @@ fn render_geometry(
     let mut shapes = Vec::new();
     for (x, y, stack, name) in pads {
         let aperture = stack.get("aperture").unwrap_or(&Value::Null);
+        let copper = if stack["layer_span"] == "back_surface" {
+            design_tokens::content::COPPER_BACK
+        } else {
+            design_tokens::content::COPPER_FRONT
+        };
+        if let Some(points) = FootprintAcquisitionPreview::polygon_pad_outline(aperture, x, y) {
+            if let Some(p) = points.first() {
+                let bounds = points.iter().fold(
+                    datum_gui_protocol::RectNm {
+                        min_x: p.x,
+                        min_y: p.y,
+                        max_x: p.x,
+                        max_y: p.y,
+                    },
+                    |mut r, p| {
+                        r.min_x = r.min_x.min(p.x);
+                        r.min_y = r.min_y.min(p.y);
+                        r.max_x = r.max_x.max(p.x);
+                        r.max_y = r.max_y.max(p.y);
+                        r
+                    },
+                );
+                shapes.push((bounds, false, None, 0.0, name, copper, Some(points)));
+            }
+            continue;
+        }
         let shape = if let Some(d) = aperture
             .pointer("/circle/diameter_nm")
             .and_then(Value::as_i64)
         {
-            Some((d, d, true, 0))
+            Some((d, d, true, 0.0))
+        } else if let Some(source) = aperture.get("source_round_rect") {
+            source
+                .get("width_nm")
+                .and_then(Value::as_i64)
+                .zip(source.get("height_nm").and_then(Value::as_i64))
+                .zip(
+                    source
+                        .pointer("/corner/copper_radius_nm")
+                        .and_then(Value::as_i64),
+                )
+                .map(|((w, h), radius)| (w, h, false, radius as f64 / w.min(h) as f64))
         } else if let (Some(w), Some(h), Some(ratio)) = (
             aperture
                 .pointer("/round_rect/width_nm")
@@ -232,13 +276,13 @@ fn render_geometry(
         ) {
             (0..=500_000)
                 .contains(&ratio)
-                .then_some((w, h, false, ratio))
+                .then_some((w, h, false, ratio as f64 / 1_000_000.0))
         } else {
             aperture
                 .pointer("/rect/width_nm")
                 .and_then(Value::as_i64)
                 .zip(aperture.pointer("/rect/height_nm").and_then(Value::as_i64))
-                .map(|(w, h)| (w, h, false, 0))
+                .map(|(w, h)| (w, h, false, 0.0))
         };
         if let Some((w, h, circle, ratio)) = shape.filter(|(w, h, _, _)| *w > 0 && *h > 0)
             && let (Some(min_x), Some(min_y), Some(max_x), Some(max_y)) = (
@@ -259,14 +303,34 @@ fn render_geometry(
                 stack.get("drill_nm").and_then(Value::as_i64),
                 ratio,
                 name,
+                copper,
+                None,
             ));
         }
     }
-    let messages = if inspect {
+    use datum_gui_protocol::library_browser::acquisition::FootprintAcquisitionPreview;
+    let outlines = FootprintAcquisitionPreview::outline_paths(raw);
+    let mut messages = if inspect {
         Vec::new()
     } else {
         process_messages(library, kind, raw)
     };
+    messages.extend(FootprintAcquisitionPreview::courtyard_findings(raw));
+    let windows = FootprintAcquisitionPreview::process_outlines(raw, true);
+    let masks = FootprintAcquisitionPreview::process_outlines(raw, false);
+    if kind == "footprints" && !(outlines.is_empty() && windows.is_empty() && masks.is_empty()) {
+        let roles: std::collections::BTreeSet<_> = outlines
+            .iter()
+            .chain(&windows)
+            .chain(&masks)
+            .map(|p| match p.layer {
+                "F.CrtYd" => "F.CrtYd (dashed)",
+                "B.CrtYd" => "B.CrtYd (dashed)",
+                other => other,
+            })
+            .collect();
+        messages.insert(0, roles.into_iter().collect::<Vec<_>>().join("  ·  "));
+    }
     let heights: Vec<f32> = messages
         .iter()
         .map(|m| {
@@ -292,7 +356,12 @@ fn render_geometry(
             max_x: shapes.iter().map(|s| s.0.max_x).max().unwrap(),
             max_y: shapes.iter().map(|s| s.0.max_y).max().unwrap(),
         };
-        for (path, width) in outlines::paths(raw) {
+        for (path, width) in outlines
+            .iter()
+            .chain(&windows)
+            .chain(&masks)
+            .map(|p| (&p.points, p.width))
+        {
             for p in path {
                 let width = width.max(0);
                 let margin = width / 2 + width % 2;
@@ -304,14 +373,16 @@ fn render_geometry(
         }
         let camera = view_camera(&bounds, view, 0.75);
         let projection = Projection::new(geometry, &bounds, camera);
-        outlines::render(raw, &projection, quads);
+        outlines::render(&outlines, &projection, quads);
         presented = Some((geometry, bounds.clone()));
-        for (bounds, circle, drill, ratio, name) in shapes {
+        for (bounds, circle, drill, ratio, name, copper, polygon) in shapes {
             let r = projection.project_rect(bounds);
-            if circle {
-                push_projected_ellipse(quads, r, design_tokens::content::COPPER_FRONT, 48);
-            } else if ratio > 0 {
-                let radius = r.width.min(r.height) * ratio as f32 / 1_000_000.0;
+            if let Some(points) = polygon {
+                push_polygon_fill(quads, &points, &projection, copper);
+            } else if circle {
+                push_projected_ellipse(quads, r, copper, 48);
+            } else if ratio > 0.0 {
+                let radius = r.width.min(r.height) * ratio as f32;
                 let points = rounded_rect_points(
                     (r.x + r.width / 2., r.y + r.height / 2.),
                     r.width,
@@ -319,13 +390,9 @@ fn render_geometry(
                     0.,
                     radius,
                 );
-                world_primitives::push_convex_polygon_fill(
-                    quads,
-                    &points,
-                    design_tokens::content::COPPER_FRONT,
-                );
+                world_primitives::push_convex_polygon_fill(quads, &points, copper);
             } else {
-                quads.push(Quad::from_rect(r, design_tokens::content::COPPER_FRONT));
+                quads.push(Quad::from_rect(r, copper));
             }
             if inspect && !name.is_empty() && r.height >= 15. && r.width >= 14. {
                 draw_text_clipped(
@@ -353,6 +420,24 @@ fn render_geometry(
                     48,
                 );
             }
+        }
+        for path in &masks {
+            push_polyline_segments(
+                quads,
+                &path.points,
+                &projection,
+                design_tokens::content::MASK,
+                3.,
+            );
+        }
+        for path in &windows {
+            push_polyline_segments(
+                quads,
+                &path.points,
+                &projection,
+                design_tokens::content::PASTE,
+                1.5,
+            );
         }
     }
     let mut y = geometry.y + geometry.height + 4.;
@@ -389,6 +474,7 @@ fn aperture_label(aperture: &eda_engine::pool::process::EffectiveProcessAperture
     }
     match aperture {
         A::Suppressed => "suppressed".into(),
+        A::Polygon { boundary } => format!("Polygon · {} vertices", boundary.vertices.len()),
         A::Circle { diameter_nm } => format!("Circle Ø {}", exact(*diameter_nm)),
         A::Rect {
             width_nm,

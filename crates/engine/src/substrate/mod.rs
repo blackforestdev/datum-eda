@@ -109,6 +109,7 @@ use board_batch_basis::compute_model_revision;
 pub(crate) use board_batch_basis::project_board_basis;
 mod zone_fill_geometry;
 mod zone_fill_journal_ops;
+pub(crate) mod zone_fill_source_keepout;
 
 pub use artifact::{
     ARTIFACT_METADATA_SCHEMA_VERSION, ArtifactFile, ArtifactKind, ArtifactMetadata,
@@ -491,11 +492,11 @@ fn collect_uuid_objects_at(
             }
 
             for (key, nested) in map {
-                // Materialization bindings freeze borrowed source payloads. Only
-                // the outer placed Pad is an authored BoardRoot object producer.
+                // Frozen footprint and pad sources retain library-owned UUIDs.
+                // Register the placed objects without claiming their source identities.
                 if shard.kind == SourceShardKind::BoardRoot
-                    && key == "source_binding"
-                    && pointer.starts_with("$/component_pads/")
+                    && ((pointer == "$" && key == "component_footprint_sources")
+                        || (key == "source_binding" && pointer.starts_with("$/component_pads/")))
                 {
                     continue;
                 }

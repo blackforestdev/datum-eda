@@ -110,6 +110,7 @@ consistently across chrome and canvas.
 | `content.copper.in2` | `#C2A13A` | inner 2 |
 | `content.silk.top` | `#E8E6DC` | |
 | `content.silk.bottom` | `#969BA1` | |
+| `content.keepout` | `#A878CF` | Crosshatched boundary around the restricted area. Footprint previews identify the affected face and restriction. |
 | `content.mask` | `#2FA38C` | renders translucent |
 | `content.paste` | `#8C9299` | |
 | `content.edge` | `#CBB24A` | edge cuts |

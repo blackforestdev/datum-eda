@@ -14,13 +14,12 @@ fn pin(id: Uuid) -> PinnedPadLibrarySource {
     }
 }
 
-#[test]
-fn rounded_frozen_geometry_rejects_corner_ratio_tampering_after_reload() {
+fn rounded_pad() -> ComponentPadSource {
     let land = pin(Uuid::new_v4());
     let mut library_pad = land.clone();
     library_pad.object_id = Uuid::new_v4();
     let stack = pin(Uuid::new_v4());
-    let pad = ComponentPadSource {
+    ComponentPadSource {
         uuid: Uuid::new_v4(),
         name: "1".into(),
         position: Point::zero(),
@@ -56,10 +55,22 @@ fn rounded_frozen_geometry_rejects_corner_ratio_tampering_after_reload() {
                 drill_nm: None,
                 layer_span: PadstackLayerSpan::PadLayer,
                 plated: None,
+                zone_connection: None,
+                thermal_bridge_angle_microdegrees: None,
+                pad_function: None,
+                mask_geometry: None,
+                routing_anchor_offset_nm: None,
+                process_faces: None,
+                has_footprint_features: false,
             },
             process_snapshot: None,
         }),
-    };
+    }
+}
+
+#[test]
+fn rounded_frozen_geometry_rejects_corner_ratio_tampering_after_reload() {
+    let pad = rounded_pad();
     // This checks the frozen record contract, not live library-pin validity.
     pad.validate_frozen().unwrap();
     let mut loaded: ComponentPadSource =
@@ -73,4 +84,51 @@ fn rounded_frozen_geometry_rejects_corner_ratio_tampering_after_reload() {
             "ratio {ratio:?} must not replace frozen corners"
         );
     }
+}
+
+#[test]
+fn imported_surface_spans_follow_physical_faces_when_flipped() {
+    use crate::board::{PlacedPackage, Stackup, StackupLayer, StackupLayerType};
+    let mut stackup = Stackup {
+        layers: [7, 31, 63]
+            .into_iter()
+            .map(|id| StackupLayer::new(id, format!("Cu{id}"), StackupLayerType::Copper, 35000))
+            .collect(),
+    };
+    let mut pad = rounded_pad();
+    let mut placement = PlacedPackage {
+        uuid: Uuid::new_v4(),
+        part: Uuid::new_v4(),
+        package: Uuid::new_v4(),
+        reference: "J1".into(),
+        value: "HDMI".into(),
+        position: Point::zero(),
+        rotation: 0,
+        layer: 7,
+        locked: false,
+    };
+    for (span, expected) in [
+        (PadstackLayerSpan::BackSurface, [63, 7]),
+        (PadstackLayerSpan::FrontSurface, [7, 63]),
+    ] {
+        pad.source_binding
+            .as_mut()
+            .unwrap()
+            .frozen_geometry
+            .layer_span = span;
+        for (face, layer) in [7, 63].into_iter().zip(expected) {
+            placement.layer = face;
+            let physical = projection::project_pad(&pad, &placement, &stackup).unwrap();
+            assert_eq!(physical.terminal().layer, layer);
+            assert_eq!(physical.terminal().copper_layers, [layer]);
+        }
+    }
+    stackup.layers.truncate(1);
+    placement.layer = 7;
+    pad.source_binding
+        .as_mut()
+        .unwrap()
+        .frozen_geometry
+        .layer_span = PadstackLayerSpan::BackSurface;
+    assert!(projection::project_pad(&pad, &placement, &stackup).is_err());
 }

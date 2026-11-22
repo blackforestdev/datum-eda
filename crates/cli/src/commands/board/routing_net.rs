@@ -20,10 +20,7 @@ use eda_engine::api::native_write::{PreparedWrite, WriteProvenance, commit_prepa
 use eda_engine::board::{ImpedanceSpec, Net, Track, Via, Zone};
 use eda_engine::error::EngineError;
 use eda_engine::ir::geometry::{Point, Polygon};
-use eda_engine::substrate::{
-    DesignModel, ModelRevision, ProjectResolver, ZONE_FILL_SCHEMA_VERSION, ZoneFill,
-    compute_bounded_zone_fill,
-};
+use eda_engine::substrate::{DesignModel, ModelRevision, ProjectResolver, ZoneFill};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -39,7 +36,7 @@ use crate::cli_commit_source;
 
 #[path = "zone_fill_context.rs"]
 mod zone_fill_context;
-pub(crate) use zone_fill_context::zone_fill_copper_context;
+pub(crate) use zone_fill_context::{preview_zone_fill, zone_fill_copper_context};
 
 #[derive(Debug, Serialize)]
 pub(crate) struct NativeProjectZoneFillsQueryView {
@@ -90,23 +87,9 @@ pub(crate) fn fill_native_project_zones(
     let expected_model_revision = model.model_revision.clone();
     let mut zone_fills = Vec::new();
     let mut zone_fill_paths = Vec::new();
+    let fill_context = zone_fill_copper_context(&project, &model)?;
     for zone in zones {
-        let source_zone_revision = model
-            .objects
-            .get(&zone.uuid)
-            .map(|object| object.object_revision)
-            .unwrap_or(eda_engine::substrate::ObjectRevision(0));
-        let fill_context = zone_fill_copper_context(&project.board)?;
-        let (state, islands, provenance) = compute_bounded_zone_fill(&zone, &fill_context);
-        let fill = ZoneFill {
-            schema_version: ZONE_FILL_SCHEMA_VERSION,
-            zone_id: zone.uuid,
-            state,
-            source_zone_revision,
-            model_revision: model.model_revision.clone(),
-            islands,
-            provenance: Some(provenance),
-        };
+        let fill = preview_zone_fill(&model, &zone, &fill_context)?;
         let relative_path = format!(".datum/zone_fills/{}.json", fill.zone_id);
         zone_fill_paths.push(root.join(&relative_path).display().to_string());
         zone_fills.push(fill);

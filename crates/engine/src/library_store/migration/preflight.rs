@@ -22,6 +22,9 @@ pub(crate) struct Measurements {
     pub schema_version: u32,
     pub adapter_fingerprint: String,
     pub inventory_entries: u64,
+    pub entries_without_artwork_or_courtyard_findings: u64,
+    pub retained_with_unavailable_artwork_entries: u64,
+    pub retained_with_open_courtyard_entries: u64,
     pub supported_entries: u64,
     pub declared_refusals: u64,
     pub conversion_refusals: u64,
@@ -104,9 +107,21 @@ pub(crate) fn measure(
                     None
                 },
             )?;
+            let range_limited = group
+                .warnings
+                .iter()
+                .any(|w| w.starts_with("source-artwork-range:"));
+            let open = group
+                .warnings
+                .iter()
+                .any(|w| w.starts_with("source-courtyard-open:"));
+            result.retained_with_unavailable_artwork_entries += u64::from(range_limited);
+            result.retained_with_open_courtyard_entries += u64::from(open);
             for warning in group.warnings.into_iter().collect::<BTreeSet<_>>() {
                 *result.warning_counts.entry(warning).or_default() += 1;
             }
+            result.entries_without_artwork_or_courtyard_findings +=
+                u64::from(!range_limited && !open);
             result.supported_entries += 1;
             Ok(())
         })?;

@@ -12,6 +12,11 @@ fn project_accept_apply_standards_repair_proposal_updates_board_and_findings() {
     create_native_project(&root, Some("Standards Repair Apply Demo".to_string()))
         .expect("initial scaffold should succeed");
     seed_board_process_aperture_fixture(&root);
+    let board_file = root.join("board/board.json");
+    let mut fixture: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&board_file).unwrap()).unwrap();
+    fixture["pad_expansion_setup"]["pad_to_paste_ratio_ppm"] = serde_json::json!(-100_000);
+    std::fs::write(&board_file, serde_json::to_vec(&fixture).unwrap()).unwrap();
     let generated = generate_standards_repair_report(&root);
     let proposal = generated["proposals"]
         .as_array()
@@ -56,6 +61,7 @@ fn project_accept_apply_standards_repair_proposal_updates_board_and_findings() {
     let pad = &board["pads"][&affected_pad];
     assert_eq!(pad["solder_mask_margin_nm"], 127000);
     assert_eq!(pad["solder_paste_margin_nm"], -127000);
+    assert_eq!(pad["solder_paste_margin_ratio_ppm"], -100000);
 
     let linked = query_check_run(&root);
     let process_findings = linked["findings"]

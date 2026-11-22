@@ -318,13 +318,23 @@ pub(crate) fn footprint_object_with_courtyard(
     ensure_pool_object_exists(root, footprint_id, "footprints", "footprint")?;
     let relative_path = pool_library_relative_path(pool_path, "footprints", footprint_id);
     let mut object = read_project_pool_object_payload(root, &relative_path, footprint_id)?;
-    object
+    let fields = object
         .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("footprint {footprint_id} payload is not an object"))?
-        .insert(
-            "courtyard".to_string(),
-            serde_json::json!({"vertices": vertices, "closed": true}),
-        );
+        .ok_or_else(|| anyhow::anyhow!("footprint {footprint_id} payload is not an object"))?;
+    fields.insert(
+        "courtyard".into(),
+        serde_json::json!({"vertices": vertices, "closed": true}),
+    );
+    fields.remove("additional_courtyards");
+    if let Some(value) = fields.get_mut("drawings") {
+        let drawings = value
+            .as_array_mut()
+            .context("footprint drawings must be an array")?;
+        drawings.retain(|drawing| drawing["layer"] != "front_courtyard");
+        if drawings.is_empty() {
+            fields.remove("drawings");
+        }
+    }
     Ok((relative_path, object))
 }
 

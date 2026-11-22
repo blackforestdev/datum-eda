@@ -61,3 +61,9 @@ pub enum EngineError {
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
+
+impl EngineError {
+    pub fn is_database_busy(&self) -> bool {
+        matches!(self, Self::Database(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy))
+    }
+}

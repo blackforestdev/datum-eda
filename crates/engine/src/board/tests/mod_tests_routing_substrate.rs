@@ -247,6 +247,7 @@ fn routing_substrate_reports_deterministic_sorted_persisted_facts() {
 
     let substrate = board.routing_substrate(&[
         RoutingComponentPad {
+            routing_anchor: None,
             component_uuid: component_uuid_b,
             uuid: component_pad_uuid_b,
             name: "2".to_string(),
@@ -260,6 +261,7 @@ fn routing_substrate_reports_deterministic_sorted_persisted_facts() {
             height_nm: 0,
         },
         RoutingComponentPad {
+            routing_anchor: None,
             component_uuid: component_uuid_a,
             uuid: component_pad_uuid_a,
             name: "1".to_string(),

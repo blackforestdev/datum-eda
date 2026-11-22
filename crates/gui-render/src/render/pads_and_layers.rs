@@ -76,34 +76,13 @@ fn push_pad_primitive(
 
 #[path = "pad_retained.rs"]
 mod pad_retained;
-use pad_retained::push_pad_primitive_world;
+use pad_retained::{pad_corner_radius_nm, push_pad_primitive_world};
 
 #[path = "process_pad.rs"]
 mod process_pad;
 #[cfg(test)]
 use process_pad::derived_process_pad;
 use process_pad::{PadProcessLayerKind, process_pad_bounds};
-
-fn pad_corner_radius_nm(
-    pad: &datum_gui_protocol::PadPrimitive,
-    width_nm: f32,
-    height_nm: f32,
-    _reference_projection: &Projection,
-    inset_nm: f32,
-) -> f32 {
-    let width_nm = (width_nm - inset_nm * 2.0).max(1.0);
-    let height_nm = (height_nm - inset_nm * 2.0).max(1.0);
-    match pad.shape_kind.as_str() {
-        "circle" => width_nm.min(height_nm) * 0.5,
-        "oval" => width_nm.min(height_nm) * 0.5,
-        "roundrect" | "round_rect" => {
-            let ratio = (pad.roundrect_rratio_ppm as f32 / 1_000_000.0).clamp(0.0, 0.5);
-            let radius = width_nm.min(height_nm) * ratio;
-            radius.max(1.0)
-        }
-        _ => 0.0,
-    }
-}
 
 fn rotate_point_about_center(
     center: (f32, f32),
@@ -192,6 +171,13 @@ fn projected_pad_outline(
     projection: &Projection,
     inset_px: f32,
 ) -> Vec<(f32, f32)> {
+    if !pad.copper_polygon.is_empty() {
+        return pad
+            .copper_polygon
+            .iter()
+            .map(|p| project_point(*p, projection))
+            .collect();
+    }
     let (width_nm, height_nm) = pad_dimensions_nm(pad);
     let center = project_pad_center(pad.center, projection);
     let width_px =
@@ -205,7 +191,11 @@ fn projected_pad_outline(
             let radius_px = match pad.shape_kind.as_str() {
                 "roundrect" | "round_rect" => {
                     let ratio = (pad.roundrect_rratio_ppm as f32 / 1_000_000.0).clamp(0.0, 0.5);
-                    (min_dim_px * ratio).max(1.0)
+                    pad.source_radius_nm
+                        .map_or(min_dim_px * ratio, |r| {
+                            projection.world_length_to_px(r) - inset_px
+                        })
+                        .max(1.0)
                 }
                 _ => 0.0,
             };

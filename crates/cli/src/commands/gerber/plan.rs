@@ -51,10 +51,10 @@ use crate::{
     ensure_native_project_gerber_set_output_job, export_native_project_gerber_copper_layer,
     export_native_project_gerber_mechanical_layer, export_native_project_gerber_outline,
     export_native_project_gerber_paste_layer, export_native_project_gerber_silkscreen_layer,
-    export_native_project_gerber_soldermask_layer, load_native_project_with_resolved_board,
-    next_output_job_run_sequence, validate_native_project_gerber_copper_layer,
-    validate_native_project_gerber_mechanical_layer, validate_native_project_gerber_outline,
-    validate_native_project_gerber_paste_layer, validate_native_project_gerber_silkscreen_layer,
+    export_native_project_gerber_soldermask_layer, next_output_job_run_sequence,
+    validate_native_project_gerber_copper_layer, validate_native_project_gerber_mechanical_layer,
+    validate_native_project_gerber_outline, validate_native_project_gerber_paste_layer,
+    validate_native_project_gerber_silkscreen_layer,
     validate_native_project_gerber_soldermask_layer,
 };
 
@@ -62,7 +62,7 @@ pub(crate) fn plan_native_project_gerber_export(
     root: &Path,
     prefix_override: Option<&str>,
 ) -> Result<NativeProjectGerberPlanView> {
-    let project = load_native_project_with_resolved_board(root)?;
+    let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let mut layers = project
         .board
         .stackup

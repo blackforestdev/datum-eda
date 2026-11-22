@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct NativeCopperLayerContext {
+    pub(super) source_bound: eda_engine::export::SourceCopperPads,
     pub(super) pads: Vec<PlacedPad>,
     pub(super) tracks: Vec<Track>,
     pub(super) zones: Vec<Zone>,
@@ -41,7 +42,7 @@ pub(super) fn resolve_native_project_copper_layer_context(
                 .iter()
                 .filter(|pad| pad.source_binding.is_none())
                 .filter_map(|pad| {
-                    pad.shape.map(|shape| PlacedPad {
+                    pad.shape.clone().map(|shape| PlacedPad {
                         layer_connection: Default::default(),
                         uuid: pad.uuid,
                         package: component_uuid,
@@ -69,7 +70,13 @@ pub(super) fn resolve_native_project_copper_layer_context(
                 }),
         );
     }
-    pads.extend(crate::project_bound_component_pads(project, model)?);
+    let source_bound = crate::project_bound_copper(project, model)?;
+    anyhow::ensure!(
+        pads.iter()
+            .all(|p| !source_bound.pads().contains_key(&p.uuid)),
+        "ambiguous copper pad identity across board and library placements"
+    );
+    pads.extend(source_bound.pads().values().cloned());
     pads.retain(|pad| {
         pad.copper_layers.contains(&layer) || (pad.copper_layers.is_empty() && pad.layer == layer)
     });
@@ -121,6 +128,7 @@ pub(super) fn resolve_native_project_copper_layer_context(
     });
     vias.sort_by_key(|a| a.uuid);
     Ok(NativeCopperLayerContext {
+        source_bound,
         pads,
         tracks,
         zones,

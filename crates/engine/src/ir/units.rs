@@ -393,7 +393,7 @@ fn parse_length_suffix(suffix: &str) -> Result<LengthUnit, RefusalReason> {
     }
 }
 
-pub(super) fn parse_decimal(number: &str) -> Result<(i128, i128), RefusalReason> {
+pub(crate) fn parse_decimal(number: &str) -> Result<(i128, i128), RefusalReason> {
     if number.is_empty() {
         return Err(RefusalReason::MalformedNumber);
     }
@@ -476,6 +476,12 @@ pub(super) fn rational_to_i64(
         return Err(RefusalReason::NonIntegralCanonicalValue);
     }
     i64::try_from(scaled / reduced_denominator).map_err(|_| RefusalReason::Overflow)
+}
+
+/// Parse a dimensionless decimal without accepting a physical unit or rounding.
+pub(crate) fn parse_ratio_ppm(token: &str) -> Result<i64, RefusalReason> {
+    let (numerator, denominator) = parse_decimal(token)?;
+    rational_to_i64(numerator, denominator, 1_000_000)
 }
 
 const fn gcd(mut left: u128, mut right: u128) -> u128 {

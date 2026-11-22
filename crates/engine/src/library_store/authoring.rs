@@ -10,6 +10,8 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "authoring_affected.rs"]
 mod affected;
+#[path = "authoring_source_geometry.rs"]
+mod source_geometry;
 
 #[derive(Clone, Serialize)]
 pub(crate) struct DefinitionChange {
@@ -140,6 +142,9 @@ pub(crate) fn plan(
     let definition_json = serde_json::to_string(&definition)?;
     if definition_json.len() > limits.blob_bytes {
         return Err(refusal("definition intent exceeds the host payload policy"));
+    }
+    if definition.fields.contains_key("restore_source_geometry") {
+        return source_geometry::plan(conn, expected_generation, base, &definition, limits);
     }
     let primary_kind = kind(&definition.kind)?;
     let mut sources = Sources {
@@ -273,7 +278,15 @@ pub(crate) fn preview(
     definition: LibraryDefinitionRequest,
 ) -> Result<Value, EngineError> {
     let tx = conn.unchecked_transaction()?;
+    let source_repair = definition.fields.contains_key("restore_source_geometry");
     let plan = plan(&tx, expected_generation, base, definition)?;
+    if source_repair && plan.changes.is_empty() {
+        tx.commit()?;
+        return Ok(
+            json!({"generation":expected_generation,"changes":[],"affected_users":[],
+            "preview_digest":plan.preview_digest}),
+        );
+    }
     let primary = plan
         .changes
         .first()
@@ -283,9 +296,35 @@ pub(crate) fn preview(
         .iter()
         .map(|change| {
             let raw: Value = serde_json::from_str(&change.payload_json)?;
-            Ok(json!({"kind":change.kind,"asset_id":raw["uuid"],
+            let mut row = json!({"kind":change.kind,"asset_id":raw["uuid"],
             "name":raw["name"].as_str().unwrap_or("Library definition"),
-            "action":if change.base.is_some() { "revise" } else { "create" }}))
+            "action":if change.base.is_some() { "revise" } else { "create" }});
+            if source_repair {
+                row["base"] = json!(change.base);
+                let base = change
+                    .base
+                    .as_ref()
+                    .ok_or_else(|| refusal("missing repair base"))?;
+                let previous = closure::exact(&tx, base, server_policy()?, &mut 0)?;
+                let before = previous.asset.payload().value();
+                let mut fields = serde_json::Map::new();
+                for key in before
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(k, _)| k)
+                    .chain(raw.as_object().into_iter().flatten().map(|(k, _)| k))
+                {
+                    if before.get(key) != raw.get(key) {
+                        fields.insert(
+                            key.clone(),
+                            json!({"before":before.get(key),"after":raw.get(key)}),
+                        );
+                    }
+                }
+                row["fields"] = Value::Object(fields);
+            }
+            Ok(row)
         })
         .collect::<Result<Vec<_>, EngineError>>()?;
     let direct = changes

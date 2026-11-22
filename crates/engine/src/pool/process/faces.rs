@@ -89,6 +89,23 @@ impl ProcessSourceCapability {
         reached_copper: &[LayerId],
         process: &EffectivePadstackProcess,
     ) -> Result<ProcessMembership, EngineError> {
+        self.membership_for_span(
+            stackup,
+            reached_copper,
+            process,
+            &crate::pool::PadstackLayerSpan::PadLayer,
+            None,
+        )
+    }
+
+    pub fn membership_for_span(
+        &self,
+        stackup: &Stackup,
+        reached_copper: &[LayerId],
+        process: &EffectivePadstackProcess,
+        span: &crate::pool::PadstackLayerSpan,
+        restriction: Option<(crate::pool::PadstackProcessFaces, bool)>,
+    ) -> Result<ProcessMembership, EngineError> {
         self.validate(stackup)?;
         if reached_copper.iter().any(|id| {
             !stackup
@@ -104,16 +121,33 @@ impl ProcessSourceCapability {
             mask_layers: Vec::new(),
             paste_layers: Vec::new(),
         };
-        for face in [&self.front, &self.back] {
+        let single = self.front.copper_layer == self.back.copper_layer;
+        if single && *span == crate::pool::PadstackLayerSpan::BackSurface {
+            return Err(error("rear surface pad has no exterior rear copper"));
+        }
+        let faces = [&self.front, &self.back];
+        let faces = if single && span.is_surface_relative() {
+            &faces[..1]
+        } else {
+            &faces[..]
+        };
+        for (i, face) in faces.iter().enumerate() {
+            let on_face = |side: Option<crate::pool::FootprintFace>, flipped: bool| {
+                side.is_none_or(|s| ((s == crate::pool::FootprintFace::Back) ^ flipped) == (i == 1))
+            };
             if !reached_copper.contains(&face.copper_layer) {
                 continue;
             }
-            if process.mask != EffectiveProcessAperture::Suppressed {
+            if process.mask != EffectiveProcessAperture::Suppressed
+                && restriction.is_none_or(|(faces, flipped)| on_face(faces.mask, flipped))
+            {
                 result.mask_layers.push(face.mask_layer.ok_or_else(|| {
                     error("enabled mask on reached face has no declared mask layer")
                 })?);
             }
-            if process.paste != EffectiveProcessAperture::Suppressed {
+            if process.paste != EffectiveProcessAperture::Suppressed
+                && restriction.is_none_or(|(faces, flipped)| on_face(faces.paste, flipped))
+            {
                 result.paste_layers.push(face.paste_layer.ok_or_else(|| {
                     error("enabled paste on reached face has no declared paste layer")
                 })?);

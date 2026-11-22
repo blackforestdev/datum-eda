@@ -578,3 +578,29 @@ fn public_shared_padstack_geometry_preserves_users_pose_copper_and_history() {
         run_geometry(false);
     }
 }
+
+#[test]
+fn legacy_board_coordinate_group_can_coexist_with_journaled_footprints() {
+    let fixture = two_users_with_copper();
+    let mut current = board(&fixture);
+    let before = pads::component_pad_projection(&fixture.model, &current).unwrap();
+    let legacy_group = Uuid::new_v4();
+    let mut legacy_pad = current["component_pads"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()[0]
+        .clone();
+    legacy_pad.as_object_mut().unwrap().remove("source_binding");
+    legacy_pad["uuid"] = serde_json::json!(Uuid::new_v4());
+    current["component_pads"][legacy_group.to_string()] = serde_json::json!([legacy_pad]);
+    current["component_pads"][Uuid::new_v4().to_string()] = serde_json::json!([]);
+    let mixed = pads::component_pad_projection(&fixture.model, &current).unwrap();
+    assert_eq!(mixed.pads, before.pads);
+    assert_eq!(
+        mixed.unadopted_packages,
+        [legacy_group].into_iter().collect()
+    );
+    assert!(mixed.unavailable.is_empty());
+}

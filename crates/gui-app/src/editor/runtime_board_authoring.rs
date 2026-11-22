@@ -96,7 +96,7 @@ impl Runtime {
             self.board_contact_point(world, target.as_deref())
         };
         let workspace = self.session.workspace_mut();
-        // Contacts retain their exact source centre; all other points use the
+        // Contacts retain their source point; all other points use the
         // same grid resolver as the rest of the workspace authoring gesture.
         workspace.authoring.gesture.preview = Some(snapped);
         workspace.authoring.gesture.target_object_id = target;
@@ -112,7 +112,15 @@ impl Runtime {
                 .iter()
                 .find(|pad| pad.object_id == id)
         }) {
-            if let Some(point) = pad.center.integer_point() {
+            let contact = if self.workspace().tool == WorkspaceTool::DrawBoardTrack {
+                match &self.workspace().authoring.board_route {
+                    Some(draft) => draft.contact_point(pad).ok(),
+                    None => pad.route_point(),
+                }
+            } else {
+                pad.center.integer_point()
+            };
+            if let Some(point) = contact {
                 return point;
             }
         }
@@ -130,6 +138,34 @@ impl Runtime {
                 "Board source, pane or layer changed; cancel and restart the tool",
             );
         }
+        let clicked_pad = if setup.kind == BoardToolKind::Route {
+            let hit = target.as_deref().and_then(|id| {
+                self.workspace()
+                    .scene
+                    .pads
+                    .iter()
+                    .find(|p| p.object_id == id)
+            });
+            if let Some(pad) = hit {
+                if let Some(draft) = &self.workspace().authoring.board_route {
+                    if let Err(reason) = draft.contact_point(pad) {
+                        return self.board_authoring_error(reason);
+                    }
+                } else if pad.route_point().is_none() {
+                    return self.board_authoring_error(
+                        "This Pad requires source-relative routing coordinates",
+                    );
+                }
+                match pad.pad_uuid.parse().ok() {
+                    Some(id) => Some(id),
+                    None => return self.board_authoring_error("Pad identity is unavailable"),
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let point = if setup.kind == BoardToolKind::Outline {
             self.workspace().snap_authoring_point(world)
         } else {
@@ -148,17 +184,7 @@ impl Runtime {
             }
             BoardToolKind::Route => {
                 if self.workspace().authoring.board_route.is_none() {
-                    let pad = target
-                        .as_ref()
-                        .and_then(|id| {
-                            self.workspace()
-                                .scene
-                                .pads
-                                .iter()
-                                .find(|p| &p.object_id == id)
-                        })
-                        .and_then(|p| p.pad_uuid.parse().ok());
-                    let Some(pad) = pad else {
+                    let Some(pad) = clicked_pad else {
                         return self.board_authoring_error("Pick a connected Pad to start routing");
                     };
                     let result = self.session.workspace_mut().begin_board_route(
@@ -194,7 +220,7 @@ impl Runtime {
                             .board_route
                             .as_mut()
                             .unwrap()
-                            .append_vertex(point)
+                            .append_contact(point, clicked_pad)
                     })
                 }
             }
@@ -365,24 +391,7 @@ impl Runtime {
                     .ok_or("Pick a start Pad")?;
                 // Finish saves anchored vertices only. The live cursor is not
                 // another implicit click when the Inspector button is pressed.
-                let end = draft.vertices().last().and_then(|point| {
-                    self.workspace()
-                        .scene
-                        .pads
-                        .iter()
-                        .filter(|pad| {
-                            pad.net_uuid.as_deref() == Some(draft.basis().net.to_string().as_str())
-                        })
-                        .find(|pad| {
-                            pad.center.integer_point()
-                                == Some(PointNm {
-                                    x: point.x,
-                                    y: point.y,
-                                })
-                        })
-                        .and_then(|pad| pad.pad_uuid.parse().ok())
-                });
-                let intent = draft.prepare_intent(self.workspace(), None, end);
+                let intent = draft.prepare_intent(self.workspace(), None, None);
                 self.session.workspace_mut().authoring.board_route = Some(draft);
                 intent.map(Some)
             }

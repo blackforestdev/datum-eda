@@ -5,6 +5,8 @@ use crate::{BoardGraphicPrimitive, PointNm, layer_id};
 use eda_engine::board::graphics::{BoardGraphic, GraphicGeometry as G};
 use eda_engine::ir::geometry::Point;
 use serde_json::Value;
+mod openings;
+pub(crate) use openings::{aperture_path, opening_path};
 
 fn point(p: Point) -> PointNm {
     PointNm { x: p.x, y: p.y }
@@ -22,11 +24,11 @@ fn polygon(points: &[Point]) -> Vec<LayoutPoint> {
         .collect()
 }
 
-pub(super) fn project(board: &Value) -> anyhow::Result<Vec<BoardGraphicPrimitive>> {
-    let Some(map) = board.get("graphics") else {
-        return Ok(vec![]);
-    };
+pub(super) fn project(board: &Value) -> anyhow::Result<(Vec<BoardGraphicPrimitive>, Vec<String>)> {
+    let empty = Value::Object(Default::default());
+    let map = board.get("graphics").unwrap_or(&empty);
     let mut result = Vec::new();
+    let mut notices = Vec::new();
     for (key, value) in map
         .as_object()
         .ok_or_else(|| anyhow::anyhow!("Invalid graphic source map"))?
@@ -39,48 +41,7 @@ pub(super) fn project(board: &Value) -> anyhow::Result<Vec<BoardGraphicPrimitive
             key == &graphic.uuid.to_string(),
             "Graphic key/source mismatch"
         );
-        let filled = graphic.geometry.filled();
-        let (kind, path, holes) = match &graphic.geometry {
-            G::Line { from, to } => ("line", ring(&[*from, *to]), vec![]),
-            G::Polyline { points } => ("polyline", ring(points), vec![]),
-            G::Arc { from, midpoint, to } => (
-                "arc",
-                crate::kicad_scene_import::kicad_interpolate_arc_world(
-                    point(*from),
-                    point(*midpoint),
-                    point(*to),
-                ),
-                vec![],
-            ),
-            G::Rectangle { from, to, .. } => (
-                if filled { "polygon" } else { "polyline" },
-                closed(ring(&corners(*from, *to))),
-                vec![],
-            ),
-            G::Circle { center, radius, .. } => {
-                // Display sampling is deliberately excluded from source qualification.
-                let mut path = Vec::new();
-                for i in 0..=64 {
-                    let angle = std::f64::consts::TAU * f64::from(i) / 64.0;
-                    path.push(PointNm {
-                        x: center
-                            .x
-                            .checked_add((*radius as f64 * angle.cos()).round() as i64)
-                            .ok_or_else(|| anyhow::anyhow!("Circle display range"))?,
-                        y: center
-                            .y
-                            .checked_add((*radius as f64 * angle.sin()).round() as i64)
-                            .ok_or_else(|| anyhow::anyhow!("Circle display range"))?,
-                    });
-                }
-                (if filled { "polygon" } else { "polyline" }, path, vec![])
-            }
-            G::Polygon { outer, holes, .. } => (
-                if filled { "polygon" } else { "polyline" },
-                closed(ring(outer)),
-                holes.iter().map(|h| closed(ring(h))).collect(),
-            ),
-        };
+        let (kind, path, holes) = display_geometry(&graphic.geometry)?;
         result.push(BoardGraphicPrimitive {
             object_id: format!("board-graphic:{}", graphic.uuid),
             object_kind: "board_graphic".into(),
@@ -92,7 +53,85 @@ pub(super) fn project(board: &Value) -> anyhow::Result<Vec<BoardGraphicPrimitive
             width_nm: (graphic.width > 0).then_some(graphic.width),
         });
     }
-    Ok(result)
+    if let Some(drawings) = board
+        .get("component_footprint_sources")
+        .and_then(Value::as_object)
+    {
+        let stackup = serde_json::from_value(board["stackup"].clone())?;
+        for (id, raw) in drawings {
+            let package = serde_json::from_value(board["packages"][id].clone())?;
+            let local = serde_json::from_value::<eda_engine::pool::Footprint>(raw.clone())?;
+            let projection =
+                eda_engine::pool::placed_footprint_drawings(&local.drawings, &package, &stackup)?;
+            for finding in &projection.unavailable {
+                notices.push(format!("{}: {}", package.reference, finding.message()));
+            }
+            for boundary in local.open_source_courtyards() {
+                notices.push(format!(
+                    "{}: {}",
+                    package.reference,
+                    boundary.placed(&package, &stackup)?.message()
+                ));
+            }
+            for area in &local.pour_keepouts {
+                let placed = area.placed(&package, &stackup)?;
+                result.push(BoardGraphicPrimitive {
+                    object_id: format!("footprint-pour-keepout:{}", placed.uuid),
+                    source_object_uuid: id.clone(),
+                    object_kind: "footprint".into(),
+                    primitive_kind: "pour_keepout".into(),
+                    layer_id: layer_id(placed.layers[0]),
+                    path: closed(ring(&placed.polygon.vertices)),
+                    holes: Vec::new(),
+                    width_nm: None,
+                });
+            }
+            for hole in &local.mounting_holes {
+                let center = hole.placed_center(&package, &stackup)?;
+                let path = aperture_path(
+                    &hole.aperture(hole.diameter_nm)?,
+                    center,
+                    package.rotation,
+                    None,
+                );
+                result.push(BoardGraphicPrimitive {
+                    object_id: format!(
+                        "mounting-hole:{}",
+                        uuid::Uuid::new_v5(&package.uuid, hole.uuid.as_bytes())
+                    ),
+                    source_object_uuid: id.clone(),
+                    object_kind: "footprint".into(),
+                    primitive_kind: "mounting_bore".into(),
+                    layer_id: layer_id(package.layer),
+                    path,
+                    holes: Vec::new(),
+                    width_nm: None,
+                });
+            }
+            if !projection.unassigned_mechanical.is_empty() {
+                notices.push(format!(
+                    "{} has {} mechanical drawings awaiting their named board layers.",
+                    package.reference,
+                    projection.unassigned_mechanical.len()
+                ));
+            }
+            for graphic in projection.graphics {
+                let (kind, path, holes) = display_geometry(&graphic.geometry)?;
+                result.push(BoardGraphicPrimitive {
+                    object_id: format!("footprint-drawing:{}", graphic.uuid),
+                    source_object_uuid: id.clone(),
+                    object_kind: "footprint".into(),
+                    primitive_kind: kind.into(),
+                    layer_id: layer_id(graphic.layer),
+                    path,
+                    holes,
+                    width_nm: (graphic.width > 0).then_some(graphic.width),
+                });
+            }
+        }
+    }
+    openings::project(board, &mut result)?;
+    Ok((result, notices))
 }
 fn closed(mut path: Vec<PointNm>) -> Vec<PointNm> {
     if let Some(&first) = path.first() {
@@ -141,3 +180,50 @@ pub(super) fn qualification(value: &Value) -> Option<Q> {
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn display_geometry(
+    geometry: &G,
+) -> anyhow::Result<(&'static str, Vec<PointNm>, Vec<Vec<PointNm>>)> {
+    let filled = geometry.filled();
+    Ok(match geometry {
+        G::Line { from, to } => ("line", ring(&[*from, *to]), vec![]),
+        G::Polyline { points } => ("polyline", ring(points), vec![]),
+        G::Arc { from, midpoint, to } => (
+            "arc",
+            crate::kicad_scene_import::kicad_interpolate_arc_world(
+                point(*from),
+                point(*midpoint),
+                point(*to),
+            ),
+            vec![],
+        ),
+        G::Rectangle { from, to, .. } => (
+            if filled { "polygon" } else { "polyline" },
+            closed(ring(&corners(*from, *to))),
+            vec![],
+        ),
+        G::Circle { center, radius, .. } => {
+            // Display sampling is deliberately excluded from source qualification.
+            let mut path = Vec::new();
+            for i in 0..=64 {
+                let angle = std::f64::consts::TAU * f64::from(i) / 64.0;
+                path.push(PointNm {
+                    x: center
+                        .x
+                        .checked_add((*radius as f64 * angle.cos()).round() as i64)
+                        .ok_or_else(|| anyhow::anyhow!("Circle display range"))?,
+                    y: center
+                        .y
+                        .checked_add((*radius as f64 * angle.sin()).round() as i64)
+                        .ok_or_else(|| anyhow::anyhow!("Circle display range"))?,
+                });
+            }
+            (if filled { "polygon" } else { "polyline" }, path, vec![])
+        }
+        G::Polygon { outer, holes, .. } => (
+            if filled { "polygon" } else { "polyline" },
+            closed(ring(outer)),
+            holes.iter().map(|h| closed(ring(h))).collect(),
+        ),
+    })
+}

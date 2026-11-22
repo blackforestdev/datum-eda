@@ -30,6 +30,7 @@ struct Anchor {
 
 #[derive(Debug, Clone, Copy)]
 struct TrackAnchorRange {
+    id: Uuid,
     from_idx: usize,
     from: Point,
     to: Point,
@@ -37,12 +38,32 @@ struct TrackAnchorRange {
     layer: LayerId,
 }
 
+pub(super) type ContactFailure = (Uuid, super::nominal_geometry::GeometryError);
 pub(super) struct BoardNetGraph {
     parents: Vec<usize>,
 }
 
 impl BoardNetGraph {
-    pub(super) fn build(board: &Board, net: Uuid, pads: &[PadPoint]) -> Self {
+    pub(super) fn build(
+        board: &Board,
+        net: Uuid,
+        pads: &[PadPoint],
+    ) -> Result<Self, ContactFailure> {
+        use super::nominal_geometry::DistanceBoundary::Inclusive;
+        use super::occupied_copper::{
+            pad_polygon_within, polygons_within, track_polygon_within, via_layers,
+            via_polygon_within,
+        };
+        let polygons = pads
+            .iter()
+            .map(|pad| match &pad.shape {
+                PadShape::Polygon(land) => land
+                    .oriented_boundary(pad.position, pad.rotation, false)
+                    .map(Some)
+                    .map_err(|e| (pad.uuid, e)),
+                _ => Ok(None),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let mut anchors: Vec<Anchor> = Vec::new();
         let mut pad_representatives = Vec::with_capacity(pads.len());
         let mut pad_anchor_ranges = Vec::with_capacity(pads.len());
@@ -78,6 +99,7 @@ impl BoardNetGraph {
                 layer: track.layer,
             });
             track_anchor_ranges.push(TrackAnchorRange {
+                id: track.uuid,
                 from_idx,
                 from: track.from,
                 to: track.to,
@@ -131,8 +153,19 @@ impl BoardNetGraph {
             }
         }
 
+        // Polygon terminals are connected below from occupied copper. A via
+        // centred on a small land can have the entire land inside its drill.
+        let mut polygon_anchor = vec![false; anchors.len()];
+        for (polygon, &(start, end)) in polygons.iter().zip(&pad_anchor_ranges) {
+            if polygon.is_some() {
+                polygon_anchor[start..end].fill(true);
+            }
+        }
         let mut index_by_anchor: HashMap<Anchor, Vec<usize>> = HashMap::new();
         for (idx, anchor) in anchors.iter().copied().enumerate() {
+            if polygon_anchor[idx] {
+                continue;
+            }
             index_by_anchor.entry(anchor).or_default().push(idx);
         }
         for indices in index_by_anchor.values() {
@@ -151,7 +184,7 @@ impl BoardNetGraph {
 
         for track in &track_anchor_ranges {
             for (anchor_idx, anchor) in anchors.iter().enumerate().take(zone_anchor_start) {
-                if anchor.layer != track.layer {
+                if polygon_anchor[anchor_idx] || anchor.layer != track.layer {
                     continue;
                 }
                 if point_on_track_copper(anchor.point, *track) {
@@ -168,6 +201,39 @@ impl BoardNetGraph {
 
         for (pad_idx, pad) in pads.iter().enumerate() {
             let representative = pad_representatives[pad_idx];
+            if let Some(polygon) = &polygons[pad_idx] {
+                for t in &track_anchor_ranges {
+                    if pad.layers.contains(&t.layer)
+                        && track_polygon_within(&board.tracks[&t.id], polygon, 0, Inclusive)
+                            .map_err(|e| (pad.uuid, e))?
+                    {
+                        uf.union(representative, t.from_idx);
+                    }
+                }
+                for (index, via) in board.vias.values().filter(|via| via.net == net).enumerate() {
+                    let layers = via_layers(&board.stackup, via).map_err(|e| (via.uuid, e))?;
+                    if layers.iter().any(|layer| pad.layers.contains(layer))
+                        && via_polygon_within(via, polygon, 0, Inclusive)
+                            .map_err(|e| (pad.uuid, e))?
+                    {
+                        uf.union(representative, via_start + 2 * index);
+                    }
+                }
+                for (other_idx, other) in pads.iter().enumerate() {
+                    if other_idx == pad_idx
+                        || (polygons[other_idx].is_some() && other_idx < pad_idx)
+                    {
+                        continue;
+                    }
+                    if other.layers.iter().any(|layer| pad.layers.contains(layer))
+                        && pad_polygon_within(&board.pads[&other.uuid], polygon, 0, Inclusive)
+                            .map_err(|e| (other.uuid, e))?
+                    {
+                        uf.union(representative, pad_representatives[other_idx]);
+                    }
+                }
+                continue;
+            }
             for (anchor_idx, anchor) in anchors.iter().enumerate().skip(pad_anchor_count) {
                 if !pad.layers.contains(&anchor.layer) {
                     continue;
@@ -183,7 +249,12 @@ impl BoardNetGraph {
                 if !pad.layers.contains(&zone.layer) {
                     continue;
                 }
-                if pad_intersects_zone(pad, zone) {
+                let touches = match &polygons[pad_idx] {
+                    Some(poly) => polygons_within(poly, &zone.polygon, 0, Inclusive)
+                        .map_err(|e| (pad.uuid, e))?,
+                    None => pad_intersects_zone(pad, zone),
+                };
+                if touches {
                     uf.union(zone_anchor_idx, pad_representatives[pad_idx]);
                 }
             }
@@ -196,11 +267,11 @@ impl BoardNetGraph {
             }
         }
 
-        Self {
+        Ok(Self {
             parents: (0..pad_count)
                 .map(|idx| uf.find(pad_representatives[idx]))
                 .collect(),
-        }
+        })
     }
 
     pub(super) fn root_of_pad(&self, pad_idx: usize) -> usize {
@@ -252,6 +323,7 @@ pub(super) fn nearest_pin_pair(from: &[PadPoint], to: &[PadPoint]) -> (usize, us
 fn point_in_pad_copper(point: Point, pad: &PadPoint) -> bool {
     let local = world_to_pad_local(point, pad.position, pad.rotation);
     match pad.shape {
+        PadShape::Polygon(_) => unreachable!("polygon handled in world coordinates"),
         PadShape::Circle => {
             let radius = effective_circle_radius_nm(pad);
             local.x * local.x + local.y * local.y <= radius * radius
@@ -262,7 +334,7 @@ fn point_in_pad_copper(point: Point, pad: &PadPoint) -> bool {
             local.x.abs() <= half_w && local.y.abs() <= half_h
         }
         PadShape::Oval => point_in_oval(local, pad.width.max(0), pad.height.max(0)),
-        PadShape::RoundRect => point_in_roundrect(
+        PadShape::SourceRoundRect(_) | PadShape::RoundRect => point_in_roundrect(
             local,
             pad.width.max(0),
             pad.height.max(0),
@@ -294,6 +366,7 @@ fn world_to_pad_local(point: Point, origin: Point, rotation_deg: i32) -> Point {
 fn pad_sample_points_world(pad: &PadPoint) -> Vec<Point> {
     let mut samples = vec![Point::zero()];
     match pad.shape {
+        PadShape::Polygon(_) => unreachable!("polygon intersection uses its full contour"),
         PadShape::Circle => {
             let r = effective_circle_radius_nm(pad);
             samples.extend([
@@ -303,7 +376,7 @@ fn pad_sample_points_world(pad: &PadPoint) -> Vec<Point> {
                 Point::new(0, -r),
             ]);
         }
-        PadShape::Rect | PadShape::RoundRect => {
+        PadShape::Rect | PadShape::RoundRect | PadShape::SourceRoundRect(_) => {
             let half_w = (pad.width / 2).max(0);
             let half_h = (pad.height / 2).max(0);
             samples.extend([
@@ -406,6 +479,9 @@ fn point_in_roundrect(local: Point, width: i64, height: i64, radius: i64) -> boo
 }
 
 fn roundrect_radius_nm(pad: &PadPoint) -> i64 {
+    if let PadShape::SourceRoundRect(corner) = &pad.shape {
+        return corner.copper_radius_nm;
+    }
     let min_dim = pad.width.min(pad.height).max(0);
     ((min_dim as i128 * pad.roundrect_rratio_ppm as i128) / 1_000_000i128) as i64
 }

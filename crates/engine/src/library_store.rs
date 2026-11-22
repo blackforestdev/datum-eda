@@ -84,7 +84,10 @@ enum Request {
         actor: String,
         purpose: String,
     },
-    Describe {},
+    Describe {
+        #[serde(default)]
+        include_source_coverage: bool,
+    },
     Initialize {
         request_id: Uuid,
         store_id: Uuid,
@@ -190,7 +193,10 @@ pub(crate) fn request_with_source(
         return serde_json::to_value(migration::preflight(sources, actor, purpose)?)
             .map_err(EngineError::from);
     }
-    if matches!(&request, Request::Describe {}) {
+    if let Request::Describe {
+        include_source_coverage,
+    } = &request
+    {
         let raw = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let app: i64 = raw.pragma_query_value(None, "application_id", |r| r.get(0))?;
         if app != 0x44544c42 {
@@ -209,7 +215,11 @@ pub(crate) fn request_with_source(
             .map_err(|_| refusal("invalid SQL library UUID"))?;
         drop(raw);
         let conn = open(path, id, false)?;
-        return response(&conn);
+        let mut result = response(&conn)?;
+        if *include_source_coverage {
+            result["source_coverage"] = migration::published_source_coverage(&conn)?;
+        }
+        return Ok(result);
     }
     let limits = crate::substrate::library_asset_resolver::server_policy()?;
     let mutation = matches!(
@@ -268,7 +278,7 @@ pub(crate) fn request_with_source(
         | Request::History { store_id, .. }
         | Request::Backup { store_id, .. } => (*store_id, false),
         Request::Initialize { .. } => unreachable!(),
-        Request::Describe {} | Request::MigrationPreflight { .. } => unreachable!(),
+        Request::Describe { .. } | Request::MigrationPreflight { .. } => unreachable!(),
     };
     let mut conn = open(path, id, write)?;
     if let Request::RefreshSearchMetadata {
@@ -426,7 +436,7 @@ pub(crate) fn request_with_source(
         Request::Backup { destination, .. } => backup::backup(&conn, &destination, id),
         Request::Initialize { .. } => unreachable!(),
         Request::Upgrade { .. } | Request::RefreshSearchMetadata { .. } => unreachable!(),
-        Request::Describe {} | Request::MigrationPreflight { .. } => unreachable!(),
+        Request::Describe { .. } | Request::MigrationPreflight { .. } => unreachable!(),
     }
 }
 

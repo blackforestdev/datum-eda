@@ -392,11 +392,15 @@ pub(crate) fn summarize_check_run_findings(
     let mut waived = 0usize;
     for finding in findings {
         *by_code.entry(finding.code.clone()).or_default() += 1;
-        if finding.status == "waived" {
-            waived += 1;
-            continue;
-        }
-        if finding.status == "accepted_deviation" {
+        if matches!(finding.status.as_str(), "waived" | "accepted_deviation") {
+            waived += usize::from(finding.status == "waived");
+            // Disposition accepts a finding. Only new geometry can establish a closed boundary.
+            if matches!(
+                finding.code.as_str(),
+                "source-courtyard-open" | "source-courtyard-unresolved" | "source-artwork-range"
+            ) {
+                infos += 1;
+            }
             continue;
         }
         match finding.severity.as_str() {

@@ -177,8 +177,7 @@ fn silk_clearance_reports_text_too_close_to_track() {
     assert_eq!(report.violations[0].objects, expected);
 }
 
-#[test]
-fn process_aperture_check_reports_inherited_mask_and_paste() {
+fn rectangular_process_pad_board() -> (crate::board::Board, Uuid) {
     let mut board = empty_board();
     board.pad_expansion_setup = PadExpansionSetup {
         pad_to_mask_clearance_nm: 127_000,
@@ -215,6 +214,45 @@ fn process_aperture_check_reports_inherited_mask_and_paste() {
         },
     );
 
+    (board, pad_uuid)
+}
+
+#[test]
+fn paste_reduction_rule_compares_both_dimensions_and_absolute_and_relative_adjustments() {
+    let (mut board, id) = rectangular_process_pad_board();
+    board.pad_expansion_setup.pad_to_mask_clearance_nm = 0;
+    board.pad_expansion_setup.pad_to_paste_clearance_nm = 0;
+    board.pad_expansion_setup.pad_to_paste_ratio_ppm = -100_000;
+    let findings = |board: &crate::board::Board| {
+        run(board, &[RuleType::ProcessAperture])
+            .violations
+            .into_iter()
+            .filter(|v| v.code.starts_with("pad_paste_reduction"))
+            .count()
+    };
+    // A 1.0 × 0.5 mm pad requires reductions of 100 and 50 µm across its axes.
+    board.pads.get_mut(&id).unwrap().solder_paste_margin_nm = -25_000;
+    assert_eq!(findings(&board), 1);
+    board.pads.get_mut(&id).unwrap().solder_paste_margin_nm = -50_000;
+    assert_eq!(findings(&board), 0);
+
+    board.pad_expansion_setup.pad_to_paste_clearance_nm = -25_000;
+    board.pad_expansion_setup.pad_to_paste_ratio_ppm = 0;
+    let pad = board.pads.get_mut(&id).unwrap();
+    pad.solder_paste_margin_nm = 0;
+    pad.solder_paste_margin_ratio_ppm = -100_000;
+    assert_eq!(findings(&board), 0);
+    board
+        .pads
+        .get_mut(&id)
+        .unwrap()
+        .solder_paste_margin_ratio_ppm = -99_999;
+    assert_eq!(findings(&board), 1);
+}
+
+#[test]
+fn process_aperture_check_reports_inherited_mask_and_paste() {
+    let (board, pad_uuid) = rectangular_process_pad_board();
     let report = run(&board, &[RuleType::ProcessAperture]);
     assert!(!report.passed);
     assert_eq!(report.summary.errors, 3);
