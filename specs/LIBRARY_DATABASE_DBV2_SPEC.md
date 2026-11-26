@@ -1714,7 +1714,7 @@ basis is contested it is marked, because a disputed basis is still a stated one.
 | | base_part_ref | **E** — inheritance resolution |
 | **package** | family, code, body dims, terminal_count, pitch_nm, mounting_technology, has_3d_model | **W/S** — as `footprint_meta`, same grounds |
 | | description, tags | **W** — §3.9 |
-| **padstack** | shape_kind, plated, drill_diameter_nm, principal dimensions | **E** — dedup (§5.3) and process queries; 56,225 assets reduce to 771 distinct |
+| **padstack** | shape_kind, plated, drill_diameter_nm, principal dimensions | **E** — **deduplication (§5.3) and process queries** are the engine uses. The **771** figure is **distinct signatures across 56,225 assets measured with IDs IGNORED** — i.e. **sharing CANDIDATES**, and the measurement does **not** establish that 771 assets could replace all 56,225, which would require confirming reference behaviour (§5.3) |
 | | layer_span | **E/S** — dedup, and the drill/span vocabulary is standard |
 | **entity** | refdes_prefix | **S/W** — IPC-2578 `referenceDesignatorName`; a designer sorts by it |
 | | gate_count, has_gate_swap | **W** — gate selection and swapping are designer operations |
@@ -2880,15 +2880,24 @@ interacts with §5.3's compression decision, and `collection_members` /
 
 ## 8. Open holes — named, with deciders
 
-> **The count has GONE UP while defects were being fixed, and that is the right
-> direction.** Seventeen holes at revision 33, **nineteen now** (H-18, H-19) — across the
-> same revisions that corrected conditions 9, 12, 16, 17 and the handoff register.
-> **"Gaps closed" beside "holes increased" reads as backsliding only to a reader who has
-> not followed the sequence:** each new hole was *concealed* by a defect, and naming what a
-> contradiction was hiding is how it gets closed. Condition 9 asserting *"full corpus
-> scale"* on an empty-store list concealed both the absent population harness (H-18) and
-> the unasked revision-selection question (H-19). **A falling hole count during a
-> correction pass would mean the corrections were cosmetic.**
+> **H-1…H-19 are IDENTIFIERS, not a count of open decisions. Read the status on each
+> row.** The identifiers are **retained permanently for traceability** — a closed or
+> withdrawn hole keeps its number so that citations to it elsewhere stay resolvable — so
+> **the highest identifier is not the number of unresolved questions.** Statuses in use:
+>
+> | status | meaning | examples |
+> |---|---|---|
+> | **open** | an unresolved question with a named decider | H-6, H-10, H-19 |
+> | **narrowed** | the question survives in a smaller form; the discarded part is recorded | **H-14** (reserved to card edges and cut-outs; the general capability withdrawn), H-17 |
+> | **closed** | answered, or the question was malformed and is withdrawn | **H-7** (closed 2026-11-25, the question was malformed) |
+> | **resolved as a question** | not a specification decision at all, replaced by an obligation recorded in place | **H-18** (now a qualification obligation) |
+>
+> **Why new identifiers appeared during a correction pass:** each was **concealed by a
+> defect** until the defect was fixed. Condition 9 asserting *"full corpus scale"* on an
+> empty-store list hid both the fixture question (H-18) and the unasked revision-selection
+> question (H-19) — **you cannot close a contradiction without naming what it was
+> concealing.** *That explains the additions; it is not a claim about what any particular
+> movement in the count would mean.*
 
 None blocks the rest of this document. Each names who decides and what would settle
 it.
@@ -3003,8 +3012,10 @@ it.
      backfilled from `store_metadata` (`schema_v2.rs:161-162`) — and the write transaction
      implements guard semantics: it **rejects a stale expected store generation**
      (`v2/write.rs:64`) and **records the new generation on each changed head**
-     (`v2/write.rs:549`, inserting `next` with the asset and revision). `library_transactions`
-     carries `expected_generation` and `new_generation` (`schema_v2.rs:168`).
+     (`v2/write.rs:549`, inserting `next` with the asset and revision). **`workspace_transactions`**
+     carries `expected_generation` and `new_generation` (`schema_v2.rs:168`) — the V2
+     relation, declared there and written by the V2 writer; `library_transactions` is its
+     V1 predecessor.
      **The open question is narrower than "is there a guard": whether THESE semantics
      satisfy the governed requirement** — a store-wide generation compared on entry and
      stamped per changed head, versus whatever the governed row's *"generation guard"*
@@ -3017,15 +3028,26 @@ it.
   *Decider: this specification, as the §7.2 assessment both relations already owe — not an
   owner decision, not a derivation, and NOT a new mechanism. A numbered decision is needed
   only if the assessment concludes the governed relation must be replaced.*
-- **H-18 — no native population harness exists for condition 9N.** 9N requires a store
-  populated **by native means** to **exactly 13,658 footprint identities** — 9N's pinned
-  reference run — **with a named distribution returning exactly 1,099 anchor matches**
-  (8.0% selectivity). This specification contemplated generated fixtures at scale nowhere
-  before revision 36 — zero occurrences. **DBV2-R2 is mandatory and 9N is its only
-  vehicle**, so this is not a convenience: without the harness R2 has no native
-  measurement, and conditions 8 and 10 have no numbers to grade. *Decider: owner — a
-  SCOPING decision, namely whether the harness is DBV2 implementation work or a separate
-  unit. Its absence is a gap in the acceptance route, not in the schema.*
+- **H-18 — RESOLVED AS A QUESTION 2026-11-26. It was never an open decision; it is a
+  qualification obligation.** Revisions 36–41 carried it as an owner scoping question —
+  *"is the population harness DBV2 implementation work or a separate unit"* — which treated
+  a routine implementation-planning matter as a gate on the specification. **It is not a
+  hole.** The obligation, which replaces it:
+
+  > **9N must be demonstrated through the IMPLEMENTED NATIVE RUST PATH**, using a
+  > reproducible fixture of **exactly 13,658 selected footprint identities**, **exactly
+  > 1,099 anchor matches** (8.0% selectivity), and the **retained older-revision control**
+  > (§9.3 condition 9N). **Fixture construction and work packaging belong to implementation
+  > planning** — they are not specification decisions and need no owner disposition.
+
+  **9N's status: UNMEASURED.** It remains an outstanding test, not a satisfied one, and
+  nothing in this resolution measures anything. *What changed is that the measurement is
+  now owed by qualification rather than blocked by an undecided question.*
+
+  **Still open and unaffected:** **H-6** holds R2's latency ceiling, throughput floor and
+  R6's index budget as a **PM051 threshold derivation**, so conditions 8 and 10 still
+  cannot return a verdict; and **9D** remains downstream for the converted-catalog
+  comparison. *9N produces numbers; H-6 is what they are compared against.*
 - **H-17 — NARROWED 2026-11-25: the tier assignment, not the basis.** Two of the three
   original complaints are now **settled rather than open.** *Derived from the wrong
   question* — **confirmed, and it is recorded as fact** (§4.3): the original §3B
@@ -3038,8 +3060,14 @@ it.
   audit answered *why a column exists* instead. **This is still the gate on DBV2-R2**, so
   H-17 and H-6 remain the same defect from two ends — R2 has no number, and the tiering
   that would make a number meaningful is unreviewed. **~31 columns need a workflow
-  review**; none needs re-derivation. *Decider: owner for the workflow question; spec
-  author for the resulting tier, with review.*
+  review**. **And the "none needs re-derivation" conclusion is LIMITED to what that audit
+  established:** it tested each column against **W / S / E / C** and found no column whose
+  only defensible basis is the corpus. **It did not test for benchmark-only rationales** —
+  forbidden code **B** post-dates it (§4.3, revision 42), and a benchmark basis would most
+  plausibly have been recorded as **E** or left uncited. *So the finding is "no column is
+  corpus-only", not "no column needs re-derivation"; whether any column rests on B is
+  unexamined.* *Decider: owner for the workflow question; spec author for the resulting
+  tier, with review.*
 - **H-16 — does the load-time artwork warning reach a designer surface?**
   `gerber/artwork.rs:116-118` prints every `ArtworkRangeFinding` to **stderr** at load,
   unconditionally, from all 31 CLI load sites. **stderr is not a designer surface.**
@@ -3560,10 +3588,13 @@ curation, and the two are never summed into one number.
    > the native list with **zero performance evidence**, while the §9 preamble decides
    > acceptance on that list alone.
 
-   > **GAP, named rather than left for an implementer to discover: no native population
-   > harness exists or is scoped anywhere.** This specification contemplated generated
-   > fixtures at scale **nowhere** before this revision — zero occurrences — so 9N implies
-   > a facility that does not exist. **§8 H-18.**
+   > **STATUS: UNMEASURED, and owed by qualification rather than blocked.** 9N must be
+   > demonstrated through the **implemented native Rust path** with a reproducible fixture
+   > meeting the pinned counts and carrying the control below. **Fixture construction and
+   > work packaging are implementation-planning matters, not specification decisions** —
+   > earlier revisions carried this as an open owner scoping question (H-18), which was a
+   > miscategorisation and is resolved. **The numbers 9N produces are graded against H-6's
+   > thresholds, which remain underived.**
 
    **9D — [DOWNSTREAM].** Re-measure the same three workloads on the **converted
    catalog** and confirm the native proxy held.
@@ -7456,8 +7487,9 @@ They are separate, and only one is absent.**
 **And the guard has working semantics, not just a column.** The write transaction **rejects
 a stale expected store generation** (`v2/write.rs:64`) and **records the new generation on
 each changed head** — `INSERT INTO workspace_heads VALUES(?1,?2,?3)` with `next` alongside
-the asset and revision (`v2/write.rs:549`). `library_transactions` carries
-`expected_generation` and `new_generation` (`schema_v2.rs:168`).
+the asset and revision (`v2/write.rs:549`). **`workspace_transactions`** carries
+`expected_generation` and `new_generation` (`schema_v2.rs:168`) — *corrected in revision
+43; this entry originally named `library_transactions`, which is the V1 predecessor.*
 
 **So the open question is narrower than "is there a guard": whether THESE semantics satisfy
 the governed requirement** — a store-wide generation compared on entry and stamped per
@@ -7552,7 +7584,9 @@ the handoff register. Each new hole was **concealed by a defect** — condition 
 corpus scale"* on an empty-store list hid both the missing population harness (H-18) and
 the unasked revision-selection question (H-19). **A falling count during a correction pass
 would have meant the corrections were cosmetic**, and a reader arriving at §8 cold should
-not have to reconstruct that from the history.
+not have to reconstruct that from the history. *(**That last claim is WITHDRAWN in revision
+43** — a falling count implies nothing about whether work was cosmetic, and §8 now
+distinguishes identifier statuses instead of narrating the count.)*
 
 **Nothing operative changed in §9**, and the pinned assertions are untouched: exactly
 **13,658** selected identities, exactly **1,099** selected matches.
@@ -7562,3 +7596,87 @@ after reopen, net **+10,001**, and **15,001 active captured footprint identities
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.44 **except** §12.41's relocated note,
 marked in place.
+
+### 12.46 Revision 43 — a hole that was never a decision, and a count that was never a count
+
+**Owner-directed. Four bounded corrections, and two of them are the same mistake: treating
+bookkeeping as substance.**
+
+**1. H-18 was never an open decision. It is a qualification obligation.** Revisions 36–41
+carried it as an owner scoping question — *"is the population harness DBV2 implementation
+work or a separate unit"* — which **made a routine implementation-planning matter into a
+gate on the specification**, and then reported it as one of the three things the owner was
+holding. It is replaced in place by the obligation it always was:
+
+> **9N must be demonstrated through the IMPLEMENTED NATIVE RUST PATH**, with a reproducible
+> fixture of exactly **13,658** selected footprint identities, exactly **1,099** anchor
+> matches, and the **retained older-revision control.** Fixture construction and work
+> packaging belong to implementation planning.
+
+**9N's status is UNMEASURED and it remains an outstanding test.** Nothing here measures
+anything — *what changed is that the measurement is owed by qualification rather than
+blocked by an undecided question.* **H-6 stays open** as a PM051 threshold derivation, so
+conditions 8 and 10 still return no verdict, and **9D stays downstream** for the
+converted-catalog comparison. *9N produces numbers; H-6 is what they are compared against.*
+**This is a specification edit; no harness or importer implementation is requested or
+performed.**
+
+**2. H-17's clean bill was broader than its audit.** H-17 said *"none needs
+re-derivation"* while §4.3 now records that the same audit **did not check for
+benchmark-only rationales.** The conclusion is limited to what was established: the audit
+tested **W / S / E / C** and found **no column whose only defensible basis is the corpus.**
+Forbidden code **B post-dates it** (revision 42), and a benchmark basis would most
+plausibly have been filed as **E** or left uncited — so the finding is **"no column is
+corpus-only"**, not "no column needs re-derivation."
+
+**And the padstack basis row overstated its own measurement.** Deduplication and process
+queries are retained as the engine uses; the **771** figure is **distinct signatures across
+56,225 assets measured with IDs IGNORED — sharing CANDIDATES.** It does **not** establish
+that 771 assets could replace all 56,225, which would require confirming reference
+behaviour. *The row previously read "56,225 assets reduce to 771 distinct", which states a
+conclusion the measurement cannot support — and §5.3 already carried the candidate
+qualification, so the basis row contradicted its own source.*
+
+**3. §8's preamble was counting the wrong thing, and I wrote it last revision.** It read
+the highest identifier as a tally of unresolved questions. **H-1…H-19 are IDENTIFIERS,
+retained permanently so citations to them stay resolvable** — and the section already
+contains **H-7 CLOSED** (the question was malformed) and **H-14 NARROWED** (reserved to
+card edges and cut-outs, the general capability withdrawn). §8 now presents the four
+statuses in use — open, narrowed, closed, resolved-as-a-question — and says to **read the
+status on each row.**
+
+**The claim that a falling count would imply cosmetic work is WITHDRAWN**, here and marked
+at §12.45. It does not follow: **a count can fall because questions were genuinely answered,
+because they were withdrawn as malformed, or because a miscategorised one was disposed of —
+exactly what H-18 is.** Defending a rising count was as much a narrative about bookkeeping
+as the misreading it was correcting.
+
+**The manifest's cached "Seventeen holes open" is replaced by a reference to §8**, naming no
+count — the third cached figure retired this way, after the split-condition count and the
+group population. *The pattern is settled enough to state plainly: a number restated away
+from where it is measured will drift, and the fix is always a pointer, never a fresher
+number.*
+
+**4. Two V2 citations named the V1 relation.** H-19 and §12.44 attributed
+`expected_generation` / `new_generation` to **`library_transactions`** while citing
+`schema_v2.rs:168`. The relation declared there is **`workspace_transactions`**, written by
+the V2 writer (`v2/write.rs:583`); `library_transactions` is its V1 predecessor
+(`writer.rs:386`). Both corrected; **other references to `library_transactions` are left
+alone**, being about V1.
+
+*Same root as §12.44's error: I read the V1 schema and carried a V1 name into a V2 claim.
+Three revisions, three variants of reading one version of a two-version store.*
+
+**Verified in the operative clauses, not only in the diff:** H-18 carries the obligation and
+the unmeasured status with H-6 and 9D preserved; 9N's note no longer asserts a missing
+facility; H-17's limitation and the padstack qualification are at their rows; §8 lists the
+statuses; `workspace_transactions` appears at both citation sites. **Index re-checked: 36
+native, 19 downstream, zero missing, zero stale. Governance gate: exit 0** — 596 specs
+classified.
+
+**The downstream commitments are preserved and their yield remains unverified:** **13,145**
+picker-visible footprints after reopen, net **+10,001**, and **15,001 active captured
+footprint identities.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.45 **except** the two statements marked
+in place at §12.44 and §12.45.
