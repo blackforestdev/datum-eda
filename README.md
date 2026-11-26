@@ -43,12 +43,12 @@ contracts in [`docs/contracts/`](docs/contracts/).
 
 | Domain | Available today |
 |---|---|
-| **Library** | Governed component pool (`Unit`, `Symbol`, `Gate`, `Entity`, `Part`, `Footprint`, `PinPadMap`); IPC-7351B land-pattern generation for two-terminal chip and SOIC families; Eagle library and KiCad footprint import. No third-party library content is bundled. |
+| **Library** | Governed component pool (`Unit`, `Symbol`, `Gate`, `Entity`, `Part`, `Footprint`, `Package`, `Padstack`, `PinPadMap`); IPC-7351B land-pattern generation for two-terminal chip and SOIC families; Eagle library and KiCad footprint and symbol library import. No third-party library content is bundled. |
 | **Schematic** | Native sheets and hierarchy, symbol placement, wires, junctions, no-connects, net labels, ports, buses, text, and graphics, all as journaled operations; forward-annotation review and apply. |
 | **PCB** | Components, pads, tracks, vias, zones, nets and net classes, outline, stackup, keepouts, dimensions, and text; bounded native zone fill; deterministic routing kernel with route proposals that can be exported, inspected, revalidated, and applied. |
 | **Checks & standards** | ERC and DRC held at 0% false-positive/negative quality gates on real reference designs; check profiles (`erc`, `drc`, `standards`, `manufacturing`, `release`); fingerprint-scoped waivers and accepted deviations; standards-repair proposals generated from a check run. |
 | **Manufacturing** | Gerber RS-274X (copper, mask, paste, silkscreen, outline, mechanical), Excellon drill, BOM, and pick-and-place, produced from journaled manufacturing plans and output jobs. |
-| **Automation & AI** | A single verb registry generates the complete public tool surface (registry-generated `datum.*` tools across 17 families) for the CLI and the MCP server; proposals carry the full create / review / preview / validate / apply lifecycle so agents propose and humans commit. |
+| **Automation & AI** | A single verb registry generates the complete public tool surface (344 registry-generated `datum.*` verbs across 20 families) for the CLI and the MCP server; proposals carry the full create / review / preview / validate / apply lifecycle so agents propose and humans commit. |
 | **Desktop application** | wgpu-based shell with menu bar, tiled board and schematic panes, shared camera/grid/hit-test backbone, engine-resolved scenes, artifact preview, inspector and review panels, a drift-gated design-token system, an embedded Datum-owned terminal with session tabs and agent launch context, and a visual-regression harness. Bounded native library browsing and manual Footprint/Padstack authoring support preview, commit, undo/redo, save and reopen. |
 | **Interoperability** | Deterministic import of KiCad boards, schematics, projects, and footprints and of Eagle libraries into the native model, with query and checks over the converted design. |
 
@@ -130,7 +130,8 @@ python3 scripts/run_cargo_guarded.py --workload interactive -- cargo run -p datu
 ```
 
 Command families: `project`, `check`, `proposal`, `journal`, `artifact`,
-`plan`, `modify`, `pool`, `query`, `erc`, `drc`, `import`, `context`.
+`plan`, `modify`, `pool`, `query`, `erc`, `drc`, `import`, `context`,
+`revision`, `units`, `preferences`, `agent`, `mcp`.
 Exit codes: `0` pass, `1` violations found, `2` execution error.
 
 ### MCP server
