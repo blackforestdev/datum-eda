@@ -25,6 +25,7 @@ pub(super) fn request(
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     match request {
+        Request::Publish { .. } => unreachable!(),
         Request::PreviewDefinition {
             expected_generation,
             base,

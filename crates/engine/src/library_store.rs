@@ -23,6 +23,7 @@ mod padstack_metadata;
 mod padstack_query;
 mod part_metadata;
 mod property_query;
+mod publish;
 mod purchasing;
 pub(crate) fn part_identity(raw: &Value, field: &str) -> Option<String> {
     purchasing::confirmed_identity(raw, field)
@@ -45,6 +46,12 @@ mod writer;
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
+    Publish {
+        store_id: Uuid,
+        expected_generation: u64,
+        roots: Vec<AssetRevisionRef>,
+        destination: PathBuf,
+    },
     RefreshSearchMetadata {
         store_id: Uuid,
         expected_generation: u64,
@@ -339,6 +346,7 @@ pub(crate) fn request_with_source(
         Request::Inspect { store_id }
         | Request::PreviewDefinition { store_id, .. }
         | Request::MigrationStatus { store_id, .. }
+        | Request::Publish { store_id, .. }
         | Request::Resolve { store_id, .. }
         | Request::QueryProperties { store_id, .. }
         | Request::QueryParts { store_id, .. }
@@ -356,6 +364,15 @@ pub(crate) fn request_with_source(
         Request::Describe { .. } | Request::MigrationPreflight { .. } => unreachable!(),
     };
     let mut conn = open(path, id, write)?;
+    if let Request::Publish {
+        expected_generation,
+        roots,
+        destination,
+        ..
+    } = &request
+    {
+        return publish::publish(&mut conn, *expected_generation, roots, destination, limits);
+    }
     if let Request::RefreshSearchMetadata {
         expected_generation,
         ..
@@ -406,6 +423,7 @@ pub(crate) fn request_with_source(
         return v2::request(&mut conn, request, &value, limits);
     }
     match request {
+        Request::Publish { .. } => unreachable!(),
         Request::Create { .. }
         | Request::CommitDefinition { .. }
         | Request::PreviewDefinition { .. } => Err(refusal(
@@ -565,13 +583,13 @@ fn canonical_text<T: serde::Serialize>(value: &T) -> Result<String, EngineError>
 }
 
 fn response(conn: &Connection) -> Result<Value, EngineError> {
-    let (store_id, catalog): (String, String) = conn.query_row(
-        "SELECT store_uuid,catalog FROM store_metadata WHERE singleton=1",
+    let (store_id, catalog, role): (String, String, String) = conn.query_row(
+        "SELECT store_uuid,catalog,role FROM store_metadata WHERE singleton=1",
         [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
     let version = schema_v2::version(conn)?;
-    let mut result = json!({"store_id":store_id,"generation":generation(conn)?,"schema_version":version,"catalog":serde_json::from_str::<Value>(&catalog)?});
+    let mut result = json!({"store_id":store_id,"role":role,"generation":generation(conn)?,"schema_version":version,"catalog":serde_json::from_str::<Value>(&catalog)?});
     if version == 2 {
         result["catalog_scope"] = json!("retained_legacy_exchange_baseline_only");
         let (heads, roots, retired, retired_roots): (u64,u64,u64,u64) = conn.query_row(

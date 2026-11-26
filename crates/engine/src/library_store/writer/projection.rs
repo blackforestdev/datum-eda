@@ -5,7 +5,7 @@ use crate::{
     substrate::library_asset_resolver::release::LibraryReleaseSnapshot,
 };
 
-pub(super) fn update(
+pub(in crate::library_store) fn update(
     conn: &Connection,
     snapshot: &LibraryReleaseSnapshot,
     generation: u64,
