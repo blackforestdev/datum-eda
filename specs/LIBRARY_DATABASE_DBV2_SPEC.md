@@ -2078,13 +2078,25 @@ implementation has chosen not to adopt.* It found the largest data loss in this
 specification (§3.9), and it had been sitting in the same function as the refusal guard
 that two sessions read repeatedly while tracing what the converter **rejects**.
 
-**NOT YET SWEPT — recorded so §3 is not mistaken for complete.** The same two-allowlist
-instrument exists on other axes and **the symbol and unit converters have not been
-examined this way.** §3's contents were assembled by asking what to reject and what the
-corpus refuses; the adopt-axis question has now been asked of the pad axis (four
-properties, 20 assets) and the footprint axis (two fields, 100% of assets) and has
-returned a finding both times. **Until the symbol and unit axes are swept, §3 is
-incomplete by a known method rather than complete.**
+**ALL FOUR AXES NOW SWEPT — and every one returned a finding.** §3's contents were
+originally assembled by asking what to reject and what the corpus refuses; the adopt-axis
+question has since been put to each converter axis through its own tolerate-and-ignore or
+allowlist-plus-interpolate guard:
+
+| axis | instrument site | what the sweep found |
+|---|---|---|
+| **pad** | `pads.rs:98-101` allowlist + interpolation | 4 unsupported properties, 20 assets; 3 of them still unspecified (§4.12e) |
+| **footprint** | `drawings.rs:30-58` two allowlists | `descr` dropped **and homeless**, `tags` **overwritten** — 100% of accepted assets (§3.9) |
+| **symbol** | `kicad_library/convert.rs:24-37` | **no loss** — every source property is carried into `LibrarySymbolField`. The defect is **unreachability**: 100%/98.4%/95% coverage with no queryable column until this revision |
+| **unit / pin** | `pins.rs:15-31`, `:45`, `:81`, `:89` | the **pin number on the wrong object** (§3.1); `swap_group` and `decoration` hardcoded; alternates refused at **876,081** declarations; 2 of 12 electrical types unmapped |
+
+**Four axes, four self-naming instruments, four findings.** The symbol axis is the one
+that came back clean on loss, and that asymmetry is itself the result — the footprint
+converter overwrites and drops where the symbol converter carries.
+
+**So §3 is no longer "incomplete by a known method."** The method has been run on every
+axis, and what remains is the disposition of what it found, not an unexamined surface.
+That is a smaller claim than completeness and a stronger one than coverage.
 
 **This is an instrument, not a defect, and it is the inverse of §11's rule 3: here a
 matcher cannot under-report, because the data names itself.** A future session enumerates
