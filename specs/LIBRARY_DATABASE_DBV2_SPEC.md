@@ -50,6 +50,9 @@ added, a measurement needs an authority as well as a method, §12.24).
 **Revision 22:** 2026-11-25 (owner: the column schema's derivation must be corrected —
 every column now states a W/S/E basis with C forbidden; zero columns are corpus-only, 31
 were uncited; H-17 narrows to the tier assignment alone, §12.25).
+**Revision 23:** 2026-11-25 (CITED means stated at the column, not discoverable elsewhere;
+a basis can differ per enum value; the reference backlog was four rows and is closed, so
+only the tier remains for the owner, §12.26).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -1418,6 +1421,23 @@ a corpus-derived one by reading it, and that indistinguishability was the whole 
 | **E** | a Datum engine requirement — dedup, integrity, migration, DRC, or a ratified predicate | legitimate |
 | **C** | **the corpus has this field** | **FORBIDDEN.** This is the V1 failure mode: the importer determining the data shape. **No column in this specification may carry C as its basis**, and a column reducible to C alone is a defect to remove or re-derive |
 
+**Two refinements to the vocabulary, both from applying it.**
+
+**CITED means the basis is stated or section-referenced AT THE COLUMN.** A basis a reader
+must go find elsewhere in this document is **discoverable, not cited** — and the defect
+this audit corrects is that *an uncited column is indistinguishable from a corpus-derived
+one by reading it*, **a property that does not improve because the justification sits
+three sections away.** If "cited" meant "the basis exists somewhere in the artifact" then
+nearly everything would qualify and the vocabulary would do no work.
+
+**A basis can differ PER ENUM VALUE, not only per column.** `mounting_technology` is **W**
+for the filter a designer applies and **E** for `non_component` specifically, which exists
+because §3.3 requires the asset class and not because anyone filters on it. The same
+applies to `courtyard_state`, whose four values were added for different reasons (below).
+**Any CHECK-constrained column whose values were introduced separately needs this
+granularity**, and a single code for such a column hides exactly the kind of unexamined
+addition this audit exists to find.
+
 **Audited column by column, 2026-11-25: zero columns are C-only.** Every one reconstructs
 to W, S or E. **The defect was never that the schema is corpus-shaped — it is that two
 thirds of it was UNCITED**, and the pattern is diagnostic: every column whose basis was
@@ -1442,7 +1462,7 @@ by reconstruction and were not.
 | layer_count_required | INTEGER | F | **E/W** — constrains board stackup; a designer on a 2-layer board filters out parts needing 4 |
 | rights_class | TEXT | F | **E** — §6.1 and SL-060: shipment cannot be graded without it |
 | origin_status, origin_basis | TEXT | F (§6.1) | **E** — DBV2-R25's per-asset predicate; gates shipment (§9.3 cond. 17) |
-| courtyard_state | TEXT CHECK in (waived, inherited, derived_verified, unresolved) | F (§3.4) | **E** — DRC and the designer must distinguish `waived` from `unresolved`; §9.4 cond. 31 grades per state |
+| courtyard_state | TEXT CHECK in (waived, inherited, derived_verified, unresolved) | F (§3.4) | **E per value, and they differ**: `waived` **E** — 205 source assets declare `allow_missing_courtyard` and DRC must not fabricate a clearance over an author's waiver; `inherited` **E** — authored contour retained pending verification; `derived_verified` **S** — IPC-7351 density-class derivation; `unresolved` **E** — DRC must be able to report *unknown* distinguishably. §9.4 cond. 31 grades per state |
 | description | TEXT | **T** (§3.9) | **W** — without it the library is searchable by filename only |
 | tags | TEXT[] or a joined child relation | **F, T** (§3.9) | **W** — the vocabulary a designer types; must not be overwritten with a provenance marker |
 | provenance_source_hash | TEXT | F, exact lookup only | **E** — §6.2's refusal suppression keys on it; migration identity |
@@ -1506,23 +1526,23 @@ basis is contested it is marked, because a disputed basis is still a stated one.
 
 | kind | column | basis |
 |---|---|---|
-| **symbol** | name | **W** |
+| **symbol** | name | **W** — the identifier a designer types when they know the part |
 | | unit_ref | **E** — the symbol→unit relation; integrity |
 | | standard_conformance | **S** — IEC 60617 / IEEE 315 / house (§8 H-4) |
-| | pin_count | **W** |
+| | pin_count | **W** — pin count is a primary symbol filter and a sanity check against the unit |
 | | grid_pitch_conformant | **S/W** — schematic grid convention; a designer filters conformant symbols |
 | | style_profile_assertions | **S** (H-4) — **S-but-unpopulated**, empty on all 17,527 symbols |
 | | description, keywords | **W** — §3.9's search vocabulary |
 | | datasheet | **W** — a designer opens it. Its *sourcing* is import-unit work (§12.24) |
 | | footprint_filters | **E** — constrains which footprints may legally bind |
 | | source_footprint_ref | **E** — the symbol→footprint binding; v1 holds zero Part records to carry it instead |
-| **unit** | name, pin_count | **W** |
+| **unit** | name, pin_count | **W** — a designer selects a unit by name and by how many pins it exposes |
 | | pin number (on the Unit's `Pin`) | **E** — §3.1's identity authority; R11 fails without it |
 | | electrical-type histogram | **W** — a designer filters units by power / tristate / open-collector presence |
 | | swap_group_count, has_alternate_functions | **W** — pin swapping and alternate-function selection are designer operations |
 | **part** | mpn, manufacturer | **S/E** — IPC-2578 `itemIdentifier` / `manufacturerPartIdentifier`; R17 |
 | | mpn_basis, manufacturer_basis, datasheet_basis | **E** — R17 requires identity to carry how it was established |
-| | description, value, tags | **W** |
+| | description, value, tags | **W** — §3.9's search vocabulary at the Part layer; `value` is what a designer reads on a schematic |
 | | entity_ref, package_ref | **E** — integrity |
 | | lifecycle_phase | **S** — IPC-2578 `globalLlifeCyclePhaseCode` (R20) |
 | | qualification_state | **S/E** — IPC-2578 `globalPreferredStatusCode`; §9.2 cond. 5 grades it |
@@ -1537,10 +1557,24 @@ basis is contested it is marked, because a disputed basis is still a stated one.
 
 **What this audit settles and what it leaves open.** It settles that **no column's only
 defensible basis is the corpus** — the schema is not corpus-derived in substance, whatever
-its derivation history. It does **not** settle the tier assignment: whether a given column
-belongs in **F**, **S**, **T** or in structured payload is still the unreviewed half,
-because that question is *what a designer actually does*, and this audit reconstructed
-*why a column exists* rather than measuring *how it is used* (§8 H-17).
+its derivation history. **And every column is now CITED at the column** in the strict sense
+above: the basis register and the `footprint_meta` table state a reason or a section
+reference on every row, so there is no *discoverable-but-uncited* residue left to close.
+
+**It does NOT settle the tier assignment.** Whether a given column belongs in **F**, **S**,
+**T** or in structured payload is a question about *what a designer actually does*, and
+this audit reconstructed *why a column exists* rather than measuring *how it is used*.
+
+**So the remaining work splits cleanly, and only one half is the owner's:**
+
+| remaining question | whose | state |
+|---|---|---|
+| does each column have a stated basis at the column? | spec author | **CLOSED** — every row, revision 22 and 23 |
+| is each column's basis the right one? | spec author, with review | **open, disputable row by row** — four rows were read differently between two sessions and three of those readings changed (§12.26) |
+| does a designer actually filter / sort / free-text search on it — i.e. the TIER? | **owner** | **OPEN — this is H-17's remaining half and the gate on R2** |
+
+**The owner's attention is needed on the third row only.** The first is done, and the
+second is a review that does not require him.
 
 #### Not-a-column is TWO categories, not one
 
@@ -5011,3 +5045,61 @@ column exists*. ~31 columns need a **workflow review**; **none needs re-derivati
 and H-6 remain the same defect from two ends.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.24.
+
+### 12.26 Revision 23 — what "cited" means, and a basis can differ per enum value
+
+Two refinements to revision 22's vocabulary, both produced by applying it, plus the
+disposition of four disputed rows.
+
+**1. CITED means the basis is stated or section-referenced AT THE COLUMN.** The question
+arose on `rights_class`, which both sessions classify **E** and which disagreed only on
+whether it was *cited*: §6.1 and SL-060 do make shipment ungradeable without it, so the
+basis is stated — **elsewhere in the document, not at the column.**
+
+**If "cited" meant "the basis exists somewhere in the artifact" then nearly everything
+would qualify and the vocabulary would do no work.** The defect being corrected is that an
+uncited column is *indistinguishable from a corpus-derived one by reading it*, and **that
+property does not improve because the justification sits three sections away.** So a basis
+a reader must go find is **discoverable, not cited.**
+
+**2. A basis can differ PER ENUM VALUE, not only per column.** `mounting_technology` is
+**W** for the filter and **E** for `non_component` specifically, which exists because §3.3
+requires the asset class and not because anyone filters on it. Applied to
+`courtyard_state`, whose four values turn out to have three different bases: `waived` **E**
+(205 assets declare `allow_missing_courtyard` and DRC must not fabricate a clearance over
+an author's waiver), `inherited` **E**, `derived_verified` **S** (IPC-7351 density-class
+derivation), `unresolved` **E** (DRC must report *unknown* distinguishably).
+
+**Any CHECK-constrained column whose values were introduced separately needs this
+granularity**, because a single code for such a column hides exactly the kind of
+unexamined addition the audit exists to find.
+
+**3. Four disputed rows, three resolved by changing a reading.** The two sessions
+classified independently and diverged on four:
+
+| row | outcome |
+|---|---|
+| **body dims** | **this session's reading adopted** — **E/W**, engine before designer, because §3.4's courtyard derivation *consumes* them and H-12 is open precisely because the import supplies none. The other session had W/S and reported under-weighting the derivation that depends on it — *"the opposite error from the one this audit was looking for: checking whether a column serves a designer and missing that it serves the engine first."* |
+| **pad_count** | **no disagreement** — both had **E** on R26's padless predicate; a table-reading artifact |
+| **mounting_technology** | **agreed, and it generalised** into refinement 2 above |
+| **rights_class** | **both E**; the dispute was about *cited*, and it produced refinement 1 above |
+
+**Only one of four was a classification disagreement. Two produced vocabulary
+refinements and one was a misread table** — which is a reasonable result for an audit whose
+codes had been in existence for one revision.
+
+**4. The reference backlog is CLOSED, and it was four rows rather than thirty-one.** The
+other session proposed splitting the 31 uncited columns into *"basis exists in the
+document, needs a reference"* and *"basis needs a workflow decision"*, expecting the first
+group to be substantial. **Measured against the committed text: revision 22 had already
+stated a reason or a section reference on every row except four bare `W` codes** —
+`symbol.name`, `symbol.pin_count`, `unit.name/pin_count`, and `part.description/value/tags`.
+Those four now carry their reason, and there is no discoverable-but-uncited residue left.
+
+**So the remaining work splits three ways and only one is the owner's:** every column has
+a stated basis (**closed**); whether each basis is the *right* one is a reviewable question
+that does not need him; and **the tier — does a designer actually filter, sort or
+free-text search on it — is H-17's remaining half and the gate on DBV2-R2.** His attention
+is needed on the third only.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.25.
