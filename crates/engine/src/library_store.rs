@@ -17,8 +17,11 @@ mod footprint_metadata;
 mod footprint_query;
 mod migration;
 mod package_metadata;
+mod padstack_metadata;
+mod padstack_query;
 mod query;
 pub(crate) mod reader;
+mod revision_metadata;
 mod schema;
 mod schema_v2;
 mod search_metadata;
@@ -124,6 +127,10 @@ enum Request {
         expected_generation: u64,
         asset: AssetRevisionRef,
         finding: triage::Finding,
+    },
+    QueryPadstacks {
+        store_id: Uuid,
+        query: padstack_query::Query,
     },
     QueryFootprints {
         store_id: Uuid,
@@ -290,6 +297,7 @@ pub(crate) fn request_with_source(
         | Request::PreviewDefinition { store_id, .. }
         | Request::MigrationStatus { store_id, .. }
         | Request::Resolve { store_id, .. }
+        | Request::QueryPadstacks { store_id, .. }
         | Request::QueryFootprints { store_id, .. }
         | Request::Search { store_id, .. }
         | Request::Get { store_id, .. }
@@ -448,6 +456,7 @@ pub(crate) fn request_with_source(
         ),
         Request::Get { asset, .. } => query::get(&mut conn, &asset, limits),
         Request::RecordTriage { .. } => Err(refusal("triage requires a schema2 store")),
+        Request::QueryPadstacks { .. } => Err(refusal("typed padstack queries require schema2")),
         Request::QueryFootprints { .. } => Err(refusal("typed footprint queries require schema2")),
         Request::Search { .. } => Err(refusal(
             "kind-filtered search requires explicit SQL schema2 upgrade",

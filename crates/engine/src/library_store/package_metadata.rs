@@ -34,6 +34,7 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
          PRIMARY KEY(asset_uuid,revision_digest),
          FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest)
          ) WITHOUT ROWID;
+         CREATE INDEX IF NOT EXISTS package_name ON package_meta(name COLLATE NOCASE);
          CREATE INDEX IF NOT EXISTS package_family_code ON package_meta(package_family,package_code);
          DROP TRIGGER IF EXISTS project_native_package;
          CREATE TRIGGER project_native_package AFTER INSERT ON revisions
@@ -50,39 +51,15 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
 /// Exact reads already resolve the sealed payload. Verify the matching projection
 /// against that revision so stale fields cannot be returned as engineering facts.
 pub(super) fn get(conn: &Connection, reference: &AssetRevisionRef) -> Result<Value, EngineError> {
-    let key = rusqlite::params![
-        reference.asset_id.to_string(),
-        reference.revision_id.as_str()
-    ];
-    let projected: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='package_meta')",
-        [],
-        |row| row.get(0),
-    )?;
-    let source = format!("{SOURCE} AND r.asset_uuid=?1 AND r.revision_digest=?2");
-    let exact = if projected {
-        let sql = "SELECT * FROM package_meta WHERE asset_uuid=?1 AND revision_digest=?2";
-        let differs: bool = conn.query_row(
-            &format!("SELECT EXISTS({source} EXCEPT {sql})"),
-            key,
-            |row| row.get(0),
-        )?;
-        if differs {
-            return Err(refusal(
-                "package metadata differs from native revision; refresh search metadata",
-            ));
-        }
-        sql.to_owned()
-    } else {
-        source
-    };
-    let sql = format!(
-        "SELECT json_object('name',name,'package_family',package_family,
+    super::revision_metadata::get(
+        conn,
+        reference,
+        "package_meta",
+        SOURCE,
+        "json_object('name',name,'package_family',package_family,
         'package_code',package_code,'body_length_nm',body_length_nm,'body_width_nm',body_width_nm,
         'body_height_nm',body_height_nm,'terminal_count',terminal_count,'pitch_nm',pitch_nm,
         'mounting_technology',mounting_technology,'has_3d_model',has_3d_model,
-        'description',description,'tags',json(tags)) FROM ({exact})"
-    );
-    let json: String = conn.query_row(&sql, key, |row| row.get(0))?;
-    Ok(serde_json::from_str(&json)?)
+        'description',description,'tags',json(tags))",
+    )
 }

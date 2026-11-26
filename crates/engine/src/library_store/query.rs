@@ -155,12 +155,17 @@ pub(super) fn get(
     let id: String = tx.query_row("SELECT store_uuid FROM store_metadata", [], |r| r.get(0))?;
     let mut result = json!({"store_id":id,"asset":reference,"kind":asset.revision().kind,"revision":asset.revision(),"provenance":asset.provenance(),
         "payload_json":std::str::from_utf8(asset.payload().raw_bytes()).map_err(|_|refusal("payload is not UTF-8"))?,"generation":generation(&tx)?});
-    if asset.revision().kind == crate::library_assets::AssetKind::Package
-        && schema_v2::version(&tx)? == 2
-    {
-        result["metadata"] = super::package_metadata::get(&tx, reference)?;
-    }
     if schema_v2::version(&tx)? == 2 {
+        use crate::library_assets::AssetKind;
+        match asset.revision().kind {
+            AssetKind::Package => {
+                result["metadata"] = super::package_metadata::get(&tx, reference)?
+            }
+            AssetKind::Padstack => {
+                result["metadata"] = super::padstack_metadata::get(&tx, reference)?
+            }
+            _ => {}
+        }
         result["triage"] = json!(super::triage::load(&tx, reference, limits, bytes_used)?);
     }
     tx.commit()?;

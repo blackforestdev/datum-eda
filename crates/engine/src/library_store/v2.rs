@@ -46,6 +46,7 @@ pub(super) fn request(
             value,
             limits,
         ),
+        Request::QueryPadstacks { query, .. } => super::padstack_query::run(conn, query, limits),
         Request::QueryFootprints { query, .. } => super::footprint_query::run(conn, query, limits),
         Request::Inspect { .. } => query::inspect(conn, limits),
         Request::Search {
