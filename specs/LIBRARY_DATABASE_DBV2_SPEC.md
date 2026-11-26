@@ -33,6 +33,9 @@ status from an anchor this document twice disowns; the measurement is kept, §12
 narrowed and H-14 reserved; rule 8 — a corpus cannot tell you its model is wrong, §12.18).
 **Revision 16:** 2026-11-25 (a predicate difference finds an edge setback datum and a
 structured pad-chamfer field nobody had; one mis-aimed correction withdrawn, §12.19).
+**Revision 17:** 2026-11-25 (pad chamfer REFUSES rather than silently importing — a
+correct refusal had been recorded as silent loss; the census is the enumeration
+instrument, and it names three more unspecified pad properties, §12.20).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -1833,10 +1836,68 @@ as typed source data, not as text — `(chamfer_ratio 0.41)` plus `(chamfer <cor
 with **16 corner declarations across 5 distinct combinations** (`top_left` 7,
 `bottom_right` 3, `top_right` 2, `top_left top_right` 2, `bottom_left` 2).
 
-**`grep -rn chamfer` over `crates/engine/src/import/kicad_footprint_library/` and
-`crates/engine/src/pool/padstack.rs` returns nothing.** The converter does not read it
-and `Padstack` has nowhere to put it, so a chamfered roundrect land imports as an
-unchamfered one — §3.9's silent-loss class, on a field the source models *properly*.
+**The schema gap is real: `Padstack` has nowhere to put it, so a chamfered roundrect
+land cannot be REPRESENTED.** That is what this item fixes.
+
+> **CORRECTED, and the direction of the error matters.** An earlier revision of this item
+> said the land *"imports as an unchamfered one — §3.9's silent-loss class."* **That is
+> false. It does not import at all.** The census already carries it:
+>
+> ```
+> current-converter-census.txt:23
+> REFUSE  12  Import("KiCad footprint library: pad #: unsupported chamfer_ratio")
+> ```
+>
+> The same twelve files, refusing explicitly, and **inside the 1,758 the whole time.**
+> §3.9 is *"silent field loss on footprints the converter ACCEPTS"* and these are not
+> accepted. **Filing them there described the converter as worse than it is**, and the
+> actual behaviour is what this project asks for: **fail-closed on an unrecognised pad
+> property** rather than quietly emitting a wrong land. Recording a correct refusal as
+> silent data loss is the same error class as recording a withdrawn figure as evidence,
+> pointed at code instead of at a number.
+>
+> **Both readings justify the field; only one is a data-integrity defect.** The gap costs
+> twelve *refused* assets today, not twelve silently wrong ones. The refusal is a tail
+> cause, outside the eight-fix list, so the field is also worth 12 to the yield.
+
+#### Why a grep of the converter found nothing — and the instrument that replaces it
+
+`grep -rn chamfer` over `crates/engine/src/import/kicad_footprint_library/` and
+`crates/engine/src/pool/` genuinely returns nothing, **and that grep cannot work**, because
+the refusal text does not exist in the source. `pads.rs` enumerates every pad child node,
+matches it against an allowlist, and **interpolates the offending tag's own name** into the
+message:
+
+```rust
+for child in node.items().iter().skip(4) {
+    if !matches!(child.tag(), Some("at"|"size"|…|"uuid"|"tstamp")) {
+        return Err(refusal(format!(
+            "pad {index}: unsupported {}", child.tag().unwrap_or("feature"))));
+    }
+}
+```
+
+**So the complete set of pad properties Datum cannot represent is enumerable from the
+census without reading any code** — the `pad #: unsupported X` lines *are* that list:
+
+| unsupported pad property | refusals |
+|---|---:|
+| `shape custom` | 203 |
+| `clearance` | 29 |
+| stencil-only overrides, drill or terminal | 13 |
+| **`chamfer_ratio`** | **12** |
+| `rect_delta` | 4 |
+| `remove_unused_layers` | 3 |
+| `shape trapezoid` | 1 |
+| `thermal_bridge_width` | 1 |
+
+**This is an instrument, not a defect, and it is the inverse of §11's rule 3: here a
+matcher cannot under-report, because the data names itself.** A future session enumerates
+this gap from the census rather than grepping the converter for tokens that are never
+written in it — which is exactly the trap the grep above fell into. **`rect_delta`,
+`remove_unused_layers` and `thermal_bridge_width` are on that list and are NOT yet
+specified anywhere in this document**; they are the same class as `chamfer_ratio` and want
+the same treatment.
 
 ```
 PadstackAperture::RoundRect { ..., chamfer_ratio: Option<i32>,   // micro-ratio, exact
@@ -3037,6 +3098,13 @@ themselves:
   a first-class asset class, which is KiCad's modelling error promoted to a requirement).
   In both the measurement was right and the inference carried the defect.
 
+  **And the inverse holds equally: a corpus cannot tell you its model is RIGHT either.**
+  In both directions you have to look outside it. Pad corner chamfering is typed, named
+  and dimensioned in the source and **absent from Datum**, and two sessions missed it for
+  the same reason they missed panelization — **both were asking which of the corpus's
+  shapes to REJECT, never which to ADOPT.** Rule 8 is usually read as a guard against
+  inheriting a bad model; it is equally a guard against overlooking a good one.
+
   **This is a real limit on cross-checking, and it is why both corrections came from
   outside it.** Two sessions re-running each other's claims against the code and the
   corpus cannot find an error **both inherited from a shared source** — and the corpus
@@ -4154,3 +4222,51 @@ reader inferring that the corpus settled any of them. H-12 in particular is the 
 domain experience or nothing.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.18.
+
+### 12.20 Revision 17 — a correct refusal recorded as silent loss
+
+**Revision 16 described the converter as worse than it is, and that is the direction of
+error worth a revision of its own.** §4.12(e) said a chamfered roundrect land *"imports as
+an unchamfered one — §3.9's silent-loss class."* It does not import at all. The census
+carries it at line 23: `REFUSE 12 Import("KiCad footprint library: pad #: unsupported
+chamfer_ratio")` — the same twelve files, refusing explicitly, inside the 1,758 all along.
+
+§3.9 is *"silent field loss on footprints the converter ACCEPTS"*, and these are not
+accepted. The real behaviour is **fail-closed on an unrecognised pad property**, which is
+what this project asks for. **Recording a correct refusal as silent data loss is the same
+error class as recording a withdrawn figure as evidence** — a true observation filed under
+a frame that inverts its meaning — pointed at code instead of at a number. Corrected in
+place, with both readings' consequences stated: the schema gap is identical either way,
+but it costs twelve *refused* assets rather than twelve silently wrong ones, and only one
+of those is a data-integrity defect.
+
+**Why the grep that produced the error could not have worked.** `grep -rn chamfer` over
+the converter and `pool/` genuinely returns nothing, because **the refusal text is not in
+the source.** `pads.rs` enumerates each pad child node against an allowlist and
+**interpolates the offending tag's own name** into the message. The token is never written
+down, so no grep for it can find the guard that rejects it. That made the grep's silence
+look like absence of handling when it was absence of a literal.
+
+**The instrument that replaces it, and it is worth more than the correction.** Because the
+guard interpolates, **every unsupported pad property in the corpus announces itself by
+name in the census.** The `pad #: unsupported X` lines *are* the complete enumeration of
+pad properties Datum cannot represent — `shape custom` 203, `clearance` 29, stencil-only
+13, `chamfer_ratio` 12, `rect_delta` 4, `remove_unused_layers` 3, `shape trapezoid` 1,
+`thermal_bridge_width` 1. **This is the inverse of rule 3: a matcher cannot under-report
+here, because the data names itself.** §4.12 now carries that table and says to enumerate
+from the census rather than grep the converter.
+
+**And it immediately surfaced three more unspecified properties.** `rect_delta`,
+`remove_unused_layers` and `thermal_bridge_width` are on that list, are the same class as
+`chamfer_ratio`, and appear **nowhere** in this specification. Named in §4.12 rather than
+resolved, because the instrument found them and the schema work has not been done.
+
+**Rule 8 sharpened.** *A corpus cannot tell you its model is wrong* — and the inverse
+holds equally: **it cannot tell you its model is RIGHT either.** Pad corner chamfering is
+typed, named and dimensioned in the source and absent from Datum, and two sessions missed
+it for the same reason they missed panelization: **both were asking which of the corpus's
+shapes to reject, never which to adopt.** Rule 8 reads naturally as a guard against
+inheriting a bad model; it is equally a guard against overlooking a good one, and only one
+of those two failure modes had been getting attention.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.19.
