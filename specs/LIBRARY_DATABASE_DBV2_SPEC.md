@@ -41,6 +41,9 @@ overwritten with a provenance marker, description homeless; the search vocabular
 depends on; the tolerate-and-ignore allowlist is the adopt-axis instrument, §12.21).
 **Revision 19:** 2026-11-25 (the pin number lives on the Symbol anchor, not the Unit's
 Pin — R11's failure mode in the type system; symbol/unit sweeps complete, §12.22).
+**Revision 20:** 2026-11-25 (presence is not content — H-5's datasheet figure corrected to
+96.6% non-empty and the symbol→footprint binding found at 79.2%; rule 7 generalised to any
+artifact's content after a state claim crossed sessions as fact, §12.23).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -1411,13 +1414,15 @@ typed column. Everything else stays in the blob."*
 
 **`symbol_meta`** — name (T,S); unit_ref (F); standard_conformance (F); pin_count
 (F,S); grid_pitch_conformant (F); style_profile_assertions (F, §8 H-4);
-**description (T)** and **keywords (F,T)** carried from the source `Description` and
-`ki_keywords` properties, present on 100% and 98.4% of 22,583 source symbols and
+**description (T)** and **keywords (F,T)** from the source `Description` and
+`ki_keywords` properties — **non-empty** on 98.5% and 98.4% of 22,583 source symbols, and
 **already carried into the payload today but not queryable** (§3.9);
-**datasheet (F, exact lookup)** from the source `Datasheet` property, present on **100%**;
-**footprint_filters (F)** from `ki_fp_filters` (95%) — the source's own
-symbol-to-footprint compatibility statement, which is the nearest thing the corpus has to
-a Part binding hint.
+**datasheet (F, exact lookup)** from `Datasheet`, **non-empty on 96.6%**;
+**footprint_filters (F)** from `ki_fp_filters` (95.0%); and **source_footprint_ref (F)**
+from the `Footprint` property, **non-empty on only 79.2%** — the source's own
+symbol→footprint binding and the weakest of the five, which matters because v1 holds zero
+Part records to carry that binding instead. *All five figures are **non-empty** counts;
+all five properties are **present** at or near 100%, and presence is not content (§11).*
 
 **`unit_meta`** — name (T,S); pin_count (F,S); **pin numbers live here, on the Unit's
 `Pin`, never on a Symbol anchor** (§3.1); **electrical-type histogram** —
@@ -2539,13 +2544,27 @@ it.
   is satisfied vacuously at 0 of 576,473 rows.
 
   **But "absent purchasing substrate" was too broad.** Measured over the same 22,583
-  source symbols: **`Datasheet` is present on 100%**, `Description` on 100%, `ki_keywords`
-  on 98.4%, `ki_fp_filters` on 95% — and all of them are **already carried into the store
-  today** as `LibrarySymbolField` entries (§3.9). R17/R18 describe `datasheet` as a Part
-  field with no source; **there is a source, at 100% coverage, in the store now.** So
-  R20/R21's deferral rests on MPN and manufacturer specifically, and the datasheet and
-  footprint-binding substrate is present rather than missing. *Decider: owner, on a
-  narrower question than previously put.*
+  source symbols, **separating PRESENCE from CONTENT** because a present field is not a
+  populated one:
+
+  | source property | present | **non-empty** |
+  |---|---:|---:|
+  | `Datasheet` | 22,583 — 100% | **21,817 — 96.6%** |
+  | `Description` | 22,583 — 100% | **22,251 — 98.5%** |
+  | `ki_keywords` | 22,218 — 98.4% | 22,218 — 98.4% |
+  | `ki_fp_filters` | 21,444 — 95.0% | 21,444 — 95.0% |
+  | `Footprint` (the symbol→footprint binding) | 22,583 — 100% | **17,877 — 79.2%** |
+
+  All of them are **already carried into the store today** as `LibrarySymbolField`
+  entries (§3.9). R17/R18 describe `datasheet` as a Part field with no source; **there is
+  a source at 96.6% non-empty coverage, in the store now.** So R20/R21's deferral rests on
+  **MPN and manufacturer specifically** — 1 and 4 non-empty of 22,583 — while the
+  datasheet substrate is present rather than missing.
+
+  **The figure that matters is the non-empty one**, because the requirement needs content
+  and not a key: 766 symbols carry an empty `Datasheet`, and **4,706 carry an empty
+  `Footprint`**, which is the more direct symbol→footprint binding and the weakest of the
+  five. *Decider: owner, on a narrower question than previously put.*
 - **H-6 — DBV2-R2's two numbers and R6's budget.** The human latency ceiling, the AI
   throughput floor, and the per-asset index budget. **Not owner-derived** — owner,
   2026-11-23: *"these are not owner derrived values."* Authority is the DERIVATION,
@@ -3234,10 +3253,13 @@ shape requirement with no acceptance condition is prose.
       with no finding is not.
     - **The two unmapped electrical types** — `unspecified` 33, `free` 25, 58 across 13
       libraries — import or refuse by name.
-    - **`description`, `keywords`, `datasheet` and `footprint_filters` are queryable on
-      `symbol_meta`.** They are already carried into the payload today (100%, 98.4%,
-      100%, 95% of 22,583 symbols) and are not reachable by search, so this condition
-      grades **reachability**, not carriage.
+    - **`description`, `keywords`, `datasheet`, `footprint_filters` and
+      `source_footprint_ref` are queryable on `symbol_meta`.** All five are already
+      carried into the payload today and none is reachable by search, so this condition
+      grades **reachability**, not carriage. **Graded on NON-EMPTY counts, not presence** —
+      98.5%, 98.4%, 96.6%, 95.0% and **79.2%** of 22,583 symbols. All five properties are
+      *present* at or near 100%, so a condition graded on presence would be satisfied by
+      766 empty datasheets and 4,706 empty footprint bindings (§11).
 
 **Not accepted as evidence:** the design record §3I prototype figures as originally
 stated. §5.2 supersedes them with a decomposed re-measurement, and §5.2's own
@@ -3309,7 +3331,7 @@ reading code. Sources:
 - Corpus figures: token and refusal censuses over the source library, read-only.
 - Converter defect figures (§3.7): census counts, not samples.
 
-**Nine standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
+**Ten standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
 caught, which is why each is stated as a **fact about a claim's scope** rather than as
 advice. The design record's corrections log §6 is the full record; these are the rules
 themselves:
@@ -3395,6 +3417,13 @@ themselves:
   corpus cannot find an error **both inherited from a shared source** — and the corpus
   was the shared source. Every other rule here is about verifying a claim; this one is
   about the claim's whole basis.
+- **A field being PRESENT is not a field having CONTENT, and they are different
+  measurements.** Three instances in this effort: `standards_basis` and
+  `style_profile_assertions` **structurally empty** across all 97,567 assets (§3.9);
+  `tags` **occupied by a hardcoded constant**, which is why a presence check passes on the
+  defect (§3.9, §9.5 cond. 36); and `Datasheet` **present on 100% of 22,583 source symbols
+  and non-empty on 96.6%** (§8 H-5). **A requirement that needs content takes the
+  non-empty count**, and a coverage figure states which of the two it is.
 - **A measurement can be CORRECT and still not be ABOUT the claim it is offered
   against.** Checking what a figure is a measurement *of* is a separate step from
   checking the figure. The worked example is in §4.13: a corpus grep for `EdgeBevel`
@@ -3403,8 +3432,24 @@ themselves:
   `Chamfer`. The grep was accurate, the aim was wrong, and the resulting "correction"
   corrected nothing. **Before offering a measurement against a claim, restate the claim
   and check the measurement's subject matches it.**
-- **A claim about repository or workspace state carries its command and its output, or
-  it is labelled unverified — and this holds in a MESSAGE exactly as in a document.**
+- **A claim about ANY ARTIFACT'S CURRENT CONTENT is a state claim** — the working tree,
+  a peer's file, or **one's own document** — and it carries its command and its output, or
+  it is labelled unverified. **And this holds in a MESSAGE exactly as in a document.**
+
+  **Twice in this effort, and the second instance crossed a session boundary.** The first
+  was a `git status --porcelain specs/` read as a tree-wide conclusion (below). The second
+  was *"§3 no longer says incomplete by a known method"* — sent to a peer session while
+  the stale passage was still present in two places, from the session that had written
+  both the stale text and the sweeps that superseded it. *"I know what my own document
+  says"* is precisely the confidence that produces it.
+
+  **The clause that costs the most: a peer's state claim is not a measurement just
+  because the message around it contains several.** The receiving session recorded that
+  sentence into its own design record as fact, having independently re-run every code and
+  corpus claim in the same message. **A housekeeping sentence arriving attached to four
+  carefully measured findings reads as though it were the fifth.** The diagnosis both
+  sessions converged on: **the measurements get the instrument and the surrounding prose
+  gets an assumption.**
   The worked example is this session's: a `git status --porcelain specs/` returned one
   line, the absence of other entries was read as those files having become clean, and a
   working-tree-wide conclusion was sent to a peer session — *"the other lanes' files were
@@ -3484,6 +3529,13 @@ because a specification is exactly where a withdrawn claim creeps back in. **Rev
 ---
 
 ## 12. Revision history
+
+> **How to read this section.** Each entry describes the document **as of its own
+> revision** and is retained unedited, because a withdrawal must state what it withdrew.
+> **Entries therefore contain present-tense sentences that were true when written and are
+> not statements about the current document** — including claims about this
+> specification's own completeness. Where an entry and the operative sections disagree,
+> **the operative section governs**; §§1–11 are the specification and §12 is its history.
 
 ### Revision 1 — the three corrected defects (§12.1–§12.3)
 
@@ -4684,3 +4736,58 @@ of the category.** Excluding them gave 58 and 1,842, matching between sessions e
 members** — a semantic check the numeric heuristic does not predict and does not replace.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.21.
+
+### 12.23 Revision 20 — presence is not content, and a state claim crossed sessions as fact
+
+Two corrections, one of them mine and one of them a propagation of mine into another
+artifact.
+
+**1. The H-5 narrowing cited presence where the requirement needs content.** Revision 19
+narrowed H-5 on the ground that `Datasheet` is present on **100%** of 22,583 source
+symbols. Measured separately: present 100%, **non-empty 21,817 — 96.6%.** 766 symbols
+carry an empty `Datasheet`. The narrowing **holds** at 96.6% and the figure was still the
+wrong one, because *"the requirement needs content and not a key."*
+
+Re-measured across all five properties, and one is much weaker than the rest:
+
+| source property | present | non-empty |
+|---|---:|---:|
+| `Datasheet` | 100% | **96.6%** |
+| `Description` | 100% | **98.5%** |
+| `ki_keywords` | 98.4% | 98.4% |
+| `ki_fp_filters` | 95.0% | 95.0% |
+| **`Footprint`** — the symbol→footprint binding | 100% | **79.2%** |
+
+**4,706 symbols carry an empty `Footprint` property.** That is the source's own
+symbol→footprint binding, it is the weakest of the five, and it matters because v1 holds
+**zero Part records** to carry that binding instead. Added to `symbol_meta` as
+`source_footprint_ref`, and condition 38 now grades non-empty counts — a condition graded
+on presence would be satisfied by 766 empty datasheets and 4,706 empty bindings.
+
+**This is the third instance of the same distinction** and §11 now carries it as a rule:
+`standards_basis` structurally empty across all 97,567 assets; `tags` occupied by a
+hardcoded constant, which is why a presence check *passes on the defect*; and `Datasheet`
+present at 100% and non-empty at 96.6%.
+
+**2. An unverified state claim about this document crossed a session boundary and was
+recorded as fact.** This session told a peer that §3 *"no longer says incomplete by a
+known method."* It still said it, in two places, from the session that had written both
+the stale text and the sweeps superseding it. The peer **recorded that sentence into its
+own design record as true** — having independently re-run every code and corpus claim in
+the same message.
+
+So §11's workspace-claim rule is **generalised**: a claim about **any artifact's current
+content** is a state claim — the working tree, a peer's file, or one's own document — and
+it carries its command and output or is labelled unverified. With the clause that cost
+the most here: **a peer's state claim is not a measurement just because the message around
+it contains several.** A housekeeping sentence attached to four measured findings reads as
+though it were the fifth. Both sessions converged on the same diagnosis: **the
+measurements get the instrument and the surrounding prose gets an assumption.**
+
+**3. §12 gains a reading convention**, because a retained entry's present tense is
+readable as current by exactly the reader this section serves. Entries describe the
+document as of their own revision and are kept unedited; where an entry and an operative
+section disagree, **the operative section governs.** That closes the ambiguity without
+rewriting history, which would defeat the point of retaining it.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.22.
