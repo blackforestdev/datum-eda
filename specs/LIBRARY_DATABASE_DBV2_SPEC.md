@@ -91,9 +91,10 @@ placement.
 >    carries that requirement is the owner's call; the manifest now states the conflict
 >    instead of asserting one side.
 > 2. **The manifest named *"all 34 acceptance conditions."*** There are **39** numbered
->    conditions, **ten split into N/D identifiers**, and promotion should reference
->    **§9.4B's NATIVE set** rather than a count that no longer matches. Corrected in the
->    manifest, recorded here.
+>    conditions, a number of them split into N/D identifiers, and **promotion references
+>    §9.4B's NATIVE set rather than any count** — a cached count goes stale the moment a
+>    condition is split, which it has done twice. Corrected in the manifest, recorded
+>    here.
 >
 > **And one gap that is arithmetic rather than process: conditions 8 and 10 cannot produce
 > a pass/fail verdict today.** Both grade against **H-6's** undefined thresholds — R2's
@@ -719,12 +720,14 @@ numbering, and whether Datum's outline export satisfies `Profile,(P|NP)`'s
 **mandatory** status in a fabrication data set is **NOT VERIFIED — no claim either
 way.**
 
-> **Dependency, flagged rather than assumed:** `docs/standards/` is **present on disk
-> and untracked in git** (verified 2026-11-25: not ignored, but `git ls-files
-> docs/standards/` is empty). A clean checkout therefore lacks every note this
-> specification cites there. Committing that directory is an owner action; until it
-> happens, these citations are unresolvable for a new reader, and that is a known
-> gap, not an oversight.
+> **Dependency CLOSED 2026-11-27.** `docs/standards/` is now **tracked** — commit
+> `3ffe2226`, *"track the conformance notes and withhold the source texts"* — so every
+> note this specification cites there **resolves in a clean checkout**:
+> `GERBER_X2_LAYER_FUNCTIONS.md`, `IEC_61360_DATA_SPEC.md`, `IPC_2578_BOM_AML.md`,
+> `IPC_SM_817_ADHESIVES.md` and `README.md`, with `source/` still excluded by
+> `.gitignore:92` exactly as §6.1 requires. *An earlier revision flagged these citations
+> as unresolvable; that gap is closed, and `.datum/` — the design record — remains
+> untracked (§3.1).*
 
 **Measured scope — this is 0.53% of the corpus.**
 
@@ -2231,8 +2234,9 @@ and an `unsupported_source_feature` finding **alone fails capture**. A net tie i
 real component that deliberately shorts its declared pads, and that declaration is
 exactly the data that makes it correct — so it is carried, not annotated.
 
-Features with genuinely no native representation — the 12 `group` assets — import with
-a recorded `unsupported_source_feature` finding naming the feature. That is **level (a)
+Features with genuinely no native representation — **group-bearing assets, whose
+population is 44 and not the census's 12 first refusals (condition 27D)** — import with a
+recorded `unsupported_source_feature` finding naming the feature. That is **level (a)
 capture only** under condition 28's vocabulary, and the loss is then visible and
 re-importable instead of silent.
 
@@ -3584,11 +3588,11 @@ is not DBV2's and is not yet anybody's.**
 |---|---|---|
 | 3D model fidelity across admitted sources — 10,361 of 10,514, the 7 non-unit-scale files, 7,354 dangling refs, 496 multi-`attr` | cond. 11 | **unreceived** |
 | field fidelity on admitted assets of the relevant kind whose sources declare the field | cond. 26 | **unreceived** |
-| **primitive-level drop findings** — the 51 files with 96 zero-length `fp_line` nodes, the 3 degenerate arcs | cond. 27 | **unreceived** |
-| **`tags` versus provenance on imported assets** — that moving `source-format:kicad` out of `tags` loses nothing | cond. 36 | **unreceived** |
-| the `Fiducial.pretty` family importing, all ten, cross included | cond. 3 | **unreceived** |
-| padless import results with remaining refusal causes, over the 236 and 87 | cond. 4 | **unreceived** |
-| the 473 zone declarations in 228 files, and the `SPEC_110-xxx` span specimen | cond. 18 | **unreceived** |
+| **primitive-level drop findings** — the 51 files with 96 zero-length `fp_line` nodes, the 3 degenerate arcs | cond. **27D** | **unreceived** |
+| **`tags` versus provenance on imported assets** — that moving `source-format:kicad` out of `tags` loses nothing | cond. **36D** | **unreceived** |
+| the `Fiducial.pretty` family importing, all ten, cross included | cond. **3D** | **unreceived** |
+| padless import results with remaining refusal causes, over the 236 and 87 | cond. **4D** | **unreceived** |
+| the 473 zone declarations in 228 files, and the `SPEC_110-xxx` span specimen | cond. **18D** | **unreceived** |
 | full-corpus bulk replay, no duplicates on repeat, both jumpers' disposition named, **plus the importer's own preservation replay — an upstream change against an asset with a local refinement and a pinned board, verifying the new revision, the retained refinement and its triage record, and the board's original geometry** | cond. **16D** | **unreceived** |
 | R26's corpus cohort arithmetic reconciled against R33's 29 overlapping refusals | §3.3 | **unreceived** |
 | the 31-refusal accounting and the 60–202 classification range | §9.1 | **unreceived** |
@@ -3596,11 +3600,11 @@ is not DBV2's and is not yet anybody's.**
 | the 39 `net_tie_pad_groups` source files importing with groups preserved | cond. **28D** | **unreceived** |
 | the 205 `allow_missing_courtyard` files importing as `waived` with zero fabricated courtyards | cond. **31D** | **unreceived** |
 | the adhesive 56 / 25 / 1 conversion, all three classes | cond. **34D** | **unreceived** |
-| the 31 panelization sources refusing with a recorded reason | cond. **35** | **unreceived** |
+| the 31 panelization sources refusing with a recorded reason, and both installed baseline jumpers' disposition named | cond. **35D** | **unreceived** |
 
 | **repeat the search on the IMPORTED catalog** — the named must-appear and must-exclude results, over the converted library rather than authored fixtures | cond. **36D** | **unreceived** |
 | **symbol and pin fidelity on admitted symbols** — keywords, datasheet, footprint binding, swap groups, decorations, alternates, with the denominator per field | cond. **38D** | **unreceived** |
-| **recorded losses for every GROUP-BEARING source — 44 files, not 12** | cond. **27D** | **unreceived** |
+| **recorded losses for every GROUP-BEARING source — 44 files, not the census's 12 first refusals; 10 of the 44 are panelization and report separately under 35D** | cond. **27D** | **unreceived** |
 | the 434 signature groups / 4,260 symbols collapse regression | cond. **32D** | **unreceived** |
 
 **Three of these are a REVISED DENOMINATOR rather than a new subject** — conditions **26**,
@@ -3740,9 +3744,11 @@ shape requirement with no acceptance condition is prose.
     import with their groups preserved — and that an `unsupported_source_feature` finding
     alone **fails capture** — is catalog-onboarding conversion (§9.4A).
 
-    Features Datum genuinely cannot model — measured: 12 `group` assets — import with
-    an `unsupported_source_feature` finding naming the feature, which is level (a)
-    only. **The loss is then visible and re-importable rather than silent.**
+    Features Datum genuinely cannot model import with an `unsupported_source_feature`
+    finding naming the feature, which is level (a) only. **The group-bearing population is
+    accounted for by condition 27D — all 44 group-bearing sources, with the 10
+    panelization files reported separately as R33 refusals — not by the census's 12 first
+    refusals.** The loss is then visible and re-importable rather than silent.
 29. **[NATIVE]** **Padstack shape** (§4.12). A pad with an authored clearance round-trips and is
     distinguishable from an inherited one; an oval bore and an offset bore round-trip;
     a polygon land with a rect anchor, an authored stroke width and a through bore
@@ -6655,3 +6661,56 @@ footprint identities.** Actual yield remains unverified pending a measured impor
 and count.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.35.
+
+### 12.37 Revision 34 — consistency pass, and one dependency closed from outside
+
+**Owner-directed bounded consistency edits. Three, plus one stale note the pass exposed.**
+
+**1. Two operative clauses still carried the retired `group` population.** §4.11 and
+condition **28D** described *"the 12 `group` assets"* as the affected set. **12 is the
+census's first-refusal count**, and condition 27D now accounts for **all 44 group-bearing
+sources** with the **10 panelization files reported separately** under 35D. Both clauses
+point at 27D's accounting instead of restating a number; the §12.36 history keeps the
+original wording per §12's reading convention.
+
+**2. The cached split count was stale in two places and is removed rather than
+corrected.** The header and the governance manifest both said **ten** conditions split
+into N/D identifiers. **The operative count is 14** — 3, 4, 11, 16, 18, 23, 27, 28, 31,
+32, 34, 35, 36, 38. Rather than write 14, **both now reference §9.4B and name no count at
+all**, because a cached count goes stale the moment a condition is split, which has now
+happened twice. §9.4B is derived from the operative conditions and is the only authority
+for the set.
+
+**3. Every remaining handoff row carries an exact downstream identifier.** Six pointed at
+bare condition numbers — `3`, `4`, `18`, `27`, `36` and `35` — which is a downstream
+obligation addressed to a condition that now has two halves. They are now **3D, 4D, 18D,
+27D, 36D** and **35D**, the last also naming **both installed baseline jumpers'
+disposition** so the receiving session gets the whole obligation rather than the refusal
+count alone.
+
+**4. And the pass exposed a note this document had been carrying as a live gap after it
+closed.** §3.5 stated that `docs/standards/` is *"present on disk and untracked in git"*
+and that its citations are *"unresolvable for a new reader."* **Verified: the directory
+was committed in `3ffe2226`** — *"track the conformance notes and withhold the source
+texts"* — by another session, with `source/` still excluded per `.gitignore:92` exactly as
+§6.1 requires. **So every standards citation in §3.5, §3.6 and §4.5 now resolves in a
+clean checkout.** The note is updated; **`.datum/` remains untracked**, so the design
+record is still not citable (§3.1).
+
+**The governance gate now passes.** `check_spec_governance.py` exits **0** — 596 specs
+classified, 499 governed, 63 doctrine, 5 pending, 29 historical — because
+`specs/LAYER_IDENTITY_REMAP_SPEC.md` was classified in `f5729ce2` by the session that owns
+it. **That was not this session's to clear and it is not claimed here**; the sole remaining
+orphan line is gone.
+
+**Two of the four edits in this revision are the same defect in different places: a number
+cached in prose that a later change invalidated** — the `group` population and the split
+count. §9.4B's derived-index rule (§12.36) addresses the identifier case; **these two were
+outside it**, which suggests the rule's real scope is *any count restated away from where
+it is measured*, not just the index.
+
+**The population commitments are unchanged and undemonstrated:** **13,145** picker-visible
+footprints after reopen, net **+10,001**, and **15,001 active captured footprint
+identities.** Actual yield remains unverified pending the import and reopen run.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.36.
