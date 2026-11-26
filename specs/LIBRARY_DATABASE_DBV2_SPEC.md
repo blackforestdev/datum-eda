@@ -53,6 +53,9 @@ were uncited; H-17 narrows to the tier assignment alone, §12.25).
 **Revision 23:** 2026-11-25 (CITED means stated at the column, not discoverable elsewhere;
 a basis can differ per enum value; the reference backlog was four rows and is closed, so
 only the tier remains for the owner, §12.26).
+**Revision 24:** 2026-11-25 (rule 7 gains its complement — a claim about an artifact's
+size, shape or backlog is a measurement, not an estimate; three instances, one boundary,
+§12.27).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -3583,6 +3586,27 @@ themselves:
   both the stale text and the sweeps that superseded it. *"I know what my own document
   says"* is precisely the confidence that produces it.
 
+  **The complement, and it is now a three-instance pattern: a claim about an artifact's
+  SIZE, SHAPE or BACKLOG is a measurement, not an estimate.** The rule above covers an
+  artifact's *content*; this covers *how much of it there is*. Three instances across two
+  sessions, every one on the same boundary:
+
+  | the instrumented half | the estimated half |
+  |---|---|
+  | four converter-axis sweeps, every claim re-run | a document-state claim, propagated between sessions unmeasured |
+  | the entire ~47-column basis audit, derived twice independently | *"a substantial chunk"* of 31 columns needing a reference — **measured: 4 of 44 rows** |
+  | the symbol-property sweep, measured over 22,583 symbols | a working-tree state claim read from a path-scoped `git status` |
+
+  **Why this boundary survives eleven rules that would each have caught it elsewhere:
+  claims about the documents themselves feel like CONTEXT rather than findings.** They
+  arrive as the setup for the real work, so **they inherit the credibility of the work
+  they introduce** — in one instance one session's prose carried the other's; in another
+  a session's own sizing carried its own audit.
+
+  **The sizing is often the load-bearing part.** *"Cheaper than a workflow review"* was
+  the whole argument for a proposed split, and the figure under it was an assumption while
+  every corpus and converter claim in the same hours was instrumented.
+
   **The clause that costs the most: a peer's state claim is not a measurement just
   because the message around it contains several.** The receiving session recorded that
   sentence into its own design record as fact, having independently re-run every code and
@@ -5103,3 +5127,48 @@ free-text search on it — is H-17's remaining half and the gate on DBV2-R2.** H
 is needed on the third only.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.25.
+
+### 12.27 Revision 24 — the estimated half
+
+**Rule 7 gains its complement, on a pattern with three instances and one mechanism.**
+
+The reference backlog of revision 23 is the third instance. A split was proposed on the
+argument that the *"basis exists, needs a reference"* group would be **"a substantial
+chunk"** of 31 columns and therefore **"much cheaper than a workflow review."** Measured
+against the committed text at `cf2f3f13`, by extracting every basis cell from both tables
+and testing for a reason clause: **4 bare codes across 44 data rows.** A crude
+cross-check in the other session returned about 7 — and **neither session adjudicated 4
+against 7 on a regex, because that is the matcher trap and the distinction does not
+matter.** The number is single digits; the claim was a substantial chunk of 31.
+
+**The split is therefore real as a distinction and empty as a work queue**, and the
+cheaper half had already closed itself as a side effect of revision 22 stating bases
+inline — before anyone proposed doing it as a pass.
+
+**Three instances, two sessions, one boundary:**
+
+| instrumented | estimated |
+|---|---|
+| four converter-axis sweeps, every claim re-run | a document-state claim propagated between sessions unmeasured |
+| the ~47-column basis audit, derived independently twice | *"a substantial chunk"* of 31 — measured, 4 of 44 |
+| the symbol-property sweep over 22,583 symbols | a working-tree claim read from a path-scoped `git status` |
+
+**The mechanism is the same in all three, and it explains why eleven rules did not catch
+it: a claim about the documents themselves feels like CONTEXT rather than a finding.** It
+arrives as the setup for the real work and **inherits the credibility of the work it
+introduces.** In one instance one session's prose carried the other's; in another, a
+session's own sizing carried its own audit. **And the sizing is frequently the
+load-bearing part** — *"cheaper than a workflow review"* was the entire argument for the
+split, and that figure was an assumption produced in the same hours as instrumented counts
+of caller sets, census rows, chamfer predicates and symbol properties.
+
+So rule 7 now reads in two halves: a claim about an artifact's **current content** is a
+state claim, and a claim about its **size, shape or backlog** is a measurement rather than
+an estimate.
+
+**One precision worth keeping:** the schema carries **~47 column assignments across 44
+table rows**, because several rows group columns that share a basis — `name, pin_count`,
+`description, value, tags`, the three body dimensions. The two counts measure different
+things and neither is wrong.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.26.
