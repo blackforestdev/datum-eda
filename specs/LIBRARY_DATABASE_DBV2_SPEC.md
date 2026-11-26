@@ -58,6 +58,9 @@ size, shape or backlog is a measurement, not an estimate; three instances, one b
 §12.27).
 **Revision 25:** 2026-11-25 (a figure carries its unit, its predicate and its cohort —
 three divergences, three different axes, none of them an error, §12.28).
+**Revision 26:** 2026-11-25 (what mutual verification cannot do — every
+architecture-changing correction came from outside the reviewing pair; recorded in rule 8
+rather than left in messages, §12.29).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -3566,6 +3569,38 @@ themselves:
   corpus cannot find an error **both inherited from a shared source** — and the corpus
   was the shared source. Every other rule here is about verifying a claim; this one is
   about the claim's whole basis.
+
+  #### What mutual verification cannot do — recorded as a specification, not a complaint
+
+  **Measured over this specification's own history: every finding that changed the
+  ARCHITECTURE came from the owner, and every finding the two reviewing sessions produced
+  was an error inside a frame he had already set or corrected.**
+
+  | architecture-changing correction | source |
+  |---|---|
+  | layer identity is Datum's own, not KiCad's (§3.6, R29) | **owner** |
+  | panelization is not a library asset class (§3.11, R33) | **owner** |
+  | the datasheet thread is import work, not schema work (§12.24) | **owner** |
+  | the column schema's derivation asked the wrong question (§4.3, §12.25) | **owner** |
+  | four wrong statements of the withheld-geometry defect; a false retraction; three contamination instances; six unhomed requirements; the misplaced pin number | **the two sessions** |
+
+  **The second row is not a lesser contribution — it is a different kind.** Those were
+  real defects and several were severe. But all of them were **errors inside a frame**,
+  and the frame was corrected four times from outside the pair while the pair was
+  verifying each other's work.
+
+  **So the honest specification of mutual verification is: it catches errors inside a
+  shared frame and cannot catch the frame, because both readers inherit it.** Rule 8 is
+  the only rule here that points at the frame, and **satisfying it requires a source
+  outside the corpus and outside both readers** — which for H-1, H-4 and H-12 this project
+  does not have, and those three holes say so (*"cannot be checked from here"*).
+
+  **A future reader should expect this and not rediscover it.** A third reviewer added to
+  the same frame will find more errors of the same kind and will still not find the frame.
+  The thing to ask for instead is an **outside source** — a second professional
+  implementation, a standards text, or the owner's domain experience — and to ask for it
+  **by name**, since the three holes above are the ones where the project cannot supply
+  it and silence there reads as coverage.
 - **A measurement needs an AUTHORITY as well as a method: before recording a figure,
   name which document owns the decision it serves.** None of the other nine rules catches
   a **correct figure in the wrong artifact**, and that is now the most frequent defect in
@@ -5226,3 +5261,42 @@ and two about the basis of a claim rather than its verification (the corpus cann
 its model is right or wrong; enumerate outward until the conclusion stops changing).
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.27.
+
+### 12.29 Revision 26 — what the review method cannot do
+
+**The most useful result of two sessions reviewing this specification was never recorded
+in it.** It existed only in inter-session messages until this revision, which is itself an
+instance of §11's state-claim rule: the finding was agreed by both sessions, cited in both
+their closing summaries, and **absent from the artifact** — zero occurrences on a grep
+before this edit.
+
+**The finding, measured over this document's own history.** Every correction that changed
+the **architecture** came from the owner: layer identity (§3.6), panelization (§3.11), the
+datasheet thread as import work (§12.24), and the column schema's derivation asking the
+wrong question (§4.3). Every correction the two reviewing sessions produced — four wrong
+statements of the withheld-geometry defect, a false retraction of a correct finding, three
+contamination instances, six unhomed requirements, the misplaced pin number — was an
+**error inside a frame the owner had already set or corrected.**
+
+**The second category is not lesser, it is different in kind**, and several of its members
+were severe. But the division is clean and it holds across the whole history: **mutual
+verification catches errors inside a shared frame and cannot catch the frame, because both
+readers inherit it.**
+
+**This is recorded as a specification of the method rather than a complaint about it.**
+Eleven standing rules exist in §11; **nine protect the integrity of claims inside a frame
+and two ask whether the frame is right**, and the smaller group is the one that matters.
+Rule 8 is the only rule pointing at the frame, and satisfying it needs a source **outside
+the corpus and outside both readers** — which for H-1, H-4 and H-12 this project does not
+have, and which those holes now state as *"cannot be checked from here"* rather than
+leaving unchecked.
+
+**The consequence for whoever reviews this next.** A third reader added to the same frame
+will find more errors of the same kind and still will not find the frame. **The thing to
+ask for is an outside source, by name** — a second professional implementation, a standards
+text, or the owner's domain experience — because silence on a frame question reads as
+coverage, and three of this document's holes are exactly where the project cannot supply
+one.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.28. This is the last revision from the
+review exchange; everything open is an owner decision.
