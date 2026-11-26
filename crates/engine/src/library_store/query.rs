@@ -149,7 +149,8 @@ pub(super) fn get(
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     let tx = conn.transaction()?;
-    let exact = super::closure::exact(&tx, reference, limits, &mut 0)?;
+    let mut bytes_used = 0;
+    let exact = super::closure::exact(&tx, reference, limits, &mut bytes_used)?;
     let asset = &exact.asset;
     let id: String = tx.query_row("SELECT store_uuid FROM store_metadata", [], |r| r.get(0))?;
     let mut result = json!({"store_id":id,"asset":reference,"kind":asset.revision().kind,"revision":asset.revision(),"provenance":asset.provenance(),
@@ -158,6 +159,9 @@ pub(super) fn get(
         && schema_v2::version(&tx)? == 2
     {
         result["metadata"] = super::package_metadata::get(&tx, reference)?;
+    }
+    if schema_v2::version(&tx)? == 2 {
+        result["triage"] = json!(super::triage::load(&tx, reference, limits, bytes_used)?);
     }
     tx.commit()?;
     Ok(result)

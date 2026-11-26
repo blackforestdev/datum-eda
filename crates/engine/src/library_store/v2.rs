@@ -16,7 +16,7 @@ mod write;
 pub(crate) use context::owner as contextual_owner;
 pub(crate) use identities::{occupied as identity_occupied, owned as identity_owned};
 pub(crate) use prospective::validate_definition_plan;
-pub(crate) use write::{affected, current};
+pub(crate) use write::{affected, current, retry};
 
 pub(super) fn request(
     conn: &mut Connection,
@@ -31,6 +31,21 @@ pub(super) fn request(
             definition,
             ..
         } => super::authoring::preview(conn, expected_generation, base, definition),
+        Request::RecordTriage {
+            request_id,
+            expected_generation,
+            asset,
+            finding,
+            ..
+        } => super::triage::record(
+            conn,
+            request_id,
+            expected_generation,
+            &asset,
+            finding,
+            value,
+            limits,
+        ),
         Request::QueryFootprints { query, .. } => super::footprint_query::run(conn, query, limits),
         Request::Inspect { .. } => query::inspect(conn, limits),
         Request::Search {

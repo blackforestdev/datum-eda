@@ -9,6 +9,8 @@ pub(super) enum Field {
     AssetUuid,
     Name,
     LibraryFamily,
+    OriginStatus,
+    OriginBasis,
     PackageFamily,
     PackageCode,
     MountingTechnology,
@@ -20,6 +22,8 @@ impl Field {
         match self {
             Self::AssetUuid => "asset_uuid",
             Self::Name => "name",
+            Self::OriginStatus => "origin_status",
+            Self::OriginBasis => "origin_basis",
             Self::LibraryFamily => "library_family",
             Self::PackageFamily => "package_family",
             Self::PackageCode => "package_code",
@@ -52,7 +56,7 @@ pub(super) fn run(
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     if query.fields.is_empty()
-        || query.fields.len() > 7
+        || query.fields.len() > 9
         || query
             .fields
             .iter()

@@ -19,6 +19,18 @@ const SOURCE: &str = "SELECT r.asset_uuid,r.revision_digest,
     LEFT JOIN revisions pr ON pr.asset_uuid=d.target_asset AND pr.revision_digest=d.target_revision
     LEFT JOIN content pc ON pc.digest=pr.payload_digest WHERE a.kind='footprint'";
 
+fn with_origin(source: &str, has_triage: bool) -> String {
+    if has_triage {
+        format!(
+            "SELECT f.*,coalesce(t.state,'pending') AS origin_status,t.basis AS origin_basis
+            FROM ({source}) f LEFT JOIN asset_triage t ON t.asset_uuid=f.asset_uuid
+            AND t.revision_digest=f.revision_digest AND t.criterion='origin'"
+        )
+    } else {
+        format!("SELECT f.*,'pending' AS origin_status,NULL AS origin_basis FROM ({source}) f")
+    }
+}
+
 /// SQLite lower() only handles ASCII. Apply the same Unicode mapping to the
 /// authored vocabulary and to the query terms, without modifying stored text.
 pub(super) fn register_search(conn: &Connection) -> Result<(), EngineError> {
@@ -74,30 +86,49 @@ pub(super) fn source(conn: &Connection) -> Result<String, EngineError> {
 /// installs the physical fields and their indexes.
 pub(super) fn physical_source(conn: &Connection) -> Result<String, EngineError> {
     let source = source(conn)?;
-    if source == "footprint_meta" {
-        if !conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('footprint_meta') WHERE name='mounting_technology')",[],|r|r.get::<_,bool>(0))? {
-            return Ok(format!("({SOURCE})"));
-        }
-        if !conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='project_footprint_package')",[],|r|r.get::<_,bool>(0))? {
-            return Err(refusal("footprint package projection incomplete; refresh search metadata"));
-        }
+    if source != "footprint_meta" || !has_origin_columns(conn)? {
+        return Ok(format!(
+            "({})",
+            with_origin(SOURCE, super::triage::exists(conn)?)
+        ));
+    }
+    let hooks:i64=conn.query_row("SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN
+        ('project_footprint_package','project_origin_insert','project_origin_update','project_origin_delete')",[],|r|r.get(0))?;
+    if hooks != 4 {
+        return Err(refusal(
+            "footprint projection incomplete; refresh search metadata",
+        ));
     }
     Ok(source)
+}
+
+pub(super) fn has_origin_columns(conn: &Connection) -> Result<bool, EngineError> {
+    Ok(conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('footprint_meta') WHERE name='origin_status')",[],|r|r.get(0))?)
 }
 
 /// Runs inside the native writer's transaction, including for explicit maintenance
 /// of schema-2 stores created before this projection was introduced.
 pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
-    let new_row = "SELECT NEW.asset_uuid,NEW.revision_digest,NEW.name,NEW.library_family,
-            NEW.description,NEW.tags,NEW.pad_count,NEW.package_family,NEW.package_code,NEW.mounting_technology";
-    let differs = format!(
-        "EXISTS ({new_row} EXCEPT {SOURCE}
-            AND r.asset_uuid=NEW.asset_uuid AND r.revision_digest=NEW.revision_digest)"
+    super::triage::install(conn)?;
+    let all = with_origin(SOURCE, true);
+    let one = with_origin(
+        &format!(
+            "{SOURCE} AND r.asset_uuid=NEW.asset_uuid AND r.revision_digest=NEW.revision_digest"
+        ),
+        true,
     );
+    let update_origin = "UPDATE footprint_meta SET origin_status=NEW.state,origin_basis=NEW.basis
+                    WHERE asset_uuid=NEW.asset_uuid AND revision_digest=NEW.revision_digest;";
+    let new_row = "SELECT NEW.asset_uuid,NEW.revision_digest,NEW.name,NEW.library_family,
+            NEW.description,NEW.tags,NEW.pad_count,NEW.package_family,NEW.package_code,NEW.mounting_technology,NEW.origin_status,NEW.origin_basis";
+    let differs = format!("EXISTS({new_row} EXCEPT {one})");
     conn.execute_batch(&format!(
         "
         DROP TRIGGER IF EXISTS project_native_footprint;
         DROP TRIGGER IF EXISTS project_footprint_package;
+        DROP TRIGGER IF EXISTS project_origin_insert;
+        DROP TRIGGER IF EXISTS project_origin_update;
+        DROP TRIGGER IF EXISTS project_origin_delete;
         DROP TABLE IF EXISTS footprint_meta;
         CREATE TABLE footprint_meta(
             asset_uuid TEXT NOT NULL,revision_digest TEXT NOT NULL,
@@ -105,6 +136,7 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
             pad_count INTEGER NOT NULL CHECK(pad_count>=0),
             package_family TEXT, package_code TEXT,
             mounting_technology TEXT CHECK(mounting_technology IN ('smd','through_hole','mixed','non_component')),
+            origin_status TEXT NOT NULL,origin_basis TEXT,
             PRIMARY KEY(asset_uuid,revision_digest),
             FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest)
         ) WITHOUT ROWID;
@@ -122,8 +154,7 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
         BEGIN UPDATE footprint_projection_state SET valid=0; END;
         CREATE TRIGGER project_native_footprint AFTER INSERT ON revisions
         WHEN (SELECT kind FROM assets WHERE asset_uuid=NEW.asset_uuid)='footprint' BEGIN
-            INSERT INTO footprint_meta {SOURCE}
-            AND r.asset_uuid=NEW.asset_uuid AND r.revision_digest=NEW.revision_digest;
+            INSERT INTO footprint_meta {one};
         END;
         CREATE TRIGGER project_footprint_package AFTER INSERT ON dependencies
         WHEN NEW.role='package' AND NEW.slot=json_array('package') BEGIN
@@ -133,7 +164,14 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
             WHERE revision_digest=NEW.owner_revision AND asset_uuid=
                 (SELECT asset_uuid FROM revisions WHERE revision_digest=NEW.owner_revision);
         END;
-        INSERT INTO footprint_meta {SOURCE};
+        CREATE TRIGGER project_origin_insert AFTER INSERT ON asset_triage WHEN NEW.criterion='origin'
+        BEGIN {update_origin} END;
+        CREATE TRIGGER project_origin_update AFTER UPDATE ON asset_triage WHEN NEW.criterion='origin'
+        BEGIN {update_origin} END;
+        CREATE TRIGGER project_origin_delete AFTER DELETE ON asset_triage WHEN OLD.criterion='origin'
+        BEGIN UPDATE footprint_meta SET origin_status='pending',origin_basis=NULL
+            WHERE asset_uuid=OLD.asset_uuid AND revision_digest=OLD.revision_digest; END;
+        INSERT INTO footprint_meta {all};
         INSERT OR REPLACE INTO footprint_projection_state VALUES(1,1);"
     ))?;
     Ok(())

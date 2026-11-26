@@ -24,6 +24,7 @@ mod schema_v2;
 mod search_metadata;
 pub(crate) mod search_reader;
 mod selected_import;
+mod triage;
 mod v2;
 mod writer;
 
@@ -116,6 +117,13 @@ enum Request {
     },
     Inspect {
         store_id: Uuid,
+    },
+    RecordTriage {
+        store_id: Uuid,
+        request_id: Uuid,
+        expected_generation: u64,
+        asset: AssetRevisionRef,
+        finding: triage::Finding,
     },
     QueryFootprints {
         store_id: Uuid,
@@ -232,6 +240,7 @@ pub(crate) fn request_with_source(
     let mutation = matches!(
         &request,
         Request::Initialize { .. }
+            | Request::RecordTriage { .. }
             | Request::RefreshSearchMetadata { .. }
             | Request::CommitDefinition { .. }
             | Request::Create { .. }
@@ -267,6 +276,7 @@ pub(crate) fn request_with_source(
     let (id, write) = match &request {
         Request::Upgrade { store_id, .. }
         | Request::RefreshSearchMetadata { store_id, .. }
+        | Request::RecordTriage { store_id, .. }
         | Request::CommitDefinition { store_id, .. }
         | Request::Create { store_id, .. }
         | Request::MigrationBegin { store_id, .. }
@@ -437,6 +447,7 @@ pub(crate) fn request_with_source(
             limits,
         ),
         Request::Get { asset, .. } => query::get(&mut conn, &asset, limits),
+        Request::RecordTriage { .. } => Err(refusal("triage requires a schema2 store")),
         Request::QueryFootprints { .. } => Err(refusal("typed footprint queries require schema2")),
         Request::Search { .. } => Err(refusal(
             "kind-filtered search requires explicit SQL schema2 upgrade",

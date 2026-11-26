@@ -396,7 +396,11 @@ pub(super) fn roots_for(
     Ok(roots)
 }
 
-fn retry(conn: &Connection, id: Uuid, value: &Value) -> Result<Option<Value>, EngineError> {
+pub(crate) fn retry(
+    conn: &Connection,
+    id: Uuid,
+    value: &Value,
+) -> Result<Option<Value>, EngineError> {
     let prior: Option<(String, String)> = conn
         .query_row(
             "SELECT request_hash,result FROM workspace_transactions WHERE transaction_uuid=?1",
