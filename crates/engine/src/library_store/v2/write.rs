@@ -208,12 +208,7 @@ pub(super) fn request(
             let provenance = WriteProvenance::new(actor, source, purpose);
             let change = CandidateRequest {
                 expected_catalog: snapshot.manifest.fingerprint()?,
-                change: CandidateChange::revision(
-                    base,
-                    Some(payload_json),
-                    false,
-                    limits.blob_bytes,
-                )?,
+                change: CandidateChange::native_edit(base, payload_json, limits.blob_bytes)?,
                 changed_at,
                 provenance_override: None,
             };

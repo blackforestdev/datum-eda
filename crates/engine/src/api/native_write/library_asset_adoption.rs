@@ -44,6 +44,10 @@ pub(crate) enum CandidateChange {
         base: AssetRevisionRef,
         payload: Value,
     },
+    NativeEdit {
+        base: AssetRevisionRef,
+        payload_json: String,
+    },
     ReviseGroup {
         selected: Uuid,
         changes: Vec<(AssetRevisionRef, Value)>,
@@ -54,6 +58,20 @@ pub(crate) enum CandidateChange {
 }
 
 impl CandidateChange {
+    /// SQL authoring keeps the complete edited JSON through sealing, so its
+    /// engineering payload may contain extension numbers outside a machine word.
+    pub(crate) fn native_edit(
+        base: AssetRevisionRef,
+        payload_json: String,
+        limit: usize,
+    ) -> Result<Self, EngineError> {
+        if payload_json.len() > limit {
+            return Err(refusal("edited library payload exceeds the service limit"));
+        }
+        crate::library_assets::payload_edit::validate_raw_payload(payload_json.as_bytes())?;
+        Ok(Self::NativeEdit { base, payload_json })
+    }
+
     pub(crate) fn revision_group(
         selected: Uuid,
         edits: impl IntoIterator<Item = (AssetRevisionRef, String)>,

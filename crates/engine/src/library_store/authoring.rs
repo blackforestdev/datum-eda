@@ -47,6 +47,7 @@ struct Sources<'a> {
     limits: LibraryAssetLimits,
     references: BTreeMap<Uuid, AssetRevisionRef>,
     objects: BTreeMap<Uuid, (AssetKind, Value)>,
+    precise_sources: BTreeMap<Uuid, Box<[u8]>>,
     bytes: usize,
 }
 
@@ -89,6 +90,13 @@ impl Sources<'_> {
                 return Err(refusal(
                     "selected authoring sources exceed the host job policy",
                 ));
+            }
+            if !crate::library_assets::payload_edit::same_payload(
+                bytes,
+                &serde_json::to_vec(asset.payload().value())?,
+            )? {
+                self.precise_sources
+                    .insert(reference.asset_id, bytes.into());
             }
             self.objects.insert(
                 reference.asset_id,
@@ -152,6 +160,7 @@ pub(crate) fn plan(
         limits,
         references: BTreeMap::new(),
         objects: BTreeMap::new(),
+        precise_sources: BTreeMap::new(),
         bytes: 0,
     };
     let previous = if let Some(reference) = &base {
@@ -241,10 +250,17 @@ pub(crate) fn plan(
     let changes = pending
         .into_iter()
         .map(|(kind, base, raw)| {
+            let payload_json = match base
+                .as_ref()
+                .and_then(|r| sources.precise_sources.get(&r.asset_id))
+            {
+                Some(original) => crate::library_assets::payload_edit::encode_edit(original, &raw)?,
+                None => serde_json::to_string(&raw)?,
+            };
             Ok(DefinitionChange {
                 kind,
                 base,
-                payload_json: serde_json::to_string(&raw)?,
+                payload_json,
             })
         })
         .collect::<Result<Vec<_>, EngineError>>()?;

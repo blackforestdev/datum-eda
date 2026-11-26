@@ -60,7 +60,6 @@ pub type StencilWindow = ProcessOpening;
 
 /// An independently drawn physical opening on one package face.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ProcessOpening {
     pub uuid: Uuid,
     pub face: StencilFace,

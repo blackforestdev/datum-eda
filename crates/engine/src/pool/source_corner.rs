@@ -3,7 +3,6 @@ use crate::board::nominal_geometry::{GeometryError, Rational};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct SourceCornerRadius {
     pub ratio_decimal: String,
     pub copper_radius_nm: i64,
@@ -13,13 +12,22 @@ pub(super) fn decode_aperture<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<(i64, i64, SourceCornerRadius), D::Error> {
     #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
     struct Record {
         width_nm: i64,
         height_nm: i64,
         corner: SourceCornerRadius,
+        // The source radius and the normalized ppm encoding are competing
+        // authorities. An unrelated extension can coexist with the source radius.
+        #[serde(default, deserialize_with = "reject_ppm")]
+        rratio_ppm: (),
+    }
+    fn reject_ppm<'de, D: serde::Deserializer<'de>>(_: D) -> Result<(), D::Error> {
+        Err(serde::de::Error::custom(
+            "source radius conflicts with rratio_ppm",
+        ))
     }
     let record = Record::deserialize(deserializer)?;
+    let () = record.rratio_ppm;
     record
         .corner
         .validate(record.width_nm, record.height_nm)

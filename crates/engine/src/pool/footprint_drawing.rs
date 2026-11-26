@@ -19,7 +19,7 @@ pub enum FootprintDrawingLayer {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FootprintCurve {
     Line {
         from: Point,
@@ -55,7 +55,6 @@ pub enum FootprintCurve {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct FootprintDrawing {
     pub uuid: Uuid,
     pub layer: FootprintDrawingLayer,

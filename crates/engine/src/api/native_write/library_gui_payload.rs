@@ -1,6 +1,8 @@
 //! Shared source-neutral payload editing; native and SQL adapters qualify their
 //! own sources, then call these same field/geometry builders. No writer here.
 use super::*;
+#[path = "library_gui_extensions.rs"]
+mod extensions;
 
 /// Source qualification belongs to the adapter; these are the native form builders.
 pub(crate) fn definition(
@@ -168,66 +170,30 @@ pub(crate) fn physical(
             "Library edit contains an unsupported field; identity and approval are not editable here",
         ));
     }
+    let known = if create {
+        Value::Null
+    } else if request.kind == "padstacks" {
+        serde_json::to_value(serde_json::from_value::<crate::pool::Padstack>(
+            object.clone(),
+        )?)?
+    } else {
+        serde_json::to_value(serde_json::from_value::<crate::pool::Footprint>(
+            object.clone(),
+        )?)?
+    };
     let raw = object
         .as_object_mut()
         .ok_or_else(|| refusal("Library payload is not an object"))?;
-    for (field, value) in request.fields.clone() {
+    for (field, mut value) in request.fields.clone() {
         if field == "aperture" {
-            // Admission applies to the submitted shape, before merging into
-            // retained raw fields; malformed edits cannot become silent no-ops.
             let _: crate::pool::PadstackAperture = serde_json::from_value(value.clone())?;
         }
-        // Selected pad records retain raw siblings just like their owning object.
         if field == "pads" && !create {
             merge_pads(raw, value)?;
-        } else if field == "aperture"
-            && let (Some(previous), Some(next)) = (
-                raw.get_mut(&field).and_then(Value::as_object_mut),
-                value.as_object(),
-            )
-        {
-            let shape = next
-                .keys()
-                .next()
-                .ok_or_else(|| refusal("Missing aperture shape"))?;
-            if previous.contains_key(shape) {
-                if let (Some(before), Some(after)) = (
-                    previous.get_mut(shape).and_then(Value::as_object_mut),
-                    next.get(shape).and_then(Value::as_object),
-                ) {
-                    before.extend(after.clone());
-                }
-            } else {
-                for (old_shape, dimensions) in [
-                    ("polygon", &["anchor_diameter_nm", "boundary"][..]),
-                    (
-                        "source_round_rect",
-                        &["width_nm", "height_nm", "corner"][..],
-                    ),
-                    ("circle", &["diameter_nm"][..]),
-                    ("rect", &["width_nm", "height_nm"][..]),
-                    ("round_rect", &["width_nm", "height_nm", "rratio_ppm"][..]),
-                ] {
-                    if previous
-                        .get(old_shape)
-                        .and_then(Value::as_object)
-                        .is_some_and(|fields| {
-                            fields.keys().any(|key| !dimensions.contains(&key.as_str()))
-                        })
-                    {
-                        return Err(refusal(
-                            "Changing copper shape would discard raw geometry extension fields",
-                        ));
-                    }
-                }
-                previous.remove("polygon");
-                previous.remove("source_round_rect");
-                previous.remove("circle");
-                previous.remove("rect");
-                previous.remove("round_rect");
-                previous.extend(next.clone());
-            }
         } else {
+            if let (Some(previous), Some(recognized)) = (raw.get(&field), known.get(&field)) {
+                extensions::preserve(previous, recognized, Some(&mut value))?;
+            }
             raw.insert(field, value);
         }
     }

@@ -12,6 +12,8 @@ mod exact_json;
 pub(crate) use exact_json::{footprint_geometry_refresh, unchanged_outside_fields};
 pub(crate) mod lock;
 pub(crate) mod manifest;
+pub(crate) mod occurrence_match;
+pub(crate) mod payload_edit;
 mod projection;
 mod provenance;
 mod records;

@@ -47,7 +47,6 @@ pub struct Padstack {
 
 /// Optional restriction on which reached package face carries each enabled process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PadstackProcessFaces {
     pub mask: Option<super::FootprintFace>,
     pub paste: Option<super::FootprintFace>,

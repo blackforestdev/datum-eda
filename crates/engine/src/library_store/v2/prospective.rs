@@ -1,6 +1,8 @@
 //! Read-only engineering validation shared by form preview and commit rebuild.
 use super::*;
-use crate::library_assets::{AssetKind, payload_reference_slots, verify_native_snapshot};
+use crate::library_assets::{
+    AssetKind, payload_edit::validate_raw_payload, payload_reference_slots,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn validate_unit_ownership(
@@ -127,7 +129,7 @@ pub(crate) fn validate_definition_plan(
             .checked_add(change.payload_json.len())
             .ok_or_else(|| refusal("definition plan size overflow"))?;
         let raw: Value = serde_json::from_str(&change.payload_json)?;
-        verify_native_snapshot(change.payload_json.as_bytes(), &raw)?;
+        validate_raw_payload(change.payload_json.as_bytes())?;
         let id: Uuid = serde_json::from_value(raw["uuid"].clone())?;
         if !changed.insert(id) {
             return Err(refusal("definition plan repeats a changed identity"));

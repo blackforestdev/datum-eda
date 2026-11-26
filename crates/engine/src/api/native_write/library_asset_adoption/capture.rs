@@ -18,6 +18,7 @@ struct Builder<'a> {
     metadata: Option<(Uuid, AssetProvenance)>,
     bases: BTreeMap<Uuid, AssetRevisionRef>,
     edits: BTreeMap<Uuid, Value>,
+    exact_edits: BTreeMap<Uuid, String>,
     built: BTreeMap<Uuid, (AssetRevisionRef, AssetKind)>,
     visiting: BTreeSet<Uuid>,
     content: BTreeMap<String, LibraryContent>,
@@ -94,6 +95,7 @@ fn build_inventory(
         .keys()
         .map(|r| (r.asset_id, r.clone()))
         .collect();
+    let mut exact_edits = BTreeMap::new();
     let (selected, changes) = match request.change {
         CandidateChange::CaptureNative { asset_id } => {
             if bases.contains_key(&asset_id) {
@@ -114,6 +116,11 @@ fn build_inventory(
             }
             (base.asset_id, Vec::new())
         }
+        CandidateChange::NativeEdit { base, payload_json } => {
+            let value = serde_json::from_str(&payload_json)?;
+            exact_edits.insert(base.asset_id, payload_json);
+            (base.asset_id, vec![(base, value)])
+        }
         CandidateChange::Revise { base, payload } => (base.asset_id, vec![(base, payload)]),
         CandidateChange::ReviseGroup { selected, changes } => (selected, changes),
     };
@@ -127,6 +134,9 @@ fn build_inventory(
             ));
         }
         let acquired = &assets[&base];
+        if exact_edits.contains_key(&base.asset_id) {
+            continue;
+        }
         let policy = counter_policy(
             acquired.revision().kind,
             acquired.revision().payload_schema_version,
@@ -144,6 +154,7 @@ fn build_inventory(
             .map(|metadata| (selected, metadata)),
         bases,
         edits,
+        exact_edits,
         built: BTreeMap::new(),
         visiting: BTreeSet::new(),
         content: BTreeMap::new(),
@@ -271,33 +282,42 @@ impl Builder<'_> {
                 target,
             });
         }
-        if let Some(base) = &base_ref {
-            let asset = &self.assets[base];
-            if !self
+        let exact_edit = self
+            .exact_edits
+            .get(&id)
+            .map(|raw| crate::library_assets::payload_edit::encode_edit(raw.as_bytes(), &value))
+            .transpose()?;
+        let unchanged = if let Some(base) = &base_ref {
+            let acquired = self.assets[base].payload();
+            if let Some(raw) = &exact_edit {
+                crate::library_assets::payload_edit::same_payload(
+                    acquired.raw_bytes(),
+                    raw.as_bytes(),
+                )?
+            } else {
+                !edited || acquired.verify_materialization(&value, policy).is_ok()
+            }
+        } else {
+            false
+        };
+        if let Some(base) = &base_ref
+            && unchanged
+            && !self
                 .metadata
                 .as_ref()
                 .is_some_and(|(target, _)| *target == id)
-                && asset.revision().dependencies == dependencies
-                && (!edited
-                    || asset
-                        .payload()
-                        .verify_materialization(&value, policy)
-                        .is_ok())
-            {
-                self.visiting.remove(&id);
-                self.built.insert(id, (base.clone(), kind));
-                return Ok(base.clone());
-            }
+            && self.assets[base].revision().dependencies == dependencies
+        {
+            self.visiting.remove(&id);
+            self.built.insert(id, (base.clone(), kind));
+            return Ok(base.clone());
         }
         let payload = if let Some(base) = &base_ref
-            && (!edited
-                || self.assets[base]
-                    .payload()
-                    .verify_materialization(&value, policy)
-                    .is_ok())
+            && unchanged
         {
-            // The resolver already bounded and fingerprint-verified these bytes.
             self.assets[base].payload().raw_bytes().to_vec()
+        } else if let Some(raw) = exact_edit {
+            raw.into_bytes()
         } else {
             format!(
                 "{}\n",

@@ -28,7 +28,7 @@ pub(super) fn raw_plan(
         return Err(refusal("new definition exceeds host blob admission"));
     }
     let value: Value = serde_json::from_str(&payload_json)?;
-    crate::library_assets::verify_native_snapshot(payload_json.as_bytes(), &value)?;
+    crate::library_assets::payload_edit::validate_raw_payload(payload_json.as_bytes())?;
     let mut roots = Vec::new();
     for slot in payload_reference_slots(kind, &value)? {
         roots.push(
@@ -137,12 +137,7 @@ pub(super) fn commit(
             let roots: Vec<_> = snapshot.assets.keys().cloned().collect();
             let request = CandidateRequest {
                 expected_catalog: snapshot.manifest.fingerprint()?,
-                change: CandidateChange::revision(
-                    base,
-                    Some(change.payload_json),
-                    false,
-                    limits.blob_bytes,
-                )?,
+                change: CandidateChange::native_edit(base, change.payload_json, limits.blob_bytes)?,
                 changed_at: changed_at.clone(),
                 provenance_override: None,
             };
@@ -203,7 +198,6 @@ fn create(
     limits: LibraryAssetLimits,
 ) -> Result<AssetRevisionRef, EngineError> {
     let mut raw: Value = serde_json::from_str(payload)?;
-    crate::library_assets::verify_native_snapshot(payload.as_bytes(), &raw)?;
     let object = raw
         .as_object_mut()
         .ok_or_else(|| refusal("new definition must be an object"))?;
@@ -241,11 +235,8 @@ fn create(
         });
     }
     dependencies.sort_by(|a, b| (&a.payload_path, &a.role).cmp(&(&b.payload_path, &b.role)));
-    let payload = format!(
-        "{}\n",
-        crate::ir::serialization::to_json_deterministic(&raw)?
-    )
-    .into_bytes();
+    let payload =
+        crate::library_assets::payload_edit::encode_edit(payload.as_bytes(), &raw)?.into_bytes();
     if payload.len() > limits.blob_bytes {
         return Err(refusal("new definition exceeds host blob admission"));
     }

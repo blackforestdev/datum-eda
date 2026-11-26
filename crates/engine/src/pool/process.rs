@@ -21,7 +21,6 @@ mod tests;
 pub use faces::{ProcessFace, ProcessMembership, ProcessSourceCapability};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ConcreteProcessBasis {
     pub mask: PadstackMaskPolicy,
     pub paste: PadstackPastePolicy,
@@ -58,7 +57,7 @@ pub struct ProcessProfile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ProcessBasisSelector {
     Inline {
         basis: ConcreteProcessBasis,

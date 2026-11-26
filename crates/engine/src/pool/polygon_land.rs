@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 
 /// All vertices are relative to the electrical pad anchor, in nanometres.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PolygonLand {
     pub boundary: Polygon,
     pub anchor_diameter_nm: i64,
