@@ -61,6 +61,7 @@ pub(crate) fn measure(
         adapter_fingerprint: super::adapter_identity::fingerprint(),
         ..Measurements::default()
     };
+    let discovery_bytes = super::manifest_measure::discovery_size()?;
     let mut native_graph = BTreeMap::<Uuid, NativeFact>::new();
     for source in sources {
         use sha2::{Digest, Sha256};
@@ -101,6 +102,7 @@ pub(crate) fn measure(
                 actor,
                 purpose,
                 &mut result,
+                discovery_bytes,
                 if native {
                     Some(&mut native_graph)
                 } else {
@@ -180,11 +182,15 @@ pub(crate) fn measure(
             seen.iter()
                 .filter_map(|id| native_graph.get(id).map(|fact| &fact.manifest)),
         )?;
-        result.max_sealed_metadata_bytes = result.max_sealed_metadata_bytes.max(manifest_bytes);
+        result.max_sealed_metadata_bytes = result
+            .max_sealed_metadata_bytes
+            .max(manifest_bytes)
+            .max(discovery_bytes);
         result.max_group_inventory_files = result.max_group_inventory_files.max(files);
         result.max_group_charged_bytes = result.max_group_charged_bytes.max(
             bytes
                 .checked_add(manifest_bytes)
+                .and_then(|n| n.checked_add(discovery_bytes))
                 .ok_or_else(|| refusal("selected manifest charge overflow"))?,
         );
     }
@@ -198,6 +204,7 @@ fn measure_group(
     actor: &str,
     purpose: &str,
     result: &mut Measurements,
+    discovery_bytes: u64,
     mut native_graph: Option<&mut BTreeMap<Uuid, NativeFact>>,
 ) -> Result<(), EngineError> {
     let placeholder = AssetDigest::parse(format!("sha256:{}", "0".repeat(64)))?;
@@ -368,11 +375,15 @@ fn measure_group(
         .max((metadata_records.len() + payload_records.len() + unique_sources.len() + 1) as u64);
     result.max_group_forward_depth = result.max_group_forward_depth.max(maximum);
     let (manifest_bytes, files) = super::manifest_measure::measure(&measured_nodes)?;
-    result.max_sealed_metadata_bytes = result.max_sealed_metadata_bytes.max(manifest_bytes);
+    result.max_sealed_metadata_bytes = result
+        .max_sealed_metadata_bytes
+        .max(manifest_bytes)
+        .max(discovery_bytes);
     result.max_group_inventory_files = result.max_group_inventory_files.max(files);
     result.max_group_charged_bytes = result.max_group_charged_bytes.max(
         charged
             .checked_add(manifest_bytes)
+            .and_then(|n| n.checked_add(discovery_bytes))
             .ok_or_else(|| refusal("selected manifest charge overflow"))?,
     );
     Ok(())

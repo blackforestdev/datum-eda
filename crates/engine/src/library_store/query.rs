@@ -161,6 +161,7 @@ pub(super) fn get(
             AssetKind::Package => {
                 result["metadata"] = super::package_metadata::get(&tx, reference)?
             }
+            AssetKind::Part => result["metadata"] = super::part_metadata::get(&tx, reference)?,
             AssetKind::Padstack => {
                 result["metadata"] = super::padstack_metadata::get(&tx, reference)?
             }

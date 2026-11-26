@@ -47,6 +47,7 @@ pub(super) fn validate_raw_relationships(
     if previous.revision().kind != AssetKind::Part {
         return Ok(());
     }
+    super::super::purchasing::validate(Some(previous.payload().value()), raw)?;
     let fields = [
         "entity",
         "package",
@@ -133,6 +134,9 @@ pub(crate) fn validate_definition_plan(
         let id: Uuid = serde_json::from_value(raw["uuid"].clone())?;
         if !changed.insert(id) {
             return Err(refusal("definition plan repeats a changed identity"));
+        }
+        if change.kind == AssetKind::Part {
+            super::super::purchasing::validate(objects.get(&id).map(|(_, raw)| raw), &raw)?;
         }
         if let Some(base) = &change.base {
             if base.asset_id != id || current(conn, id)?.as_ref() != Some(base) {

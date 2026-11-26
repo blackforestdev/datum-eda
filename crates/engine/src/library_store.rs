@@ -19,6 +19,8 @@ mod migration;
 mod package_metadata;
 mod padstack_metadata;
 mod padstack_query;
+mod part_metadata;
+mod purchasing;
 mod query;
 pub(crate) mod reader;
 mod revision_metadata;

@@ -4,7 +4,7 @@ use crate::{
     error::EngineError,
     library_assets::{
         Actor, AssetDigest, AssetRevisionRef, PROFILE, encode_metadata,
-        manifest::{BlobEntry, LibraryReleaseManifest, ObjectEntry, ObjectKind},
+        manifest::{BlobEntry, LibraryDiscovery, LibraryReleaseManifest, ObjectEntry, ObjectKind},
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,4 +72,16 @@ pub(super) fn inventory(
         extensions: None,
     };
     Ok((encode_metadata(&manifest)?.len() as u64, files))
+}
+
+/// The selected reader also reads the target store's catalog pointer. All
+/// variable fields in this canonical record have fixed-width encodings.
+pub(super) fn discovery_size() -> Result<u64, EngineError> {
+    let discovery = LibraryDiscovery {
+        schema_version: 1,
+        collection_id: uuid::Uuid::nil(),
+        profile: PROFILE.into(),
+        manifest_ref: AssetDigest::blob(&[]),
+    };
+    Ok(encode_metadata(&discovery)?.len() as u64)
 }

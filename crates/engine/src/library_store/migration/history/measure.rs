@@ -113,6 +113,7 @@ pub(in crate::library_store::migration) fn observe(
     {
         return Err(incomplete("active lock source manifest missing"));
     }
+    let discovery_bytes = super::super::manifest_measure::discovery_size()?;
     let heads = archive.heads(&selection.catalog_roots)?;
     for root in archive.revisions.keys() {
         let mut roots = vec![root.clone()];
@@ -151,10 +152,13 @@ pub(in crate::library_store::migration) fn observe(
             .max(files)
             .max(selected.inventory_admission);
         result.max_group_forward_depth = result.max_group_forward_depth.max(selected.depth);
-        result.max_sealed_metadata_bytes = result.max_sealed_metadata_bytes.max(manifest);
+        result.max_sealed_metadata_bytes = result
+            .max_sealed_metadata_bytes
+            .max(manifest)
+            .max(discovery_bytes);
         result.max_group_charged_bytes = result
             .max_group_charged_bytes
-            .max(add(selected.charged, manifest)?);
+            .max(add(add(selected.charged, manifest)?, discovery_bytes)?);
     }
     Ok(())
 }

@@ -179,12 +179,22 @@ pub(crate) fn plan(
         }
         None
     };
-    let (object, auxiliary) = payload::definition(
+    let (mut object, auxiliary) = payload::definition(
         &definition,
         previous,
         |id, kind| sources.read(id, kind),
         |id| v2::identity_occupied(conn, id),
     )?;
+    if primary_kind == AssetKind::Part {
+        super::purchasing::record_form_input(
+            &mut object,
+            sources
+                .objects
+                .get(&definition.object_id)
+                .map(|(_, raw)| raw),
+            &definition.fields,
+        );
+    }
     let mut pending = vec![(primary_kind, base.clone(), object)];
     for (name, object) in auxiliary {
         let id: Uuid = serde_json::from_value(object["uuid"].clone())?;

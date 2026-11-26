@@ -59,6 +59,14 @@ fn includes_retained_review_evidence_and_reuses_the_exact_job_witness() {
     };
     let selected =
         library_store::closure::resolve(&conn, std::slice::from_ref(&f.asset), observed).unwrap();
+    let one_byte_short = LibraryAssetLimits {
+        total_bytes: observed.total_bytes - 1,
+        ..observed
+    };
+    assert!(
+        library_store::closure::resolve(&conn, std::slice::from_ref(&f.asset), one_byte_short)
+            .is_err()
+    );
     assert_eq!(selected.blobs[&digest], evidence);
     assert_eq!(selected.reviews.len(), 1);
     let mut after_files = vec![];
