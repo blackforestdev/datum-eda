@@ -48,9 +48,7 @@ impl LandCheck<'_> {
         }
         let min = match (na.or(nb), nb.or(na)) {
             (Some(x), Some(y)) => self.policies.required(x, y, layer)?,
-            // Neither physical marker belongs to a net class. Use the same board
-            // default that the ordinary checker applies without either class.
-            _ => super::DEFAULT_COPPER_CLEARANCE_NM,
+            _ => self.policies.netless(layer)?,
         };
         Ok([a, b]
             .iter()

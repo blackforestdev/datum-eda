@@ -38,10 +38,12 @@ type NetMinimum = Result<Option<i64>, String>;
 pub(super) struct ClearancePolicies<'a> {
     board: &'a Board,
     native: Option<BTreeMap<(Uuid, LayerId), NetMinimum>>,
+    netless: BTreeMap<LayerId, NetMinimum>,
 }
 
 impl<'a> ClearancePolicies<'a> {
     pub(super) fn capture(board: &'a Board, model: Option<&DesignModel>) -> Self {
+        let mut netless = BTreeMap::new();
         let native = model.map(|model| {
             // Decode once per check; select once per actual Net/layer rather
             // than decoding the entire Rule source for every geometric pair.
@@ -60,43 +62,48 @@ impl<'a> ClearancePolicies<'a> {
                 )
                 .collect::<BTreeSet<_>>();
             let mut policies = BTreeMap::new();
-            for net in board.nets.values() {
-                for layer in &layers {
-                    let minimum =
-                        rules
-                            .as_ref()
-                            .map_err(|error| error.to_string())
-                            .and_then(|rules| {
-                                (|| -> Result<Option<i64>, EngineError> {
-                                    if let Some(rule) =
-                                        rules.select("clearance_copper", net, *layer)?
-                                    {
-                                        let minimum =
-                                            rule["params"]["min_nm"].as_i64().ok_or_else(|| {
-                                                EngineError::Validation(
-                                                    "Native clearance minimum is not an integer"
-                                                        .into(),
-                                                )
-                                            })?;
-                                        return Ok(Some(minimum));
-                                    }
-                                    // Preserve the existing checker interpretation of a
-                                    // class when no applicable native Rule overrides it.
-                                    Ok(board
-                                        .net_classes
-                                        .get(&net.class)
-                                        .map(|class| class.clearance))
-                                })()
-                                .map_err(|error| error.to_string())
-                            });
-                    policies.insert((net.uuid, *layer), minimum);
+            let minimum = |net: Option<&crate::board::Net>, layer| -> NetMinimum {
+                rules
+                    .as_ref()
+                    .map_err(ToString::to_string)?
+                    .select_on_layer("clearance_copper", net, layer)
+                    .map_err(|e| e.to_string())?
+                    .map(|rule| {
+                        rule["params"]["min_nm"]
+                            .as_i64()
+                            .ok_or_else(|| "Native clearance minimum is not an integer".to_owned())
+                    })
+                    .transpose()
+            };
+            for layer in &layers {
+                netless.insert(*layer, minimum(None, *layer));
+                for net in board.nets.values() {
+                    let class = board.net_classes.get(&net.class);
+                    let value = minimum(Some(net), *layer)
+                        .map(|rule| rule.or_else(|| class.map(|c| c.clearance)));
+                    policies.insert((net.uuid, *layer), value);
                 }
             }
             policies
         });
-        Self { board, native }
+        Self {
+            board,
+            native,
+            netless,
+        }
     }
 
+    pub(super) fn netless(&self, layer: LayerId) -> Result<i64, ComparisonError> {
+        if self.native.is_none() {
+            return Ok(super::DEFAULT_COPPER_CLEARANCE_NM);
+        }
+        self.netless
+            .get(&layer)
+            .ok_or_else(|| ComparisonError::Policy("Uncaptured copper layer".into()))?
+            .as_ref()
+            .map(|n| n.unwrap_or(super::DEFAULT_COPPER_CLEARANCE_NM))
+            .map_err(|e| ComparisonError::Policy(e.clone()))
+    }
     pub(super) fn required(
         &self,
         a: Uuid,

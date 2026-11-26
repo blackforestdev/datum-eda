@@ -152,9 +152,17 @@ impl PolicyRules {
         net: &Net,
         layer: i32,
     ) -> Result<Option<&serde_json::Value>, EngineError> {
+        self.select_on_layer(kind, Some(net), layer)
+    }
+    pub(crate) fn select_on_layer(
+        &self,
+        kind: &str,
+        net: Option<&Net>,
+        layer: i32,
+    ) -> Result<Option<&serde_json::Value>, EngineError> {
         let context = ScopeEvalContext {
-            net: Some(net.uuid),
-            net_class: Some(net.class),
+            net: net.map(|n| n.uuid),
+            net_class: net.map(|n| n.class),
             layer: Some(layer),
         };
         let mut applicable = Vec::new();
