@@ -56,6 +56,8 @@ only the tier remains for the owner, §12.26).
 **Revision 24:** 2026-11-25 (rule 7 gains its complement — a claim about an artifact's
 size, shape or backlog is a measurement, not an estimate; three instances, one boundary,
 §12.27).
+**Revision 25:** 2026-11-25 (a figure carries its unit, its predicate and its cohort —
+three divergences, three different axes, none of them an error, §12.28).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -3495,6 +3497,21 @@ themselves:
   function's callers, the callers' callers, and the loader's callers — and nobody knew in
   advance how far out the answer lived. A claim is ready when one more frame outward
   changes nothing, not when the reader feels satisfied.
+- **A figure carries its UNIT, its PREDICATE and its COHORT, because two correct counts
+  diverge along three different axes and every divergence reads as a contradiction to a
+  later reader.** Three instances in this effort, one per axis:
+
+  | instance | the two figures | what varied |
+  |---|---|---|
+  | panelization | **31** files in the class / **20** carrying `Edge.Cuts` | **COHORT** — same unit, different population. R33 removes the class, so 31 is the governing figure (§3.11) |
+  | card-edge chamfer | **70** matching `Chamfer <n> degree` / **72** mentioning chamfer in the two libraries | **PREDICATE** — same unit and cohort, and the 2-file difference was itself a finding, the setback datum (§4.13) |
+  | the column schema | **~47** column assignments / **44** table rows | **UNIT** — several rows group columns sharing one basis (§4.3) |
+
+  **None of the six figures is wrong and no pair is in conflict.** In each case two
+  sessions carried different numbers for weeks with nothing stating which axis differed,
+  and in one the divergence was mistaken for an error before it turned out to be a
+  measurement. **The fix is one clause attached to the number, and it is cheaper than
+  every reconciliation it prevents.**
 - **A substring match's TOKEN BOUNDARY is part of the claim's scope.** `(zone` matched
   **1,352** files because it also matches `(zone_connect`, present in 1,138 — a pad's
   thermal-relief policy, not a rule area. The word-boundary count is **473 declarations
@@ -5172,3 +5189,40 @@ table rows**, because several rows group columns that share a basis — `name, p
 things and neither is wrong.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.26.
+
+### 12.28 Revision 25 — a figure carries its unit, its predicate and its cohort
+
+**The last of the measurement rules, and it generalises three divergences that were all
+read as potential contradictions.**
+
+Two sessions carried different numbers for the same subject on three occasions, and in
+**none** of them was either figure wrong:
+
+| instance | figures | axis that varied |
+|---|---|---|
+| panelization | 31 / 20 | **cohort** — the class versus its `Edge.Cuts`-bearing subset |
+| card-edge chamfer | 70 / 72 | **predicate** — a dimensioned spec versus any mention |
+| the column schema | ~47 / 44 | **unit** — column assignments versus table rows |
+
+**A proposal to record this collapsed all three into "state the unit."** That is right for
+the third and wrong for the other two: panelization's figures share a unit and differ by
+**population**, and the chamfer figures share unit *and* population and differ by
+**predicate**. So the rule takes all three axes — **a figure carries its unit, its
+predicate and its cohort** — because a reader reconciling two numbers needs to know which
+of the three moved, and *"state the unit"* would have left two of these three unexplained.
+
+**The chamfer instance is the one that proves the rule pays rather than merely tidies.**
+Its 2-file divergence was initially treated as an error on one side, then investigated,
+and turned out to be the **edge setback datum** — a third edge-finish quantity that an
+angle-and-depth field cannot hold (§4.13). **A divergence explained by its axis is cheap;
+a divergence argued about is expensive; and a divergence investigated is occasionally a
+finding.**
+
+**That closes the measurement-rule set at eleven.** Taken together they divide into claims
+about scope (grep path, harness limit, token boundary, unit/predicate/cohort), claims
+about a measurement's relationship to its claim (subject match, authority, presence versus
+content, similarity versus equivalence), claims about state (content, size/shape/backlog),
+and two about the basis of a claim rather than its verification (the corpus cannot tell you
+its model is right or wrong; enumerate outward until the conclusion stops changing).
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.27.
