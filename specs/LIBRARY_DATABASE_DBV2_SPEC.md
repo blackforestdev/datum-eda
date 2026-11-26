@@ -36,6 +36,9 @@ structured pad-chamfer field nobody had; one mis-aimed correction withdrawn, §1
 **Revision 17:** 2026-11-25 (pad chamfer REFUSES rather than silently importing — a
 correct refusal had been recorded as silent loss; the census is the enumeration
 instrument, and it names three more unspecified pad properties, §12.20).
+**Revision 18:** 2026-11-25 (`descr` and `tags` lost on 100% of accepted assets — tags
+overwritten with a provenance marker, description homeless; the search vocabulary R1
+depends on; the tolerate-and-ignore allowlist is the adopt-axis instrument, §12.21).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -1052,6 +1055,67 @@ Measured at the cited sites, the converter sets these to nothing on footprints i
 | `models_3d` | left empty | **10,361 of 10,514** candidates declare a source 3D model (§3.8) |
 | `mounting_type` | reads only the **first** `attr` token | **496** candidates carry several (§3.8) |
 
+#### The largest instance: `descr` and `tags`, on 100% of accepted assets
+
+**Measured 2026-11-25 over all 15,416 corpus files:**
+
+| | |
+|---|---:|
+| files carrying `(descr …)` | **15,415 — 99.99%** |
+| files carrying `(tags …)` | **15,279 — 99.1%** |
+| descriptions containing a URL (predicate `https?://`) | **11,073 — 72%** |
+| distinct tag tokens | **6,674** |
+
+Tag vocabulary, top tokens: `connector` 3,332, `THT` 2,489, `row` 2,293, `pin` 1,986,
+`pitch` 1,559, `horizontal` 1,501, `header` 1,439, `SMD` 1,371. A real pair:
+`(descr "PCIexpress Bus Edge Connector x1 http://…pdf#page=70")` with `(tags "PCIe")`.
+
+**The two fields fail in different ways and the difference matters:**
+
+- **`tags` is OVERWRITTEN, which is worse than dropped.** `Footprint.tags` and
+  `Package.tags` exist in the native model as `HashSet<String>`
+  (`pool/footprint.rs:112`, `pool/package.rs:55`), the source populates the concept on
+  15,279 assets, and `convert.rs:70` assigns
+  `HashSet::from(["source-format:kicad".into()])` — a hardcoded provenance marker —
+  to both (`:88`, `:114`). **A dropped field reads as empty and invites investigation;
+  an occupied field reads as working.** Anyone checking whether tags survive import sees
+  a populated set and concludes they do.
+- **`descr` is dropped AND homeless.** `convert.rs` reads `descr` **zero** times. It is
+  read in exactly one place — `kicad_footprint_library.rs:84`, inside `catalog()`, which
+  builds a `FootprintSummary { name, description }` for a *preview*. So Datum
+  demonstrably can reach the field and does not store it. **And the native model has no
+  `description` field on `Footprint` or `Package` at all**, so there is nowhere to put it
+  even if the converter read it.
+
+**Why this is the largest instance in this specification.** Scale: 100% of accepted
+assets, against 20 assets across the four unsupported pad properties (§4.12e). And it
+attacks **DBV2-R1** directly — *"a designer completes an ordinary board without leaving
+Datum for assets."* A designer finds a part by typing *"connector THT 2 row 2.54 pitch
+header"*, and **that is this vocabulary.**
+
+**It also contradicts §4.3's own taxonomy.** `T` means free-text searched, and
+`footprint_meta`'s only `T` column is `name`. There is **no description column and no
+tags column** on `footprint_meta` or `package_meta` anywhere in this document — they
+appear only on `part_meta`. **So DBV2 as written specifies a footprint library searchable
+by filename and not by what a part is**, while v1 holds zero Part records, meaning there
+is no `part_meta` to carry the search either.
+
+**REQUIRED, and §4.3 is amended accordingly:**
+
+1. `description` (**T**) and `tags` (**F, T**) on `footprint_meta` and `package_meta`.
+2. The import carries source `descr` and `tags` **instead of overwriting them**. The
+   `source-format:kicad` marker moves to **provenance**, where a provenance marker
+   belongs.
+3. The native `Footprint`/`Package` model gains a `description` field; `tags` already
+   exists and only needs to stop being overwritten.
+4. **The 11,073 datasheet URLs in those descriptions are a CANDIDATE for a Part's
+   `datasheet`, never an automatic promotion.** R17's authored-or-corroborated rule
+   applies: a URL inside a footprint description is not an authored Part datasheet
+   (§4.6).
+
+**And §6.1 drops KiCad source before ship**, so none of this is recoverable after the
+fact.
+
 **The requirement.** A DBV2 import populates every §4.3 column from source where
 the source declares it, or records an explicit finding that it does not. **A
 15,000-footprint catalog whose records carry no body dimensions and no 3D models has
@@ -1254,6 +1318,8 @@ typed column. Everything else stays in the blob."*
 | rights_class | TEXT | F |
 | origin_status, origin_basis | TEXT | F (§6.1) |
 | courtyard_state | TEXT CHECK in (waived, inherited, derived_verified, unresolved) | F (§3.4) — **required: §9.4 condition 31 grades per state and a designer must distinguish `waived` from `unresolved` at every surface** |
+| description | TEXT | **T** (§3.9) — carried from source `descr`, present on 15,415 of 15,416 corpus files. **Without this the library is searchable by filename only** |
+| tags | TEXT[] or a joined child relation | **F, T** (§3.9) — carried from source `tags`, 15,279 files, 6,674 distinct tokens. **Must not be overwritten with a provenance marker** |
 | provenance_source_hash | TEXT | F, exact lookup only |
 
 **`symbol_meta`** — name (T,S); unit_ref (F); standard_conformance (F); pin_count
@@ -1277,7 +1343,8 @@ a reference, so it is a column; the inherited field set is resolved, not stored
 duplicated.
 
 **`package_meta`** — family, code (F,S); body dims (F,S); terminal_count (F,S);
-pitch_nm (F,S); mounting_technology (F); has_3d_model (F).
+pitch_nm (F,S); mounting_technology (F); has_3d_model (F); **description (T) and tags
+(F,T)** on the same grounds as `footprint_meta` (§3.9).
 
 **`padstack_meta`** — shape_kind (F); plated (F); layer_span (F);
 drill_diameter_nm (F); principal dimensions (F). These exist for dedup (§5.3) as
@@ -1890,6 +1957,39 @@ census without reading any code** — the `pad #: unsupported X` lines *are* tha
 | `remove_unused_layers` | 3 |
 | `shape trapezoid` | 1 |
 | `thermal_bridge_width` | 1 |
+
+**The footprint axis has the SAME instrument, and its second list is the one that
+matters.** `drawings.rs:30-58` walks the footprint's root children against **two**
+allowlists: the tags it handles (`fp_line` … `property`), then the tags it **tolerates
+and `continue`s past**, refusing anything else with the same interpolated
+`format!("unsupported source feature {tag}")`. So the footprint axis enumerates its
+refusals from the census identically — `net_tie_pad_groups` 25, `clearance` 15,
+`group` 12.
+
+**But the SECOND list is an adopt-axis enumeration, not a reject-axis one: it is the set
+of source features Datum ADMITS AND IGNORES.** Walking it token by token against the
+converter:
+
+| tolerated token | consumed elsewhere? |
+|---|---|
+| `zone_connect`, `attr`, `model`, `solder_mask_margin`, `solder_paste_*` | **yes** — read in `convert.rs`, `pads.rs`, `mounting_holes.rs` |
+| **`descr`** | **no** — `convert.rs` reads it zero times (§3.9) |
+| **`tags`** | **no** — read nowhere; the native field is overwritten (§3.9) |
+| `embedded_fonts` | no, and defensibly so |
+
+**That list is where §11's rule-8 inverse becomes actionable**: a tolerate-and-ignore
+allowlist is a machine-readable statement of *what the source models that this
+implementation has chosen not to adopt.* It found the largest data loss in this
+specification (§3.9), and it had been sitting in the same function as the refusal guard
+that two sessions read repeatedly while tracing what the converter **rejects**.
+
+**NOT YET SWEPT — recorded so §3 is not mistaken for complete.** The same two-allowlist
+instrument exists on other axes and **the symbol and unit converters have not been
+examined this way.** §3's contents were assembled by asking what to reject and what the
+corpus refuses; the adopt-axis question has now been asked of the pad axis (four
+properties, 20 assets) and the footprint axis (two fields, 100% of assets) and has
+returned a finding both times. **Until the symbol and unit axes are swept, §3 is
+incomplete by a known method rather than complete.**
 
 **This is an instrument, not a defect, and it is the inverse of §11's rule 3: here a
 matcher cannot under-report, because the data names itself.** A future session enumerates
@@ -2962,6 +3062,27 @@ shape requirement with no acceptance condition is prose.
     - **No panel scope is specified or implemented by this condition.** Whether Datum
       builds one is a roadmap question; this condition grades only that the library
       refuses to hold it.
+
+36. **A designer finds a part by what it IS, not by its filename** (§3.9, R1). The
+    search vocabulary is carried, not overwritten.
+
+    - **`description` and `tags` are populated from source on every asset that declares
+      them** — 15,415 and 15,279 of 15,416 respectively. Counted over the whole corpus,
+      not sampled.
+    - **Negative control, and it is the one that matters:** `tags` must not contain
+      `source-format:kicad` as its only member. That is what `convert.rs:70` writes
+      today, and because the field is **occupied** rather than empty, a check that merely
+      asserts "tags are present" **passes on the defect**. The test asserts source tokens
+      are present — e.g. a `PCIe` card-edge footprint carries `PCIe`.
+    - **A free-text search for `"connector THT 2 row 2.54 pitch header"` returns the
+      matching footprints.** Those are real corpus tokens at 3,332 / 2,489 / 2,293 /
+      1,559 / 1,439 occurrences. A library that can only match on `name` fails this.
+    - **Provenance keeps its marker.** `source-format:kicad` is present in the asset's
+      provenance record, so moving it out of `tags` loses nothing.
+    - **No datasheet is auto-promoted.** The 11,073 descriptions containing a URL yield
+      **zero** automatically populated Part `datasheet` fields; each is a candidate under
+      R17's authored-or-corroborated rule (§4.6). Negative control: an import that fills
+      `datasheet` from a footprint description **fails**.
 
 **Not accepted as evidence:** the design record §3I prototype figures as originally
 stated. §5.2 supersedes them with a decomposed re-measurement, and §5.2's own
@@ -4270,3 +4391,64 @@ inheriting a bad model; it is equally a guard against overlooking a good one, an
 of those two failure modes had been getting attention.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.19.
+
+### 12.21 Revision 18 — the search vocabulary, lost on 100% of assets
+
+**The largest data-loss finding in this specification, and it was found by asking the
+question §12.20 said nobody had asked of the footprint axis.**
+
+**Measured over all 15,416 corpus files:** `(descr …)` on **15,415 — 99.99%**;
+`(tags …)` on **15,279 — 99.1%**; **11,073** descriptions containing a URL; **6,674**
+distinct tag tokens, led by `connector` 3,332, `THT` 2,489, `row` 2,293, `pin` 1,986,
+`pitch` 1,559, `horizontal` 1,501, `header` 1,439, `SMD` 1,371.
+
+**Two fields, two different failures.**
+
+`tags` is **overwritten, which is worse than dropped.** The native model has
+`Footprint.tags` and `Package.tags` as `HashSet<String>` (`footprint.rs:112`,
+`package.rs:55`); `convert.rs:70` assigns `HashSet::from(["source-format:kicad"])` to
+both at `:88` and `:114`. **A dropped field reads as empty and invites investigation; an
+occupied field reads as working** — a check asserting "tags survive import" passes on the
+defect, which is why acceptance condition 36's negative control asserts *source tokens*
+rather than presence.
+
+`descr` is **dropped and homeless.** `convert.rs` reads it zero times. It is read in
+exactly one place, `kicad_footprint_library.rs:84` inside `catalog()`, which builds a
+preview summary — **so Datum demonstrably reaches the field and does not store it** — and
+the native `Footprint`/`Package` model has **no `description` field at all**.
+
+**Why it is the largest instance.** 100% of accepted assets against 20 for the four
+unsupported pad properties. It attacks **DBV2-R1** directly: a designer finds a part by
+typing *"connector THT 2 row 2.54 pitch header"*, and that **is** this vocabulary. And it
+contradicts §4.3's own taxonomy — `T` means free-text searched, `footprint_meta`'s only
+`T` column was `name`, and neither `description` nor `tags` existed on `footprint_meta`
+or `package_meta` anywhere in this document. **DBV2 as written specified a footprint
+library searchable by filename and not by what a part is**, with no `part_meta` to carry
+the search instead, since v1 holds zero Part records.
+
+**Amended:** `description` (T) and `tags` (F,T) on both `footprint_meta` and
+`package_meta`; the import carries source `descr`/`tags` rather than overwriting; the
+`source-format:kicad` marker moves to provenance; the native model gains `description`;
+and the 11,073 datasheet URLs are **candidates** for a Part `datasheet` under R17, never
+automatic promotions. New acceptance condition 36 with three negative controls.
+
+**THE METHOD POINT, which is uncomfortable and is the reason this revision exists.** The
+instrument was in `drawings.rs:30-58` — **the same function as the refusal guard** both
+sessions read repeatedly during the layer-identity work. That function walks two
+allowlists: what it handles, and what it **tolerates and ignores**. Both sessions traced
+the first and the refusal path, and neither looked at the second, because both were
+tracing what the converter **rejects**.
+
+**A tolerate-and-ignore allowlist is a machine-readable statement of what the source
+models that this implementation has chosen not to adopt.** That is §11 rule 8's inverse
+made operational, and §4.12 now records it as an instrument with the token-by-token
+audit: `zone_connect`, `attr`, `model` and the solder-margin family are consumed
+elsewhere; `descr` and `tags` are not.
+
+**§3 is now incomplete by a known method rather than complete.** The adopt-axis question
+has been asked of the pad axis (four properties, 20 assets) and the footprint axis (two
+fields, 100% of assets) and returned a finding both times. **The symbol and unit
+converters have not been swept this way**, and §4.12 records that explicitly so the
+absence is not read as coverage.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.20.
