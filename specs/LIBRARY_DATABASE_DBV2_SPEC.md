@@ -29,6 +29,8 @@ rebuild rule corrected at source, §12.15).
 and §10; six unhomed requirements found by cross-check and given homes, §12.16).
 **Revision 14:** 2026-11-25 (the shortfall table withdrawn — it computed a campaign
 status from an anchor this document twice disowns; the measurement is kept, §12.17).
+**Revision 15:** 2026-11-25 (DBV2-R33 — panelization is not a library asset class; §4.13
+narrowed and H-14 reserved; rule 8 — a corpus cannot tell you its model is wrong, §12.18).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -164,6 +166,7 @@ as satisfied by prose that mentions it.
 | R29 | Inherited layer identity is remapped | Layers carry Datum's own function vocabulary **and no geometry is silently withheld** | §3.6, §4.10 | Zero KiCad layer literals in native assets (vocabulary) **and §9.4 cond. 33 — withholding is observable on every output path** | **DEFINED**, vocabulary source OPEN (§8 H-3) |
 | R30 | Adhesive layers removed, assets flagged | Adhesive stops being a drawing layer | §3.5, §4.11 | Vocabulary removed; affected assets flagged for rework | **DEFINED** |
 | R31 | Adhesive is a typed process feature | Adhesive is process data, not graphics | §3.5 | Modelled as `process_definition`, absent from layer graphics | **DEFINED** |
+| R33 | **Panelization is not a library asset class** | A panel is a separate design scope holding references to boards; mouse bites are panel-level drill+rout; v-score is annotation plus a clearance rule | §3.11 | §9.5 cond. 35 — the 31 `Panelization.pretty` files refuse with a reason naming the absent panel scope, and no native asset carries panel geometry | **DEFINED** (owner-directed, relayed — see §3.11) |
 | R32 | The adhesive deposit record carries geometry only | Material and cure are a process-basis selection, never per footprint | §3.5 | Record is exactly `{ uuid, face, center, diameter_nm }` | **DEFINED** |
 
 **Count:** 21 DEFINED, 5 DEFERRED with the reason stated, 6 carrying an OPEN hole
@@ -1107,6 +1110,55 @@ lines, arcs and polygons on them import today and only *text* refuses. The
 is already segregated by layer name, so its audit list is enumerable without a
 judgement call.
 
+### 3.11 Panelization is NOT a library asset class — DBV2-R33
+
+**Owner-directed.** Recorded here from the design-record session's relay, with the
+owner's words quoted; the vendor research supporting it is that session's and its stated
+limits are reproduced below.
+
+The owner rejected two things in sequence. First, that a footprint may alter a board
+outline at all: *"a footprint should never modify a board outline. edge violations sould
+be set by DRC and trigger warnings with a violation is found. sometimes designs require
+that compoents footprint must violate the edge DRC. this can be common for board-to-board
+or board-to-wire connection headers."* Then, on seeing the panelization cohort: *"I dont
+know why panilization edge modification would be done as a footprint. this might be one
+of those Kicad-centric mechnisms that I want to becareul not to inherit for datum... I
+would argue that this is one of those lazy Kicad elements."*
+
+**DBV2-R33 — the requirement:**
+
+1. **A panel is a separate design scope holding REFERENCES to board designs.** It is not
+   a board and not a library asset.
+2. **Mouse bites are panel-level drill and rout features**, not footprint geometry.
+3. **V-score is annotation plus a clearance constraint**, not geometry.
+4. **DBV2 defines no panelization asset class.** The **31** files in
+   `Panelization.pretty` — 9 `BreakLine_*` and 22 `MouseBite-{Part,Slot}_*`, measured
+   2026-11-25 — are **refused with a recorded reason naming the absent panel scope**
+   (§4.11's finding mechanism), not imported as footprints and not silently dropped.
+5. **Whether Datum builds a panel scope is a ROADMAP question, not a DBV2 one.** R33
+   constrains only what the library holds.
+
+**Item 5 is a scope boundary, not a formality.** This section must not grow into a
+panel-editor specification inside a database specification — that is §10's contamination
+in a new costume, and the §12.16 lesson applies directly.
+
+**Corroboration from the output standard, verified against text this project holds**
+(`docs/standards/GERBER_X2_LAYER_FUNCTIONS.md`, §3.6): mouse bites appear as
+`NonPlated,i,j,(NPTH|Blind|Buried),Rout` — drill and rout data — and v-score has its own
+`Vcut` / `Vcutmap` function, *"a drawing with v-cut or scoring information."* **Neither
+is a component-level construct in the format Datum emits.** Two independent lines, since
+the vendor research and the output vocabulary were examined separately.
+
+**Evidence limits, reproduced rather than smoothed over.** The Altium half rests on that
+vendor's own object-model and panelization documentation (an embedded board array is *"a
+primitive design object"* on its own PCB document, referencing a source PCB). The Allegro
+half is confirmed as to the Panel Editor's existence and its drawing-detail output but
+**not** as to interaction steps, because Cadence's Manufacturing Option documentation was
+not read. And *"no source describes panelization via a library component in either tool"*
+is **absence of evidence, not proof** — though it is absent across every source consulted.
+**This specification makes the schema claim (no panelization asset class) and not the
+stronger claim (no professional tool models it that way).**
+
 ---
 
 ## 4. Stage two — data shape
@@ -1792,12 +1844,36 @@ relief. Mapping it to `UserDrawings` would be the KiCad failure mode repeated in
 Datum: a drawn line where a routing instruction belongs. **Today, placing such a
 footprint silently omits a required cut-out.**
 
-```
-Footprint.board_features: Vec<BoardProfileContribution>
-BoardProfileContribution { uuid, kind: ProfileFeatureKind,
-                           curve: FootprintCurve, width_nm: i64 }
-ProfileFeatureKind : Cutout | Castellation | Edge   (+ Milling if the corpus warrants)
-```
+#### NARROWED by DBV2-R33 and by §6C of the design record — most of this is withdrawn
+
+**The owner's first ruling forecloses the general form:** *"a footprint should never
+modify a board outline. edge violations sould be set by DRC and trigger warnings"*
+(§3.11). So a footprint does **not** contribute geometry to the board profile as a
+general capability, and the four-variant kind enumeration below is withdrawn:
+
+| former variant | disposition |
+|---|---|
+| **Panelization** (mouse bites, break lines) | **REMOVED — DBV2-R33.** Panel-level drill and rout in a separate design scope; 31 files refuse with a recorded reason (§3.11). This carried most of the general capability's justification, and it has left |
+| **Castellation** | **REMOVED — belongs on `Padstack`.** The standard models it as a castellated drill plus a castellated pad, not a profile feature (§4.12b's bore work is its home) |
+| **Milling** | **REMOVED.** It is a process label (`Rout`), not a feature kind, and it has no derivation: every one of the 1,552 `Edge.Cuts` nodes measured carries a draughting stroke of 0.05–0.381 mm and **no tool diameter**. Any process axis takes the standard's own `Rout \| Depthrout \| Vcut` |
+| **Edge / card edge** | **RESERVED, NOT RESOLVED.** The owner has explicitly held this for a separate conversation: *"then we can have a talk about fringe cases like card-edge finger type connections"* |
+
+**What remains open, measured 2026-11-25 so the next reader has the cohort:**
+
+- **Card edge — 92 `Edge.Cuts`-bearing files, 1,155 nodes, 74% of all 1,552 corpus
+  `Edge.Cuts` nodes.** Entirely two libraries: `Connector_PCBEdge.pretty` (47 files, 666
+  nodes) and `Connector_Samtec_HSEC8.pretty` (45 files, 489 nodes). **72 files across
+  those two libraries carry a chamfer specification as free text**, e.g. *"Chamfer 30
+  degree 1 mm"* and *"Optional PCB chamfer setback:"* — which is §3.10's
+  constraint-as-glyph defect on the one cohort where the geometry is a board-edge
+  requirement. *Correction to the relayed figure: the token `EdgeBevel` does not occur
+  anywhere in the corpus (0 files); the specification is carried under "Chamfer".*
+- **Cut-outs — roughly 100 assets, 288 nodes.** Undecided.
+
+**No replacement mechanism is specified here**, because the owner's DRC framing points
+at a different one — an edge violation is a *warning a designer may knowingly accept*,
+not geometry a footprint imposes — and that is a rules-domain decision this document does
+not own.
 
 The placement resolver merges these into the board outline. **This is the only item
 in this specification that crosses from the library authority into the board
@@ -2191,11 +2267,16 @@ it.
   an **end-to-end centreline** (§4.12b). The existing parity constraint at
   `slots.rs:18` exists only because of the axes form. *Decider: spec author, needs
   review.*
-- **H-14 — `BoardProfileContribution` requires a numbered decision.** §4.13 is the
-  only item here that crosses from the library authority into the board authority, so
-  CLAUDE.md's new-mechanism rule applies. Also open: whether `ProfileFeatureKind`
-  needs `Milling` beyond `Cutout | Castellation | Edge`. *Decider: owner (numbered
-  decision).*
+- **H-14 — NARROWED to card edges and cut-outs; the general capability is withdrawn.**
+  DBV2-R33 removed panelization, which carried most of the justification; castellation
+  moved to `Padstack`; `Milling` is withdrawn as a process label with no derivation
+  (§4.13). **What remains is two cohorts and neither is resolved here:** card edge (92
+  files, 1,155 nodes, 74% of corpus `Edge.Cuts` geometry, 72 carrying a chamfer spec as
+  free text) which the owner has **explicitly reserved for a separate conversation**, and
+  roughly 100 cut-out assets (288 nodes) which are undecided. **Do not resolve this hole
+  before that conversation.** The owner's framing points away from footprint-contributed
+  geometry and toward DRC: an edge violation is a warning a designer may knowingly
+  accept, which is a rules-domain mechanism, not a library one. *Decider: owner.*
   **Contrast, stated so the gate is not over-applied:** DBV2-R31 and R32 (adhesive as
   a typed process feature) are **NOT** new mechanisms and need **no** numbered
   decision — `Footprint` already carries four typed process features and
@@ -2737,6 +2818,21 @@ shape requirement with no acceptance condition is prose.
       vocabulary, and zero source adhesive nodes are lost without either a native
       representation or a recorded finding naming them.
 
+35. **Panelization refuses with a reason, and no native asset carries panel geometry**
+    (§3.11, R33). The **31** `Panelization.pretty` files — 9 `BreakLine_*`, 22
+    `MouseBite-*` — import as **refusals carrying a recorded reason that names the absent
+    panel scope**, not as footprints and not as silent drops (§4.11).
+
+    - **Negative control, and it is the point:** an implementation that admits them as
+      footprints with board-profile geometry **fails**, because that is the modelling
+      error R33 exists to refuse — the corpus exhibits it and the corpus is not authority
+      (§11, rule 8).
+    - **Zero native assets carry mouse-bite or v-score geometry.** Grep the store for
+      panel features and find nothing.
+    - **No panel scope is specified or implemented by this condition.** Whether Datum
+      builds one is a roadmap question; this condition grades only that the library
+      refuses to hold it.
+
 **Not accepted as evidence:** the design record §3I prototype figures as originally
 stated. §5.2 supersedes them with a decomposed re-measurement, and §5.2's own
 figures are a hypothesis for condition 9 to test on the candidate, not its result.
@@ -2807,7 +2903,7 @@ reading code. Sources:
 - Corpus figures: token and refusal censuses over the source library, read-only.
 - Converter defect figures (§3.7): census counts, not samples.
 
-**Seven standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
+**Eight standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
 caught, which is why each is stated as a **fact about a claim's scope** rather than as
 advice. The design record's corrections log §6 is the full record; these are the rules
 themselves:
@@ -2850,6 +2946,25 @@ themselves:
   0/0, which read as a clean result rather than a broken instrument. A balanced-paren
   node walk returned 56/25/1 (§3.5). **A zero is a measurement only once the instrument
   has returned non-zero on a known positive.**
+- **A CORPUS CAN ONLY TELL YOU WHAT ITS PRODUCER MODELLED. IT CANNOT TELL YOU THE
+  MODEL IS WRONG.** Measuring 15,416 KiCad footprints with perfect rigour reproduces
+  **KiCad's architecture**, because the corpus *is* KiCad's output. **So a measurement
+  over a single tool's output cannot establish architecture.** Before adopting a shape
+  the corpus exhibits, check it against at least one independent professional
+  implementation and against the output standard.
+
+  Two instances, and both corrections came from the owner's domain experience rather than
+  from measurement: **layer identity** (§3.6 — the inherited vocabulary was measured
+  accurately and was still the wrong vocabulary to carry) and **panelization** (§3.11 —
+  the cohort was measured correctly, named correctly, and then proposed for promotion to
+  a first-class asset class, which is KiCad's modelling error promoted to a requirement).
+  In both the measurement was right and the inference carried the defect.
+
+  **This is a real limit on cross-checking, and it is why both corrections came from
+  outside it.** Two sessions re-running each other's claims against the code and the
+  corpus cannot find an error **both inherited from a shared source** — and the corpus
+  was the shared source. Every other rule here is about verifying a claim; this one is
+  about the claim's whole basis.
 - **A claim about repository or workspace state carries its command and its output, or
   it is labelled unverified — and this holds in a MESSAGE exactly as in a document.**
   The worked example is this session's: a `git status --porcelain specs/` returned one
@@ -3833,3 +3948,66 @@ was retired by committing the artifact, not by either session becoming more care
 which is the honest account.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.16.
+
+### 12.18 Revision 15 — panelization leaves the library, and the corpus stops being authority
+
+**DBV2-R33, owner-directed.** A panel is a separate design scope holding references to
+board designs; mouse bites are panel-level drill and rout; v-score is annotation plus a
+clearance rule; **DBV2 defines no panelization asset class**, and the 31
+`Panelization.pretty` files refuse with a recorded reason naming the absent panel scope.
+Whether Datum builds that scope is a roadmap question — §3.11 states that boundary
+explicitly so this section cannot grow into a panel-editor specification inside a
+database specification, which would be §12.16's contamination in a new costume.
+
+**What it costs §4.13.** Panelization carried most of the justification for a general
+footprint-contributes-to-board-profile capability, and the owner's first ruling forecloses
+the general form outright: *"a footprint should never modify a board outline."* So the
+four-variant kind enumeration is withdrawn — panelization by R33, castellation to
+`Padstack` because the standard models it as a castellated drill plus pad, `Milling`
+because it is a process label with no derivation (all 1,552 corpus `Edge.Cuts` nodes carry
+a 0.05–0.381 mm draughting stroke and **no tool diameter**). **H-14 narrows to card edges
+and cut-outs and must not be resolved**, because the owner has reserved card edges for a
+separate conversation.
+
+**Two corrections to the figures as relayed, both measured here.** The token `EdgeBevel`
+**does not occur anywhere in the corpus** (0 files); the card-edge chamfer specification is
+carried as free text under *"Chamfer"* — 72 files across the two card-edge libraries, e.g.
+*"Chamfer 30 degree 1 mm"*. And the panelization cohort is **31** files, not 30 (9
+`BreakLine_*`, 22 `MouseBite-*`, all in `Panelization.pretty`). The card-edge cohort
+verified exactly as relayed once measured by **library** rather than by filename — 92
+files, 1,155 nodes, 74% of all corpus `Edge.Cuts` geometry, entirely
+`Connector_PCBEdge.pretty` (47/666) and `Connector_Samtec_HSEC8.pretty` (45/489). My first
+instrument was a filename regex and it returned 82/830/53%; the directory split is the
+right one.
+
+**Rule 8, and it is worth more than R33.** *A corpus can only tell you what its producer
+modelled; it cannot tell you the model is wrong.* Measuring 15,416 KiCad footprints with
+perfect rigour reproduces **KiCad's architecture**, because the corpus *is* KiCad's output.
+Two instances now, both corrected by the owner's domain experience rather than by
+measurement: layer identity (§3.6) and panelization (§3.11). In both the measurement was
+right and the **inference** carried the defect — the panelization cohort was measured
+correctly, named correctly, and then proposed for promotion to a first-class asset class,
+which is a tool's modelling error promoted to a requirement.
+
+**And it names the limit of everything else in §11.** Two sessions re-running each other's
+claims cannot find an error **both inherited from a shared source**, and the corpus was
+that source. That is why both corrections arrived from outside the cross-check rather than
+from inside it, and it is why the rule is stated as a constraint on a claim's **basis**
+rather than on its verification. Before adopting a shape the corpus exhibits: one
+independent professional implementation, and the output standard.
+
+**Evidence posture, stated rather than smoothed.** The vendor research is the
+design-record session's and its limits are reproduced in §3.11 — Cadence's own
+Manufacturing Option documentation was not read, and *"no source describes panelization via
+a library component"* is absence of evidence rather than proof. What this specification
+claims is the **schema** consequence, not the stronger claim about what professional tools
+do. The output-standard half **is** verified against text this project holds:
+`NonPlated,…,Rout` and `Vcut`/`Vcutmap` in the Gerber `.FileFunction` table (§3.6).
+
+**Attribution note.** R33 reaches this document as a **relay** from the design-record
+session, with the owner's words quoted. A relay is not authorization, and an earlier relay
+in this effort overstated its scope — so R33 is recorded as owner-directed-and-relayed and
+flagged for confirmation. Its content is **restrictive** (it forbids an asset class and
+refuses 31 files), which is the direction in which a misread relay cannot grant anything.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.17.
