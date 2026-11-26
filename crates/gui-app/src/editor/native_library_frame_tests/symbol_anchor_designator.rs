@@ -1,4 +1,4 @@
-//! Saved schematic pin designator through the ordinary Library and placement flows.
+//! Saved Unit pin numbers through the ordinary Library and placement flows.
 use super::*;
 use eda_engine::substrate::{ElectricalSelectionSnapshot, ProjectResolver};
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ fn read(path: &Path) -> Value {
 
 fn expected(mut raw: Value, set: bool) -> Value {
     if set {
-        raw["pin_anchors"][0]["number"] = json!(DESIGNATOR);
+        raw["pins"][PIN]["number"] = json!(DESIGNATOR);
     }
     raw
 }
@@ -44,7 +44,11 @@ impl Fixture {
         let state = self.app.runtime.as_ref().unwrap().workspace();
         match stage {
             0 | 1 | 30 => {
-                let candidate = expected(record["before"].clone(), stage != 0);
+                let candidate = record["before"].clone();
+                assert_eq!(
+                    read(&self.root.join(record["unit_file"].as_str().unwrap())),
+                    expected(record["unit_before"].clone(), stage != 0)
+                );
                 assert_eq!(read(&self.root.join(SOURCE)), candidate);
                 let model = state.library.basis.as_ref().unwrap();
                 for (id, raw) in record["frozen"].as_object().unwrap() {
@@ -129,14 +133,14 @@ impl Fixture {
                 assert!(draft.refusal.is_none());
                 assert_eq!(
                     draft.preview,
-                    Some(expected(record["before"].clone(), stage == 11))
+                    Some(expected(record["unit_before"].clone(), stage == 11))
                 );
             }
             12 => {
                 let draft = state.library.draft.as_ref().unwrap();
-                assert_eq!(draft.value("anchor_designator"), DESIGNATOR);
+                assert_eq!(draft.value("pin_number"), DESIGNATOR);
                 assert!(draft.request().unwrap().fields.is_empty());
-                self.focus_field("anchor_designator");
+                self.focus_field("pin_number");
             }
             20 => assert!(self.app.runtime.as_mut().unwrap().activate_menu_item(
                 "Place",
@@ -184,6 +188,12 @@ fn ordinary_saved_anchor_designator_preview_cancel_history_cold_and_placement() 
     let before = read(&root.join(SOURCE));
     assert_eq!(before["pin_anchors"][0]["pin"], PIN);
     assert!(before["pin_anchors"][0].get("number").is_none());
+    let unit_file = format!("pool/units/{}.json", before["unit"].as_str().unwrap());
+    let unit_before = read(&root.join(&unit_file));
+    assert!(unit_before["pins"][PIN].get("number").is_none());
+    let mut pins: Vec<_> = unit_before["pins"].as_object().unwrap().keys().collect();
+    pins.sort();
+    let index = pins.iter().position(|key| key.as_str() == PIN).unwrap();
     let capture = ElectricalSelectionSnapshot::capture(&model).unwrap();
     let source = capture.schematic_source().unwrap();
     let frozen: BTreeMap<_, _> = source
@@ -205,7 +215,7 @@ fn ordinary_saved_anchor_designator_preview_cancel_history_cold_and_placement() 
     std::fs::write(
         output.join("symbol-anchor-designator-intent.json"),
         serde_json::to_vec_pretty(
-            &json!({"before":before,"frozen":frozen,"sheets":source.sheets,"setup_transactions":0}),
+            &json!({"before":before,"unit_before":unit_before,"unit_file":unit_file,"frozen":frozen,"sheets":source.sheets,"setup_transactions":0}),
         )
         .unwrap(),
     )
@@ -214,9 +224,9 @@ fn ordinary_saved_anchor_designator_preview_cancel_history_cold_and_placement() 
     let open = || {
         [
             Step::Open,
-            Step::Kind(1),
-            Step::Search("Shared body".into()),
-            Step::Select("Shared body".into()),
+            Step::Kind(0),
+            Step::Search("Logic".into()),
+            Step::Select("Logic".into()),
         ]
     };
     let s = Step::SymbolAnchorDesignator;
@@ -234,8 +244,8 @@ fn ordinary_saved_anchor_designator_preview_cancel_history_cold_and_placement() 
     for commit in [false, true] {
         steps.extend([
             Step::Control(C::Edit),
-            Step::KeyControl(C::Anchor(0)),
-            Step::Field("anchor_designator", DESIGNATOR.into()),
+            Step::KeyControl(C::Pin(index)),
+            Step::Field("pin_number", DESIGNATOR.into()),
             Step::KeyControl(C::Preview),
             s(11),
             Step::Invariant,
@@ -257,8 +267,8 @@ fn ordinary_saved_anchor_designator_preview_cancel_history_cold_and_placement() 
         s(1),
         Step::Snapshot,
         Step::Control(C::Edit),
-        Step::KeyControl(C::Anchor(0)),
-        Step::KeyControl(C::ClearAnchorDesignator),
+        Step::KeyControl(C::Pin(index)),
+        Step::Field("pin_number", String::new()),
         Step::KeyControl(C::Preview),
         s(10),
         Step::Invariant,
@@ -285,7 +295,7 @@ fn ordinary_saved_anchor_designator_preview_cancel_history_cold_and_placement() 
     steps.extend(open());
     steps.extend([
         Step::Control(C::Edit),
-        Step::KeyControl(C::Anchor(0)),
+        Step::KeyControl(C::Pin(index)),
         s(12),
         Step::Capture("symbol-designator-cold-form"),
         Step::KeyControl(C::Cancel),

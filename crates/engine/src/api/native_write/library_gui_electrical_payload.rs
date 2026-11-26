@@ -127,6 +127,9 @@ pub(crate) fn apply(
         }
         references.extend(edit_anchors(request, object, &removals, *unit, raw_unit)?);
     }
+    if request.kind == "symbols" {
+        crate::pool::pin_numbers::validate_drawing_edit(Some(previous), object)?;
+    }
     Ok(references)
 }
 

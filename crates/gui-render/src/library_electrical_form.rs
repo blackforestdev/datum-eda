@@ -103,10 +103,7 @@ pub(super) fn table(p: &mut Painter<'_>, d: &LibraryDraft, rect: RectPx) {
             if d.anchor_designator() == Some("") {
                 p.line("Schematic pin designator is empty");
             }
-            p.button(
-                "Clear designator (use logical pin name)",
-                C::ClearAnchorDesignator,
-            );
+            p.button("Clear archived pin designator", C::ClearAnchorDesignator);
         }
         if !d.create {
             p.line("Unit and logical pins retained");

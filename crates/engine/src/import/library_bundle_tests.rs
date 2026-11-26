@@ -36,6 +36,15 @@ fn shipped_native_records_are_available_without_upstream_installation() {
         assert_eq!(selected.source_symbol, name);
         assert_eq!(selected.symbol.pin_anchors.len(), pins);
         assert_eq!(selected.unit.pins.len(), pins);
+        if name == "R" {
+            let numbers: std::collections::BTreeSet<_> = selected
+                .unit
+                .pins
+                .values()
+                .map(|pin| pin.number.as_deref().unwrap())
+                .collect();
+            assert_eq!(numbers, std::collections::BTreeSet::from(["1", "2"]));
+        }
     }
 }
 

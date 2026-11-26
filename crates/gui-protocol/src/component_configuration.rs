@@ -139,6 +139,7 @@ pub struct ComponentConfiguration {
     pub footprint_last_result: Option<(std::path::PathBuf, String, std::time::Instant)>,
     pub footprint_accept_session: Option<Uuid>,
     pub mappings: BTreeMap<Uuid, Uuid>,
+    pub(super) bound_pin_numbers: BTreeMap<Uuid, String>,
     pub mapping_confirmed: bool,
     pub mapping_source: Option<CompletePartSelection>,
     pub selected_pad: Option<Uuid>,
@@ -207,6 +208,19 @@ impl ComponentConfiguration {
         }) {
             configuration.footprint_change_refusal = Some("Footprint Change is available before initial PCB transfer. This component already has a PCB counterpart; Reference and Value remain editable.".into());
         }
+        let mut placed_numbers = BTreeMap::<_, std::collections::BTreeSet<&str>>::new();
+        for pin in &placed.pins {
+            if let Some(id) = pin.library_pin {
+                let numbers = placed_numbers.entry(id).or_default();
+                if !pin.number.is_empty() {
+                    numbers.insert(&pin.number);
+                }
+            }
+        }
+        configuration.bound_pin_numbers = placed_numbers
+            .into_iter()
+            .map(|(id, numbers)| (id, numbers.into_iter().collect::<Vec<_>>().join(" / ")))
+            .collect();
         configuration.target = Some(target);
         configuration.focus = ConfigurationControl::Reference;
         Ok(configuration)
@@ -221,6 +235,15 @@ impl ComponentConfiguration {
         let symbol: Symbol =
             serde_json::from_value(preview.symbol.clone()).map_err(|e| e.to_string())?;
         let unit: Unit = serde_json::from_value(preview.unit.clone()).map_err(|e| e.to_string())?;
+        let bound_pin_numbers = match preview.native_part.as_ref() {
+            Some(part) => eda_engine::pool::pin_numbers::read(&part.part)
+                .map_err(|e| e.to_string())?
+                .remove(&unit.uuid)
+                .unwrap_or_default()
+                .into_iter()
+                .collect(),
+            None => BTreeMap::new(),
+        };
         if symbol.unit != unit.uuid {
             return Err("Selected Symbol and Unit do not agree".into());
         }
@@ -244,6 +267,7 @@ impl ComponentConfiguration {
             return_scroll_offset: 0,
             footprint_last_result: None,
             footprint_accept_session: None,
+            bound_pin_numbers,
             mappings: BTreeMap::new(),
             mapping_confirmed: false,
             mapping_source: None,
@@ -551,6 +575,14 @@ impl ComponentConfiguration {
             .map_err(|e| e.to_string())?;
         let map: eda_engine::pool::PinPadMap =
             serde_json::from_value(map).map_err(|e| e.to_string())?;
+        let raw =
+            captured_object(library, component.part.part, "parts").map_err(|e| e.to_string())?;
+        self.bound_pin_numbers = eda_engine::pool::pin_numbers::read(&raw)
+            .map_err(|e| e.to_string())?
+            .remove(&component.part.unit)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
         self.mappings = map
             .mappings
             .into_iter()

@@ -26,7 +26,7 @@ fn fixture(available: bool) -> (LibraryDraft, Value, [Uuid; 3]) {
         warning: None,
     };
     let raw = json!({"uuid":symbol,"unit":unit,"name":"Saved","drawings":[],"custom":[3,1],"pin_anchors":[
-        {"pin":b,"number":null,"position":{"x":2000000,"y":0},"style":{"orientation":"Left","length_nm":1000000,"custom":true}},
+        {"pin":b,"number":"P-7","position":{"x":2000000,"y":0},"style":{"orientation":"Left","length_nm":1000000,"custom":true}},
         {"pin":a.simple().to_string(),"position":{"x":-2000000,"y":0,"custom":true},"orientation":"Right","length_nm":1000000,"custom":[3,1]}]});
     let entry = LibraryEntry {
         id: symbol,
@@ -47,55 +47,25 @@ fn fixture(available: bool) -> (LibraryDraft, Value, [Uuid; 3]) {
 }
 
 #[test]
-fn saved_anchor_designator_buffers_literal_empty_clear_and_relink() {
-    let (mut d, original, [a, b, c]) = fixture(true);
-    assert!(!d.has_anchor_designator_control());
-    assert!(d.clear_anchor_designator().is_err());
-    select(&mut d, a);
-    assert!(d.has_anchor_designator_control());
-    set(&mut d, "anchor_designator", " P-7 Ω ");
-    set(&mut d, "anchor_x", "-3mm");
-    set(&mut d, "anchor_pin", &c.to_string());
-    select(&mut d, b);
-    assert_eq!(d.anchor_designator(), None);
+fn saved_anchor_number_is_read_only_and_can_be_cleared() {
+    let (mut draft, raw, [a, b, _]) = fixture(true);
+    select(&mut draft, a);
+    assert!(!draft.has_anchor_designator_control());
+    assert!(!draft.fields.iter().any(|f| f.key == "anchor_designator"));
+    set(&mut draft, "anchor_x", "-3mm");
     assert!(
-        !d.request().unwrap().fields["anchor_designators"]
-            .as_array()
+        !draft
+            .request()
             .unwrap()
-            .iter()
-            .any(|row| row["index"] == 0)
+            .fields
+            .contains_key("anchor_designators")
     );
-    set(&mut d, "anchor_designator", "");
-    assert_eq!(d.anchor_designator(), Some(""));
-    let edits = &d.request().unwrap().fields["anchor_designators"];
-    assert_eq!(
-        edits[0],
-        json!({"index":0,"previous":original["pin_anchors"][0],"number":""})
-    );
-    d.clear_anchor_designator().unwrap();
-    let f = d.request().unwrap().fields;
+    select(&mut draft, b);
+    assert_eq!(draft.anchor_designator(), Some("P-7"));
+    draft.clear_anchor_designator().unwrap();
+    let f = draft.request().unwrap().fields;
     assert_eq!(
         f["anchor_designators"],
-        json!([
-            {"index":0,"previous":original["pin_anchors"][0],"number":null},
-            {"index":1,"previous":original["pin_anchors"][1],"number":" P-7 Ω "},
-        ])
+        json!([{"index":0,"previous":raw["pin_anchors"][0],"number":null}])
     );
-    assert_eq!(f["anchor_relinks"], json!({a.to_string():c}));
-    assert_eq!(f["pin_anchors"][1]["position"]["x"], -3000000);
-    assert!(f["pin_anchors"][1].get("number").is_none());
-    select(&mut d, a);
-    assert_eq!(d.value("anchor_designator"), " P-7 Ω ");
-}
-
-#[test]
-fn saved_anchor_designator_removal_discards_pending_number() {
-    let (mut d, _, [a, _, _]) = fixture(true);
-    select(&mut d, a);
-    set(&mut d, "anchor_designator", "old draft");
-    d.switch_anchor(None, true).unwrap();
-    let f = d.request().unwrap().fields;
-    assert!(!d.has_anchor_designator_control());
-    assert!(!f.contains_key("anchor_designators"));
-    assert_eq!(f["anchor_removals"], json!([a]));
 }

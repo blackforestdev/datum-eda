@@ -560,11 +560,8 @@ fn real_npn_mapping_labels_keep_both_electrical_names_and_source_numbers() {
             label.contains(&pin.name),
             "actual electrical name must remain visible: {label}"
         );
-        let symbol = configuration.symbol().unwrap();
-        for anchor in symbol.pin_anchors.iter().filter(|a| a.pin == pin.uuid) {
-            if let Some(number) = &anchor.number {
-                assert!(label.contains(number));
-            }
+        if let Some(number) = &pin.number {
+            assert!(label.contains(number));
         }
     }
 }

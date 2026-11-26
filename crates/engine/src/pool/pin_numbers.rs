@@ -84,3 +84,46 @@ pub(crate) fn validate(graph: &LibraryGraph, part: &Value) -> Result<(), EngineE
     }
     Ok(())
 }
+
+/// Legacy readers preserve the number on each original row, even for repeated pins.
+pub fn archived_designator(symbol: &Value, index: usize) -> Option<&str> {
+    symbol["pin_anchors"].get(index)?.get("number")?.as_str()
+}
+
+/// An archived designation can be retained on its logical pin or cleared.
+/// New drawing revisions cannot add a designation or move it to another pin.
+pub(crate) fn validate_drawing_edit(
+    previous: Option<&Value>,
+    next: &Value,
+) -> Result<(), EngineError> {
+    let mut retained = HashMap::new();
+    for old in previous
+        .filter(|old| old["unit"] == next["unit"])
+        .into_iter()
+        .flat_map(|symbol| symbol["pin_anchors"].as_array())
+        .flatten()
+    {
+        if let Some(number) = old["number"].as_str() {
+            let pin: Uuid = serde_json::from_value(old["pin"].clone())?;
+            *retained.entry((pin, number)).or_insert(0usize) += 1;
+        }
+    }
+    for row in next["pin_anchors"].as_array().into_iter().flatten() {
+        let Some(number) = row.get("number").filter(|n| !n.is_null()) else {
+            continue;
+        };
+        let pin: Uuid = serde_json::from_value(row["pin"].clone())?;
+        let permits = number
+            .as_str()
+            .and_then(|number| retained.get_mut(&(pin, number)));
+        match permits {
+            Some(count) if *count > 0 => *count -= 1,
+            _ => {
+                return Err(EngineError::Validation(
+                    "Set the printed number on the Unit pin or its Part binding".into(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}

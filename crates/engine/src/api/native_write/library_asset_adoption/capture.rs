@@ -251,6 +251,12 @@ impl Builder<'_> {
             let (value, raw) = self.native_source(id, kind)?;
             (value, Some(raw))
         };
+        if edited && kind == AssetKind::Symbol {
+            crate::pool::pin_numbers::validate_drawing_edit(
+                base_ref.as_ref().map(|b| self.assets[b].payload().value()),
+                &value,
+            )?;
+        }
         let policy = counter_policy(kind, 1)?;
         let object = value
             .as_object_mut()

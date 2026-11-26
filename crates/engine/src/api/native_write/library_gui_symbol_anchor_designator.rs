@@ -49,19 +49,12 @@ pub(super) fn apply(
             .and_then(Value::as_object_mut)
             .filter(|row| row.get("pin") == raw.get("pin"))
             .ok_or_else(|| refusal("Saved anchor identity has changed"))?;
-        match edit.number {
-            Value::String(_) => {
-                row.insert("number".into(), edit.number);
-            }
-            Value::Null => {
-                row.remove("number");
-            }
-            _ => {
-                return Err(refusal(
-                    "A schematic pin designator must be a string or clear intent",
-                ));
-            }
+        if !edit.number.is_null() {
+            return Err(refusal(
+                "Set the printed number on the Unit pin or its Part binding",
+            ));
         }
+        row.remove("number");
     }
     Ok(())
 }

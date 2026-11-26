@@ -10,7 +10,7 @@ fn preview_basis(raw: &Value, unit: Option<&Value>) -> Result<(Symbol, PlacedSym
     let symbol: Symbol = serde_json::from_value(raw.clone())?;
     let pins = unit.and_then(|u| u.get("pins")).and_then(Value::as_object);
     let mut placed_pins = Vec::new();
-    for anchor in &symbol.pin_anchors {
+    for (index, anchor) in symbol.pin_anchors.iter().enumerate() {
         ensure!(
             anchor.style.decoration == SymbolPinDecoration::None,
             "Preview unavailable for decorated pins"
@@ -33,7 +33,7 @@ fn preview_basis(raw: &Value, unit: Option<&Value>) -> Result<(Symbol, PlacedSym
                 .and_then(|p| p.get("number"))
                 .and_then(Value::as_str)
                 .filter(|v| !v.trim().is_empty())
-                .or(anchor.number.as_deref())
+                .or_else(|| eda_engine::pool::pin_numbers::archived_designator(raw, index))
                 .unwrap_or_default()
                 .to_owned(),
             name,

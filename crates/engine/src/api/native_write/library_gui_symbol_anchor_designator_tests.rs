@@ -98,20 +98,24 @@ fn saved_anchor_designator_exact_pose_and_consumer_history() {
     for fields in [
         json!({"anchor_designators":[make(&json!({}),json!("A7"))]}),
         json!({"anchor_designators":[make(raw,json!(7))]}),
+        json!({"anchor_designators":[make(raw,json!("A7"))]}),
         json!({"anchor_designators":[make(raw,json!("A7")),make(raw,json!("A8"))]}),
         json!({"anchor_designators":[make(raw,json!("A7"))],"anchor_removals":[pin]}),
     ] {
         assert!(prepare(&model, &root, "symbols", symbol, fields).is_err());
         assert_eq!(read(&model), before);
     }
-    let request = json!({"pin_anchors":poses,"anchor_designators":[make(raw,json!(" A7 Ω "))]});
+    let request = json!({"pin_anchors":poses,"anchor_designators":[make(raw,Value::Null)]});
     let stale = prepare(&model, &root, "symbols", symbol, request.clone()).unwrap();
     let prepared = prepare(&model, &root, "symbols", symbol, request).unwrap();
     commit_prepared(&mut model, &root, prepared).unwrap();
     assert!(commit_prepared(&mut model, &root, stale).is_err());
     let mut expected = before.clone();
     expected["pin_anchors"] = poses;
-    expected["pin_anchors"][0]["number"] = json!(" A7 Ω ");
+    expected["pin_anchors"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("number");
     assert_eq!(read(&model), expected);
     model
         .commit_journal_undo(&root, provenance().into())
@@ -129,21 +133,9 @@ fn saved_anchor_designator_exact_pose_and_consumer_history() {
         assert_eq!(pins[0].name, "Input");
         assert_eq!(pins[0].number, number);
     };
-    check(&cold, " A7 Ω ");
-    for (number, expected_number) in [(json!(""), ""), (Value::Null, "Input")] {
-        let raw = read(&model);
-        let p = prepare(
-            &model,
-            &root,
-            "symbols",
-            symbol,
-            json!({"anchor_designators":[make(&raw["pin_anchors"][0],number.clone())]}),
-        )
+    check(&cold, "Input");
+    model
+        .commit_journal_undo(&root, provenance().into())
         .unwrap();
-        commit_prepared(&mut model, &root, p).unwrap();
-        check(&model, expected_number);
-        if number.is_null() {
-            assert!(read(&model)["pin_anchors"][0].get("number").is_none());
-        }
-    }
+    check(&model, "1");
 }

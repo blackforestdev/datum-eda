@@ -239,6 +239,7 @@ pub(crate) fn symbol_create(
             .cloned()
             .ok_or_else(|| refusal(format!("Symbol creation requires {field}")))?;
     }
+    crate::pool::pin_numbers::validate_drawing_edit(None, &object)?;
     let symbol: Symbol = serde_json::from_value(object.clone())?;
     match symbol.drawings.as_slice() {
         [Primitive::Rect { min, max, width }] if min.x < max.x && min.y < max.y && *width > 0 => {}

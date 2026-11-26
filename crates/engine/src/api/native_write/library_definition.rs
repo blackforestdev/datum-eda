@@ -348,6 +348,12 @@ fn validate_symbol_definition(
     if blocked {
         return Ok(());
     }
+    let previous = if replacement {
+        Some(model.materialized_source_shard_value_by_relative_path(relative_path)?)
+    } else {
+        None
+    };
+    crate::pool::pin_numbers::validate_drawing_edit(previous.as_ref(), object)?;
     validate_pool_definition_reference(model, symbol.unit, "units", "unit").map_err(|error| {
         match error {
             EngineError::Validation(message) => {

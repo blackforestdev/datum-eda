@@ -198,6 +198,9 @@ fn create(
     limits: LibraryAssetLimits,
 ) -> Result<AssetRevisionRef, EngineError> {
     let mut raw: Value = crate::library_assets::reader_view::read(payload.as_bytes())?;
+    if kind == AssetKind::Symbol {
+        crate::pool::pin_numbers::validate_drawing_edit(None, &raw)?;
+    }
     let object = raw
         .as_object_mut()
         .ok_or_else(|| refusal("new definition must be an object"))?;

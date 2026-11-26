@@ -20,7 +20,7 @@ pub struct ElectricalDraft {
     pub pins: Map<String, Value>,
     pub anchors: Map<String, Value>,
     pub anchor_id: Option<Uuid>,
-    anchor_designators: BTreeMap<Uuid, Value>,
+    cleared_designators: std::collections::BTreeSet<Uuid>,
     pub new_anchor: bool,
     pub unit_pins: BTreeMap<String, Vec<(String, String)>>,
 }
@@ -435,7 +435,9 @@ impl LibraryDraft {
         } else {
             self.electrical.anchors = self.electrical_anchors()?;
         }
-        self.leave_anchor_designator(remove);
+        if remove && let Some(id) = self.electrical.anchor_id {
+            self.electrical.cleared_designators.remove(&id);
+        }
         let raw = selected
             .as_ref()
             .and_then(|id| self.electrical.anchors.get(id))
@@ -482,7 +484,6 @@ impl LibraryDraft {
                 text
             });
         }
-        self.bind_anchor_designator(raw.as_ref());
         self.preview = None;
         self.refusal = None;
         Ok(())

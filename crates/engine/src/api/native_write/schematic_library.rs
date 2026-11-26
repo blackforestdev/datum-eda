@@ -87,7 +87,7 @@ pub(super) fn materialize_with_part_definition(
         unit_pin(unit_pins, *id)?;
     }
     let mut pins = Vec::new();
-    for anchor in &symbol.pin_anchors {
+    for (index, anchor) in symbol.pin_anchors.iter().enumerate() {
         let pin_id = anchor.pin;
         let unit_pin = unit_pin(unit_pins, pin_id)?;
         let name = unit_pin
@@ -112,7 +112,7 @@ pub(super) fn materialize_with_part_definition(
                         .and_then(serde_json::Value::as_str)
                         .filter(|v| !v.trim().is_empty())
                 })
-                .or(anchor.number.as_deref())
+                .or_else(|| crate::pool::pin_numbers::archived_designator(&symbol_value, index))
                 .unwrap_or(&name)
                 .to_owned(),
             name,

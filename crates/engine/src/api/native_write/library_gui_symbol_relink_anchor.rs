@@ -121,6 +121,7 @@ pub(super) fn apply(
         // Same-target selection retains even noncanonical UUID spelling.
         if old != next {
             after[index]["pin"] = json!(next);
+            after[index].as_object_mut().unwrap().remove("number");
         }
         references.extend([old, next]);
     }

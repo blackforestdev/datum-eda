@@ -48,20 +48,33 @@ impl ComponentConfiguration {
 
     /// Keep electrical names visible while numbers disambiguate hidden/repeated names.
     pub fn pin_label(&self, pin: Uuid) -> String {
-        let numbers: std::collections::BTreeSet<_> = self
-            .symbol()
-            .ok()
-            .into_iter()
-            .flat_map(|s| s.pin_anchors)
-            .filter(|a| a.pin == pin)
-            .filter_map(|a| a.number)
-            .filter(|n| !n.is_empty())
-            .collect();
-        let number = numbers.into_iter().collect::<Vec<_>>().join(" / ");
-        let name = self
-            .unit()
-            .ok()
-            .and_then(|u| u.pins.get(&pin).map(|p| p.name.clone()))
+        let unit = self.unit().ok();
+        let logical = unit.as_ref().and_then(|unit| unit.pins.get(&pin));
+        let number = self
+            .bound_pin_numbers
+            .get(&pin)
+            .cloned()
+            .or_else(|| {
+                logical
+                    .and_then(|p| p.number.as_deref())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| {
+                self.symbol_preview.symbol["pin_anchors"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|a| a["pin"].as_str().and_then(|s| s.parse::<Uuid>().ok()) == Some(pin))
+                    .filter_map(|a| a["number"].as_str())
+                    .filter(|s| !s.is_empty())
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            });
+        let name = logical
+            .map(|p| p.name.clone())
             .filter(|n| !n.is_empty() && n != "~");
         match (number.is_empty(), name) {
             (false, Some(name)) if name != number => format!("{number} · {name}"),

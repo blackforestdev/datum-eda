@@ -36,6 +36,7 @@ pub(super) fn convert(library: &Library, name: &str) -> Result<ConvertedSymbol> 
         });
     }
     let mut drawings = Vec::new();
+    let mut numbers = HashSet::new();
     let mut logical_pins = HashMap::new();
     let mut anchors = Vec::new();
     for section in source.children("symbol") {
@@ -52,9 +53,14 @@ pub(super) fn convert(library: &Library, name: &str) -> Result<ConvertedSymbol> 
         for item in section.items().iter().skip(2) {
             if item.tag() == Some("pin") {
                 let (pin, anchor) = pins::pin(item, &identity, &mut warnings)?;
-                if logical_pins.insert(pin.uuid, pin).is_some() {
+                if !numbers.insert(pin.number.clone()) {
                     return Err(refusal(
                         "duplicate pin number across selected unit/common sections",
+                    ));
+                }
+                if logical_pins.insert(pin.uuid, pin).is_some() {
+                    return Err(refusal(
+                        "duplicate source pin identity across selected sections",
                     ));
                 }
                 anchors.push(anchor);

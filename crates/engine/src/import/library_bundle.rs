@@ -124,7 +124,8 @@ fn decode_record(
             "Native symbol payload does not match the catalog digest",
         ));
     }
-    let record: NativeSymbolRecord = serde_json::from_slice(&payload)?;
+    let raw: serde_json::Value = serde_json::from_slice(&payload)?;
+    let mut record: NativeSymbolRecord = serde_json::from_value(raw.clone())?;
     if record.schema_version != 1
         || record.unit.uuid != unit_id
         || record.symbol.uuid != symbol_id
@@ -138,6 +139,30 @@ fn decode_record(
         return Err(refusal(
             "Native symbol identity or provenance differs from its catalog entry",
         ));
+    }
+    // Project historical bundled drawing numbers onto their original logical
+    // pins. Exact exchange continues to copy the verified original bytes.
+    let mut archived = std::collections::HashMap::new();
+    for (index, anchor) in record.symbol.pin_anchors.iter().enumerate() {
+        if let Some(number) = crate::pool::pin_numbers::archived_designator(&raw["symbol"], index) {
+            let pin = record
+                .unit
+                .pins
+                .get(&anchor.pin)
+                .ok_or_else(|| refusal("Missing bundled logical pin"))?;
+            if pin.number.is_none()
+                && archived
+                    .insert(pin.uuid, number)
+                    .is_some_and(|prior| prior != number)
+            {
+                return Err(refusal(
+                    "Archived drawing has incompatible numbers for one logical pin",
+                ));
+            }
+        }
+    }
+    for (pin, number) in archived {
+        record.unit.pins.get_mut(&pin).unwrap().number = Some(number.to_owned());
     }
     Ok(ConvertedSymbol {
         unit: record.unit,

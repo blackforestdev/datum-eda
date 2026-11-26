@@ -50,7 +50,6 @@ pub(super) fn pin(
     if number.is_empty() {
         return Err(refusal("pin number must not be empty"));
     }
-    let uuid = import_uuid(&namespace_kicad(), &format!("{identity}:pin:{number}"));
     let at = node.required_child("at")?;
     let orientation = match angle(at.required_atom(3)?)?.rem_euclid(360) {
         0 => SymbolPinOrientation::Right,
@@ -64,6 +63,24 @@ pub(super) fn pin(
         return Err(refusal("negative pin length"));
     }
     let position = point(at)?;
+    // Unlabelled source pins have no persistent identity. Use their attachment
+    // point and direction, both unchanged by a renumber, rename or row reorder.
+    // Electrical type and visibility distinguish coincident terminals.
+    let key = match node.child("uuid") {
+        Some(id) => format!(
+            "uuid:{}",
+            id.required_atom(1)?
+                .parse::<uuid::Uuid>()
+                .map_err(|_| refusal("invalid source pin UUID"))?
+        ),
+        None => format!(
+            "at:{}:{}:{orientation:?}:{direction:?}:{}",
+            position.x,
+            position.y,
+            node.flag("hide")
+        ),
+    };
+    let uuid = import_uuid(&namespace_kicad(), &format!("{identity}:pin:{key}"));
     let end_valid = match orientation {
         SymbolPinOrientation::Right => position.x.checked_add(length_nm),
         SymbolPinOrientation::Left => position.x.checked_sub(length_nm),
@@ -75,7 +92,7 @@ pub(super) fn pin(
     }
     Ok((
         Pin {
-            number: None,
+            number: Some(number),
             uuid,
             name,
             direction,
@@ -84,7 +101,6 @@ pub(super) fn pin(
         },
         SymbolPinAnchor {
             pin: uuid,
-            number: Some(number),
             position,
             style: SymbolPinStyle {
                 orientation,

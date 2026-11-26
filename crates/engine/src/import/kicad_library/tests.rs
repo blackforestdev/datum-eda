@@ -38,7 +38,18 @@ fn inheritance_keeps_geometry_and_distinct_designator_with_stable_identity() {
         ("IN+", &PinDirection::Input)
     );
     let anchor = &out.symbol.pin_anchors[0];
-    assert_eq!(anchor.number.as_deref(), Some("3"));
+    assert_eq!(pin.number.as_deref(), Some("3"));
+    let renumbered = converted(
+        &input.replace("(number \"3\")", "(number \"99\")"),
+        "Derived",
+    )
+    .unwrap();
+    assert_eq!(renumbered.unit.uuid, out.unit.uuid);
+    assert_eq!(
+        renumbered.unit.pins[&pin.uuid].number.as_deref(),
+        Some("99")
+    );
+    assert_eq!(renumbered.symbol.pin_anchors, out.symbol.pin_anchors);
     assert_eq!(anchor.pin, pin.uuid);
     assert_eq!(anchor.position, Point::new(-3_000_000, -1_000_000));
     assert_eq!(anchor.style.orientation, SymbolPinOrientation::Right);
@@ -57,6 +68,40 @@ fn inheritance_keeps_geometry_and_distinct_designator_with_stable_identity() {
             .reviewed_by
             .is_none()
     );
+}
+
+#[test]
+fn coincident_pins_keep_electrical_identity_when_numbering_and_order_change() {
+    let input = PIN
+        .replace("input line", "passive line")
+        .replace("IN+", "COM");
+    let power = input
+        .replace("passive line", "power_in line")
+        .replace("(number \"3\")", "(number \"9\")");
+    let a = converted(&source("", &format!("{input} {power}")), "Base").unwrap();
+    let b = converted(
+        &source(
+            "",
+            &format!(
+                "{} {}",
+                power.replace("(number \"9\")", "(number \"4\")"),
+                input
+            ),
+        ),
+        "Base",
+    )
+    .unwrap();
+    assert_eq!(a.unit.pins.len(), 2);
+    for pin in a.unit.pins.values() {
+        let next = &b.unit.pins[&pin.uuid];
+        assert_eq!(next.direction, pin.direction);
+        let number = if pin.direction == PinDirection::PowerIn {
+            "4"
+        } else {
+            "3"
+        };
+        assert_eq!(next.number.as_deref(), Some(number));
+    }
 }
 
 #[test]
@@ -203,7 +248,7 @@ fn installed_real_resistor_capacitor_connector_and_lm741() {
                 .symbol
                 .pin_anchors
                 .iter()
-                .find(|a| a.number.as_deref() == Some("3"))
+                .find(|a| out.unit.pins[&a.pin].number.as_deref() == Some("3"))
                 .unwrap();
             assert_eq!(out.unit.pins[&anchor.pin].name, "+");
             assert_eq!(anchor.position, Point::new(-7_620_000, -2_540_000));
