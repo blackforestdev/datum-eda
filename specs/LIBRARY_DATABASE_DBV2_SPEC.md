@@ -1481,7 +1481,7 @@ typed column. Everything else stays in the blob."*
 > sound and independently argued in §4.1 and in the three-tier split below. What is
 > unratified is which specific field sits in which tier.
 
-#### Every column carries a BASIS, and "the corpus has this field" is not one
+#### Every column carries a BASIS, and neither "the corpus has this field" nor "a benchmark needs it" is one
 
 **Owner-directed 2026-11-25: *"this must be corrected."*** The original derivation of this
 schema (design record §3B, 2026-11-21) was performed by **reading the corpus and asking
@@ -1496,6 +1496,29 @@ a corpus-derived one by reading it, and that indistinguishability was the whole 
 | **S** | a published standard defines it | legitimate |
 | **E** | a Datum engine requirement — dedup, integrity, migration, DRC, or a ratified predicate | legitimate |
 | **C** | **the corpus has this field** | **FORBIDDEN.** This is the V1 failure mode: the importer determining the data shape. **No column in this specification may carry C as its basis**, and a column reducible to C alone is a defect to remove or re-derive |
+| **B** | **a benchmark or measurement needs this field** | **FORBIDDEN.** A measurement apparatus cannot justify a column any more than a corpus can. **Worked example — declined:** condition 9N reproduces §5.2's prototype benchmark, whose SQL selects `drilled`; **`drilled` was NOT added to `footprint_meta`** to make the historical query re-runnable verbatim. What carries across a schema change is the **shape** of a comparison — an index-only lookup against a row fetch at one scale — not its column list, which is why 9N asserts **query plans** instead. A column reducible to B alone is the same defect as one reducible to C |
+
+> **TWO FORBIDDEN CODES, ONE ROOT — and the general form is not about import at all.**
+> The owner's rule was *"the data from the import is not forming the shape of the data."*
+> **Three instances, three different sources:** V1, where the **importer** determined the
+> shape; design record §3B, where the **corpus** determined which columns exist (the defect
+> this vocabulary corrects); and condition 9N, where reproducing a **benchmark** would have
+> added one. **The unifying rule is that nothing downstream of the schema gets to add to
+> it** — not an importer, not a corpus, not a measurement. W, S and E are the three
+> legitimate bases precisely because each is **upstream**: a designer's workflow, a
+> published standard, an engine requirement.
+>
+> **This is deliberately placed AT THE REGISTER rather than in prose**, because it must
+> fire at the moment someone is assigning a basis to a new column. *It was first recorded in
+> §12.41's revision note, where a reader had to already know it was there — which is exactly
+> the "discoverable, not cited" failure this section defines, committed by this section's
+> own author.*
+>
+> **Unaudited, and stated rather than assumed: no pass has checked whether any CURRENT §4.3
+> column rests on a benchmark basis.** H-17's audit examined W/S/E/C assignment, and a
+> benchmark basis would most plausibly have been recorded as **E** or left uncited, so
+> finding one needs a different pass than the one run. **Adding B to the register does not
+> establish that no column already carries it.**
 
 **Two refinements to the vocabulary, both from applying it.**
 
@@ -2856,6 +2879,16 @@ interacts with §5.3's compression decision, and `collection_members` /
 ---
 
 ## 8. Open holes — named, with deciders
+
+> **The count has GONE UP while defects were being fixed, and that is the right
+> direction.** Seventeen holes at revision 33, **nineteen now** (H-18, H-19) — across the
+> same revisions that corrected conditions 9, 12, 16, 17 and the handoff register.
+> **"Gaps closed" beside "holes increased" reads as backsliding only to a reader who has
+> not followed the sequence:** each new hole was *concealed* by a defect, and naming what a
+> contradiction was hiding is how it gets closed. Condition 9 asserting *"full corpus
+> scale"* on an empty-store list concealed both the absent population harness (H-18) and
+> the unasked revision-selection question (H-19). **A falling hole count during a
+> correction pass would mean the corrections were cosmetic.**
 
 None blocks the rest of this document. Each names who decides and what would settle
 it.
@@ -7221,8 +7254,10 @@ native metadata fields it materializes:**
 head — so a lookup yields **asset identities, not row ids**. The prototype's `id` was a row
 id and would have been the wrong thing to return.
 
-> **The principle, stated because it will recur: adding a database field solely to reproduce
-> a benchmark would let the benchmark dictate the redesign.** `drilled` would have been
+> **RELOCATED to §4.3's basis register as forbidden code B (revision 42) — that is the
+> operative home, and this note is history.** The principle, stated because it will recur:
+> **adding a database field solely to reproduce a benchmark would let the benchmark dictate
+> the redesign.** `drilled` would have been
 > exactly that — a column with no entry in §4.3's basis register, existing only so a
 > historical measurement could be re-run verbatim. **This is §11 rule 8 in a new costume:**
 > rule 8 says a corpus cannot tell you its model is right, and the same holds for a
@@ -7464,3 +7499,66 @@ after reopen, net **+10,001**, and **15,001 active captured footprint identities
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.43 **except** §12.43's two corrected
 statements, which are marked in place.
+
+### 12.45 Revision 42 — the benchmark rule moves to the register that enforces it
+
+**Independent-review placement finding, accepted. The principle was right and recorded
+where no one would meet it.**
+
+**§12.41 stated it in a revision-history blockquote:** *"adding a database field solely to
+reproduce a benchmark would let the benchmark dictate the redesign."* **A reader had to
+already know it was there — which is precisely the "discoverable, not cited" failure §4.3
+defines, committed by that section's own author.**
+
+**And §11 would have been the wrong home too, which is the more useful half of the
+finding.** All eleven §11 rules are about **measurement scope** — what a given number may
+be claimed about. This one is about **schema authority** — what may add a column. Different
+category, different reader, different moment.
+
+**Its sibling is the basis vocabulary**, whose heading already reads *"the corpus has this
+field is not one."* **"The benchmark needs this field" is the identical shape from a
+different source**, so it is now **forbidden code B**, beside C, with the declined
+`drilled` column as the worked example **at the code** — where it fires while someone is
+assigning a basis to a new column, which prose cannot do.
+
+**Two forbidden codes, one root, and the general form is not about import at all.** The
+owner's rule was *"the data from the import is not forming the shape of the data."* Three
+instances, three different sources:
+
+| instance | what determined the shape |
+|---|---|
+| **V1** | the **importer** |
+| **design record §3B** | the **corpus** — the defect this vocabulary corrects |
+| **condition 9N** | a **benchmark**, had `drilled` been added |
+
+**The unifying rule: nothing downstream of the schema gets to add to it.** W, S and E are
+the legitimate bases precisely because each is **upstream** — a designer's workflow, a
+published standard, an engine requirement.
+
+**Worth recording about provenance: none of the three was caught by the session holding the
+document.** The owner caught the first two; this one came from outside. *That is the
+argument for the rule living at the column rather than in prose — the author of a document
+is the reader least likely to meet a note they wrote.*
+
+**Stated rather than assumed, and NOT claimed as clean: no pass has checked whether any
+current §4.3 column rests on a benchmark basis.** H-17's audit examined W/S/E/C assignment,
+and a benchmark basis would most plausibly have been recorded as **E** or left uncited, so
+finding one needs a different pass than the one run. **Adding B to the register does not
+establish that nothing already carries it.**
+
+**Separately: §8 now opens by explaining why the hole count ROSE.** Seventeen at revision
+33, **nineteen now**, across the same revisions that corrected conditions 9, 12, 16, 17 and
+the handoff register. Each new hole was **concealed by a defect** — condition 9's *"full
+corpus scale"* on an empty-store list hid both the missing population harness (H-18) and
+the unasked revision-selection question (H-19). **A falling count during a correction pass
+would have meant the corrections were cosmetic**, and a reader arriving at §8 cold should
+not have to reconstruct that from the history.
+
+**Nothing operative changed in §9**, and the pinned assertions are untouched: exactly
+**13,658** selected identities, exactly **1,099** selected matches.
+
+**The commitments are unchanged and undemonstrated:** **13,145** picker-visible footprints
+after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.44 **except** §12.41's relocated note,
+marked in place.
