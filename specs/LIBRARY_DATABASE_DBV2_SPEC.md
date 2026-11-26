@@ -2774,7 +2774,7 @@ reading code. Sources:
 - Corpus figures: token and refusal censuses over the source library, read-only.
 - Converter defect figures (§3.7): census counts, not samples.
 
-**Six standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
+**Seven standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
 caught, which is why each is stated as a **fact about a claim's scope** rather than as
 advice. The design record's corrections log §6 is the full record; these are the rules
 themselves:
@@ -2817,6 +2817,23 @@ themselves:
   0/0, which read as a clean result rather than a broken instrument. A balanced-paren
   node walk returned 56/25/1 (§3.5). **A zero is a measurement only once the instrument
   has returned non-zero on a known positive.**
+- **A claim about repository or workspace state carries its command and its output, or
+  it is labelled unverified — and this holds in a MESSAGE exactly as in a document.**
+  The worked example is this session's: a `git status --porcelain specs/` returned one
+  line, the absence of other entries was read as those files having become clean, and a
+  working-tree-wide conclusion was sent to a peer session — *"the other lanes' files were
+  swept, `docs/standards/` appears to have closed."* Measured unscoped, nothing had been
+  swept and the gap was still open. That is the first rule above with `git status`
+  substituted for `grep`.
+
+  **Why it needs its own entry rather than being filed under rule one.** Every other
+  misfire recorded here lived in an artifact or a code claim, where review eventually
+  caught it. This one lived in an inter-session message, **the channel with no gate on
+  it** — a peer had no reason to re-run a housekeeping statement from the session holding
+  the file, and the hedge *"say so and I will verify rather than assume"* arrived in the
+  same breath as the unverified claim. **A caveat written reflexively is not a practice.**
+  The shape to refuse is an "appears to have" about a gate another party is relying on.
+
 - **When a decision SUPERSEDES another, grep the artifact for the superseded
   instruction rather than trusting that it was updated.** The only rule here that is not
   about measurement, and the one that cost the most. A superseded instruction left
