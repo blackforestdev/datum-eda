@@ -1107,13 +1107,17 @@ Measured at the cited sites, the converter sets these to nothing on footprints i
 |---|---:|
 | files carrying `(descr …)` | **15,415 — 99.99%** |
 | files carrying `(tags …)` | **15,279 — 99.1%** |
-| descriptions containing a URL (predicate `https?://` over the first `(descr "…")` capture per file) | **11,073 — 72%** |
 | distinct tag tokens (split on whitespace and commas) | **6,674** |
 
-*Both rows above are **predicate-dependent**: a second session measuring independently got
-11,509 and 6,683 under slightly different predicates. Neither figure is load-bearing, and
-the predicates are stated so a future reader treats the gap as a predicate difference
-rather than a contradiction (§11, rule 9's cousin).*
+*The tag-token count is **predicate-dependent** — a second session measuring independently
+got 6,683 under a slightly different split. It is not load-bearing, and the predicate is
+stated so a future reader treats the gap as a predicate difference rather than a
+contradiction (§11, rule 9's cousin).*
+
+*A count of how many of these descriptions contain a URL **was** in this table and is
+**removed under rule 10**: the only decision it served was datasheet sourcing, which this
+document no longer makes (§12.24). It belongs to the import unit, and leaving a figure
+here whose decision lives elsewhere is the defect rule 10 names.*
 
 Tag vocabulary, top tokens: `connector` 3,332, `THT` 2,489, `row` 2,293, `pin` 1,986,
 `pitch` 1,559, `horizontal` 1,501, `header` 1,439, `SMD` 1,371. A real pair:
