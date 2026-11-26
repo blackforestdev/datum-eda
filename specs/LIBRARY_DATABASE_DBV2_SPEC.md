@@ -2931,19 +2931,41 @@ it.
   picker visibility and engineering support reported separately) and a **shipped set**
   that is an output of the rework campaign, not an input to this specification. R1 is
   graded on capture; curation answers the rest.
-- **H-19 — no revision selector exists, so 9N's queries cannot be written.**
-  `footprint_meta` is keyed `(asset_uuid, revision_digest)` and **retains superseded and
-  retired revisions** (§6.2, §9.1), but this specification defines **no mechanism for
-  restricting a query to the revisions a workspace selects** — no `is_selected` column, no
-  selection relation, no resolved projection. Every 9N workload needs that restriction, and
-  **condition 9N's control exists to detect its absence.** *The consequence reaches past
-  acceptance: the same gap sits under the **13,145 picker-visible** commitment, since
-  "visible" is a selection claim, and under §9.1's separate counting of active and retired
-  identities.* **Also at stake: whether the index-only workload can stay covering**, since
-  a join to a selection relation is not a covering index lookup — so the answer shapes §4.4,
-  not just §9. *Decider: this is a SCHEMA question for the specification to answer, not an
-  owner decision and not a derivation; it needs a §4 clause and may need a numbered
-  decision if it introduces a new mechanism.*
+- **H-19 — how DBV2 uses or replaces `workspace_heads`. CORRECTED 2026-11-26: the
+  selector EXISTS, and revision 39 was wrong to say otherwise.** Verified in all three
+  places: governed `SHARED_LIBRARY_ASSET_SPEC.md` §9.B defines **`workspace_heads`** as
+  *"workspace/branch identity + asset UUID; exact selected revision; generation guard"*;
+  **§7.2 of this document lists it as continuing to govern under the governed spec pending
+  assessment**; and the live Rust schema declares it —
+  `CREATE TABLE workspace_heads(asset_uuid TEXT PRIMARY KEY, revision_digest TEXT NOT NULL, FOREIGN KEY(asset_uuid, revision_digest) REFERENCES revisions(...))`
+  (`library_store/schema.rs:34`).
+
+  **So the open question is a REDESIGN question, not a missing mechanism: how DBV2 uses or
+  replaces this relation — and it must be assessed before any new selector is proposed.**
+  A second selector introduced alongside it would be a redundant tool, which the Lean rule
+  makes a defect.
+
+  **The covering-index concern revision 39 raised is answered, and the measurement is the
+  owner's, not this document's:** *in a reference SQLite query, joining on `asset_uuid` and
+  `revision_digest` **preserved the covering-index lookup on `footprint_meta`** and added a
+  **separate lookup on `workspace_heads`.*** So the index-only workload stays covering and
+  the join cost appears as its own lookup — **9N's plan assertion is satisfiable as written,
+  and §4.4 does not need to change for it.**
+
+  **Two things the assessment must still resolve, both narrower than revision 39 implied:**
+  1. **The declared relation diverges from the governed description.** The governed row
+     specifies *workspace/branch identity* and a *generation guard*; the Rust table declares
+     **neither** — `asset_uuid` is the sole primary key, so **it holds one head per asset,
+     i.e. a single workspace.** Whether DBV2 needs the branch dimension is part of this
+     assessment, and 9N is measurable either way.
+  2. **`resolved_snapshots` is also in §7.2's unassessed list** and the governed spec gives
+     it *"digest PK; format/resolver version; closure digest; exact content refs"* — so it
+     may already be the *already-resolved projection* 9N's timing clause contemplates. **The
+     assessment says whether it is**, rather than 9N presuming one exists or does not.
+
+  *Decider: this specification, as the §7.2 assessment both relations already owe — not an
+  owner decision, not a derivation, and NOT a new mechanism. A numbered decision is needed
+  only if the assessment concludes the governed relation must be replaced.*
 - **H-18 — no native population harness exists for condition 9N.** 9N requires a store
   populated **by native means** to **exactly 13,658 footprint identities** — 9N's pinned
   reference run — **with a named distribution returning exactly 1,099 anchor matches**
@@ -3407,18 +3429,30 @@ curation, and the two are never summed into one number.
    | **row-fetching** | same predicate and restriction, selecting `asset_uuid`, `name`, `package_code` | those three — **neither `name` nor `package_code` is in that composite index**, so the plan **must** fetch table rows | index **seek plus a row fetch** | 1.08 ms |
    | **enumeration** | no predicate, same restriction, selecting `asset_uuid`, `name`, `mounting_technology`, `pad_count`, `package_code` | those five | a **full pass over the selected revisions** | 13.78 ms |
 
-   > **The revision restriction cannot be written today, and that is a schema gap rather
-   > than a wording one: §8 H-19.** This specification defines **no** selector — no
-   > `is_selected` column, no selection relation, no resolved projection. *Revision 38's
-   > phrase "the caller's workspace head" was introduced in that revision and is defined
-   > nowhere in this document; it is withdrawn here rather than left to read as settled.*
-   > The index-only workload is the sharpest instance: whether it can stay covering depends
-   > entirely on how selection is represented, because a join to a selection relation is
-   > not a covering index lookup.
+   > **The selector is `workspace_heads`, and it already exists.** Governed
+   > `SHARED_LIBRARY_ASSET_SPEC.md` §9.B defines it as carrying the **exact selected
+   > revision**; **§7.2 of this document** lists it as continuing to govern pending
+   > assessment; and the live Rust schema declares it at `library_store/schema.rs:34`. Each
+   > workload joins it on **`asset_uuid` and `revision_digest`**. *Revision 38's phrase
+   > "the caller's workspace head" is withdrawn as undefined — the relation's actual name
+   > is used instead.*
+   >
+   > **The join does not cost the covering lookup**, per the owner's reference measurement:
+   > joining on both columns **preserved the covering-index lookup on `footprint_meta`** and
+   > added a **separate lookup on `workspace_heads`.** So the index-only workload's plan
+   > assertion holds as written, and the join appears in the plan as its own lookup rather
+   > than degrading the first.
+   >
+   > **What remains open is a redesign question, not a missing mechanism: §8 H-19 — how
+   > DBV2 uses or replaces `workspace_heads`**, to be assessed **before** any new selector
+   > is proposed. 9N is measurable against the relation as it stands.
 
-   **CONTROL — a retained older revision that the filter must NOT match.** Alongside the
-   pinned population, author **one asset with two retained revisions**: an **older
-   revision that is two-pad SMD** and a **current revision that is four-pad.** Then:
+   **CONTROL — a retained older revision that the filter must NOT match.** **The control
+   asset is ONE OF THE 13,658**, not an addition to them: it has **two retained revisions**
+   — an **older two-pad SMD** revision and a **current four-pad** revision — so the store
+   holds **13,659 `footprint_meta` rows while `workspace_heads` selects 13,658**, and
+   **only the historical revision accounts for the extra row.** The pinned counts are
+   counts of **selected** identities and matches, and they do not change. Then:
 
    | assertion | the defect it catches |
    |---|---|
@@ -3428,10 +3462,12 @@ curation, and the two are never summed into one number.
    **This is why the two pinned counts are the detector and not merely the scale.** Both
    assertions are *count* assertions on figures already required, so a missing restriction
    does not produce a wrong-looking query — **it produces a fixture that fails its own
-   pre-timing assertions**, before any measurement is taken. *And the control is a
-   four-to-two pad change specifically: a revision that alters an indexed predicate column
-   is the one an unrestricted query gets wrong, where a revision changing `name` would slip
-   through both counts.*
+   pre-timing assertions**, before any measurement is taken: an unrestricted enumeration
+   returns **13,659** against a required 13,658, and an unrestricted anchor returns
+   **1,100** against a required 1,099. *And the control's revision is a **two-pad to
+   four-pad** change specifically — the asset's history goes two then four — because a
+   revision that alters an **indexed predicate column** is the one an unrestricted query
+   gets wrong, where a revision changing `name` would slip through both counts.*
 
    > **The prototype SQL is retained as HISTORICAL EVIDENCE only** (§5.2): `fp_meta`,
    > `mounting`, `id` and `drilled` are that store's names, and **`drilled` is not a
@@ -7270,3 +7306,74 @@ missing, zero stale.**
 after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.41.
+
+### 12.43 Revision 40 — H-19's premise was false; the selector already exists
+
+**Owner-corrected. Revision 39 recorded a hole on a premise I did not check, and the
+premise was wrong.**
+
+**I wrote that this specification defines no revision selector — "no `is_selected` column,
+no selection relation, no resolved projection."** `workspace_heads` exists, and it exists
+in **all three places I would have had to look:**
+
+| where | what it says |
+|---|---|
+| governed `SHARED_LIBRARY_ASSET_SPEC.md` §9.B | *"workspace/branch identity + asset UUID; **exact selected revision**; generation guard"* |
+| **§7.2 of this very document** | lists `workspace_heads` among the relations that **continue to govern pending assessment** |
+| live Rust schema | `CREATE TABLE workspace_heads(asset_uuid TEXT PRIMARY KEY, revision_digest TEXT NOT NULL, FOREIGN KEY(asset_uuid, revision_digest) REFERENCES revisions(...))` — `library_store/schema.rs:34` |
+
+**The second row is the one that indicts the method.** §7.2 is a section of this document,
+and it names the relation I declared missing. **My search was for the mechanism I expected
+— `is_selected`, "selection relation", "resolved projection" — and not for the thing that
+does the job.** §11's rule that a measurement can be correct and still not be about the
+claim applies to a *search* the same way: **three greps returned honest zeroes and the
+conclusion drawn from them was false.** The stopping condition — enumerate outward until
+the conclusion stops changing — was not met, and a fourth query against §7.2's own relation
+list would have met it.
+
+**So H-19 is rewritten, not deleted, and it is narrower: how DBV2 uses or replaces
+`workspace_heads` — assessed BEFORE any new selector is proposed.** A second selector
+alongside the governed one would be a **redundant tool, which Lean makes a defect**, and
+revision 39 was one step from proposing exactly that.
+
+**The covering-index concern is answered, and the measurement is the owner's:** joining on
+`asset_uuid` and `revision_digest` **preserved the covering-index lookup on
+`footprint_meta`** and added a **separate lookup on `workspace_heads`.** So 9N's plan
+assertion holds as written and **§4.4 does not need to change** — revision 39 speculated
+that it might, which was speculation presented beside measurements.
+
+**Two narrower questions the §7.2 assessment still owes:**
+
+1. **The declared relation diverges from its governed description.** The governed row
+   specifies *workspace/branch identity* and a *generation guard*; the Rust table declares
+   **neither**, with `asset_uuid` as sole primary key — so it holds **one head per asset, a
+   single workspace.** Whether DBV2 needs the branch dimension belongs to the assessment.
+   **9N is measurable either way.**
+2. **`resolved_snapshots` is also unassessed in §7.2**, and the governed spec gives it
+   *"digest PK; format/resolver version; closure digest; exact content refs"* — so it may
+   already **be** the already-resolved projection 9N's timing clause contemplates. The
+   assessment answers that rather than 9N presuming either way.
+
+**The control is kept, with its population corrected.** The control asset is **one of the
+13,658**, not an addition: two retained revisions, so the store holds **13,659
+`footprint_meta` rows while `workspace_heads` selects 13,658**, and **only the historical
+revision accounts for the extra row.** The pinned counts are counts of **selected**
+identities and matches and do not change — which lets the failure signatures be stated
+exactly: **an unrestricted enumeration returns 13,659 against a required 13,658, and an
+unrestricted anchor returns 1,100 against a required 1,099**, since the current revision is
+four-pad and outside the match set while the historical one is not.
+
+**And "four-to-two" is corrected to two-to-four**, which is the direction the fixture
+actually has: the asset's history runs **two-pad then four-pad.** *Minor as prose, but it
+described the fixture backwards, and an implementer builds the fixture from the prose.*
+
+**Revision 38's "caller's workspace head" stays withdrawn** — the relation's actual name
+is used in its place now, which is what the phrase should have been.
+
+**The pinned assertions are unchanged** — exactly **13,658** selected identities, exactly
+**1,099** selected matches.
+
+**The commitments are unchanged and undemonstrated:** **13,145** picker-visible footprints
+after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.42.
