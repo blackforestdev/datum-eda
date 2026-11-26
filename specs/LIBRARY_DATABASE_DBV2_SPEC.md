@@ -61,6 +61,10 @@ three divergences, three different axes, none of them an error, §12.28).
 **Revision 26:** 2026-11-25 (what mutual verification cannot do — every
 architecture-changing correction came from outside the reviewing pair; recorded in rule 8
 rather than left in messages, §12.29).
+**Revision 27:** 2026-11-27 (owner: the resolver-merge instruction withdrawn as
+contradicting §3.11; native and import acceptance split into two ordered stages; the
+search test given a named must-appear and must-exclude result; eligibility separated from
+preference rank, §12.30).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -1471,6 +1475,7 @@ by reconstruction and were not.
 | rights_class | TEXT | F | **E** — §6.1 and SL-060: shipment cannot be graded without it |
 | origin_status, origin_basis | TEXT | F (§6.1) | **E** — DBV2-R25's per-asset predicate; gates shipment (§9.3 cond. 17) |
 | courtyard_state | TEXT CHECK in (waived, inherited, derived_verified, unresolved) | F (§3.4) | **E per value, and they differ**: `waived` **E** — 205 source assets declare `allow_missing_courtyard` and DRC must not fabricate a clearance over an author's waiver; `inherited` **E** — authored contour retained pending verification; `derived_verified` **S** — IPC-7351 density-class derivation; `unresolved` **E** — DRC must be able to report *unknown* distinguishably. §9.4 cond. 31 grades per state |
+| library_family | TEXT | **T, F, S** | **W** — the source's grouping (`Connector_IDC`, `Connector_PinHeader`, …). **Measured: without it, a designer's most natural query returns 0 of 15,416; with it, 326** (§9.5 cond. 36). It is where the word `connector` actually lives |
 | description | TEXT | **T** (§3.9) | **W** — without it the library is searchable by filename only |
 | tags | TEXT[] or a joined child relation | **F, T** (§3.9) | **W** — the vocabulary a designer types; must not be overwritten with a provenance marker |
 | provenance_source_hash | TEXT | F, exact lookup only | **E** — §6.2's refusal suppression keys on it; migration identity |
@@ -1553,7 +1558,8 @@ basis is contested it is marked, because a disputed basis is still a stated one.
 | | description, value, tags | **W** — §3.9's search vocabulary at the Part layer; `value` is what a designer reads on a schematic |
 | | entity_ref, package_ref | **E** — integrity |
 | | lifecycle_phase | **S** — IPC-2578 `globalLlifeCyclePhaseCode` (R20) |
-| | qualification_state | **S/E** — IPC-2578 `globalPreferredStatusCode`; §9.2 cond. 5 grades it |
+| | qualification_state | **S/E** — IPC-2578 **`globalManufacturerPartStatusCode`** ::= Approved \| QualityHold \| UnderQualification \| Unqualified \| Disqualified \| Obsolete \| Nonpreferred \| Conditional \| Reference \| Other. **This is ELIGIBILITY.** Corrected from `globalPreferredStatusCode` in revision 27, which is a different code (§4.6) |
+| | preference_rank | **S** — IPC-2578 `globalPreferredStatusCode`, **1 = first choice**. **This is PREFERENCE, and it is a separate column because it is a separate question**: rank orders eligible alternatives and **can never confer eligibility** (§4.6) |
 | | has_simulation_model, has_node_map, has_pad_map | **W** — a designer filters for parts that simulate or are placeable |
 | | base_part_ref | **E** — inheritance resolution |
 | **package** | family, code, body dims, terminal_count, pitch_nm, mounting_technology, has_3d_model | **W/S** — as `footprint_meta`, same grounds |
@@ -1700,13 +1706,26 @@ mistaken for an MPN.
 function ("10k 0603 1%"); the Parts beneath it are specific MPNs from different
 manufacturers.
 
-**But sharing an Entity does NOT make a Part an approved alternate.** Qualification is
-a per-Part state and it includes **disqualified**. DBV2 carries
-`part_meta.qualification_state` — at minimum `approved`, `candidate`, `disqualified`,
-`unqualified` — and **a BOM line lists as an approved alternate only a Part whose state
-is `approved`.** A disqualified Part under the same Entity still appears in the library
-and must never appear as an alternate; silently promoting every Entity sibling is how a
-banned part reaches a purchase order.
+**But sharing an Entity does NOT make a Part an approved alternate.** And the standard
+separates two questions this specification had conflated:
+
+| question | column | IPC-2578 basis |
+|---|---|---|
+| **is this Part ELIGIBLE?** | `qualification_state` | **`globalManufacturerPartStatusCode`** — Approved, QualityHold, UnderQualification, Unqualified, **Disqualified**, Obsolete, Nonpreferred, Conditional, Reference, Other |
+| **among eligible Parts, which is PREFERRED?** | `preference_rank` | `globalPreferredStatusCode` — a ranking, **1 = first choice** |
+
+**CORRECTED in revision 27:** the basis register cited `globalPreferredStatusCode` as the
+basis for `qualification_state`. That is the wrong code — `Approved` and `Disqualified` are
+values of `globalManufacturerPartStatusCode`, while `globalPreferredStatusCode` ranks
+choices. Conflating them makes a ranking look like an authorization.
+
+**The ordering is mandatory and it is one-way: ELIGIBILITY FIRST, THEN PREFERENCE AMONG
+THE ELIGIBLE.** A BOM line lists as an approved alternate only a Part whose
+`qualification_state` admits it; `preference_rank` then orders those. **A high preference
+rank must never promote a disqualified Part** — rank is meaningless on an ineligible one,
+and an implementation that sorts by rank and takes the top entry is how a banned part
+reaches a purchase order. A disqualified Part remains in the library and never appears as
+an alternate.
 
 **And R17 governs EVIDENCE, not string shape.** A rejection rule keyed on *"the MPN
 equals a symbol name"* is the wrong test in both directions: it refuses a legitimate
@@ -2337,11 +2356,27 @@ at a different one — an edge violation is a *warning a designer may knowingly 
 not geometry a footprint imposes — and that is a rules-domain decision this document does
 not own.
 
-The placement resolver merges these into the board outline. **This is the only item
-in this specification that crosses from the library authority into the board
-authority, so it requires a numbered decision under CLAUDE.md's new-mechanism rule**
-(§8 H-14) — not merely a field on an existing type. External vocabulary exists:
-Gerber X2 `.FileFunction` `Profile,(P|NP)` (§3.6).
+> **THE MERGE INSTRUCTION IS WITHDRAWN — it contradicted §3.11 in committed text.** An
+> earlier revision of this subsection said *"the placement resolver merges these into the
+> board outline."* §3.11 records the owner's direction that **a footprint must never
+> modify a board outline** and that edge violations belong in **DRC**: *"edge violations
+> sould be set by DRC and trigger warnings with a violation is found. sometimes designs
+> require that compoents footprint must violate the edge DRC."* A resolver that merges
+> footprint geometry into the authored outline is exactly the mechanism that direction
+> forbids, and the two statements sat four sections apart for several revisions.
+>
+> **DBV2 specifies no merge, and no footprint-authored modification of the board
+> outline.** The authored outline and its fabrication profile are the board's, and they
+> are unchanged by placing, moving or removing any footprint. §9.5 condition 39 grades
+> that invariant.
+
+**What a footprint may carry instead is undecided and reserved.** The remaining cohorts —
+card edge (92 files, 1,155 nodes) and roughly 100 cut-outs (288 nodes) — stay under
+**§8 H-14**, which the owner has explicitly reserved. External vocabulary exists if a
+mechanism is ever authorized: Gerber X2 `.FileFunction` `Profile,(P|NP)` (§3.6). **No such
+mechanism is specified here**, and because none is, the new-mechanism decision H-14 once
+carried for `BoardProfileContribution` is **not** live — H-14 is now a reserved product
+question, not a pending gate.
 
 ---
 
@@ -2953,12 +2988,26 @@ curation, and the two are never summed into one number.
    reference designator — with an as-of date wherever cached commercial data appears
    and no export script.
 
-   **Required case:** one Entity with **two Parts, one `approved` and one
-   `disqualified`.** The BOM line lists **only the approved Part as an approved
-   alternate.** The disqualified Part remains present in the library and must not appear
-   as an alternate anywhere in either encoding. An implementation that treats every
-   Part under an Entity as an alternate passes a one-Part test and **fails this one** —
-   which is how a banned part reaches a purchase order.
+   **Required case — eligibility first, then preference, and the ordering is the test.**
+   One Entity with **three** Parts:
+
+   | Part | `qualification_state` | `preference_rank` |
+   |---|---|---|
+   | A | `approved` | 2 |
+   | B | `approved` | 1 |
+   | C | **`disqualified`** | **1** |
+
+   - **Eligibility is established first.** The BOM line lists **A and B only**. C remains
+     in the library and appears as an alternate **nowhere** in either encoding.
+   - **Preference orders the eligible.** Among A and B, **B is first choice** (rank 1 =
+     first choice per IPC-2578 `globalPreferredStatusCode`).
+   - **Negative control, and C's rank is chosen to produce it:** **a rank-1 disqualified
+     Part must never be promoted.** An implementation that sorts by `preference_rank` and
+     takes the top entry returns C and **fails** — which is precisely how a banned part
+     reaches a purchase order, and it is invisible to any test where the disqualified Part
+     has a low rank.
+   - An implementation that treats every Entity sibling as an alternate also fails, on A,
+     B **and** C.
 
 6. **Purchasing identity is graded on EVIDENCE, and the same string must both pass and
    fail.** R17 forbids *inference*, not a particular spelling, so a rule keyed on the
@@ -3135,6 +3184,45 @@ curation, and the two are never summed into one number.
 
 These grade the import unit against this specification. They are here because a
 shape requirement with no acceptance condition is prose.
+
+> **NATIVE ACCEPTANCE AND IMPORT ACCEPTANCE ARE SEPARATE, AND CONDITIONS 36–38 CONFLATED
+> THEM.** Owner-directed. Those three graded storage, search, editing and pin rendering —
+> all **native database** capabilities — against **KiCad import results**, which makes
+> DBV2 acceptance depend on a corpus conversion. That is the V1 failure mode at the
+> acceptance layer in its last remaining form.
+>
+> **It also produced a direct counting conflict**, measured 2026-11-25:
+>
+> | condition | what it requires |
+> |---|---|
+> | **35** | all **31** `Panelization.pretty` sources are **refused** (R33) |
+> | **36** | `description` and `tags` are populated across the corpus — and **all 31 of those panelization sources declare both fields** |
+>
+> **The 31 cannot simultaneously be refused and contribute to a field-coverage count.**
+> Worse, **two of them are already in the 3,144-footprint baseline** —
+> `MouseBite-Slot-Jumper_01005` and `MouseBite-Slot-Jumper_0201`, verified installed in
+> the live store — so R33 does not merely refuse future imports of that class, it requires
+> **removing two installed assets**, and §9.3 condition 16's baseline-survival reporting
+> must name that disposition explicitly rather than record them as unexplained losses.
+>
+> **THEREFORE, in two stages and in this order:**
+>
+> **Stage one — NATIVE, on authored fixtures, no import involved.** Storage, editing,
+> search (condition 36's named must-appear and must-exclude results, authored directly),
+> pin rendering and decoration, the triage record, the basis invariants, and every §4.3
+> column round-tripping. **A DBV2 candidate must pass stage one with zero imported
+> assets.** If a capability cannot be demonstrated on an authored fixture it is not a
+> database capability.
+>
+> **Stage two — IMPORT, graded separately and after.** Every source accounted for as
+> admitted or refused-with-cause; **field fidelity graded only on ADMITTED assets of the
+> kind the field belongs to** — a refused panelization source is not a missing
+> `description`, and a graphic asset is not a footprint (§9.1 condition 2); and the
+> disposition of the two baseline jumpers named.
+>
+> Conditions 36, 37 and 38 below are **stage-one conditions on authored fixtures**; their
+> corpus figures are *sufficiency evidence that the field is worth having*, never the
+> test's input.
 
 26. **Field fidelity on ACCEPTED assets, not only on the yield** (§3.9). Body
     dimensions, body height, IPC/standards/process basis, `models_3d` and the full
@@ -3346,9 +3434,38 @@ shape requirement with no acceptance condition is prose.
       today, and because the field is **occupied** rather than empty, a check that merely
       asserts "tags are present" **passes on the defect**. The test asserts source tokens
       are present — e.g. a `PCIe` card-edge footprint carries `PCIe`.
-    - **A free-text search for `"connector THT 2 row 2.54 pitch header"` returns the
-      matching footprints.** Those are real corpus tokens at 3,332 / 2,489 / 2,293 /
-      1,559 / 1,439 occurrences. A library that can only match on `name` fails this.
+    - **Free-text search has a NAMED result that must appear and a NAMED result that must
+      be excluded.** The earlier wording — *"a search for `connector THT 2 row 2.54 pitch
+      header` returns the matching footprints"* — **specified a query that returns
+      nothing**, and that is measured, not suspected:
+
+      | search surface | sources matching all seven terms |
+      |---|---:|
+      | name + `descr` + `tags` | **0 of 15,416** |
+      | the same, **plus the library-family name** | **326** |
+
+      The seven terms are all real corpus tokens, but no single asset carries all of them
+      in its own fields: `connector` lives in the **library-family directory**
+      (`Connector_IDC`, `Connector_PinHeader`, …), not in the footprint's name,
+      description or tags.
+
+      **So this condition first requires a decision DBV2 must state, and §4.3 states it:
+      whether the library-family name participates in search, and how terms match.** DBV2
+      specifies **yes** — `library_family` is a searchable field on `footprint_meta` — and
+      **term matching is case-insensitive substring over the union of `library_family`,
+      `name`, `description` and `tags`, with all terms required (AND, not OR).** Without
+      the family field the measured answer to the designer's most natural query is zero
+      results.
+
+      **Must appear:** `Connector_IDC/IDC-Header_2x08-1MP_P2.54mm_Latch_Vertical` — a
+      2-row 2.54 mm through-hole header, one of the 326.
+      **Must be excluded:** `Connector_PinHeader_1.27mm/PinHeader_2x08_P1.27mm_Vertical` —
+      same connector family, same 2 rows, same 8 positions per row, **different pitch**, so
+      the `2.54` term must exclude it. A matcher that drops unmatched terms, or ORs them,
+      returns this and fails.
+
+      **That gives the designer workflow, the index design and §9.3's performance test the
+      same observable behavior**, which none of them had while the query returned nothing.
     - **Provenance keeps its marker.** `source-format:kicad` is present in the asset's
       provenance record, so moving it out of `tags` loses nothing.
     - **`datasheet` is unwritable without a basis.** Negative control: an attempt to
@@ -3397,6 +3514,26 @@ shape requirement with no acceptance condition is prose.
       98.5%, 98.4%, 96.6%, 95.0% and **79.2%** of 22,583 symbols. All five properties are
       *present* at or near 100%, so a condition graded on presence would be satisfied by
       766 empty datasheets and 4,706 empty footprint bindings (§11).
+
+39. **The authored board outline is the board's, and no footprint changes it** (§3.11,
+    §4.13). Owner-directed: *"a footprint should never modify a board outline. edge
+    violations sould be set by DRC and trigger warnings."*
+
+    - **Place, move and remove an edge connector** — one of the 92 card-edge footprints —
+      and the **authored board outline is byte-identical before and after each operation**,
+      as is the **fabrication profile** emitted from it. Three operations, not one: a merge
+      that happens on placement may also happen on move.
+    - **An applicable DRC warning remains visible** throughout. The footprint's copper
+      crossing the board edge is a **reportable violation a designer may knowingly
+      accept**, not geometry the library imposes and not an error that blocks the design.
+    - **Negative control:** an implementation whose placement resolver merges
+      footprint-contributed geometry into the outline **fails**, even if the resulting
+      outline looks correct — the defect is that the library wrote to the board's
+      authority, and a correct-looking result is the case most likely to pass a visual
+      check.
+    - **This condition does not decide what a footprint may carry.** The card-edge and
+      cut-out cohorts stay reserved under §8 H-14; it grades only that the outline is not
+      modified.
 
 **Not accepted as evidence:** the design record §3I prototype figures as originally
 stated. §5.2 supersedes them with a decomposed re-measurement, and §5.2's own
@@ -5300,3 +5437,73 @@ one.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.28. This is the last revision from the
 review exchange; everything open is an owner decision.
+
+### 12.30 Revision 27 — four owner findings, two of them contradictions in committed text
+
+**1. §4.13 still told the placement resolver to merge footprint geometry into the board
+outline, four sections after §3.11 recorded the owner forbidding exactly that.** His
+direction: *"a footprint should never modify a board outline. edge violations sould be set
+by DRC and trigger warnings."* The merge instruction survived R33's narrowing because that
+revision removed the four *kind variants* and left the resolver sentence standing.
+**Withdrawn.** New condition 39 grades the invariant across **three** operations — place,
+move, remove — because a merge that happens on placement may also happen on move, with the
+negative control stating that an implementation whose outline merely *looks* correct still
+fails, since the defect is that the library wrote to the board's authority. H-14's reserved
+cohorts are untouched, and because no mechanism is specified, H-14 is now a **reserved
+product question rather than a pending new-mechanism gate.**
+
+**2. Conditions 36–38 made native database acceptance depend on KiCad import results, and
+it produced a counting conflict.** Those three grade storage, editing, search and pin
+rendering — all native capabilities — against corpus conversion. **Measured:** all **31**
+`Panelization.pretty` sources declare both `descr` and `tags`, so condition 35's
+requirement that all 31 be **refused** and condition 36's corpus-wide field-coverage count
+**cannot both hold**. And **two of the 31 are already installed in the 3,144 baseline** —
+`MouseBite-Slot-Jumper_01005` and `MouseBite-Slot-Jumper_0201`, verified in the live store —
+so **R33 requires removing two installed assets**, which condition 16's baseline-survival
+report must name as a disposition rather than record as unexplained loss.
+
+§9.5 now splits acceptance in two ordered stages. **Stage one is native, on authored
+fixtures, with zero imported assets** — *if a capability cannot be demonstrated on an
+authored fixture it is not a database capability.* **Stage two is import, graded
+separately**, with every source accounted for and **field fidelity graded only on admitted
+assets of the kind the field belongs to**: a refused panelization source is not a missing
+`description`. Conditions 36–38 are stage-one conditions whose corpus figures are
+**sufficiency evidence that a field is worth having, never the test's input.**
+
+**3. The search test specified a query that returns nothing.** Condition 36 required
+`"connector THT 2 row 2.54 pitch header"` to return matches. **Measured across all 15,416
+sources: 0 match all seven terms in name + `descr` + `tags`; 326 match if the
+library-family name is also searched.** The word `connector` lives in the **library
+directory** (`Connector_IDC`), not in any asset's own fields.
+
+So the condition first required a decision, and §4.3 now makes it: **`library_family` is a
+searchable column**, and matching is **case-insensitive substring over the union of
+`library_family`, `name`, `description` and `tags`, all terms required.** The condition
+names **one result that must appear** — `IDC-Header_2x08-1MP_P2.54mm_Latch_Vertical` — and
+**one that must be excluded** — `PinHeader_2x08_P1.27mm_Vertical`, identical in family and
+row/position count, **different pitch**, so a matcher that drops or ORs unmatched terms
+returns it and fails. **The designer workflow, the index design and the performance test
+now share one observable behavior**, which none of them had while the query returned zero.
+
+**4. The basis register cited the wrong IPC-2578 code, and the error conflated
+authorization with ranking.** `qualification_state` was cited to
+`globalPreferredStatusCode`. Verified against the held standard note: `Approved` and
+`Disqualified` are values of **`globalManufacturerPartStatusCode`**, while
+`globalPreferredStatusCode` is a **ranking, 1 = first choice**. Corrected, and
+`preference_rank` added as a **separate column**, because they answer separate questions.
+
+**The ordering is now mandatory and one-way: eligibility first, then preference among the
+eligible.** Condition 5's required case is three Parts under one Entity with a
+**rank-1 disqualified** Part, chosen specifically to produce the negative control: **a high
+preference rank must never promote a disqualified Part.** An implementation that sorts by
+rank and takes the top entry returns it and fails — and that defect is **invisible to any
+test where the disqualified Part has a low rank**, which is what the previous two-Part case
+would have been.
+
+**Two of these four were contradictions between sections of committed text** — the merge
+instruction against §3.11, and the counting conflict between conditions 35 and 36 — and
+both had survived multiple reviews by two sessions. **§11's sixth rule names the shape**
+(a decision applied at one site and not swept for at its siblings) and **neither session
+applied it to the acceptance section**, which is where both lived.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.29.
