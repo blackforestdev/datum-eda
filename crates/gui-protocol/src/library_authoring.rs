@@ -22,6 +22,7 @@ mod entity;
 mod package;
 mod padstack;
 mod part;
+mod part_qualification;
 mod pin_pad_map;
 pub use electrical::ElectricalDraft;
 pub use entity::EntityDraft;
@@ -230,6 +231,9 @@ impl LibraryDraft {
                     | "gate_unit"
                     | "gate_symbol"
                     | "part_entity"
+                    | "qualification_state"
+                    | "deprecated_preference"
+                    | "condition_comparison"
                     | "part_package"
                     | "part_footprint"
                     | "part_map"

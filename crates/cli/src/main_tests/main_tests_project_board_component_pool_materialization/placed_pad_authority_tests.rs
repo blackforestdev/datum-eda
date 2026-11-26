@@ -189,6 +189,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
             entity: Uuid::new_v4(),
             package: package_uuid,
             default_footprint: Some(default_footprint_uuid),
+            qualification: Default::default(),
             pin_number_overrides: Default::default(),
             default_pin_pad_map: None,
             pad_map: HashMap::new(),

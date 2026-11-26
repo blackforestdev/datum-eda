@@ -111,6 +111,7 @@ impl LibraryDraft {
             };
             self.field(key, label, value.as_ref(), vec![]);
         }
+        self.purchasing_fields(raw);
         if !self.create {
             self.part.original = Some(raw.clone());
             let choices = unique(browser, "entities");
@@ -348,6 +349,7 @@ impl LibraryDraft {
         }
     }
     pub(super) fn part_request(&self, fields: &mut Map<String, Value>) -> Result<(), String> {
+        self.purchasing_request(fields)?;
         if !self.create {
             if self.dirty.contains("part_entity") {
                 let entity = self.uuid("part_entity")?;

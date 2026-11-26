@@ -100,6 +100,8 @@ pub struct PadMapEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Part {
+    #[serde(flatten, default)]
+    pub qualification: part_qualification::PartQualification,
     pub uuid: Uuid,
     pub entity: Uuid,
     pub package: Uuid,
@@ -580,3 +582,5 @@ fn parse_stored_uuid(value: String, column_index: usize) -> Result<Uuid, rusqlit
 mod tests;
 
 pub(crate) mod panel_intent;
+
+pub mod part_qualification;

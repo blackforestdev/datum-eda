@@ -54,7 +54,11 @@ fn matched(entry: &Value, name: &str) -> Result<String, EngineError> {
 }
 
 /// Explicit maintenance, never an implicit search/startup write or cap increase.
-pub(super) fn refresh(conn: &mut Connection, expected: u64) -> Result<Value, EngineError> {
+pub(super) fn refresh(
+    conn: &mut Connection,
+    expected: u64,
+    limits: crate::substrate::library_asset_resolver::LibraryAssetLimits,
+) -> Result<Value, EngineError> {
     if schema_v2::version(conn)? != 2 {
         return Err(refusal(
             "search metadata refresh requires a schema2 library",
@@ -64,7 +68,30 @@ pub(super) fn refresh(conn: &mut Connection, expected: u64) -> Result<Value, Eng
     if generation(&tx)? != expected {
         return Err(refusal("stale search metadata refresh generation"));
     }
-    v2::query::verify(&tx)?;
+    v2::query::verify_heads(&tx)?;
+    tx.execute_batch("DROP TABLE IF EXISTS search_documents;")?;
+    tx.execute_batch(super::schema::SEARCH_DOCUMENT_SCHEMA)?;
+    {
+        let mut stmt = tx.prepare(
+            "SELECT asset_uuid,revision_digest,generation FROM workspace_heads ORDER BY asset_uuid",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let reference = AssetRevisionRef {
+                asset_id: Uuid::parse_str(&row.get::<_, String>(0)?)
+                    .map_err(|_| refusal("invalid selected identity"))?,
+                revision_id: AssetDigest::parse(row.get::<_, String>(1)?)?,
+            };
+            let mut used = 0;
+            let exact = super::closure::exact(&tx, &reference, limits, &mut used)?;
+            super::writer::projection::project_document(
+                &tx,
+                &reference,
+                &exact.asset,
+                row.get(2)?,
+            )?;
+        }
+    }
     super::footprint_metadata::rebuild(&tx)?;
     super::package_metadata::rebuild(&tx)?;
     super::padstack_metadata::rebuild(&tx)?;

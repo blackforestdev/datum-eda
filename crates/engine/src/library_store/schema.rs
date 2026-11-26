@@ -37,9 +37,6 @@ CREATE TABLE workspace_heads(asset_uuid TEXT PRIMARY KEY,
 CREATE TABLE collection_members(collection_uuid TEXT NOT NULL, asset_uuid TEXT NOT NULL,
  revision_digest TEXT NOT NULL, PRIMARY KEY(collection_uuid,asset_uuid),
  FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest));
-CREATE TABLE search_documents(asset_uuid TEXT PRIMARY KEY, revision_digest TEXT NOT NULL,
- generation INTEGER NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, text TEXT NOT NULL,
- FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest));
 CREATE TABLE properties(asset_uuid TEXT NOT NULL, revision_digest TEXT NOT NULL,
  key TEXT NOT NULL, ordinal INTEGER NOT NULL, type TEXT NOT NULL, unit TEXT,
  value TEXT NOT NULL, PRIMARY KEY(asset_uuid,revision_digest,key,ordinal),
@@ -48,9 +45,14 @@ CREATE TABLE library_transactions(transaction_uuid TEXT PRIMARY KEY, request_has
  operation TEXT NOT NULL, expected_generation INTEGER NOT NULL, new_generation INTEGER NOT NULL,
  before_catalog TEXT NOT NULL, after_catalog TEXT NOT NULL, result TEXT NOT NULL,
  request TEXT NOT NULL);
-CREATE INDEX search_name ON search_documents(name);
+
 CREATE INDEX revision_history ON revisions(asset_uuid,revision_digest);
 "#;
+
+pub(super) const SEARCH_DOCUMENT_SCHEMA: &str = r#"CREATE TABLE search_documents(asset_uuid TEXT PRIMARY KEY, revision_digest TEXT NOT NULL,
+ generation INTEGER NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, text TEXT NOT NULL,
+ FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest));
+CREATE INDEX search_name ON search_documents(name);"#;
 
 pub(super) fn verify(conn: &Connection, id: Uuid, write: bool) -> Result<(), EngineError> {
     let app: i64 = conn.pragma_query_value(None, "application_id", |r| r.get(0))?;
@@ -139,6 +141,7 @@ pub(super) fn initialize(
         conn.pragma_update(None, "foreign_keys", true)?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute_batch(DDL)?;
+        tx.execute_batch(SEARCH_DOCUMENT_SCHEMA)?;
         tx.pragma_update(None, "application_id", APPLICATION_ID)?;
         tx.pragma_update(None, "user_version", 1)?;
         let manifest = LibraryReleaseManifest {

@@ -86,8 +86,8 @@ pub(crate) use self::gerber_plan::{
     ValidateGerberSetArgs,
 };
 pub(crate) use self::inventory::{
-    CompareBomArgs, ComparePnpArgs, ExportBomArgs, ExportPnpArgs, InspectBomArgs, InspectPnpArgs,
-    ValidateBomArgs, ValidatePnpArgs,
+    BomEncoding, CompareBomArgs, ComparePnpArgs, ExportBomArgs, ExportPnpArgs, InspectBomArgs,
+    InspectPnpArgs, ValidateBomArgs, ValidatePnpArgs,
 };
 pub(crate) use self::journal::{JournalCommands, JournalListArgs, JournalShowArgs};
 pub(crate) use self::manufacturing::{

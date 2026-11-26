@@ -18,7 +18,7 @@ pub(super) struct Page<F> {
 }
 pub(super) trait ElectricalFilter {
     const KIND: &'static str;
-    const OBJECT: &'static str;
+    fn object() -> std::borrow::Cow<'static, str>;
     fn source(conn: &Connection) -> Result<String, EngineError>;
     fn bindings(self) -> Vec<(&'static str, Bind)>;
 }
@@ -46,12 +46,12 @@ pub(super) fn run<F: ElectricalFilter>(
     let heads = super::retirement::VISIBLE_HEADS;
     let mut sql = format!(
         "SELECT m.asset_uuid,m.revision_digest,{} FROM {source} m JOIN {heads} h USING(asset_uuid,revision_digest) WHERE 1",
-        F::OBJECT
+        F::object()
     );
     let mut values = Vec::new();
     for (column, value) in page.filter.bindings() {
         if matches!(&value,Bind::Text(s) if s.len()>limits.metadata_bytes) {
-            return Err(refusal("electrical filter exceeds host metadata limit"));
+            return Err(refusal("typed filter exceeds host metadata limit"));
         }
         sql.push_str(&format!(" AND m.{column}=?"));
         values.push(value);
@@ -87,7 +87,7 @@ pub(super) fn run<F: ElectricalFilter>(
         let object: String = row.get(2)?;
         bytes = bytes.saturating_add(id.len() + digest.len() + object.len());
         if object.len() > limits.metadata_bytes || bytes > limits.total_bytes {
-            return Err(refusal("electrical metadata page exceeds host policy"));
+            return Err(refusal("typed metadata page exceeds host policy"));
         }
         results.push(json!({"asset":{"asset_id":id,"revision_id":digest},"metadata":serde_json::from_str::<Value>(&object)?}));
     }

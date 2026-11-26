@@ -51,15 +51,63 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
 /// Exact reads already resolve the sealed payload. Verify the matching projection
 /// against that revision so stale fields cannot be returned as engineering facts.
 pub(super) fn get(conn: &Connection, reference: &AssetRevisionRef) -> Result<Value, EngineError> {
-    super::revision_metadata::get(
-        conn,
-        reference,
-        "package_meta",
-        SOURCE,
-        "json_object('name',name,'package_family',package_family,
+    super::revision_metadata::get(conn, reference, "package_meta", SOURCE, OBJECT)
+}
+
+const OBJECT: &str = "json_object('name',name,'package_family',package_family,
         'package_code',package_code,'body_length_nm',body_length_nm,'body_width_nm',body_width_nm,
         'body_height_nm',body_height_nm,'terminal_count',terminal_count,'pitch_nm',pitch_nm,
         'mounting_technology',mounting_technology,'has_3d_model',has_3d_model,
-        'description',description,'tags',json(tags))",
-    )
+        'description',description,'tags',json(tags))";
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Filter {
+    package_family: Option<String>,
+    package_code: Option<String>,
+    mounting_technology: Option<String>,
+    pitch_nm: Option<i64>,
+    terminal_count: Option<u32>,
+    has_3d_model: Option<bool>,
+}
+impl super::electrical_query::ElectricalFilter for Filter {
+    const KIND: &'static str = "package";
+    fn object() -> std::borrow::Cow<'static, str> {
+        OBJECT.into()
+    }
+    fn source(conn: &Connection) -> Result<String, EngineError> {
+        let current: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='package_meta')",
+            [],
+            |r| r.get(0),
+        )?;
+        if current {
+            Ok("package_meta".into())
+        } else {
+            Ok(format!("({SOURCE})"))
+        }
+    }
+    fn bindings(self) -> Vec<(&'static str, rusqlite::types::Value)> {
+        use rusqlite::types::Value as Bind;
+        [
+            ("package_family", self.package_family.map(Bind::Text)),
+            ("package_code", self.package_code.map(Bind::Text)),
+            (
+                "mounting_technology",
+                self.mounting_technology.map(Bind::Text),
+            ),
+            ("pitch_nm", self.pitch_nm.map(Bind::Integer)),
+            (
+                "terminal_count",
+                self.terminal_count.map(|v| Bind::Integer(i64::from(v))),
+            ),
+            (
+                "has_3d_model",
+                self.has_3d_model.map(|v| Bind::Integer(i64::from(v))),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(k, v)| v.map(|v| (k, v)))
+        .collect()
+    }
 }

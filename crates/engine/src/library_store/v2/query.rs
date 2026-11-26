@@ -1,7 +1,7 @@
 //! Paged SQL metadata over the authoritative generation; no payload scans.
 use super::*;
 
-pub(crate) fn verify(conn: &Connection) -> Result<(), EngineError> {
+pub(crate) fn verify_heads(conn: &Connection) -> Result<(), EngineError> {
     let (epoch, expected, count): (u64, String, u64) = conn.query_row(
         "SELECT generation,heads_digest,head_count FROM head_state",
         [],
@@ -30,6 +30,11 @@ pub(crate) fn verify(conn: &Connection) -> Result<(), EngineError> {
     if bad_roots != 0 {
         return Err(refusal("SQL root is not its committed active revision"));
     }
+    Ok(())
+}
+
+pub(crate) fn verify(conn: &Connection) -> Result<(), EngineError> {
+    verify_heads(conn)?;
     let bad:i64=conn.query_row("SELECT (SELECT count(*) FROM workspace_heads h LEFT JOIN search_documents s USING(asset_uuid) WHERE s.asset_uuid IS NULL OR s.revision_digest!=h.revision_digest OR s.generation!=h.generation)+(SELECT count(*) FROM search_documents s LEFT JOIN workspace_heads h USING(asset_uuid) WHERE h.asset_uuid IS NULL)",[],|r|r.get(0))?;
     if bad != 0 {
         return Err(refusal("SQL search projection is incomplete"));

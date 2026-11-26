@@ -81,7 +81,10 @@ pub(crate) fn creation(
         "package",
         "default_footprint",
     ];
-    if request.fields.keys().any(|k| !FIELDS.contains(&k.as_str())) {
+    if request.fields.keys().any(|k| {
+        !FIELDS.contains(&k.as_str())
+            && !crate::pool::part_qualification::PartQualification::FIELDS.contains(&k.as_str())
+    }) {
         return Err(refusal("Part creation contains an unsupported field"));
     }
     let text = |key: &str| {
@@ -137,6 +140,12 @@ pub(crate) fn creation(
         text("datasheet")?,
         "Unknown",
     );
+    for field in crate::pool::part_qualification::PartQualification::FIELDS {
+        if let Some(value) = request.fields.get(field) {
+            object[field] = value.clone();
+        }
+    }
+    crate::pool::part_qualification::PartQualification::validate(&object)?;
     object["default_footprint"] = json!(footprint);
     if let Some(name) = request.fields.get("name") {
         object["name"] = name.clone();

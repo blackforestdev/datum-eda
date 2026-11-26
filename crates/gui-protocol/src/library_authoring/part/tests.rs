@@ -38,7 +38,7 @@ fn part_metadata_optional_footprint_compatibility_and_stable_intent() {
     assert!(
         !d.fields
             .iter()
-            .any(|f| matches!(f.key, "name" | "lifecycle" | "pin_pad_map"))
+            .any(|f| matches!(f.key, "lifecycle" | "pin_pad_map"))
     );
     assert!(d.request().is_err());
     set(&mut d, "manufacturer", "Designer");
@@ -68,7 +68,7 @@ fn part_metadata_optional_footprint_compatibility_and_stable_intent() {
     set(&mut d, "tags", "logic, logic,test");
     let request = d.request().unwrap();
     assert_eq!(request.object_id, id);
-    assert!(!request.fields.contains_key("name"));
+    assert_eq!(request.fields["name"], json!(""));
     assert_eq!(request.fields["description"], json!("As entered"));
     assert_eq!(request.fields["tags"], json!(["logic", "test"]));
     assert!(request.fields.get("lifecycle").is_none());

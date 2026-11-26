@@ -24,6 +24,9 @@ mod padstack_query;
 mod part_metadata;
 mod property_query;
 mod purchasing;
+pub(crate) fn part_identity(raw: &Value, field: &str) -> Option<String> {
+    purchasing::confirmed_identity(raw, field)
+}
 mod query;
 pub(crate) mod reader;
 mod retirement;
@@ -145,6 +148,14 @@ enum Request {
     QueryProperties {
         store_id: Uuid,
         query: property_query::Query,
+    },
+    QueryParts {
+        store_id: Uuid,
+        query: electrical_query::Page<part_metadata::Filter>,
+    },
+    QueryPackages {
+        store_id: Uuid,
+        query: electrical_query::Page<package_metadata::Filter>,
     },
     QueryUnits {
         store_id: Uuid,
@@ -330,6 +341,8 @@ pub(crate) fn request_with_source(
         | Request::MigrationStatus { store_id, .. }
         | Request::Resolve { store_id, .. }
         | Request::QueryProperties { store_id, .. }
+        | Request::QueryParts { store_id, .. }
+        | Request::QueryPackages { store_id, .. }
         | Request::QueryUnits { store_id, .. }
         | Request::QueryEntities { store_id, .. }
         | Request::QuerySymbols { store_id, .. }
@@ -348,7 +361,7 @@ pub(crate) fn request_with_source(
         ..
     } = request
     {
-        return search_metadata::refresh(&mut conn, expected_generation);
+        return search_metadata::refresh(&mut conn, expected_generation, limits);
     }
     if let Request::Upgrade {
         request_id,
@@ -495,6 +508,9 @@ pub(crate) fn request_with_source(
         Request::RecordTriage { .. } => Err(refusal("triage requires a schema2 store")),
         Request::QueryProperties { .. } => {
             Err(refusal("selected property queries require schema2"))
+        }
+        Request::QueryParts { .. } | Request::QueryPackages { .. } => {
+            Err(refusal("typed metadata queries require schema2"))
         }
         Request::QueryUnits { .. }
         | Request::QuerySymbols { .. }

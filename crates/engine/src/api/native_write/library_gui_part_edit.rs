@@ -28,6 +28,9 @@ pub(super) fn build(
     let entity_edit = request.fields.contains_key("entity");
     let package_edit = request.fields.contains_key("package");
     if !entity_edit
+        && !request.fields.keys().any(|k| {
+            crate::pool::part_qualification::PartQualification::FIELDS.contains(&k.as_str())
+        })
         && !package_edit
         && !request.fields.contains_key("default_footprint")
         && !request.fields.contains_key("default_pin_pad_map")
@@ -90,7 +93,9 @@ pub(crate) fn payload(
     mut object: Value,
 ) -> Result<Value, EngineError> {
     for (key, value) in request.fields.clone() {
-        if matches!(key.as_str(), "entity" | "package") {
+        if crate::pool::part_qualification::PartQualification::FIELDS.contains(&key.as_str()) {
+            object[&key] = value;
+        } else if matches!(key.as_str(), "entity" | "package") {
             let label = if key == "entity" { "Entity" } else { "Package" };
             let reference: Uuid = value
                 .as_str()
@@ -137,6 +142,7 @@ pub(crate) fn payload(
             object.as_object_mut().unwrap().insert(key, value);
         }
     }
+    crate::pool::part_qualification::PartQualification::validate(&object)?;
     library_definition::validate_part_identity(&object)?;
     let _: crate::pool::Part = serde_json::from_value(object.clone())?;
     Ok(object)

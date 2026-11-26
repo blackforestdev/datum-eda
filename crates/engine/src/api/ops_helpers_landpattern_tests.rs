@@ -177,6 +177,7 @@ fn part() -> Part {
         entity: uuid::Uuid::nil(),
         package: PACKAGE_ID,
         default_footprint: None,
+        qualification: Default::default(),
         pin_number_overrides: Default::default(),
         default_pin_pad_map: None,
         pad_map: HashMap::new(),

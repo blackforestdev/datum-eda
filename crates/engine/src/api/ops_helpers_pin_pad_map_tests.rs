@@ -529,6 +529,7 @@ fn part(
         entity: ENTITY_ID,
         package,
         default_footprint: None,
+        qualification: Default::default(),
         pin_number_overrides: Default::default(),
         default_pin_pad_map: Some(default_pin_pad_map),
         pad_map: HashMap::from([(

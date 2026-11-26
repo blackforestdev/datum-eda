@@ -142,6 +142,38 @@ pub(crate) fn project(
         "DELETE FROM properties WHERE asset_uuid=?1",
         [reference.asset_id.to_string()],
     )?;
+    project_document(conn, reference, asset, generation)?;
+    let value = asset.payload().value();
+    for (key, v) in value.as_object().into_iter().flatten() {
+        if v.is_string() || v.is_boolean() || v.is_number() {
+            let kind = if v.is_string() {
+                "text"
+            } else if v.is_boolean() {
+                "bool"
+            } else {
+                "number"
+            };
+            conn.execute(
+                "INSERT INTO properties VALUES(?1,?2,?3,0,?4,NULL,?5)",
+                params![
+                    reference.asset_id.to_string(),
+                    reference.revision_id.as_str(),
+                    key,
+                    kind,
+                    serde_json::to_string(v)?
+                ],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn project_document(
+    conn: &Connection,
+    reference: &AssetRevisionRef,
+    asset: &crate::library_assets::VerifiedAsset,
+    generation: u64,
+) -> Result<(), EngineError> {
     let value = asset.payload().value();
     let name = value["name"]
         .as_str()
@@ -174,26 +206,5 @@ pub(crate) fn project(
             text
         ],
     )?;
-    for (key, v) in value.as_object().into_iter().flatten() {
-        if v.is_string() || v.is_boolean() || v.is_number() {
-            let kind = if v.is_string() {
-                "text"
-            } else if v.is_boolean() {
-                "bool"
-            } else {
-                "number"
-            };
-            conn.execute(
-                "INSERT INTO properties VALUES(?1,?2,?3,0,?4,NULL,?5)",
-                params![
-                    reference.asset_id.to_string(),
-                    reference.revision_id.as_str(),
-                    key,
-                    kind,
-                    serde_json::to_string(v)?
-                ],
-            )?;
-        }
-    }
     Ok(())
 }

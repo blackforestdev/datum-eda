@@ -36,20 +36,39 @@ fn saved_part_exposes_metadata_and_default_footprint_with_changed_fields_only() 
     assert_eq!(
         d.fields.iter().map(|f| f.key).collect::<Vec<_>>(),
         [
+            "name",
             "manufacturer",
             "mpn",
             "value",
             "description",
             "datasheet",
             "tags",
+            "qualification_state",
+            "preference_rank",
+            "deprecated_preference",
+            "condition_subject",
+            "condition_comparison",
+            "condition_value",
+            "condition_unit",
+            "condition_note",
             "part_entity",
             "part_package",
             "part_footprint",
             "part_map"
         ]
     );
-    assert!(d.fields.iter().take(6).all(|f| !f.selector));
-    assert!(d.fields.iter().skip(6).all(|f| f.selector));
+    for field in &d.fields {
+        assert_eq!(
+            field.selector,
+            field.key.starts_with("part_")
+                || matches!(
+                    field.key,
+                    "qualification_state" | "deprecated_preference" | "condition_comparison"
+                ),
+            "{}",
+            field.key
+        );
+    }
     assert_eq!(d.part.original.as_ref(), Some(&raw));
     assert_eq!(d.value("tags"), "z, a, z");
     assert!(d.request().unwrap().fields.is_empty());
@@ -407,8 +426,14 @@ fn saved_map_choices_preserve_optional_raw_states_and_compose_without_autoclear(
         let (browser, saved, fa, fb, a, b) = map_draft_fixture(state);
         let mut d =
             LibraryDraft::begin(&browser, Some(&saved), "parts", "basis".into(), None).unwrap();
-        assert_eq!(d.fields.len(), 10);
-        assert!(d.fields[9].selector);
+        assert_eq!(d.fields.iter().filter(|f| f.key == "part_map").count(), 1);
+        assert!(
+            d.fields
+                .iter()
+                .find(|field| field.key == "part_map")
+                .unwrap()
+                .selector
+        );
         assert!(d.request().unwrap().fields.is_empty());
         assert_eq!(d.value("part_footprint"), fa.to_string());
         assert_eq!(
@@ -420,13 +445,19 @@ fn saved_map_choices_preserve_optional_raw_states_and_compose_without_autoclear(
             }
         );
         assert!(
-            d.fields[9]
+            d.fields
+                .iter()
+                .find(|field| field.key == "part_map")
+                .unwrap()
                 .choices
                 .iter()
                 .any(|(id, label)| id == &a.to_string() && label.contains("Map A"))
         );
         assert!(
-            !d.fields[9]
+            !d.fields
+                .iter()
+                .find(|field| field.key == "part_map")
+                .unwrap()
                 .choices
                 .iter()
                 .any(|(id, _)| id == &b.to_string())
@@ -445,7 +476,10 @@ fn saved_map_choices_preserve_optional_raw_states_and_compose_without_autoclear(
                 "Footprint choice must not author a Map clear"
             );
             assert!(
-                d.fields[9]
+                d.fields
+                    .iter()
+                    .find(|field| field.key == "part_map")
+                    .unwrap()
                     .choices
                     .iter()
                     .any(|(id, label)| id == &a.to_string() && label.contains("Unavailable"))
@@ -493,7 +527,10 @@ fn saved_map_without_default_footprint_never_infers_one_and_creation_has_no_map_
         .remove("default_footprint");
     let mut d = LibraryDraft::begin(&browser, Some(&saved), "parts", "basis".into(), None).unwrap();
     assert!(
-        d.fields[9]
+        d.fields
+            .iter()
+            .find(|field| field.key == "part_map")
+            .unwrap()
             .choices
             .iter()
             .any(|(id, _)| id == &b.to_string())
@@ -535,7 +572,10 @@ fn saved_unavailable_duplicate_or_foreign_map_declaration_is_not_silently_cleare
             LibraryDraft::begin(&browser, Some(&saved), "parts", "basis".into(), None).unwrap();
         assert_eq!(d.value("part_map"), a.to_string());
         assert!(
-            d.fields[9]
+            d.fields
+                .iter()
+                .find(|field| field.key == "part_map")
+                .unwrap()
                 .choices
                 .iter()
                 .any(|(id, label)| id == &a.to_string() && label.contains("Unavailable"))

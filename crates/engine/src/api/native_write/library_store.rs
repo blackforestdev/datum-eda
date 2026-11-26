@@ -73,6 +73,33 @@ pub fn prepare_acquisition(
     manifest.roots = candidate_roots(&old, &closure, &source.manifest.roots, limits)?;
     let mut objects = BTreeMap::new();
     let mut blobs = BTreeMap::new();
+    let mut authorities = manifest
+        .extensions
+        .as_ref()
+        .and_then(|e| e.get("datum.qualification_stores"))
+        .map(|v| serde_json::from_value::<BTreeMap<String, Uuid>>(v.clone()))
+        .transpose()?
+        .unwrap_or_default();
+    for (reference, asset) in closure.assets() {
+        if asset.revision().kind == crate::library_assets::AssetKind::Part
+            && authorities
+                .insert(reference.revision_id.as_str().into(), request.store_id)
+                .is_some_and(|id| id != request.store_id)
+        {
+            return Err(refusal(
+                "Part revision already has another recorded qualification store",
+            ));
+        }
+    }
+    if !authorities.is_empty() {
+        manifest
+            .extensions
+            .get_or_insert_with(BTreeMap::new)
+            .insert(
+                "datum.qualification_stores".into(),
+                serde_json::to_value(authorities)?,
+            );
+    }
     for (reference, asset) in closure.assets() {
         objects.insert(
             reference.revision_id.clone(),

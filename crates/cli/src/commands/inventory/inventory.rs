@@ -32,7 +32,7 @@ use rows::{
 
 trait NativeVariantRow {
     fn component_instance_uuid(&self) -> Option<Uuid>;
-    fn package_uuid(&self) -> &str;
+    fn placement_uuid(&self) -> Option<Uuid>;
 }
 
 impl NativeVariantRow for NativeBomRow {
@@ -40,8 +40,8 @@ impl NativeVariantRow for NativeBomRow {
         self.component_instance_uuid
     }
 
-    fn package_uuid(&self) -> &str {
-        &self.package_uuid
+    fn placement_uuid(&self) -> Option<Uuid> {
+        self.placement_uuid
     }
 }
 
@@ -50,8 +50,8 @@ impl NativeVariantRow for NativePnpRow {
         self.component_instance_uuid
     }
 
-    fn package_uuid(&self) -> &str {
-        &self.package_uuid
+    fn placement_uuid(&self) -> Option<Uuid> {
+        self.placement_uuid
     }
 }
 
@@ -381,7 +381,14 @@ pub(crate) fn inspect_native_project_pnp(
 
 fn native_inventory_bom_rows(root: &Path, variant: Option<Uuid>) -> Result<Vec<NativeBomRow>> {
     let (project, model) = load_native_project_with_resolved_board_and_model(root)?;
-    let component_instances_by_package = component_instances_by_package(&model);
+    inventory_rows(&project, &model, variant)
+}
+fn inventory_rows(
+    project: &LoadedNativeProject,
+    model: &DesignModel,
+    variant: Option<Uuid>,
+) -> Result<Vec<NativeBomRow>> {
+    let component_instances_by_package = component_instances_by_package(model);
     let variant_population = variant_population(&model, variant)?;
     Ok(resolved_board_components(&project.board.packages)?
         .into_iter()
@@ -497,9 +504,7 @@ fn fitted_for_variant(
             .unwrap_or(DerivedVariantPopulation::Applicable)
             == DerivedVariantPopulation::Applicable;
     }
-    row.package_uuid()
-        .parse::<Uuid>()
-        .ok()
+    row.placement_uuid()
         .and_then(|id| population.get(&id).copied())
         .unwrap_or(DerivedVariantPopulation::Applicable)
         == DerivedVariantPopulation::Applicable
@@ -527,8 +532,63 @@ fn resolved_board_components(
 
 impl ExportBomArgs {
     pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
-        let Self { path, out, variant } = self;
-        let report = export_native_project_bom(&path, &out, variant)?;
+        let Self {
+            path,
+            out,
+            variant,
+            encoding,
+            library_store,
+            commercial_cache,
+        } = self;
+        let report = if let Some(encoding) = encoding {
+            use eda_engine::export::purchasing_bom as bom;
+            let (project, model) = load_native_project_with_resolved_board_and_model(&path)?;
+            let rows = inventory_rows(&project, &model, variant)?;
+            let placements = rows
+                .into_iter()
+                .map(|row| {
+                    Ok(bom::Placement {
+                        occurrence: row.placement_uuid,
+                        part: Uuid::parse_str(&row.part_uuid)?,
+                        package: Uuid::parse_str(&row.package_uuid)?,
+                        reference: row.reference,
+                        value: row.value,
+                        owner: row.component_instance_uuid,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let default_store = std::env::var_os("XDG_DATA_HOME")
+                .map(std::path::PathBuf::from)
+                .or_else(|| {
+                    std::env::var_os("HOME")
+                        .map(|h| std::path::PathBuf::from(h).join(".local/share"))
+                })
+                .map(|p| p.join("datum-eda/library/library.sqlite"))
+                .filter(|p| p.is_file());
+            let encoding = match encoding {
+                BomEncoding::Grouped => bom::BomEncoding::Grouped,
+                BomEncoding::PerReference => bom::BomEncoding::PerReference,
+            };
+            let (xml, rows) = bom::render(
+                &model,
+                &path,
+                &placements,
+                encoding,
+                library_store.as_deref().or(default_store.as_deref()),
+                commercial_cache.as_deref(),
+            )?;
+            std::fs::write(&out, xml)
+                .with_context(|| format!("failed to write {}", out.display()))?;
+            NativeProjectBomExportView {
+                action: "export_bom".into(),
+                production_classification: "native_ipc_2578_export".into(),
+                project_root: project.root.display().to_string(),
+                bom_path: out.display().to_string(),
+                rows,
+            }
+        } else {
+            export_native_project_bom(&path, &out, variant)?
+        };
         let output = render_report(format, &report, render_native_project_bom_export_text);
         Ok((output, 0))
     }

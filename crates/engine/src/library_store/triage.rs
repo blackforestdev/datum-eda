@@ -4,13 +4,17 @@ use crate::substrate::library_asset_resolver::LibraryAssetLimits;
 use rusqlite::params;
 
 pub(super) fn install(conn: &Connection) -> Result<(), EngineError> {
-    if super::footprint_metadata::has_origin_columns(conn)? && !exists(conn)? {
+    // The transaction history predates this marker. It also lets recovery
+    // recognize a graded store whose disposable tables have all been lost.
+    if !exists(conn)? && authority_expected(conn)? {
         return Err(refusal(
             "authoritative triage records missing; restore the store",
         ));
     }
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS asset_triage(
+        "CREATE TABLE IF NOT EXISTS triage_authority(singleton INTEGER PRIMARY KEY CHECK(singleton=1));
+        INSERT OR IGNORE INTO triage_authority VALUES(1);
+        CREATE TABLE IF NOT EXISTS asset_triage(
             asset_uuid TEXT NOT NULL,revision_digest TEXT NOT NULL,criterion TEXT NOT NULL CHECK(length(trim(criterion))>0),
             state TEXT NOT NULL CHECK(state IN ('pass','fail','pending','not_applicable')),
             basis TEXT NOT NULL CHECK(state NOT IN ('pass','fail') OR length(trim(basis,char(9,10,11,12,13,32)))>0),
@@ -20,6 +24,26 @@ pub(super) fn install(conn: &Connection) -> Result<(), EngineError> {
         ) WITHOUT ROWID;"
     )?;
     Ok(())
+}
+
+pub(super) fn authority_expected(conn: &Connection) -> Result<bool, EngineError> {
+    if super::footprint_metadata::has_origin_columns(conn)? {
+        return Ok(true);
+    }
+    let (marker, history): (bool, bool) = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='triage_authority'),
+          EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='workspace_transactions')",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if marker || !history {
+        return Ok(marker);
+    }
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM workspace_transactions WHERE operation='record_triage')",
+        [],
+        |r| r.get(0),
+    )?)
 }
 
 pub(super) fn exists(conn: &Connection) -> Result<bool, EngineError> {
@@ -117,7 +141,7 @@ pub(super) fn load(
     bytes_used: usize,
 ) -> Result<Vec<Value>, EngineError> {
     if !exists(conn)? {
-        if super::footprint_metadata::has_origin_columns(conn)? {
+        if authority_expected(conn)? {
             return Err(refusal(
                 "authoritative triage records missing; restore the store",
             ));

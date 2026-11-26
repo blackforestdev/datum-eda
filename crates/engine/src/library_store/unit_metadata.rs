@@ -74,7 +74,9 @@ pub(super) struct Filter {
 }
 impl super::electrical_query::ElectricalFilter for Filter {
     const KIND: &'static str = "unit";
-    const OBJECT: &'static str = OBJECT;
+    fn object() -> std::borrow::Cow<'static, str> {
+        OBJECT.into()
+    }
     fn source(conn: &Connection) -> Result<String, EngineError> {
         selected_source(conn)
     }

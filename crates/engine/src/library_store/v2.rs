@@ -53,6 +53,8 @@ pub(super) fn request(
             limits,
         ),
         Request::QueryProperties { query, .. } => super::property_query::run(conn, query, limits),
+        Request::QueryParts { query, .. } => super::electrical_query::run(conn, query, limits),
+        Request::QueryPackages { query, .. } => super::electrical_query::run(conn, query, limits),
         Request::QueryUnits { query, .. } => super::electrical_query::run(conn, query, limits),
         Request::QueryEntities { query, .. } => super::electrical_query::run(conn, query, limits),
         Request::QuerySymbols { query, .. } => super::electrical_query::run(conn, query, limits),
