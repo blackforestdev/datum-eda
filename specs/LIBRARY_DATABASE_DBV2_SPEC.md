@@ -2932,13 +2932,14 @@ it.
   that is an output of the rework campaign, not an input to this specification. R1 is
   graded on capture; curation answers the rest.
 - **H-18 — no native population harness exists for condition 9N.** 9N requires a store
-  populated to **≥13,658 footprint identities with a named distribution** (8.0% anchor
-  selectivity) **by native means**, and this specification contemplated generated fixtures
-  at scale nowhere before revision 36 — zero occurrences. **DBV2-R2 is mandatory and 9N is
-  its only vehicle**, so this is not a convenience: without the harness R2 has no native
-  measurement, and conditions 8 and 10 have no numbers to grade. *Decider: owner, on
-  whether the harness is scoped as DBV2 implementation work or as a separate unit. Its
-  absence is a gap in the acceptance route, not in the schema.*
+  populated **by native means** to **exactly 13,658 footprint identities** — 9N's pinned
+  reference run — **with a named distribution returning exactly 1,099 anchor matches**
+  (8.0% selectivity). This specification contemplated generated fixtures at scale nowhere
+  before revision 36 — zero occurrences. **DBV2-R2 is mandatory and 9N is its only
+  vehicle**, so this is not a convenience: without the harness R2 has no native
+  measurement, and conditions 8 and 10 have no numbers to grade. *Decider: owner — a
+  SCOPING decision, namely whether the harness is DBV2 implementation work or a separate
+  unit. Its absence is a gap in the acceptance route, not in the schema.*
 - **H-17 — NARROWED 2026-11-25: the tier assignment, not the basis.** Two of the three
   original complaints are now **settled rather than open.** *Derived from the wrong
   question* — **confirmed, and it is recorded as fact** (§4.3): the original §3B
@@ -3363,14 +3364,33 @@ curation, and the two are never summed into one number.
      generated assets would make every index measurement meaningless**, so the fixture
      states its distribution and **both counts are asserted before any timing is taken.**
 
-   **Three timed workloads, each with its returned fields specified, because the returned
-   fields are what decide whether the index is covering:**
+   **Three timed workloads, each stated as its NATIVE DBV2 query, because the §5.2 figures
+   were taken on a prototype whose schema is not this one.** The returned fields are what
+   decide whether the index is covering, so each workload names them.
 
-   | workload | query | returned fields | §5.2 reference |
-   |---|---|---|---|
-   | **index-only** | `mounting='smd' AND pad_count=2` | **`id` only** — every returned column is in the composite index, so the plan must read `COVERING INDEX` and touch no table page | 0.455 ms split / 0.437 ms one-table |
-   | **row-fetching** | same predicate | **`id`, `name`, `drilled`** — `name` is **not** in the index, so the plan must fetch table rows | 1.08 ms split / 18.09 ms one-table |
-   | **enumeration** | all footprint metadata, no predicate | **`id`, `name`, `pad_count`, `mounting`, `drilled`** | 13.78 ms split / 16.07 ms one-table |
+   **The identity the Rust API returns is `asset_uuid`** — `footprint_meta` is keyed
+   `(asset_uuid, revision_digest)` (§4.3), and the revision is fixed by the caller's
+   workspace head, so a lookup yields asset identities and not row ids.
+
+   | workload | native DBV2 query | fields materialized | plan must show | §5.2 historical |
+   |---|---|---|---|---|
+   | **index-only** | `SELECT asset_uuid FROM footprint_meta WHERE mounting_technology='smd' AND pad_count=2` | **`asset_uuid` only** | **covering** use of §4.4's `(mounting_technology, pad_count)` index, touching **no table page** | 0.455 ms |
+   | **row-fetching** | same predicate, `SELECT asset_uuid, name, package_code` | **`asset_uuid`, `name`, `package_code`** — neither `name` nor `package_code` is in that composite index, so the plan **must** fetch table rows | index **seek plus a row fetch** | 1.08 ms |
+   | **enumeration** | `SELECT asset_uuid, name, mounting_technology, pad_count, package_code FROM footprint_meta` | those five | a **full scan** of `footprint_meta` and of no other relation | 13.78 ms |
+
+   > **The prototype SQL is retained as HISTORICAL EVIDENCE only** (§5.2): `fp_meta`,
+   > `mounting`, `id` and `drilled` are that store's names, and **`drilled` is not a
+   > `footprint_meta` column in this specification.** The native equivalents above use
+   > `mounting_technology`, `pad_count`, `name` and `package_code`, which exist for the
+   > reasons §4.3's basis register gives — **no field is added to this schema in order to
+   > reproduce a benchmark.** A benchmark that required one would be dictating the
+   > redesign, which is §11 rule 8 in a new costume: the measurement would be choosing the
+   > model.
+   >
+   > **What carries across is the SHAPE of the comparison, not the column list** — an
+   > index-only lookup against a row fetch at one scale — and that is why each workload
+   > asserts its **query plan** rather than only its time. The §5.2 column is a reference
+   > point for order of magnitude, **not a pass threshold** (H-6 holds the thresholds).
 
    **The enumeration workload is R2's AI-throughput vehicle and its unit is stated:
    sustained ROWS PER SECOND** over the full 13,658-row metadata scan, median of at least
@@ -7026,19 +7046,32 @@ Index re-extracted: **36 native, 19 downstream, zero missing, zero stale.**
 
 #### Acceptance decisions that still lack evidence
 
-Reported as instructed, and all three are owner-held:
+Reported as instructed. **They are NOT all owner-held, and conflating them would route
+two of the three to the wrong place:**
 
-1. **H-6 — conditions 8 and 10 cannot return a verdict.** R2's latency ceiling and
-   throughput floor and R6's per-asset index budget are **underived**. 9N now produces the
-   measurements; **there is still nothing to compare them against.**
-2. **H-18 — 9N is specified and not runnable.** No native population harness exists or is
-   scoped, so the vehicle for mandatory R2 **cannot be executed today.** H-6 and H-18
-   together mean R2 has neither a threshold nor a way to measure against one.
-3. **Fixture sufficiency is unexamined.** Whether the conditions naming authored fixtures
-   have fixtures that exercise what they grade is untested — **condition 15 is this
-   document's own proof it matters**, having been revised because its fixture created only
-   an origin verdict. This revision strengthened five tests on exactly that axis; **the
-   other thirty-odd have not been read this way.**
+| | what it actually needs |
+|---|---|
+| **H-6** | a **DERIVATION under PM051** — basis, representative evidence, configuration, limits and product rationale. The owner ruled 2026-11-23 that *"these are not owner derrived values"*; **a signature cannot supply a missing derivation** (§12.1 withdrew that framing once already) |
+| **H-18** | an **owner SCOPING decision** — whether the population harness is DBV2 implementation work or a separate unit. This one is his |
+| **fixture sufficiency** | **AUDIT work** — reading the remaining conditions as an implementer would run them. Neither a decision nor a derivation |
+
+1. **H-6 — conditions 8 and 10 cannot return a verdict. Needs a PM051 derivation, not a
+   decision.** R2's latency ceiling and throughput floor and R6's per-asset index budget
+   are **underived**. 9N now produces the measurements; **there is still nothing to compare
+   them against**, and 9N's §5.2 reference column is an order-of-magnitude reference
+   explicitly **not** a pass threshold.
+2. **H-18 — 9N is specified and not runnable. Needs an owner SCOPING decision.** No native
+   population harness exists or is scoped, so the vehicle for mandatory R2 **cannot be
+   executed today**. The decision is where the harness belongs — DBV2 implementation work
+   or a separate unit — not what its thresholds are. **H-6 and H-18 together mean R2 has
+   neither a threshold nor a way to measure against one**, and they are different kinds of
+   gap.
+3. **Fixture sufficiency is unexamined — this is AUDIT work, not a decision.** Whether the
+   conditions naming authored fixtures have fixtures that exercise what they grade is
+   untested. **Condition 15 is this document's own proof it matters**, having been revised
+   because its fixture created only an origin verdict. This revision strengthened five
+   tests on that axis **and found a real defect in each**; the other thirty-odd have not
+   been read this way, and **nothing needs deciding before that reading can happen.**
 
 **And the §9.4A register remains unreceived in full** — 19 downstream identifiers and both
 population targets with no receiving document, pending `.datum/` being tracked or a tracked
@@ -7048,3 +7081,64 @@ import specification.
 after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.39.
+
+### 12.41 Revision 38 — the benchmark does not get to shape the schema
+
+**Owner-directed. Two corrections, and the first carries a principle worth stating
+separately from the edit.**
+
+**1. 9N's workloads are now NATIVE DBV2 queries, and no field was added to make them
+match.** The §5.2 figures were taken on a prototype whose schema **is not this one** —
+`fp_meta`, `mounting`, `id`, and **`drilled`, which is not a `footprint_meta` column in
+this specification** (verified: it appears only in §5.2's prototype discussion). The
+previous revision wrote the prototype's column list into a native acceptance test.
+
+Each workload now states its native query, **which identity the Rust API returns, and which
+native metadata fields it materializes:**
+
+| workload | returns | materializes | plan must show |
+|---|---|---|---|
+| **index-only** | `asset_uuid` | nothing further | **covering** use of `(mounting_technology, pad_count)`, no table page touched |
+| **row-fetching** | `asset_uuid` | `name`, `package_code` — **neither is in that index** | index seek **plus a row fetch** |
+| **enumeration** | `asset_uuid` | `name`, `mounting_technology`, `pad_count`, `package_code` | **full scan** of `footprint_meta` and no other relation |
+
+**The identity is `asset_uuid`**, because `footprint_meta` is keyed
+`(asset_uuid, revision_digest)` (§4.3) and the revision is fixed by the caller's workspace
+head — so a lookup yields **asset identities, not row ids**. The prototype's `id` was a row
+id and would have been the wrong thing to return.
+
+> **The principle, stated because it will recur: adding a database field solely to reproduce
+> a benchmark would let the benchmark dictate the redesign.** `drilled` would have been
+> exactly that — a column with no entry in §4.3's basis register, existing only so a
+> historical measurement could be re-run verbatim. **This is §11 rule 8 in a new costume:**
+> rule 8 says a corpus cannot tell you its model is right, and the same holds for a
+> benchmark. The measurement would be choosing the model.
+>
+> **What carries across is the SHAPE of the comparison — an index-only lookup against a row
+> fetch at one scale — not the column list.** Which is why each workload asserts its **query
+> plan** and not only its time: the plan is what makes "index-only" a checkable claim in any
+> schema. The §5.2 column is retained as **historical evidence and an order-of-magnitude
+> reference, explicitly not a pass threshold** (H-6 holds those).
+
+**2. H-18 is aligned to 9N's pinned run** — **exactly 13,658** identities and **exactly
+1,099** anchor matches, where it had said *"≥13,658"*. A harness built to a floor rather
+than to the pinned figure would not reproduce the reference run, which is the whole purpose
+of pinning it.
+
+**3. And §12.40's "all three are owner-held" was wrong — it would have routed two of the
+three to the wrong place.** The corrected attribution:
+
+| | what it needs | who |
+|---|---|---|
+| **H-6** | a **PM051 DERIVATION** — basis, representative evidence, configuration, limits, product rationale | not the owner; **the owner ruled these are not owner-derived values**, and §12.1 withdrew that framing once already |
+| **H-18** | a **SCOPING decision** — is the harness DBV2 implementation work or a separate unit | **owner** |
+| **fixture sufficiency** | **AUDIT work** — reading the remaining conditions as an implementer would run them | neither decision nor derivation; **nothing needs deciding before it can start** |
+
+**Calling all three owner-held parked two of them behind a signature that cannot supply
+what they need.** A derivation is not granted and an audit is not approved — only H-18 is
+actually waiting on him.
+
+**The commitments are unchanged and undemonstrated:** **13,145** picker-visible footprints
+after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.40.
