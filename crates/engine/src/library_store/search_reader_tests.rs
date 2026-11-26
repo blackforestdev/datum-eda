@@ -136,3 +136,44 @@ fn replacement_between_connection_selection_and_snapshot_is_refused() {
     assert!(error.contains("replaced"), "{error}");
     assert!(reader.entry.as_ref().unwrap().verified.is_none());
 }
+
+#[test]
+fn reopened_footprint_search_combines_terms_across_name_and_description() {
+    let f = fixture();
+    let pool = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../test-harness/testdata/library/native_authored_baseline_v1/pool");
+    let mut generation = 1;
+    let mut create = |kind: &str, payload: Value| {
+        let result = request(&f.db, json!({"action":"create","store_id":f.store,
+            "request_id":Uuid::new_v4(),"expected_generation":generation,"kind":kind,
+            "payload_json":payload.to_string(),"actor":"designer","purpose":"Author footprint fixture"})).unwrap();
+        generation = result["generation"].as_u64().unwrap();
+    };
+    let baseline = |directory: &str| -> Value {
+        let file = std::fs::read_dir(pool.join(directory))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        serde_json::from_slice(&std::fs::read(file.path()).unwrap()).unwrap()
+    };
+    create("package", baseline("packages"));
+    create("padstack", baseline("padstacks"));
+    for pitch in ["1.27", "2.54"] {
+        let mut payload = baseline("footprints");
+        payload["uuid"] = json!(Uuid::new_v4());
+        payload["name"] = json!(format!("Header P{pitch}"));
+        payload["description"] = json!("Latching connector");
+        create("footprint", payload);
+    }
+    let mut reader = SearchReader::default();
+    let mut query = json!({"action":"search","store_id":f.store,"kind":"footprint",
+        "query":"LATCH  2.54 header","offset":0,"limit":1,"expected_generation":generation});
+    let page = reader.request(&f.db, query.clone()).unwrap();
+    assert_eq!(page["total_matches"], 1);
+    assert_eq!(page["results"][0]["name"], "Header P2.54");
+    query["offset"] = json!(1);
+    let empty = reader.request(&f.db, query).unwrap();
+    assert_eq!(empty["total_matches"], 1);
+    assert_eq!(empty["results"], json!([]));
+}

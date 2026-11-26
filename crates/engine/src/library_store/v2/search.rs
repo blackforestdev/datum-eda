@@ -29,7 +29,15 @@ pub(super) fn page(
     } else {
         false
     };
-    let supported = "SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key FROM search_documents s JOIN assets a USING(asset_uuid) WHERE (?1 IS NULL OR a.kind=?1) AND instr(lower(s.text),lower(?2))>0";
+    let terms = serde_json::to_string(&text.split_whitespace().collect::<Vec<_>>())?;
+    let supported = "SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
+        NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key
+        FROM search_documents s JOIN assets a USING(asset_uuid)
+        JOIN workspace_heads h USING(asset_uuid,revision_digest)
+        WHERE (?1 IS NULL OR a.kind=?1)
+        AND CASE WHEN a.kind='footprint' THEN NOT EXISTS (
+            SELECT 1 FROM json_each(?3) term WHERE instr(lower(s.text),lower(term.value))=0
+        ) ELSE instr(lower(s.text),lower(?2))>0 END";
     let mut union = supported.to_owned();
     if completed && include_unavailable {
         // A repair adds a normal library revision and leaves the original
@@ -62,20 +70,23 @@ pub(super) fn page(
     let mut sql = format!(
         "SELECT asset_uuid,revision_digest,kind,name,description,source_key,reason,count(*) OVER() FROM ({union})"
     );
-    sql.push_str(" ORDER BY CASE WHEN ?2<>'' AND asset_uuid IS NOT NULL AND lower(name)=lower(?2) THEN 0 WHEN ?2<>'' AND asset_uuid IS NOT NULL AND lower(description)=lower(?2) THEN 1 ELSE 2 END,name,kind,sort_key LIMIT ?3 OFFSET ?4");
+    sql.push_str(" ORDER BY CASE WHEN ?2<>'' AND asset_uuid IS NOT NULL AND lower(name)=lower(?2) THEN 0 WHEN ?2<>'' AND asset_uuid IS NOT NULL AND lower(description)=lower(?2) THEN 1 ELSE 2 END,name,kind,sort_key LIMIT ?4 OFFSET ?5");
     let mut statement = conn.prepare(&sql)?;
-    let rows = statement.query_map(params![kind, text, limit as i64, offset as i64], |r| {
-        Ok((
-            r.get::<_, Option<String>>(0)?,
-            r.get::<_, Option<String>>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, String>(3)?,
-            r.get::<_, String>(4)?,
-            r.get::<_, Option<String>>(5)?,
-            r.get::<_, Option<String>>(6)?,
-            r.get::<_, u64>(7)?,
-        ))
-    })?;
+    let rows = statement.query_map(
+        params![kind, text, terms, limit as i64, offset as i64],
+        |r| {
+            Ok((
+                r.get::<_, Option<String>>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, Option<String>>(5)?,
+                r.get::<_, Option<String>>(6)?,
+                r.get::<_, u64>(7)?,
+            ))
+        },
+    )?;
     let mut entries = Vec::new();
     let mut total = None;
     for row in rows {
@@ -98,7 +109,7 @@ pub(super) fn page(
     let total = match total {
         Some(count) => count,
         None if offset == 0 => 0,
-        None => conn.query_row(&count_sql, params![kind, text], |r| r.get(0))?,
+        None => conn.query_row(&count_sql, params![kind, text, terms], |r| r.get(0))?,
     };
     let total = usize::try_from(total).map_err(|_| refusal("SQL match count exceeds this host"))?;
     Ok((entries, total))
