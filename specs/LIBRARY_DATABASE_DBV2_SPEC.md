@@ -47,6 +47,9 @@ artifact's content after a state claim crossed sessions as fact, §12.23).
 **Revision 21:** 2026-11-25 (owner: the datasheet-URL thread is import work — one missing
 `datasheet_basis` column was generating it; two clauses narrowed to invariants and rule 10
 added, a measurement needs an authority as well as a method, §12.24).
+**Revision 22:** 2026-11-25 (owner: the column schema's derivation must be corrected —
+every column now states a W/S/E basis with C forbidden; zero columns are corpus-only, 31
+were uncited; H-17 narrows to the tier assignment alone, §12.25).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -1399,26 +1402,58 @@ typed column. Everything else stays in the blob."*
 > sound and independently argued in §4.1 and in the three-tier split below. What is
 > unratified is which specific field sits in which tier.
 
+#### Every column carries a BASIS, and "the corpus has this field" is not one
+
+**Owner-directed 2026-11-25: *"this must be corrected."*** The original derivation of this
+schema (design record §3B, 2026-11-21) was performed by **reading the corpus and asking
+which fields it contained** — which is the question §11's rule 8 forbids, and the reason
+H-17 marks these assignments unratified. **Making the basis an explicit value is the
+correction**, because an uncited column that happens to be right is indistinguishable from
+a corpus-derived one by reading it, and that indistinguishability was the whole defect.
+
+| code | basis | status |
+|---|---|---|
+| **W** | a named designer workflow — a designer filters, sorts or searches on it | legitimate |
+| **S** | a published standard defines it | legitimate |
+| **E** | a Datum engine requirement — dedup, integrity, migration, DRC, or a ratified predicate | legitimate |
+| **C** | **the corpus has this field** | **FORBIDDEN.** This is the V1 failure mode: the importer determining the data shape. **No column in this specification may carry C as its basis**, and a column reducible to C alone is a defect to remove or re-derive |
+
+**Audited column by column, 2026-11-25: zero columns are C-only.** Every one reconstructs
+to W, S or E. **The defect was never that the schema is corpus-shaped — it is that two
+thirds of it was UNCITED**, and the pattern is diagnostic: every column whose basis was
+already stated in this document was added during the last two days' audits, under pressure
+to justify itself; every uncited column came from the original §3B derivation. The later
+assignments state their reason because they were made to; the earlier ones are defensible
+by reconstruction and were not.
+
 **`footprint_meta`**
 
-| column | type | access |
-|---|---|---|
-| name | TEXT | T, S |
-| package_family, package_code | TEXT | F, S |
-| terminal_count | INTEGER | F, S |
-| pitch_nm | INTEGER | F, S |
-| mounting_technology | TEXT CHECK in (smd, through_hole, mixed, non_component) | F |
-| body_length_nm, body_width_nm, body_height_nm | INTEGER | F, S |
-| standards_basis, density_class | TEXT | F |
-| has_3d_model | INTEGER CHECK in (0,1) | F |
-| pad_count | INTEGER | F, S |
-| layer_count_required | INTEGER | F |
-| rights_class | TEXT | F |
-| origin_status, origin_basis | TEXT | F (§6.1) |
-| courtyard_state | TEXT CHECK in (waived, inherited, derived_verified, unresolved) | F (§3.4) — **required: §9.4 condition 31 grades per state and a designer must distinguish `waived` from `unresolved` at every surface** |
-| description | TEXT | **T** (§3.9) — carried from source `descr`, present on 15,415 of 15,416 corpus files. **Without this the library is searchable by filename only** |
-| tags | TEXT[] or a joined child relation | **F, T** (§3.9) — carried from source `tags`, 15,279 files, 6,674 distinct tokens. **Must not be overwritten with a provenance marker** |
-| provenance_source_hash | TEXT | F, exact lookup only |
+| column | type | access | basis |
+|---|---|---|---|
+| name | TEXT | T, S | **W** — the primary identifier a designer searches |
+| package_family, package_code | TEXT | F, S | **W/S** — a designer filters by package; IPC-7351 defines the code vocabulary |
+| terminal_count | INTEGER | F, S | **W/S** — "8-pin" is a designer filter; encoded in IPC-7351 land-pattern naming |
+| pitch_nm | INTEGER | F, S | **W/S** — the primary IC selector; IPC-7351 |
+| mounting_technology | TEXT CHECK in (smd, through_hole, mixed, non_component) | F | **W** — the most basic filter a designer applies; `non_component` is required by §3.3 (**E**) |
+| body_length_nm, body_width_nm, body_height_nm | INTEGER | F, S | **E/W** — **courtyard derivation requires them as input** (§3.4, H-12); a designer filters on fit |
+| standards_basis, density_class | TEXT | F | **S** — IPC-7351 density levels. **Basis legitimate, content EMPTY on all 97,567 assets** — see below |
+| has_3d_model | INTEGER CHECK in (0,1) | F | **W** — a designer filters for assets usable in mechanical checks |
+| pad_count | INTEGER | F, S | **E/W** — distinct from `terminal_count`: §3.3's padless class requires `pad_count` 0 to be expressible |
+| layer_count_required | INTEGER | F | **E/W** — constrains board stackup; a designer on a 2-layer board filters out parts needing 4 |
+| rights_class | TEXT | F | **E** — §6.1 and SL-060: shipment cannot be graded without it |
+| origin_status, origin_basis | TEXT | F (§6.1) | **E** — DBV2-R25's per-asset predicate; gates shipment (§9.3 cond. 17) |
+| courtyard_state | TEXT CHECK in (waived, inherited, derived_verified, unresolved) | F (§3.4) | **E** — DRC and the designer must distinguish `waived` from `unresolved`; §9.4 cond. 31 grades per state |
+| description | TEXT | **T** (§3.9) | **W** — without it the library is searchable by filename only |
+| tags | TEXT[] or a joined child relation | **F, T** (§3.9) | **W** — the vocabulary a designer types; must not be overwritten with a provenance marker |
+| provenance_source_hash | TEXT | F, exact lookup only | **E** — §6.2's refusal suppression keys on it; migration identity |
+
+> **A legitimate basis with no content is a DIFFERENT defect from a missing basis.**
+> `standards_basis` and `density_class` carry basis **S** (IPC-7351) and are measured
+> **empty on all 97,567 assets**; `symbol_meta.style_profile_assertions` carries basis
+> **S** (H-4) and is empty on all 17,527 symbols. §11's presence-is-not-content rule
+> applies: **these read as healthy columns and are not.** They are marked
+> **S-but-unpopulated**, and §3.9's converter measurement explains why — `convert.rs:79-84`
+> sets `standards_basis` and `ipc_basis` to `None`.
 
 **`symbol_meta`** — name (T,S); unit_ref (F); standard_conformance (F); pin_count
 (F,S); grid_pitch_conformant (F); style_profile_assertions (F, §8 H-4);
@@ -1463,6 +1498,49 @@ much as for query.
 **`entity_meta`** — refdes_prefix (F); gate_count (F); **`has_gate_swap` (F)** —
 whether any swap group exists between gates. The gate swap groups themselves are
 structured payload.
+
+#### Basis register for the other six kinds
+
+Transcribed from the same audit. **Every row is W, S or E; none is C.** Where a column's
+basis is contested it is marked, because a disputed basis is still a stated one.
+
+| kind | column | basis |
+|---|---|---|
+| **symbol** | name | **W** |
+| | unit_ref | **E** — the symbol→unit relation; integrity |
+| | standard_conformance | **S** — IEC 60617 / IEEE 315 / house (§8 H-4) |
+| | pin_count | **W** |
+| | grid_pitch_conformant | **S/W** — schematic grid convention; a designer filters conformant symbols |
+| | style_profile_assertions | **S** (H-4) — **S-but-unpopulated**, empty on all 17,527 symbols |
+| | description, keywords | **W** — §3.9's search vocabulary |
+| | datasheet | **W** — a designer opens it. Its *sourcing* is import-unit work (§12.24) |
+| | footprint_filters | **E** — constrains which footprints may legally bind |
+| | source_footprint_ref | **E** — the symbol→footprint binding; v1 holds zero Part records to carry it instead |
+| **unit** | name, pin_count | **W** |
+| | pin number (on the Unit's `Pin`) | **E** — §3.1's identity authority; R11 fails without it |
+| | electrical-type histogram | **W** — a designer filters units by power / tristate / open-collector presence |
+| | swap_group_count, has_alternate_functions | **W** — pin swapping and alternate-function selection are designer operations |
+| **part** | mpn, manufacturer | **S/E** — IPC-2578 `itemIdentifier` / `manufacturerPartIdentifier`; R17 |
+| | mpn_basis, manufacturer_basis, datasheet_basis | **E** — R17 requires identity to carry how it was established |
+| | description, value, tags | **W** |
+| | entity_ref, package_ref | **E** — integrity |
+| | lifecycle_phase | **S** — IPC-2578 `globalLlifeCyclePhaseCode` (R20) |
+| | qualification_state | **S/E** — IPC-2578 `globalPreferredStatusCode`; §9.2 cond. 5 grades it |
+| | has_simulation_model, has_node_map, has_pad_map | **W** — a designer filters for parts that simulate or are placeable |
+| | base_part_ref | **E** — inheritance resolution |
+| **package** | family, code, body dims, terminal_count, pitch_nm, mounting_technology, has_3d_model | **W/S** — as `footprint_meta`, same grounds |
+| | description, tags | **W** — §3.9 |
+| **padstack** | shape_kind, plated, drill_diameter_nm, principal dimensions | **E** — dedup (§5.3) and process queries; 56,225 assets reduce to 771 distinct |
+| | layer_span | **E/S** — dedup, and the drill/span vocabulary is standard |
+| **entity** | refdes_prefix | **S/W** — IPC-2578 `referenceDesignatorName`; a designer sorts by it |
+| | gate_count, has_gate_swap | **W** — gate selection and swapping are designer operations |
+
+**What this audit settles and what it leaves open.** It settles that **no column's only
+defensible basis is the corpus** — the schema is not corpus-derived in substance, whatever
+its derivation history. It does **not** settle the tier assignment: whether a given column
+belongs in **F**, **S**, **T** or in structured payload is still the unreviewed half,
+because that question is *what a designer actually does*, and this audit reconstructed
+*why a column exists* rather than measuring *how it is used* (§8 H-17).
 
 #### Not-a-column is TWO categories, not one
 
@@ -2589,15 +2667,20 @@ it.
   picker visibility and engineering support reported separately) and a **shipped set**
   that is an output of the rework campaign, not an input to this specification. R1 is
   graded on capture; curation answers the rest.
-- **H-17 — §4.3's F/S/T column assignments are unreviewed and derived from the wrong
-  question.** The owner ratified §3B's structure, not its per-field assignments; none
-  carries a cited basis; and they were derived from field content rather than designer
-  query behaviour. **This is the gate on DBV2-R2, the one mandatory requirement**, so
-  H-17 and H-6 are the same defect from two ends — R2 has no number, and the schema that
-  would make a number meaningful is an untested proposal. Settling it needs a
-  designer-workflow derivation: which fields a designer actually filters, sorts and
-  free-text searches on, with a basis per field. *Decider: owner for the workflow
-  question; spec author for the resulting tier assignment, with review.*
+- **H-17 — NARROWED 2026-11-25: the tier assignment, not the basis.** Two of the three
+  original complaints are now **settled rather than open.** *Derived from the wrong
+  question* — **confirmed, and it is recorded as fact** (§4.3): the original §3B
+  derivation read the corpus and asked which fields it contained. *No cited basis* —
+  **closed**: every column now carries W, S or E, C is explicitly forbidden, and the audit
+  found **zero** columns whose only defensible basis is the corpus.
+
+  **What remains open is the tier.** Which columns belong in **F**, **S**, **T** or in
+  structured payload is a question about *what a designer actually does*, and the basis
+  audit answered *why a column exists* instead. **This is still the gate on DBV2-R2**, so
+  H-17 and H-6 remain the same defect from two ends — R2 has no number, and the tiering
+  that would make a number meaningful is unreviewed. **~31 columns need a workflow
+  review**; none needs re-derivation. *Decider: owner for the workflow question; spec
+  author for the resulting tier, with review.*
 - **H-16 — does the load-time artwork warning reach a designer surface?**
   `gerber/artwork.rs:116-118` prints every `ArtworkRangeFinding` to **stderr** at load,
   unconditionally, from all 31 CLI load sites. **stderr is not a designer surface.**
@@ -4876,3 +4959,55 @@ import specification. **Recorded as a structural risk rather than relocated agai
 relocating it is the loop.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.23.
+
+### 12.25 Revision 22 — every column states its basis, and "the corpus has this field" is forbidden
+
+**Owner-directed: *"this must be corrected."*** The concern was that §4.3's column schema
+was derived from the corpus, which is the V1 failure mode §11 rule 8 names.
+
+**The audit result is more precise than the concern and vindicates it structurally.**
+Every one of ~47 assignments was classified against a four-value vocabulary — **W** a
+named designer workflow, **S** a published standard, **E** a Datum engine requirement, and
+**C** *the corpus has this field*, which is **forbidden**.
+
+| | |
+|---|---:|
+| columns whose basis was already cited in this document | ~16 |
+| columns uncited but reconstructable to W, S or E | ~31 |
+| **columns whose only defensible basis is the corpus** | **0** |
+
+**So the schema is not corpus-derived in substance.** The defect was that **two thirds of
+it was uncited** — and an uncited column that happens to be right is **indistinguishable
+by reading it** from a corpus-derived one. That indistinguishability was the whole problem,
+and making the basis an explicit value is the correction: *"the corpus has this field"*
+stops being an invisible default and becomes a code someone must write down and cannot
+write.
+
+**The pattern is diagnostic and it is the real finding.** Every **cited** column —
+`courtyard_state`, `description`, `tags`, `swap_group_count`, `has_alternate_functions`,
+`source_footprint_ref`, `qualification_state`, `base_part_ref`, `datasheet_basis`,
+`origin_status`/`origin_basis`, the padstack dedup five — was added or justified during the
+last two days' audits, **under pressure to state why.** Every **uncited** column came from
+the original §3B derivation of 2026-11-21, which was performed by reading the corpus and
+asking which fields it contained.
+
+**The earlier assignments are defensible by reconstruction and were never asked to
+justify themselves; the later ones state their reason because they were made to.** That is
+the owner's concern confirmed by mechanism rather than by a smoking gun, and it is why the
+correction is a vocabulary rather than a rewrite.
+
+**One defect the audit surfaced separately: a legitimate basis with no content.**
+`standards_basis` and `density_class` carry basis **S** (IPC-7351) and are **empty on all
+97,567 assets**; `style_profile_assertions` carries **S** (H-4) and is empty on all 17,527
+symbols. §11's presence-is-not-content rule applies — **these read as healthy columns and
+are not** — and §3.9 already measured the cause at `convert.rs:79-84`. Marked
+**S-but-unpopulated** rather than left to read as working.
+
+**H-17 narrows from three complaints to one.** *Derived from the wrong question* is now
+recorded as **fact** rather than carried as an open question. *No cited basis* is
+**closed.** What remains is the **tier**: whether a column belongs in F, S, T or structured
+payload is a question about *what a designer actually does*, and this audit answered *why a
+column exists*. ~31 columns need a **workflow review**; **none needs re-derivation.** H-17
+and H-6 remain the same defect from two ends.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.24.
