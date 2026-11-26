@@ -2685,6 +2685,11 @@
     "docs/decisions/PRODUCT_MECHANICS_059_RETAINED_RECEIPTS.md": {
       "class": "doctrine",
       "reason": "PM059 appendix: byte-exact relocated appointment registry, receipts and historical sections (redesign 2026-11-20)"
+    },
+    "specs/LIBRARY_DATABASE_DBV2_SPEC.md": {
+      "class": "pending",
+      "remediation": "Library Database DBV2 specification, DRAFT and unratified, authorizing no implementation. Owner classified pending 2026-11-25. Promotion to governed requires: DBV2-R2's human-latency ceiling and AI-throughput floor derived under PM051 (H-6); the 4.3 F/S/T column assignments reviewed, since the owner ratified only design-record 3B's structure and the per-field assignments are unreviewed proposals derived from field content rather than designer query behaviour (H-17); a producibility check against the real environment for all 34 acceptance conditions, which have had none; a numbered decision for BoardProfileContribution plus a classification of whether asset_triage and LayerSpan need the same (H-14); and an evidence-traceability route with roadmap placement. Seventeen holes open, each with a named decider.",
+      "progress_anchor": "Library Database DBV2 specification; design sequence contents then data shape then architecture; execution order specification then DBV2 implementation then import"
     }
   },
   "tracked_docs": [
