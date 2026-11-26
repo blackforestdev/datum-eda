@@ -162,6 +162,9 @@ pub(super) fn get(
                 result["metadata"] = super::package_metadata::get(&tx, reference)?
             }
             AssetKind::Part => result["metadata"] = super::part_metadata::get(&tx, reference)?,
+            AssetKind::Unit => result["metadata"] = super::unit_metadata::get(&tx, reference)?,
+            AssetKind::Symbol => result["metadata"] = super::symbol_metadata::get(&tx, reference)?,
+            AssetKind::Entity => result["metadata"] = super::entity_metadata::get(&tx, reference)?,
             AssetKind::Padstack => {
                 result["metadata"] = super::padstack_metadata::get(&tx, reference)?
             }

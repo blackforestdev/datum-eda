@@ -2,7 +2,7 @@
 use crate::{BoardReviewSceneV1, ReviewWorkspaceState, SceneBounds};
 use anyhow::{Context, Result, ensure};
 use eda_engine::ir::geometry::Point;
-use eda_engine::pool::{Symbol, SymbolPinDecoration};
+use eda_engine::pool::Symbol;
 use eda_engine::schematic::{HiddenPowerBehavior, PlacedSymbol, SymbolDisplayMode, SymbolPin};
 use serde_json::Value;
 
@@ -11,10 +11,6 @@ fn preview_basis(raw: &Value, unit: Option<&Value>) -> Result<(Symbol, PlacedSym
     let pins = unit.and_then(|u| u.get("pins")).and_then(Value::as_object);
     let mut placed_pins = Vec::new();
     for (index, anchor) in symbol.pin_anchors.iter().enumerate() {
-        ensure!(
-            anchor.style.decoration == SymbolPinDecoration::None,
-            "Preview unavailable for decorated pins"
-        );
         super::pin_stub_points(anchor).context("Pin direction or length unavailable")?;
         let pin = pins.and_then(|pins| {
             pins.iter()

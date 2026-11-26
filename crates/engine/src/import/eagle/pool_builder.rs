@@ -160,6 +160,7 @@ pub(super) fn build_pool(
             gates.insert(
                 gate_uuid,
                 Gate {
+                    swap_group: None,
                     uuid: gate_uuid,
                     name: gate.name,
                     unit: unit_uuid,

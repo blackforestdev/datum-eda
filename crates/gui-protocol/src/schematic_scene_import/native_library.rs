@@ -100,6 +100,7 @@ pub(crate) fn replace_body(
     let base_id = format!("schematic-symbol:{}", placed.uuid);
     scene.board_graphics.retain(|g| g.object_id != base_id);
     let transform = |p| display_point(p, placed.position, placed.rotation, placed.mirrored);
+    pins::project(&mut scene.board_graphics, placed, symbol)?;
     let body_start = scene.board_graphics.len();
     let mut text = SchematicTextSink::default();
     let mut text_points = Vec::new();
@@ -206,7 +207,6 @@ pub(crate) fn replace_body(
         }
     }
     pins::project_labels(scene, body_start, placed, symbol, Default::default())?;
-    pins::project(&mut scene.board_graphics, placed, symbol)?;
     Ok(())
 }
 

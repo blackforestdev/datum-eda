@@ -13,6 +13,8 @@ use uuid::Uuid;
 mod authoring;
 mod backup;
 mod closure;
+mod electrical_query;
+mod entity_metadata;
 mod footprint_metadata;
 mod footprint_query;
 mod migration;
@@ -31,7 +33,9 @@ mod schema_v2;
 mod search_metadata;
 pub(crate) mod search_reader;
 mod selected_import;
+mod symbol_metadata;
 mod triage;
+mod unit_metadata;
 mod v2;
 mod writer;
 
@@ -141,6 +145,18 @@ enum Request {
     QueryProperties {
         store_id: Uuid,
         query: property_query::Query,
+    },
+    QueryUnits {
+        store_id: Uuid,
+        query: electrical_query::Page<unit_metadata::Filter>,
+    },
+    QueryEntities {
+        store_id: Uuid,
+        query: electrical_query::Page<entity_metadata::Filter>,
+    },
+    QuerySymbols {
+        store_id: Uuid,
+        query: electrical_query::Page<symbol_metadata::Filter>,
     },
     QueryPadstacks {
         store_id: Uuid,
@@ -314,6 +330,9 @@ pub(crate) fn request_with_source(
         | Request::MigrationStatus { store_id, .. }
         | Request::Resolve { store_id, .. }
         | Request::QueryProperties { store_id, .. }
+        | Request::QueryUnits { store_id, .. }
+        | Request::QueryEntities { store_id, .. }
+        | Request::QuerySymbols { store_id, .. }
         | Request::QueryPadstacks { store_id, .. }
         | Request::QueryFootprints { store_id, .. }
         | Request::Search { store_id, .. }
@@ -476,6 +495,11 @@ pub(crate) fn request_with_source(
         Request::RecordTriage { .. } => Err(refusal("triage requires a schema2 store")),
         Request::QueryProperties { .. } => {
             Err(refusal("selected property queries require schema2"))
+        }
+        Request::QueryUnits { .. }
+        | Request::QuerySymbols { .. }
+        | Request::QueryEntities { .. } => {
+            Err(refusal("electrical metadata queries require schema2"))
         }
         Request::QueryPadstacks { .. } => Err(refusal("typed padstack queries require schema2")),
         Request::QueryFootprints { .. } => Err(refusal("typed footprint queries require schema2")),

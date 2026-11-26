@@ -148,6 +148,7 @@ fn sample_entity() -> Entity {
     gates.insert(
         gate_id,
         Gate {
+            swap_group: None,
             uuid: gate_id,
             name: "A".into(),
             unit: Uuid::from_u128(1),

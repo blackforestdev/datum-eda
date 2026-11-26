@@ -222,6 +222,7 @@ fn first_class_pin_pad_map_preserves_repeated_unit_pin_across_multiple_gates() {
                 (
                     GATE_ID,
                     Gate {
+                        swap_group: None,
                         uuid: GATE_ID,
                         name: "A".to_string(),
                         unit: UNIT_ID,
@@ -231,6 +232,7 @@ fn first_class_pin_pad_map_preserves_repeated_unit_pin_across_multiple_gates() {
                 (
                     GATE_B_ID,
                     Gate {
+                        swap_group: None,
                         uuid: GATE_B_ID,
                         name: "B".to_string(),
                         unit: UNIT_ID,
@@ -387,6 +389,7 @@ fn entity() -> Entity {
         gates: HashMap::from([(
             GATE_ID,
             Gate {
+                swap_group: None,
                 uuid: GATE_ID,
                 name: "A".to_string(),
                 unit: UNIT_ID,

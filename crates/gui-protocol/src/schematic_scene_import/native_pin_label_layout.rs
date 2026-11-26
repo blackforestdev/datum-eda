@@ -299,6 +299,22 @@ pub(super) fn project(
         })
         .collect();
     let body_obstacles = obstacles.len();
+    // The clock wedge extends inside the symbol. Keep both labels clear of
+    // the rendered marks even when their text begins at the pin-body join.
+    let pin_id = format!("schematic-symbol-pin:{symbol}:{index}:");
+    for mark in scene
+        .board_graphics
+        .iter()
+        .filter(|g| g.object_id.starts_with(&pin_id))
+    {
+        let radius = radius(mark.width_nm.unwrap_or(style.stub_width))
+            .max(style.minimum_stroke_radius.into());
+        obstacles.extend(
+            mark.path
+                .windows(2)
+                .map(|segment| Bounds::stroke(segment[0], segment[1], radius)),
+        );
+    }
     obstacles.extend([
         Bounds::stroke(
             from,

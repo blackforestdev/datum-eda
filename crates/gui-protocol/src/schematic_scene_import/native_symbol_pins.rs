@@ -2,20 +2,27 @@
 use super::*;
 use crate::library_browser::symbol_geometry::pin_stub_points;
 
+#[path = "native_pin_decoration.rs"]
+mod decoration;
+
 pub(super) fn project(
     graphics: &mut Vec<BoardGraphicPrimitive>,
     placed: &PlacedSymbol,
     symbol: &Symbol,
 ) -> Result<()> {
     for (index, pin) in placed.pins.iter().enumerate() {
-        let Some((from, to, _)) = declared_stub(placed, pin, symbol)? else {
+        let Some((from, to, _, anchor)) = declared_stub(placed, pin, symbol)? else {
             continue;
         };
         let id = format!("schematic-symbol-pin:{}:{index}", placed.uuid);
-        if from == to {
+        let inversion = format!("{id}:inversion");
+        let clock = format!("{id}:clock");
+        graphics.retain(|g| g.object_id != inversion && g.object_id != clock);
+        let stop = decoration::append(graphics, &id, placed, pin.uuid, anchor)?.unwrap_or(to);
+        if from == to || from == stop {
             graphics.retain(|g| g.object_id != id);
         } else if let Some(graphic) = graphics.iter_mut().find(|g| g.object_id == id) {
-            graphic.path = vec![from, to];
+            graphic.path = vec![from, stop];
         } else {
             graphics.push(BoardGraphicPrimitive {
                 object_id: id,
@@ -23,7 +30,7 @@ pub(super) fn project(
                 primitive_kind: "line".into(),
                 source_object_uuid: pin.uuid.to_string(),
                 layer_id: SCHEMATIC_SYMBOL_LAYER.into(),
-                path: vec![from, to],
+                path: vec![from, stop],
                 holes: Vec::new(),
                 width_nm: Some(PIN_STROKE_NM),
             });
@@ -32,24 +39,39 @@ pub(super) fn project(
     Ok(())
 }
 
-fn declared_stub(
+fn declared_stub<'a>(
     placed: &PlacedSymbol,
     pin: &eda_engine::schematic::SymbolPin,
-    symbol: &Symbol,
-) -> Result<Option<(PointNm, PointNm, [i128; 2])>> {
+    symbol: &'a Symbol,
+) -> Result<
+    Option<(
+        PointNm,
+        PointNm,
+        [i128; 2],
+        &'a eda_engine::pool::SymbolPinAnchor,
+    )>,
+> {
     let Some(identity) = pin.library_pin else {
         return Ok(None);
     };
-    let mut matches = symbol
-        .pin_anchors
-        .iter()
-        .filter(|anchor| anchor.pin == identity);
-    let Some(anchor) = matches.next() else {
+    let mut matched = None;
+    for anchor in symbol.pin_anchors.iter().filter(|a| a.pin == identity) {
+        let terminal = display_point(
+            anchor.position,
+            placed.position,
+            placed.rotation,
+            placed.mirrored,
+        )?;
+        if terminal == point_nm(pin.position) {
+            if matched.is_some() {
+                return Ok(None);
+            }
+            matched = Some(anchor);
+        }
+    }
+    let Some(anchor) = matched else {
         return Ok(None);
     };
-    if matches.next().is_some() {
-        return Ok(None);
-    }
     let Some((from, to)) = pin_stub_points(anchor) else {
         return Ok(None);
     };
@@ -83,7 +105,7 @@ fn declared_stub(
             i128::from(to.y) - i128::from(from.y),
         ]
     };
-    Ok(Some((from, to, direction)))
+    Ok(Some((from, to, direction, anchor)))
 }
 
 pub(super) fn project_labels(
@@ -94,7 +116,7 @@ pub(super) fn project_labels(
     style: super::native_pin_label_layout::LabelStyle,
 ) -> Result<()> {
     for (index, pin) in placed.pins.iter().enumerate() {
-        if let Some((from, to, direction)) = declared_stub(placed, pin, symbol)? {
+        if let Some((from, to, direction, _)) = declared_stub(placed, pin, symbol)? {
             super::native_pin_label_layout::project(
                 scene,
                 body_start,

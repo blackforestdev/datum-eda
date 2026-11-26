@@ -35,6 +35,7 @@ pub(super) fn page(
             .map(str::to_uppercase)
             .collect::<Vec<_>>(),
     )?;
+    let symbols = super::super::symbol_metadata::selected_source(conn)?;
     let footprints = super::super::footprint_metadata::source(conn)?;
     let heads = super::super::retirement::VISIBLE_HEADS;
     let mut union = format!("SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
@@ -50,6 +51,12 @@ pub(super) fn page(
               AND NOT EXISTS (SELECT 1 FROM json_each(f.tags) tag
                               WHERE instr(datum_search_upper(tag.value),term.value)>0)
         ) FROM {footprints} f WHERE f.asset_uuid=h.asset_uuid AND f.revision_digest=h.revision_digest)
+        WHEN a.kind='symbol' THEN (instr(lower(s.text),lower(?2))>0 OR EXISTS(
+            SELECT 1 FROM {symbols} m WHERE m.asset_uuid=h.asset_uuid AND m.revision_digest=h.revision_digest
+            AND NOT EXISTS(SELECT 1 FROM json_each(?3) term WHERE
+              instr(datum_search_upper(coalesce(m.name,'')||' '||coalesce(m.description,'')||' '||
+               coalesce(m.keywords,'')||' '||coalesce(m.datasheet,'')||' '||
+               coalesce(m.footprint_filters,'')||' '||coalesce(m.source_footprint_ref,'')),term.value)=0)))
         ELSE instr(lower(s.text),lower(?2))>0 END");
     if completed && include_unavailable {
         // A repair adds a normal library revision and leaves the original

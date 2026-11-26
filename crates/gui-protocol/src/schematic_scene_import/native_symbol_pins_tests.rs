@@ -174,7 +174,7 @@ fn narrow_native_body_keeps_long_opposed_names_at_owning_anchors_through_poses()
             let mut scene = ReviewWorkspaceState::unopened().scene;
             super::super::replace_body(&mut scene, &source, &symbol).unwrap();
             for (index, pin) in source.pins.iter().enumerate() {
-                let (terminal, body_side, direction) =
+                let (terminal, body_side, direction, _) =
                     declared_stub(&source, pin, &symbol).unwrap().unwrap();
                 let name = scene
                     .board_texts
@@ -240,4 +240,66 @@ fn narrow_native_body_keeps_long_opposed_names_at_owning_anchors_through_poses()
             assert_eq!(serde_json::to_value(&symbol).unwrap(), raw_before);
         }
     }
+}
+
+#[test]
+fn native_pin_marks_project_at_the_body_and_leave_the_connection_fixed() {
+    use eda_engine::pool::SymbolPinDecoration::*;
+    for (mark, bubble, clock) in [
+        (None, false, false),
+        (Inverted, true, false),
+        (Clock, false, true),
+        (InvertedClock, true, true),
+    ] {
+        let mut symbol = definition();
+        symbol.pin_anchors[0].style.decoration = mark;
+        let source = placed(0, false, (8_000_000, 20_000_000));
+        let mut graphics = old_graphics(&source);
+        let terminal = graphics[1].clone();
+        project(&mut graphics, &source, &symbol).unwrap();
+        let first = graphics.clone();
+        project(&mut graphics, &source, &symbol).unwrap();
+        assert_eq!(graphics, first);
+        assert_eq!(graphics[1], terminal);
+        assert_eq!(graphics[0].path[0], terminal.path[0]);
+        let body = PointNm {
+            x: 9_000_000,
+            y: 20_000_000,
+        };
+        let ring = graphics
+            .iter()
+            .find(|g| g.object_id.ends_with(":inversion"));
+        assert_eq!(ring.is_some(), bubble);
+        if let Some(ring) = ring {
+            assert_eq!(ring.path.first(), ring.path.last());
+            assert!(ring.path.contains(&body));
+            assert!(ring.path.contains(graphics[0].path.last().unwrap()));
+            assert!(graphics[0].path[1].x < body.x);
+        } else {
+            assert_eq!(graphics[0].path[1], body);
+        }
+        let wedge = graphics.iter().find(|g| g.object_id.ends_with(":clock"));
+        assert_eq!(wedge.is_some(), clock);
+        if let Some(wedge) = wedge {
+            assert_eq!(wedge.path.len(), 3);
+            assert_eq!(wedge.path[0].x, body.x);
+            assert_eq!(wedge.path[2].x, body.x);
+            assert!(wedge.path[0].y < body.y && body.y < wedge.path[2].y);
+            assert!(wedge.path[1].x > body.x);
+        }
+    }
+}
+
+#[test]
+fn repeated_logical_pin_projects_only_the_mark_attached_at_this_terminal() {
+    let mut symbol = definition();
+    let mut second = symbol.pin_anchors[0].clone();
+    second.style.decoration = eda_engine::pool::SymbolPinDecoration::Clock;
+    second.position.x += 4_000_000;
+    symbol.pin_anchors.push(second);
+    let source = placed(0, false, (12_000_000, 20_000_000));
+    let mut graphics = old_graphics(&source);
+    project(&mut graphics, &source, &symbol).unwrap();
+    assert!(graphics.iter().any(|g| g.object_id.ends_with(":clock")));
+    assert_eq!(graphics[0].path[0], point_nm(source.pins[0].position));
 }

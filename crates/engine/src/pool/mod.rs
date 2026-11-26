@@ -65,6 +65,8 @@ pub use symbol::{
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gate {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swap_group: Option<u32>,
     pub uuid: Uuid,
     pub name: String,
     pub unit: Uuid,
