@@ -100,7 +100,7 @@ impl Sources<'_> {
             }
             self.objects.insert(
                 reference.asset_id,
-                (asset.revision().kind, serde_json::from_slice(bytes)?),
+                (asset.revision().kind, asset.payload().value().clone()),
             );
             self.references
                 .insert(reference.asset_id, reference.clone());
@@ -311,7 +311,8 @@ pub(crate) fn preview(
         .changes
         .iter()
         .map(|change| {
-            let raw: Value = serde_json::from_str(&change.payload_json)?;
+            let raw: Value =
+                crate::library_assets::reader_view::read(change.payload_json.as_bytes())?;
             let mut row = json!({"kind":change.kind,"asset_id":raw["uuid"],
             "name":raw["name"].as_str().unwrap_or("Library definition"),
             "action":if change.base.is_some() { "revise" } else { "create" }});

@@ -82,7 +82,10 @@ impl VerifiedPayload {
         }
         revision.payload_ref.verify_blob(bytes)?;
         let exact = exact_json::parse(bytes)?.value;
-        let value: Value = serde_json::from_slice(bytes)?;
+        let (value, needs_raw_validation) = match serde_json::from_slice::<Value>(bytes) {
+            Ok(value) => (value, false),
+            Err(_) => (super::reader_view::read(bytes)?, true),
+        };
         if value.get("schema_version").and_then(Value::as_u64) != Some(1)
             || value
                 .get("uuid")
@@ -99,7 +102,7 @@ impl VerifiedPayload {
                 )));
             }
         }
-        validate_shape(revision.kind, &value)?;
+        validate_shape(revision.kind, &value, needs_raw_validation.then_some(bytes))?;
         Ok(Self {
             value,
             exact,
@@ -138,13 +141,35 @@ fn counter_fields(policy: LocalCounters) -> [(&'static str, bool); 2] {
     ]
 }
 
-fn validate_shape(kind: AssetKind, value: &Value) -> Result<(), EngineError> {
+fn validate_shape(kind: AssetKind, value: &Value, bytes: Option<&[u8]>) -> Result<(), EngineError> {
+    let probes = bytes
+        .map(|raw| -> Result<_, EngineError> {
+            let numeric = exact_json::shape_probe(raw, false)?;
+            let textual = exact_json::shape_probe(raw, true)?;
+            // Transport checks use some keys outside the serde schema. An opaque
+            // number in a nonempty model declaration cannot hide that declaration.
+            crate::substrate::library_asset_resolver::release::validate_model_fields(
+                kind,
+                &serde_json::from_slice(&numeric)?,
+            )?;
+            Ok((numeric, textual))
+        })
+        .transpose()?;
     macro_rules! admit {
-        ($ty:ty) => {
-            serde_json::from_value::<$ty>(value.clone())
-                .map(|_| ())
-                .map_err(EngineError::from)
-        };
+        ($ty:ty) => {{
+            let native = serde_json::from_value::<$ty>(value.clone())?;
+            if let Some((numeric, textual)) = &probes {
+                // Internally tagged enums can buffer even ignored fields as
+                // f64. Establish that the native representation truly ignores
+                // each opaque value. Neither probe supplies engineering data.
+                if serde_json::from_slice::<$ty>(numeric)? != native
+                    || serde_json::from_slice::<$ty>(textual)? != native
+                {
+                    return Err(invalid("out-of-range number in native engineering field"));
+                }
+            }
+            Ok(())
+        }};
     }
     // Shape admission only; keep raw/exact content instead of reserializing these
     // structs, which intentionally do not own every preserved extension field.

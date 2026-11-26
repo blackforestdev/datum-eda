@@ -27,7 +27,7 @@ pub(super) fn raw_plan(
     if payload_json.len() > limits.blob_bytes {
         return Err(refusal("new definition exceeds host blob admission"));
     }
-    let value: Value = serde_json::from_str(&payload_json)?;
+    let value: Value = crate::library_assets::reader_view::read(payload_json.as_bytes())?;
     crate::library_assets::payload_edit::validate_raw_payload(payload_json.as_bytes())?;
     let mut roots = Vec::new();
     for slot in payload_reference_slots(kind, &value)? {
@@ -197,7 +197,7 @@ fn create(
     changed_at: Option<String>,
     limits: LibraryAssetLimits,
 ) -> Result<AssetRevisionRef, EngineError> {
-    let mut raw: Value = serde_json::from_str(payload)?;
+    let mut raw: Value = crate::library_assets::reader_view::read(payload.as_bytes())?;
     let object = raw
         .as_object_mut()
         .ok_or_else(|| refusal("new definition must be an object"))?;

@@ -258,7 +258,7 @@ impl SqlAcquisition {
                 .as_str()
                 .ok_or("SQL asset kind unavailable")?
                 .to_owned();
-            let raw: Value = serde_json::from_str(
+            let raw = eda_engine::library_editor_payload(
                 asset["payload_json"]
                     .as_str()
                     .ok_or("SQL payload unavailable")?,

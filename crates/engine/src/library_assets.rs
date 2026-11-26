@@ -16,6 +16,7 @@ pub(crate) mod occurrence_match;
 pub(crate) mod payload_edit;
 mod projection;
 mod provenance;
+pub(crate) mod reader_view;
 mod records;
 pub(crate) mod review;
 mod slots;

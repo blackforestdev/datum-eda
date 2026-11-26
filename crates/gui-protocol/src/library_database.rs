@@ -297,7 +297,7 @@ impl LibraryBrowser {
                 );
             }
             let kind = native_kind(row["kind"].as_str().ok_or("Missing library kind")?)?;
-            let raw: Value = serde_json::from_str(
+            let raw = eda_engine::library_editor_payload(
                 row["payload_json"]
                     .as_str()
                     .ok_or("Missing native library payload")?,

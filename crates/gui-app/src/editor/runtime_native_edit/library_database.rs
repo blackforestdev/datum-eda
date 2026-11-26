@@ -566,7 +566,7 @@ impl Runtime {
                                 .into(),
                         );
                     }
-                    let raw: Value = serde_json::from_str(
+                    let raw = eda_engine::library_editor_payload(
                         reply["payload_json"]
                             .as_str()
                             .ok_or("Definition preview unavailable")?,

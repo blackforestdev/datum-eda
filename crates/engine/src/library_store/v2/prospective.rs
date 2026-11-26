@@ -128,7 +128,7 @@ pub(crate) fn validate_definition_plan(
         used = used
             .checked_add(change.payload_json.len())
             .ok_or_else(|| refusal("definition plan size overflow"))?;
-        let raw: Value = serde_json::from_str(&change.payload_json)?;
+        let raw: Value = crate::library_assets::reader_view::read(change.payload_json.as_bytes())?;
         validate_raw_payload(change.payload_json.as_bytes())?;
         let id: Uuid = serde_json::from_value(raw["uuid"].clone())?;
         if !changed.insert(id) {

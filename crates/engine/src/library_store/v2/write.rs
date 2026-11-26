@@ -180,7 +180,7 @@ pub(super) fn request(
             }
             let affected = affected(&read, &base, limits.files)?;
             let mut snapshot = super::super::closure::resolve(&read, &affected, limits)?;
-            let raw: Value = serde_json::from_str(&payload_json)?;
+            let raw: Value = crate::library_assets::reader_view::read(payload_json.as_bytes())?;
             let kind = snapshot
                 .assets
                 .get(&base)

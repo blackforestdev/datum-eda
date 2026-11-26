@@ -117,7 +117,7 @@ fn build_inventory(
             (base.asset_id, Vec::new())
         }
         CandidateChange::NativeEdit { base, payload_json } => {
-            let value = serde_json::from_str(&payload_json)?;
+            let value = crate::library_assets::reader_view::read(payload_json.as_bytes())?;
             exact_edits.insert(base.asset_id, payload_json);
             (base.asset_id, vec![(base, value)])
         }

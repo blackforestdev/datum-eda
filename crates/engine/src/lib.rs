@@ -16,6 +16,7 @@ pub mod export;
 pub mod import;
 pub mod ir;
 pub(crate) mod library_assets;
+pub use library_assets::reader_view::library_editor_payload;
 pub(crate) mod library_store;
 pub mod ops;
 pub mod pool;

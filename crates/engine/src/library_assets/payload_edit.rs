@@ -20,7 +20,7 @@ pub(crate) fn same_payload(a: &[u8], b: &[u8]) -> Result<bool, EngineError> {
 /// into their original subtrees. This operation also handles removal of local
 /// counters and insertion of the portable schema version at creation.
 pub(crate) fn encode_edit(original: &[u8], value: &Value) -> Result<String, EngineError> {
-    let before: Value = serde_json::from_slice(original)?;
+    let before = super::reader_view::read(original)?;
     let exact = exact_json::parse(original)?;
     if exact.value == exact_json::parse(&serde_json::to_vec(&before)?)?.value {
         return Ok(format!(
@@ -61,20 +61,33 @@ fn write_edit(
                     out.push_str(&serde_json::to_string(value)?);
                 }
             }
+            for (key, child) in &members {
+                if !old.contains_key(key) && !new.contains_key(key) {
+                    if !out.ends_with('{') {
+                        out.push(',');
+                    }
+                    out.push_str(&serde_json::to_string(key)?);
+                    out.push(':');
+                    out.push_str(child.get());
+                } else if !new.contains_key(key)
+                    && serde_json::from_str::<Value>(child.get()).is_err()
+                {
+                    return Err(invalid(
+                        "edit would remove geometry with opaque extension members",
+                    ));
+                }
+            }
             out.push('}');
         }
         (Value::Array(old), Value::Array(new)) => {
             let items: Vec<&RawValue> = serde_json::from_str(raw.get())?;
             let sources = super::occurrence_match::sources(old, new);
-            if sources.iter().any(Option::is_none) {
-                let used: std::collections::BTreeSet<_> =
-                    sources.iter().flatten().copied().collect();
-                for (j, previous) in old.iter().enumerate() {
-                    if !used.contains(&j)
-                        && !same_payload(items[j].get().as_bytes(), &serde_json::to_vec(previous)?)?
-                    {
-                        return Err(invalid("ambiguous occurrence in exact array edit"));
-                    }
+            let used: std::collections::BTreeSet<_> = sources.iter().flatten().copied().collect();
+            for (j, previous) in old.iter().enumerate() {
+                if !used.contains(&j)
+                    && !same_payload(items[j].get().as_bytes(), &serde_json::to_vec(previous)?)?
+                {
+                    return Err(invalid("ambiguous occurrence in exact array edit"));
                 }
             }
             out.push('[');
@@ -90,7 +103,16 @@ fn write_edit(
             }
             out.push(']');
         }
-        _ => out.push_str(&serde_json::to_string(after)?),
+        _ => {
+            if (before.is_array() || before.is_object())
+                && !same_payload(raw.get().as_bytes(), &serde_json::to_vec(before)?)?
+            {
+                return Err(invalid(
+                    "replacing this container would discard exact extension values",
+                ));
+            }
+            out.push_str(&serde_json::to_string(after)?);
+        }
     }
     Ok(())
 }

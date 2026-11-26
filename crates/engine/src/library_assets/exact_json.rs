@@ -37,9 +37,9 @@ impl ParsedJson {
 pub(super) fn parse(bytes: &[u8]) -> Result<ParsedJson, EngineError> {
     // serde validates syntax/Unicode and depth; tokens preserve the original
     // decimal value even when serde's numeric visitor receives a rounded f64.
-    let mut numbers = number_tokens(bytes)?;
+    let (mut numbers, syntax) = number_tokens(bytes, b"0")?;
     let fractional_token = numbers.iter().any(|n| n.contains(['.', 'e', 'E']));
-    let mut de = serde_json::Deserializer::from_slice(bytes);
+    let mut de = serde_json::Deserializer::from_slice(syntax.as_deref().unwrap_or(bytes));
     let value = ExactSeed {
         numbers: &mut numbers,
     }
@@ -110,8 +110,20 @@ fn refresh_preserves_exact_unknown_numbers_and_rejects_obsolete_artwork() {
     assert!(!footprint_geometry_refresh(current, old, current).unwrap());
 }
 
-fn number_tokens(bytes: &[u8]) -> Result<VecDeque<String>, EngineError> {
+/// For schema admission only. Compare the native deserializations of
+/// two distinct JSON types at every otherwise-unrepresentable number.
+pub(super) fn shape_probe(bytes: &[u8], textual: bool) -> Result<Vec<u8>, EngineError> {
+    number_tokens(bytes, if textual { br#""""# } else { b"0" })?
+        .1
+        .ok_or_else(|| invalid("invalid JSON payload"))
+}
+
+fn number_tokens(
+    bytes: &[u8],
+    placeholder: &[u8],
+) -> Result<(VecDeque<String>, Option<Vec<u8>>), EngineError> {
     let mut result = VecDeque::new();
+    let mut syntax = None;
     let (mut quoted, mut escaped, mut i) = (false, false, 0);
     while i < bytes.len() {
         let b = bytes[i];
@@ -134,16 +146,24 @@ fn number_tokens(bytes: &[u8]) -> Result<VecDeque<String>, EngineError> {
             {
                 i += 1;
             }
-            result.push_back(
-                std::str::from_utf8(&bytes[start..i])
-                    .map_err(|_| invalid("invalid numeric token encoding"))?
-                    .to_owned(),
-            );
+            let token = std::str::from_utf8(&bytes[start..i])
+                .map_err(|_| invalid("invalid numeric token encoding"))?;
+            // ExactSeed consumes the original lexeme. Use a numeric placeholder
+            // only in the syntax walk when serde cannot visit a finite decimal.
+            if (token.len() > 300 || token.contains(['e', 'E']))
+                && token.parse::<f64>().is_ok_and(|n| !n.is_finite())
+            {
+                serde_json::from_str::<&serde_json::value::RawValue>(token)?;
+                let normalized = syntax.get_or_insert_with(|| bytes.to_vec());
+                normalized[start..i].fill(b' ');
+                normalized[start..start + placeholder.len()].copy_from_slice(placeholder);
+            }
+            result.push_back(token.to_owned());
         } else {
             i += 1;
         }
     }
-    Ok(result)
+    Ok((result, syntax))
 }
 
 struct ExactSeed<'a> {
