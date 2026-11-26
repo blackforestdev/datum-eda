@@ -31,6 +31,8 @@ and §10; six unhomed requirements found by cross-check and given homes, §12.16
 status from an anchor this document twice disowns; the measurement is kept, §12.17).
 **Revision 15:** 2026-11-25 (DBV2-R33 — panelization is not a library asset class; §4.13
 narrowed and H-14 reserved; rule 8 — a corpus cannot tell you its model is wrong, §12.18).
+**Revision 16:** 2026-11-25 (a predicate difference finds an edge setback datum and a
+structured pad-chamfer field nobody had; one mis-aimed correction withdrawn, §12.19).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -1135,6 +1137,12 @@ would argue that this is one of those lazy Kicad elements."*
    `Panelization.pretty` — 9 `BreakLine_*` and 22 `MouseBite-{Part,Slot}_*`, measured
    2026-11-25 — are **refused with a recorded reason naming the absent panel scope**
    (§4.11's finding mechanism), not imported as footprints and not silently dropped.
+
+   **31 is the correct scope and the distinction matters:** only **20** of the 31 carry
+   `Edge.Cuts` geometry at all. **R33 removes the asset CLASS, not merely its
+   profile-bearing members**, so all 31 leave the library rather than the 20. A figure
+   pairing "the panelization files" with a node total drawn from the Edge.Cuts-bearing
+   subset is two counts at two scales (§11, rule 3's detection heuristic).
 5. **Whether Datum builds a panel scope is a ROADMAP question, not a DBV2 one.** R33
    constrains only what the library holds.
 
@@ -1819,6 +1827,30 @@ today.
 | admissibility over a through bore | **35** | a polygon land on a drilled hole. Needs a rule, and the polygon's reference point for that case |
 | arc segments in the boundary | 6 printed, plus measured `gr_circle`-only (269) and `gr_arc`+`gr_line` (388+) custom-pad nodes behind earlier guards | the boundary is not a vertex list |
 
+**(e) Pad corner chamfer — a STRUCTURED source field the converter and this
+specification both ignore.** Measured 2026-11-25: **12** corpus files carry pad chamfer
+as typed source data, not as text — `(chamfer_ratio 0.41)` plus `(chamfer <corners>)`
+with **16 corner declarations across 5 distinct combinations** (`top_left` 7,
+`bottom_right` 3, `top_right` 2, `top_left top_right` 2, `bottom_left` 2).
+
+**`grep -rn chamfer` over `crates/engine/src/import/kicad_footprint_library/` and
+`crates/engine/src/pool/padstack.rs` returns nothing.** The converter does not read it
+and `Padstack` has nowhere to put it, so a chamfered roundrect land imports as an
+unchamfered one — §3.9's silent-loss class, on a field the source models *properly*.
+
+```
+PadstackAperture::RoundRect { ..., chamfer_ratio: Option<i32>,   // micro-ratio, exact
+                                   chamfered_corners: CornerSet }
+```
+
+**Why this item exists at all, and it is the method rather than the finding:** it was
+found by chasing the 70-vs-72 predicate difference above. Of the 84 corpus files
+mentioning `chamfer`, 72 are the card-edge free text, and the remaining **12 are this** —
+a third, unrelated sense of the same word, carried structurally. Three senses of one
+token: a dimensioned edge spec as a glyph, an edge setback as a glyph, and a pad corner
+property as typed data. **Only the third is modelled correctly by the source, and it is
+the one both the converter and this specification missed.**
+
 **(d) A copper land may have no terminal name.** Measured: the 204 files behind
 *"unsupported shape custom"* reach it because the custom pad has an **empty name**
 (`pads.rs:150`), and **724 of `Mounting_Wuerth`'s custom pad nodes are exactly
@@ -1862,12 +1894,38 @@ general capability, and the four-variant kind enumeration below is withdrawn:
 
 - **Card edge — 92 `Edge.Cuts`-bearing files, 1,155 nodes, 74% of all 1,552 corpus
   `Edge.Cuts` nodes.** Entirely two libraries: `Connector_PCBEdge.pretty` (47 files, 666
-  nodes) and `Connector_Samtec_HSEC8.pretty` (45 files, 489 nodes). **72 files across
-  those two libraries carry a chamfer specification as free text**, e.g. *"Chamfer 30
-  degree 1 mm"* and *"Optional PCB chamfer setback:"* — which is §3.10's
-  constraint-as-glyph defect on the one cohort where the geometry is a board-edge
-  requirement. *Correction to the relayed figure: the token `EdgeBevel` does not occur
-  anywhere in the corpus (0 files); the specification is carried under "Chamfer".*
+  nodes) and `Connector_Samtec_HSEC8.pretty` (45 files, 489 nodes).
+
+  **The edge-finish specification is carried as free text, and it has TWO datums, not
+  one.** Measured 2026-11-25, and the second only surfaced because two sessions used
+  different predicates and compared the difference instead of arguing about which
+  predicate was right:
+
+  | predicate | files | what it finds |
+  |---|---:|---|
+  | `Chamfer <n> degree` — a dimensioned spec | **70** | e.g. *"Chamfer 30 degree 1 mm"*. **All 70 are inside the two card-edge libraries** |
+  | any `chamfer` mention within those two libraries | **72** | the 70 above plus 2 more |
+  | **the 2-file difference** | **2** | `SODIMM-200_1.8V_Card_edge` and `SODIMM-200_2.5V_Card_edge`, both carrying *"Optional PCB chamfer setback:"* |
+
+  **A setback is a third edge-finish datum that an angle-and-depth field cannot hold.**
+  So whatever type carries this needs **setback distance alongside angle and depth**, or
+  setback needs its own field. Both counts were right under their own predicates; the
+  **gap** is the finding.
+
+  This is §3.10's constraint-as-glyph defect on the one cohort where the geometry is a
+  board-edge requirement rather than annotation.
+
+  > **A correction to this specification's own earlier wording.** A previous revision
+  > recorded that *"the token `EdgeBevel` does not occur anywhere in the corpus (0
+  > files)"* as a correction to a relayed figure. **The grep was right and the
+  > correction was mis-aimed.** `EdgeBevel` was proposed as a **Datum type name**, not
+  > reported as a corpus token — the corpus token reported throughout was `Chamfer`. A
+  > measurement of a proposed type name cannot refute a corpus claim nobody made. What
+  > survives is a **naming** point and it is adopted: the domain's and the corpus's word
+  > is *chamfer*, so the Datum field takes that token rather than a synonym the domain
+  > does not use. **The error shape is logged in §11:** a measurement can be correct and
+  > still not be about the claim it is offered against, so *what a figure is a
+  > measurement of* is a separate check from the figure.
 - **Cut-outs — roughly 100 assets, 288 nodes.** Undecided.
 
 **No replacement mechanism is specified here**, because the owner's DRC framing points
@@ -2180,6 +2238,10 @@ it.
   typed key-value restricted to numerics. **Cannot be settled by measurement:** 13
   property keys, three shapes, zero rows carrying a unit. Decide on migration and
   integrity grounds, or leave deferred per §4.5. *Decider: owner or standing PM.*
+  > **Rule 8 cannot be satisfied here.** No second professional implementation is
+  > available to this project to check a parametric-storage shape against, and the corpus
+  > supplies no parametric data at all. **Status is "cannot be checked from here," not
+  > "unchecked."**
 - **H-2 — symbol/unit wrapper collapse.** Whether a unit with exactly one symbol
   stores one record or two, under governed §9.C C8. Worth 145 MB measured.
   *Decider: spec author, needs review.*
@@ -2199,6 +2261,9 @@ it.
   column exists either way. It blocks the **rework** specification, because an
   unratified default would be written into every symbol the campaign touches.
   *Decider: owner.*
+  > **Rule 8 cannot be satisfied here.** Settling a symbol style standard needs a second
+  > professional implementation and a standards text, neither held. The corpus exhibits
+  > KiCad's choice and that is not evidence. **Cannot be checked from here.**
 - **H-5 — R20 / R21 over absent substrate.** `manufacturer` carries one distinct
   value across 17,527 symbols and that value is **empty**; AASc-009 is satisfied
   vacuously at 0 of 576,473 rows. Either DBV2 populates that substrate or these stay
@@ -2263,6 +2328,10 @@ it.
   guard deletions and no new geometry type; if it does not, an arc-capable boundary
   type is required for the retained contour. *Decider: owner or standing PM; a
   product decision, not a converter decision.*
+  > **Rule 8 cannot be satisfied here.** The candidate inputs are all shapes the corpus
+  > exhibits or fails to exhibit, and no second implementation is available to check a
+  > derivation order against. **Cannot be checked from here** — this one is the owner's
+  > domain experience or nothing.
 - **H-13 — slot storage form.** `PadstackBore::Slot` stored as **(axes, angle)** or as
   an **end-to-end centreline** (§4.12b). The existing parity constraint at
   `slots.rs:18` exists only because of the axes form. *Decider: spec author, needs
@@ -2903,7 +2972,7 @@ reading code. Sources:
 - Corpus figures: token and refusal censuses over the source library, read-only.
 - Converter defect figures (§3.7): census counts, not samples.
 
-**Eight standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
+**Nine standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
 caught, which is why each is stated as a **fact about a claim's scope** rather than as
 advice. The design record's corrections log §6 is the full record; these are the rules
 themselves:
@@ -2941,11 +3010,19 @@ themselves:
   in 228 files**, and 14 files carry both constructs. S-expression corpora are full of
   compound tokens whose prefixes are themselves valid tokens, so a prefix match over one
   is an upper bound until the boundary is stated (§3.4).
-  **Third instance, and it failed the other way:** a regex pass over the adhesive corpus
-  meant to separate filled from unfilled drawing nodes matched **nothing** and reported
-  0/0, which read as a clean result rather than a broken instrument. A balanced-paren
-  node walk returned 56/25/1 (§3.5). **A zero is a measurement only once the instrument
-  has returned non-zero on a known positive.**
+  **Four instances in this effort, four different matchers, every one under-reporting:**
+  `(zone` against `(zone_connect` (1,352 vs 473); the census harness's `take(45)`; two
+  nested-s-expression regexes that matched **nothing** and reported 0/0, which read as a
+  clean result rather than a broken instrument (a balanced-paren walk returned 56/25/1,
+  §3.5); and a filename regex for the card-edge cohort returning 82/830/53% against the
+  correct 92/1,155/74%, where the right cut was by **library directory** (§4.13).
+
+  **The detection heuristic, which is the useful part: a matcher's failure mode is a
+  SMALLER PLAUSIBLE NUMBER, not an obvious one.** None of the four errored or returned an
+  absurd value. So **a count that looks reasonable is not evidence the matcher worked** —
+  the check is a known positive, or a second predicate whose difference you then explain.
+  **A zero is a measurement only once the instrument has returned non-zero on a known
+  positive.**
 - **A CORPUS CAN ONLY TELL YOU WHAT ITS PRODUCER MODELLED. IT CANNOT TELL YOU THE
   MODEL IS WRONG.** Measuring 15,416 KiCad footprints with perfect rigour reproduces
   **KiCad's architecture**, because the corpus *is* KiCad's output. **So a measurement
@@ -2965,6 +3042,14 @@ themselves:
   corpus cannot find an error **both inherited from a shared source** — and the corpus
   was the shared source. Every other rule here is about verifying a claim; this one is
   about the claim's whole basis.
+- **A measurement can be CORRECT and still not be ABOUT the claim it is offered
+  against.** Checking what a figure is a measurement *of* is a separate step from
+  checking the figure. The worked example is in §4.13: a corpus grep for `EdgeBevel`
+  returned 0 and was offered as refuting a relayed figure — but `EdgeBevel` had been
+  proposed as a **Datum type name**, while the corpus token reported throughout was
+  `Chamfer`. The grep was accurate, the aim was wrong, and the resulting "correction"
+  corrected nothing. **Before offering a measurement against a claim, restate the claim
+  and check the measurement's subject matches it.**
 - **A claim about repository or workspace state carries its command and its output, or
   it is labelled unverified — and this holds in a MESSAGE exactly as in a document.**
   The worked example is this session's: a `git status --porcelain specs/` returned one
@@ -4011,3 +4096,61 @@ flagged for confirmation. Its content is **restrictive** (it forbids an asset cl
 refuses 31 files), which is the direction in which a misread relay cannot grant anything.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.17.
+
+### 12.19 Revision 16 — a predicate difference finds a field nobody had
+
+Four corrections and one new gap, all from re-running the previous revision's figures
+against commit `684b4b28` rather than arguing about them.
+
+**1. My own "correction" was mis-aimed, and it is logged as a new error shape.** Revision
+15 recorded that *"the token `EdgeBevel` does not occur anywhere in the corpus (0
+files)"* as correcting a relayed figure. The grep was accurate; the aim was not.
+`EdgeBevel` had been proposed as a **Datum type name**, while the corpus token reported
+throughout was `Chamfer`. **A measurement of a proposed type name cannot refute a corpus
+claim nobody made.** What survives is the naming point, adopted: the field takes the
+domain's word, *chamfer*. §11 now carries the shape as its own rule — a measurement can
+be correct and still not be about the claim it is offered against, so checking what a
+figure is a measurement *of* is a separate step from checking the figure.
+
+**2. The 70-vs-72 gap was not an error on either side — it found a missing datum.**
+`Chamfer <n> degree` matches **70** files, all inside the two card-edge libraries; any
+`chamfer` mention within those libraries matches **72**. The two-file difference is
+`SODIMM-200_1.8V_Card_edge` and `SODIMM-200_2.5V_Card_edge`, both carrying *"Optional PCB
+chamfer setback:"*. **A setback is a third edge-finish datum an angle-and-depth field
+cannot hold.** Both counts were right under their own predicates; the **gap** was the
+finding, and it surfaced only because two sessions used different predicates and compared
+the difference instead of settling which predicate was correct.
+
+**3. A NEW GAP, found by chasing that same difference.** Of the **84** corpus files
+mentioning `chamfer`, 72 are the card-edge free text — and the remaining **12 are a third,
+unrelated sense carried STRUCTURALLY**: `(chamfer_ratio 0.41)` plus `(chamfer <corners>)`,
+16 corner declarations across 5 combinations, on pads. **`grep -rn chamfer` over the KiCad
+footprint converter and `pool/padstack.rs` returns nothing**, and this specification
+mentioned pad chamfer zero times. So a chamfered roundrect land imports as an unchamfered
+one — §3.9's silent-loss class on a field the **source models correctly**. Added as
+§4.12(e). Three senses of one token: a dimensioned edge spec as a glyph, an edge setback
+as a glyph, and a pad corner property as typed data — **and the only one the source gets
+right is the one both the converter and this document missed.**
+
+**4. R33's scope restated exactly.** `Panelization.pretty` holds **31** files and only
+**20** carry `Edge.Cuts` geometry. R33 removes the asset **class**, not merely its
+profile-bearing members, so all 31 leave. A figure pairing "the panelization files" with a
+node total drawn from the Edge.Cuts-bearing subset is two counts at two scales.
+
+**Rule 3 gains its detection heuristic, which is worth more than the rule.** Four matchers
+in this effort have under-reported — `(zone`/`(zone_connect`, the census `take(45)`, two
+nested-s-expression regexes returning 0/0, and a filename regex giving 82/830/53% against
+92/1,155/74%. **None errored and none returned an absurd value: a matcher's failure mode
+is a smaller plausible number.** So a count that looks reasonable is not evidence the
+matcher worked; the check is a known positive, or a second predicate whose difference you
+then explain. Finding 2 above is that second method producing a result the first could not.
+
+**Three holes now say "cannot be checked from here."** H-1, H-4 and H-12 each carry a note
+that **rule 8's remedy is unavailable** — no second professional implementation is held to
+check their shapes against, and the corpus exhibits KiCad's choice, which rule 8 says is
+not evidence. That converts *"we did not check"* into *"this cannot be checked from
+here,"* which is a different and more honest status for a hole to carry, and it stops a
+reader inferring that the corpus settled any of them. H-12 in particular is the owner's
+domain experience or nothing.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.18.
