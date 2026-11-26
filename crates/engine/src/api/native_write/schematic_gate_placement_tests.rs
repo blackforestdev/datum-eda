@@ -337,3 +337,43 @@ fn gate_delete_history(child: bool) {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn schematic_assignment_added_gate_uses_owners_pinned_part_numbers() {
+    let (root, mut model, first, req) = setup("pinned-part-numbers");
+    let original = preview(&model, &req).unwrap().symbol;
+    let selected = options(&model, first, &[]).unwrap();
+    let unit = selected.choices[0].unit;
+    let pin = original.pins[0].library_pin.unwrap();
+    let mut part = materialized_pool_object(&model, selected.part, "parts").unwrap();
+    part["pin_number_overrides"] = json!({unit.to_string():{pin.to_string():"A9"}});
+    let write = library::build_pool_library_write(
+        &model,
+        provenance(),
+        Some("pool"),
+        vec![Spec::Set {
+            target: Target::new("pool", "parts", selected.part),
+            object: part,
+        }],
+    )
+    .unwrap();
+    commit_prepared(&mut model, &root, write).unwrap();
+    let current = super::super::schematic_library::materialize_part_symbol_pins(
+        &model,
+        Some(&req.library_symbol.to_string()),
+        Some(selected.part),
+    )
+    .unwrap();
+    assert_eq!(
+        current
+            .iter()
+            .find(|p| p.library_pin == Some(pin))
+            .unwrap()
+            .number,
+        "A9"
+    );
+    let reopened = ProjectResolver::new(&root).resolve().unwrap();
+    let additional = preview(&reopened, &req).unwrap().symbol;
+    assert_eq!(additional.pins, original.pins);
+    std::fs::remove_dir_all(root).unwrap();
+}

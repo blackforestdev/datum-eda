@@ -1,7 +1,7 @@
 //! Explicit placement of one unused Gate into a current schematic-only owner.
 use super::{
     schematic_assignment::{component, options_impl},
-    schematic_library::{materialize_pool_symbol_pins, materialized_pool_object},
+    schematic_library::{materialize_with_part_definition, materialized_pool_object},
 };
 use crate::{
     error::EngineError,
@@ -48,6 +48,8 @@ pub struct GatePlacementOptions {
     pub sheet: Uuid,
     pub instance_path: Vec<Uuid>,
     pub part: Uuid,
+    #[serde(default)]
+    pub part_revision: u64,
     pub part_name: String,
     pub entity: Uuid,
     pub entity_name: String,
@@ -123,7 +125,16 @@ pub fn materialize(
     ];
     let symbol_id =
         super::ids::derive_object_id(&model.project.project_id, "gate-placed-symbol", &seed);
-    let mut pins = materialize_pool_symbol_pins(model, Some(&choice.library_symbol.to_string()))?;
+    let part_raw = model.materialized_pool_object_revision(
+        fresh.part,
+        "parts",
+        crate::substrate::ObjectRevision(fresh.part_revision),
+    )?;
+    let mut pins = materialize_with_part_definition(
+        model,
+        Some(&choice.library_symbol.to_string()),
+        Some(&part_raw),
+    )?;
     for pin in &mut pins {
         let mut seed = seed.to_vec();
         seed.push(

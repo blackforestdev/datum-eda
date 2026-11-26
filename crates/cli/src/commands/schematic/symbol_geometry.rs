@@ -42,6 +42,7 @@ pub(super) fn place_pool_symbol(
     root: &Path,
     sheet: Uuid,
     library_symbol: Uuid,
+    part_gate: Option<(Uuid, Uuid)>,
     reference: String,
     value: String,
     position: Point,
@@ -50,14 +51,32 @@ pub(super) fn place_pool_symbol(
 ) -> Result<NativeProjectSymbolMutationReportView> {
     let mut model = ProjectResolver::new(root).resolve()?;
     let library_id = library_symbol.to_string();
-    let resolution =
-        schematic_library::resolve_pool_symbol_component_binding(&model, Some(&library_id))?;
+    let intent = part_gate
+        .map(|(part, gate)| {
+            schematic_library::part_placement::PartGateSelection::capture(
+                &model,
+                part,
+                gate,
+                library_symbol,
+            )
+        })
+        .transpose()?;
+    let resolution = match &intent {
+        Some(selection) => schematic_library::PoolSymbolBindingResolution {
+            binding: Some(selection.resolve(&model, library_symbol)?),
+            status: "explicit_part_gate",
+            diagnostics: Vec::new(),
+        },
+        None => {
+            schematic_library::resolve_pool_symbol_component_binding(&model, Some(&library_id))?
+        }
+    };
     let id = commit_verb(
         &mut model,
         root,
         "datum.schematic.place_symbol",
         "place schematic symbol",
-        serde_json::json!({"sheet":sheet,"library_symbol":library_symbol,"reference":reference,"value":value,"x_nm":position.x,"y_nm":position.y,"rotation_deg":rotation,"mirrored":mirrored}),
+        serde_json::json!({"sheet":sheet,"library_symbol":library_symbol,"explicit_part":intent,"reference":reference,"value":value,"x_nm":position.x,"y_nm":position.y,"rotation_deg":rotation,"mirrored":mirrored}),
     )?;
     let project = load_native_project_with_resolved_board(root)?;
     let (sheet, path, _, symbol) = load_native_symbol_mutation_target(&project, id)?;

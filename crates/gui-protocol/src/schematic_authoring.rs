@@ -1,7 +1,7 @@
 //! Consumer state for native schematic authoring; no persistence authority.
 use crate::{BoardReviewSceneV1, PointNm};
 use eda_engine::api::native_write::schematic_library::{
-    materialize_pool_symbol_pins, resolve_pool_symbol_component_binding,
+    materialize_part_symbol_pins, resolve_pool_symbol_component_binding,
 };
 use eda_engine::pool::Symbol;
 use eda_engine::schematic::{LabelKind, PortDirection};
@@ -374,7 +374,15 @@ impl SchematicAuthoring {
                         .default_refdes_prefix
                         .clone()
                         .unwrap_or_else(|| "U".into()),
-                    pins: materialize_pool_symbol_pins(model, Some(&id))?,
+                    pins: materialize_part_symbol_pins(
+                        model,
+                        Some(&id),
+                        binding
+                            .binding
+                            .as_ref()
+                            .and_then(|b| b.part.as_ref())
+                            .map(|p| p.part_id),
+                    )?,
                     binding_status: binding.status.into(),
                     binding_diagnostics: binding.diagnostics,
                     // Materialization above is the eligibility boundary. A missing

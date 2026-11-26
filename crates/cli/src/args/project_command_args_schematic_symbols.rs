@@ -71,6 +71,12 @@ pub(crate) struct ProjectPlaceSymbolArgs {
     /// Display value
     #[arg(long)]
     pub(crate) value: String,
+    /// Part to bind when placing a shared library Symbol
+    #[arg(long, requires_all = ["gate","lib_id"])]
+    pub(crate) part: Option<Uuid>,
+    /// Gate of the selected Part's Entity
+    #[arg(long, requires = "part")]
+    pub(crate) gate: Option<Uuid>,
     /// Optional library identifier for future resolution
     #[arg(long = "lib-id")]
     pub(crate) lib_id: Option<String>,

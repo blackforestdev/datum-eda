@@ -277,6 +277,7 @@ pub(super) fn build_pool(
                     entity: entity_uuid,
                     package: package_uuid,
                     default_footprint: Some(footprint_uuid),
+                    pin_number_overrides: Default::default(),
                     default_pin_pad_map: Some(pin_pad_map_uuid),
                     pad_map,
                     mpn: String::new(),

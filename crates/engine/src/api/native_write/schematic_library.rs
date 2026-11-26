@@ -41,6 +41,25 @@ pub fn materialize_pool_symbol_pins(
     model: &DesignModel,
     lib_id: Option<&str>,
 ) -> Result<Vec<SymbolPin>> {
+    materialize_part_symbol_pins(model, lib_id, None)
+}
+
+pub fn materialize_part_symbol_pins(
+    model: &DesignModel,
+    lib_id: Option<&str>,
+    part: Option<Uuid>,
+) -> Result<Vec<SymbolPin>> {
+    let raw = part
+        .map(|id| materialized_pool_object(model, id, "parts"))
+        .transpose()?;
+    materialize_with_part_definition(model, lib_id, raw.as_ref())
+}
+
+pub(super) fn materialize_with_part_definition(
+    model: &DesignModel,
+    lib_id: Option<&str>,
+    part: Option<&serde_json::Value>,
+) -> Result<Vec<SymbolPin>> {
     let Some(lib_id) = lib_id else {
         return Ok(Vec::new());
     };
@@ -58,6 +77,15 @@ pub fn materialize_pool_symbol_pins(
         .get("pins")
         .and_then(serde_json::Value::as_object)
         .ok_or_else(|| invalid!("pool unit {unit_id} has no pins map"))?;
+    let overrides = part
+        .map(crate::pool::pin_numbers::read)
+        .transpose()?
+        .unwrap_or_default()
+        .remove(&unit_id)
+        .unwrap_or_default();
+    for id in overrides.keys() {
+        unit_pin(unit_pins, *id)?;
+    }
     let mut pins = Vec::new();
     for anchor in &symbol.pin_anchors {
         let pin_id = anchor.pin;
@@ -75,10 +103,15 @@ pub fn materialize_pool_symbol_pins(
         pins.push(SymbolPin {
             library_pin: Some(pin_id),
             uuid: Uuid::new_v4(),
-            number: unit_pin
-                .get("number")
-                .and_then(serde_json::Value::as_str)
-                .filter(|v| !v.trim().is_empty())
+            number: overrides
+                .get(&pin_id)
+                .map(String::as_str)
+                .or_else(|| {
+                    unit_pin
+                        .get("number")
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|v| !v.trim().is_empty())
+                })
                 .or(anchor.number.as_deref())
                 .unwrap_or(&name)
                 .to_owned(),
@@ -400,4 +433,39 @@ fn pool_pin_electrical_type_to_schematic(electrical_type: &str) -> PinElectrical
         "NoConnect" => PinElectricalType::NoConnect,
         _ => PinElectricalType::Passive,
     }
+}
+
+pub(super) fn placed_part_definition(
+    model: &DesignModel,
+    symbol: &crate::schematic::PlacedSymbol,
+) -> Result<Option<serde_json::Value>> {
+    let Some(part) = symbol.part else {
+        return Ok(None);
+    };
+    let mut owners = model
+        .component_instances
+        .values()
+        .filter(|ci| ci.placed_symbol_refs.contains(&symbol.uuid));
+    if let Some(owner) = owners.next() {
+        if owners.next().is_some() || owner.part_ref != Some(part) {
+            return Err(invalid!(
+                "Placed Part ownership is ambiguous or inconsistent"
+            ));
+        }
+        let mut bindings = owner.library_bindings.values().filter(|b| {
+            b.binding_role == crate::substrate::LibraryBindingRole::Part
+                && b.target_object_id == part
+        });
+        if let Some(binding) = bindings.next() {
+            if bindings.next().is_some() {
+                return Err(invalid!("Placed Part revision is ambiguous"));
+            }
+            return Ok(Some(model.materialized_pool_object_revision(
+                part,
+                "parts",
+                binding.pinned_object_revision,
+            )?));
+        }
+    }
+    materialized_pool_object(model, part, "parts").map(Some)
 }

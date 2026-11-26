@@ -1,7 +1,7 @@
 //! Compatibility and occurrence admission shared by GUI choices and Proposal preparation.
 use super::super::{
     library_pin_pad_map::{PinPadMapMapping, validate_pin_pad_map_payload},
-    schematic_library::materialize_pool_symbol_pins,
+    schematic_library::materialize_with_part_definition,
     schematic_selected_source::SelectedSchematicSource,
 };
 use super::*;
@@ -144,7 +144,11 @@ pub(in crate::api::native_write) fn validate_symbol(
         .ok_or_else(|| invalid("Assignment requires a native pool Symbol"))?;
     let library_value = materialized_pool_object(model, library, "symbols")?;
     let unit = id(&library_value, "unit")?;
-    let expected = materialize_pool_symbol_pins(model, original.lib_id.as_deref())?;
+    let expected = materialize_with_part_definition(
+        model,
+        original.lib_id.as_deref(),
+        super::super::schematic_library::placed_part_definition(model, &original)?.as_ref(),
+    )?;
     let mut seen = BTreeSet::new();
     if expected.len() != original.pins.len() {
         return Err(invalid(

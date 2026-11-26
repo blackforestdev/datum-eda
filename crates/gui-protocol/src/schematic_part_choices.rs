@@ -52,6 +52,7 @@ pub(super) fn append(state: &mut SchematicAuthoring, model: &DesignModel) {
                 choice.value = part.value.clone();
                 match PartGateSelection::capture(model, part.uuid, gate.uuid, gate.symbol) {
                     Ok(intent) => {
+                        choice.pins=eda_engine::api::native_write::schematic_library::materialize_part_symbol_pins(model,Some(&gate.symbol.to_string()),Some(part.uuid))?;
                         choice.explicit_part = Some(intent);
                         choice.binding_status = "explicit_part_gate".into();
                         choice.binding_diagnostics.clear();

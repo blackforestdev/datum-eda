@@ -2,7 +2,7 @@
 use super::context::{BatchComposer, PreparedWrite, WriteProvenance};
 use super::registry::{NativeWriteContext, NativeWriteVerb, parse_verb_params};
 use super::schematic_library::{
-    materialize_pool_symbol_pins, resolve_pool_symbol_component_binding,
+    materialize_part_symbol_pins, resolve_pool_symbol_component_binding,
 };
 use super::schematic_symbols::{PlacedSymbolPartBinding, build_place_schematic_symbol};
 use crate::error::EngineError;
@@ -240,7 +240,11 @@ fn place_symbol(
             pool_symbol_id: params.library_symbol,
             part_id: part.part_id,
         });
-    let mut pins = materialize_pool_symbol_pins(context.model, Some(&id))?;
+    let mut pins = materialize_part_symbol_pins(
+        context.model,
+        Some(&id),
+        part_binding.as_ref().map(|binding| binding.part_id),
+    )?;
     // Placed schematic pins are absolute electrical/scene attachment points;
     // the reusable pool anchors are local. Existing cardinal poses are exact.
     for pin in &mut pins {

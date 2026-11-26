@@ -180,6 +180,7 @@ fn sample_part() -> Part {
         entity: Uuid::from_u128(5),
         package: Uuid::from_u128(2),
         default_footprint: Some(Uuid::from_u128(21)),
+        pin_number_overrides: Default::default(),
         default_pin_pad_map: Some(Uuid::from_u128(22)),
         pad_map,
         mpn: "TL072CDR".into(),

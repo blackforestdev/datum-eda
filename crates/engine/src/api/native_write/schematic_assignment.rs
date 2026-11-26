@@ -56,6 +56,88 @@ fn invalid(reason: impl Into<String>) -> EngineError {
 fn id(value: &Value, field: &str) -> Result<Uuid, EngineError> {
     serde_json::from_value(value[field].clone()).map_err(Into::into)
 }
+/// Rebind the selected schematic member and its component owner in the same batch.
+/// Legacy free symbols are handled by the general schematic writer.
+pub fn change_part_binding(
+    model: &DesignModel,
+    provenance: WriteProvenance,
+    sheet: Uuid,
+    desired: &PlacedSymbol,
+) -> Result<PreparedWrite, EngineError> {
+    let options = options(model, desired.uuid, &[])?;
+    if options.sheet != sheet {
+        return Err(invalid("Symbol belongs to another sheet"));
+    }
+    if let Some(part) = desired.part {
+        let choices: Vec<_> = options.choices.iter().filter(|c| c.part == part).collect();
+        let choice = choices
+            .iter()
+            .copied()
+            .find(|c| Some(c.gate) == options.original.gate)
+            .or_else(|| match choices.as_slice() {
+                [one] => Some(*one),
+                _ => None,
+            })
+            .ok_or_else(|| invalid("Choose one compatible Part and Gate for this Symbol"))?;
+        return build(model, provenance, desired.uuid, &[], part, choice.gate);
+    }
+    if options.members.len() != 1 {
+        return Err(invalid(
+            "Clear the complete component instead of one shared Gate",
+        ));
+    }
+    let removed = delete_bindings(model, &BTreeSet::from([desired.uuid]), &BTreeSet::new())?;
+    let mut source =
+        super::schematic_symbol_payload::source_symbol_payload(model, sheet, &options.original)?;
+    source["part"] = Value::Null;
+    source["entity"] = json!(desired.entity);
+    resolve_member_numbers(model, desired, None, &mut source)?;
+    let mut operations = vec![Operation::SetSchematicSymbol {
+        sheet_id: sheet,
+        symbol_id: desired.uuid,
+        symbol: source,
+    }];
+    for (_, (id, old)) in removed {
+        operations.push(Operation::DeleteComponentInstance {
+            component_instance_id: id,
+            component_instance: old,
+        });
+    }
+    Ok(PreparedWrite {
+        primary_object_id: Some(desired.uuid),
+        batch: super::context::build_batch(model, provenance, operations)?,
+    })
+}
+
+fn resolve_member_numbers(
+    model: &DesignModel,
+    member: &PlacedSymbol,
+    part: Option<Uuid>,
+    raw: &mut Value,
+) -> Result<(), EngineError> {
+    let resolved = super::schematic_library::materialize_part_symbol_pins(
+        model,
+        member.lib_id.as_deref(),
+        part,
+    )?;
+    let numbers: std::collections::HashMap<_, _> = resolved
+        .into_iter()
+        .filter_map(|p| Some((p.library_pin?, p.number)))
+        .collect();
+    for pin in raw["pins"]
+        .as_array_mut()
+        .ok_or_else(|| invalid("Placed pins unavailable"))?
+    {
+        let pin_id = id(pin, "library_pin")?;
+        pin["number"] = json!(
+            numbers
+                .get(&pin_id)
+                .ok_or_else(|| invalid("Placed logical pin unavailable"))?
+        );
+    }
+    Ok(())
+}
+
 pub(super) fn build(
     model: &DesignModel,
     provenance: WriteProvenance,
@@ -170,6 +252,7 @@ fn build_with_fields(
     for member in &options.members {
         let mut value =
             super::schematic_symbol_payload::source_symbol_payload(model, options.sheet, member)?;
+        resolve_member_numbers(model, member, Some(part), &mut value)?;
         value["part"] = json!(part);
         if let Some(component) = component {
             value["value"] = json!(component.value);

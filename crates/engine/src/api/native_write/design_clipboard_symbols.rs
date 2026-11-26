@@ -7,7 +7,8 @@ use super::{
     },
     schematic_annotation::prefix,
     schematic_library::{
-        materialize_pool_symbol_pins, materialized_pool_object, part_placement::PartGateSelection,
+        materialize_with_part_definition, materialized_pool_object,
+        part_placement::PartGateSelection,
     },
     schematic_symbol_payload::set_point,
 };
@@ -84,7 +85,11 @@ fn source(model: &DesignModel, raw: &Value) -> Result<SymbolClipboardSource, Eng
     remember(placed.uuid)?;
     remember(lib)?;
     remember(body.unit)?;
-    let mut expected = materialize_pool_symbol_pins(model, placed.lib_id.as_deref())?;
+    let mut expected = materialize_with_part_definition(
+        model,
+        placed.lib_id.as_deref(),
+        super::schematic_library::placed_part_definition(model, &placed)?.as_ref(),
+    )?;
     for pin in &mut expected {
         pin.position = super::schematic_edit::place_local_point(
             pin.position,

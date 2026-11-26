@@ -8,8 +8,14 @@ use super::symbol_reports::{
     symbol_mutation_report, symbol_mutation_report_with_binding,
 };
 use super::*;
+#[path = "symbol_part_binding.rs"]
+mod part_binding;
 use eda_engine::api::native_write::schematic_symbols::{
     build_delete_schematic_symbol, build_place_schematic_symbol, build_set_schematic_symbol,
+};
+pub(crate) use part_binding::{
+    clear_native_project_symbol_entity, clear_native_project_symbol_part,
+    set_native_project_symbol_entity, set_native_project_symbol_part,
 };
 
 fn schematic_sheet_path(project: &LoadedNativeProject, sheet_uuid: Uuid) -> Result<PathBuf> {
@@ -41,15 +47,25 @@ pub(crate) fn place_native_project_symbol(
     reference: String,
     value: String,
     lib_id: Option<String>,
+    part_gate: Option<(Uuid, Uuid)>,
     position: Point,
     rotation_deg: i32,
     mirrored: bool,
 ) -> Result<NativeProjectSymbolMutationReportView> {
+    if part_gate.is_some()
+        && lib_id
+            .as_deref()
+            .and_then(|id| Uuid::parse_str(id).ok())
+            .is_none()
+    {
+        anyhow::bail!("An explicit Part requires a native library Symbol UUID");
+    }
     if let Some(library_symbol) = lib_id.as_deref().and_then(|id| Uuid::parse_str(id).ok()) {
         return super::symbol_geometry::place_pool_symbol(
             root,
             sheet_uuid,
             library_symbol,
+            part_gate,
             reference,
             value,
             position,
@@ -238,82 +254,6 @@ pub(crate) fn clear_native_project_symbol_lib_id(
     commit_symbol_update(root, "clear schematic symbol lib id", sheet_uuid, &symbol)?;
     Ok(symbol_mutation_report(
         "clear_symbol_lib_id",
-        &project,
-        sheet_uuid,
-        &sheet_path,
-        &symbol,
-    ))
-}
-
-pub(crate) fn set_native_project_symbol_entity(
-    root: &Path,
-    symbol_uuid: Uuid,
-    entity_uuid: Uuid,
-) -> Result<NativeProjectSymbolMutationReportView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (sheet_uuid, sheet_path, _sheet_value, mut symbol) =
-        load_native_symbol_mutation_target(&project, symbol_uuid)?;
-    symbol.entity = Some(entity_uuid);
-    symbol.part = None;
-    commit_symbol_update(root, "set schematic symbol entity", sheet_uuid, &symbol)?;
-    Ok(symbol_mutation_report(
-        "set_symbol_entity",
-        &project,
-        sheet_uuid,
-        &sheet_path,
-        &symbol,
-    ))
-}
-
-pub(crate) fn clear_native_project_symbol_entity(
-    root: &Path,
-    symbol_uuid: Uuid,
-) -> Result<NativeProjectSymbolMutationReportView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (sheet_uuid, sheet_path, _sheet_value, mut symbol) =
-        load_native_symbol_mutation_target(&project, symbol_uuid)?;
-    symbol.entity = None;
-    commit_symbol_update(root, "clear schematic symbol entity", sheet_uuid, &symbol)?;
-    Ok(symbol_mutation_report(
-        "clear_symbol_entity",
-        &project,
-        sheet_uuid,
-        &sheet_path,
-        &symbol,
-    ))
-}
-
-pub(crate) fn set_native_project_symbol_part(
-    root: &Path,
-    symbol_uuid: Uuid,
-    part_uuid: Uuid,
-) -> Result<NativeProjectSymbolMutationReportView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (sheet_uuid, sheet_path, _sheet_value, mut symbol) =
-        load_native_symbol_mutation_target(&project, symbol_uuid)?;
-    symbol.part = Some(part_uuid);
-    symbol.entity = None;
-    commit_symbol_update(root, "set schematic symbol part", sheet_uuid, &symbol)?;
-    Ok(symbol_mutation_report(
-        "set_symbol_part",
-        &project,
-        sheet_uuid,
-        &sheet_path,
-        &symbol,
-    ))
-}
-
-pub(crate) fn clear_native_project_symbol_part(
-    root: &Path,
-    symbol_uuid: Uuid,
-) -> Result<NativeProjectSymbolMutationReportView> {
-    let project = load_native_project_with_resolved_board(root)?;
-    let (sheet_uuid, sheet_path, _sheet_value, mut symbol) =
-        load_native_symbol_mutation_target(&project, symbol_uuid)?;
-    symbol.part = None;
-    commit_symbol_update(root, "clear schematic symbol part", sheet_uuid, &symbol)?;
-    Ok(symbol_mutation_report(
-        "clear_symbol_part",
         &project,
         sheet_uuid,
         &sheet_path,
@@ -642,6 +582,8 @@ impl ProjectPlaceSymbolArgs {
             reference,
             value,
             lib_id,
+            part,
+            gate,
             x_nm,
             y_nm,
             rotation_deg,
@@ -653,6 +595,7 @@ impl ProjectPlaceSymbolArgs {
             reference,
             value,
             lib_id,
+            part.zip(gate),
             eda_engine::ir::geometry::Point { x: x_nm, y: y_nm },
             rotation_deg,
             mirrored,

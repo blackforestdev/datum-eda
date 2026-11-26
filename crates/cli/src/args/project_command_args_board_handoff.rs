@@ -7,6 +7,9 @@ pub(crate) struct ProjectGenerateBoardComponentsArgs {
     /// Use authored component bindings and explicit Maps for connected initial transfer
     #[arg(long)]
     pub(crate) linked: bool,
+    /// Prepare only the board source profile needed for a subsequent connected transfer
+    #[arg(long, requires_all = ["linked", "apply"], conflicts_with_all = ["sheet", "pin_pad_maps"])]
+    pub(crate) prepare_footprint_sources: bool,
     /// Native root source sheet for linked transfer
     #[arg(long, requires = "linked")]
     pub(crate) sheet: Option<Uuid>,

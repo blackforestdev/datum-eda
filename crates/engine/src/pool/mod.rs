@@ -30,6 +30,7 @@ mod source_corner;
 pub use polygon_land::PolygonLand;
 pub use source_corner::SourceCornerRadius;
 mod pin;
+pub mod pin_numbers;
 mod pin_pad_map;
 pub mod process;
 mod symbol;
@@ -104,6 +105,9 @@ pub struct Part {
     pub default_footprint: Option<Uuid>,
     #[serde(default)]
     pub default_pin_pad_map: Option<Uuid>,
+    /// Printed pin numbers specific to this Part, keyed by Unit and logical pin.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub pin_number_overrides: HashMap<Uuid, HashMap<Uuid, String>>,
     pub pad_map: HashMap<Uuid, PadMapEntry>,
     pub mpn: String,
     pub manufacturer: String,

@@ -171,6 +171,7 @@ impl LibraryDraft {
                 linked(b, "packages", package)?;
                 let entity = linked(b, "entities", uuid(&p.raw, "entity")?)?;
                 let gates = entity.raw.get("gates")?.as_object()?;
+                let overrides = eda_engine::pool::pin_numbers::read(&p.raw).ok()?;
                 let expected_gates = gates.len();
                 let gates: Vec<_> = names(&entity.raw, "gates")
                     .into_iter()
@@ -191,6 +192,9 @@ impl LibraryDraft {
                             .unwrap_or(&[]);
                         let mut pins = names(&unit.raw, "pins");
                         let number_for = |id: Uuid| {
+                            if let Some(n) = overrides.get(&unit.id).and_then(|v| v.get(&id)) {
+                                return Some(n.as_str());
+                            }
                             let row = unit.raw["pins"]
                                 .as_object()?
                                 .iter()

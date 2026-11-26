@@ -103,6 +103,14 @@ impl LibraryGraph {
                     diagnostics,
                 );
             }
+            if let Err(error) = super::pin_numbers::validate(self, part) {
+                diagnostics.push(LibraryGraphDiagnostic {
+                    severity: "error",
+                    code: "invalid_pin_number_override",
+                    subject: subject.clone(),
+                    message: error.to_string(),
+                });
+            }
             self.validate_part_model_attachments(part, &subject, diagnostics);
         }
     }

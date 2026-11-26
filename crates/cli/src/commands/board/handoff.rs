@@ -473,6 +473,7 @@ impl ProjectGenerateBoardComponentsArgs {
         let Self {
             path,
             linked,
+            prepare_footprint_sources,
             sheet,
             pin_pad_maps,
             apply,
@@ -492,6 +493,30 @@ impl ProjectGenerateBoardComponentsArgs {
                 TransferChoice, TransferRequest, plan_transfer, prepare_transfer,
             };
             let (_, mut model) = load_native_project_with_resolved_board_and_model(&path)?;
+            if prepare_footprint_sources {
+                let board = model.materialized_source_shard_value(
+                    eda_engine::substrate::SourceShardKind::BoardRoot,
+                )?;
+                let tx = if board["schema_version"].as_u64() == Some(4) {
+                    None
+                } else {
+                    let prepared=eda_engine::api::native_write::board_layout::source_profile::build_adopt_board_source_profile(
+                        &model,WriteProvenance::new("datum-eda-cli",cli_commit_source()?,"Prepare board for placed footprint sources"),
+                        serde_json::from_value(board["uuid"].clone())?)?;
+                    Some(
+                        commit_prepared(&mut model, &path, prepared)?
+                            .transaction
+                            .transaction_id,
+                    )
+                };
+                let report = serde_json::json!({"board":board["uuid"],"schema_version":4,"transaction_id":tx});
+                return Ok((
+                    render_report(format, &report, |_| {
+                        "Board prepared for placed footprint sources".into()
+                    }),
+                    0,
+                ));
+            }
             let sheet = sheet.context("--linked requires an explicit native root --sheet")?;
             let choices = pin_pad_maps
                 .iter()

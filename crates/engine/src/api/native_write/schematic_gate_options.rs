@@ -84,7 +84,11 @@ pub fn options(
             return Err(invalid("Declared Gate body and Unit disagree"));
         }
         options_impl::validate_maps(model, part, &part_raw, gate)?;
-        materialize_pool_symbol_pins(model, Some(&library.to_string()))?;
+        super::super::schematic_library::materialize_with_part_definition(
+            model,
+            Some(&library.to_string()),
+            Some(&part_raw),
+        )?;
         choices.push(GatePlacementChoice {
             gate,
             gate_name: g["name"].as_str().unwrap_or("").into(),
@@ -99,6 +103,7 @@ pub fn options(
         sheet: qualified_sheet,
         instance_path: path.to_vec(),
         part,
+        part_revision: reference.object_revision.0,
         part_name: part_raw["mpn"].as_str().unwrap_or("").into(),
         entity,
         entity_name: entity_raw["name"].as_str().unwrap_or("").into(),

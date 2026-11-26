@@ -21,7 +21,8 @@ pub fn validate_part_creation_references(
     ) {
         return Ok(());
     }
-    validate_part_links(model, &part)
+    validate_part_links(model, &part)?;
+    validate_numbers(model, object, &part)
 }
 
 /// Check the same Part links of a manual generic Set, retaining same-owner IDs.
@@ -43,7 +44,28 @@ pub fn validate_part_replacement_references(
     ) {
         return Ok(());
     }
-    validate_part_links(model, &part)
+    validate_part_links(model, &part)?;
+    validate_numbers(model, object, &part)
+}
+
+fn validate_numbers(
+    model: &DesignModel,
+    raw: &serde_json::Value,
+    part: &crate::pool::Part,
+) -> Result<(), EngineError> {
+    let bindings = crate::pool::pin_numbers::read(raw)?;
+    if bindings.is_empty() {
+        return Ok(());
+    }
+    let mut graph = crate::pool::LibraryGraph::default();
+    let read = super::super::schematic_library::materialized_pool_object;
+    graph
+        .entities
+        .insert(part.entity, read(model, part.entity, "entities")?);
+    for unit in bindings.keys() {
+        graph.units.insert(*unit, read(model, *unit, "units")?);
+    }
+    crate::pool::pin_numbers::validate(&graph, raw)
 }
 
 fn part_reference_payload(object: &serde_json::Value) -> Option<crate::pool::Part> {
