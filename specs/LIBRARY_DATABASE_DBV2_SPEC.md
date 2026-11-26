@@ -44,6 +44,9 @@ Pin — R11's failure mode in the type system; symbol/unit sweeps complete, §12
 **Revision 20:** 2026-11-25 (presence is not content — H-5's datasheet figure corrected to
 96.6% non-empty and the symbol→footprint binding found at 79.2%; rule 7 generalised to any
 artifact's content after a state claim crossed sessions as fact, §12.23).
+**Revision 21:** 2026-11-25 (owner: the datasheet-URL thread is import work — one missing
+`datasheet_basis` column was generating it; two clauses narrowed to invariants and rule 10
+added, a measurement needs an authority as well as a method, §12.24).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -1154,10 +1157,11 @@ is no `part_meta` to carry the search either.
    belongs.
 3. The native `Footprint`/`Package` model gains a `description` field; `tags` already
    exists and only needs to stop being overwritten.
-4. **The 11,073 datasheet URLs in those descriptions are a CANDIDATE for a Part's
-   `datasheet`, never an automatic promotion.** R17's authored-or-corroborated rule
-   applies: a URL inside a footprint description is not an authored Part datasheet
-   (§4.6).
+4. **`datasheet` cannot be written without a recorded `datasheet_basis`, and `derived`
+   is not `authored`** (§4.6). That is the schema invariant, and it is all this
+   specification needs to say: where a datasheet value comes from is the import unit's
+   problem, and the schema refuses an unauthored one by construction rather than by a
+   rule about harvesting.
 
 **And §6.1 drops KiCad source before ship**, so none of this is recoverable after the
 fact.
@@ -1434,7 +1438,9 @@ support them. The swap groups and alternate-function lists themselves are **stru
 payload** (below), not a blob.
 
 **`part_meta`** — mpn (T,F,S); mpn_basis (F, §4.6); manufacturer (F,S);
-manufacturer_basis (F); description (T); value (T,F,S); entity_ref, package_ref (F);
+manufacturer_basis (F); **datasheet_basis (F, §4.6)** — the third basis column, absent
+until revision 21 while the other two existed, which is the asymmetry that kept
+generating an importer conversation inside this document (§12.24); description (T); value (T,F,S); entity_ref, package_ref (F);
 tags (F); lifecycle_phase (F, §4.6); **qualification_state (F, §4.6 — CHECK in
 (approved, candidate, disqualified, unqualified); required, since §9.2 condition 5
 grades it)**; has_simulation_model (F, §3.7); has_node_map (F); has_pad_map (F);
@@ -1561,8 +1567,9 @@ corroborated purchasing identity. No amount of import work produces the third ro
 
 **Purchasing identity never infers.** No field admits a symbol or footprint name as
 an MPN. A Part's manufacturer identity enters **only** by authoring or by
-corroborated lookup, and `mpn_basis` / `manufacturer_basis` carry **how** it was
-established. Part-like names are stored as candidates in a field that cannot be
+corroborated lookup, and `mpn_basis` / `manufacturer_basis` / **`datasheet_basis`** carry
+**how** each was established. **All three identity-bearing fields carry a basis; a value
+without one is unwritable, and `derived` is not `authored`.** Part-like names are stored as candidates in a field that cannot be
 mistaken for an MPN.
 
 **This is what the Entity layer is for, independent of Horizon.** An Entity is the
@@ -3215,10 +3222,11 @@ shape requirement with no acceptance condition is prose.
       1,559 / 1,439 occurrences. A library that can only match on `name` fails this.
     - **Provenance keeps its marker.** `source-format:kicad` is present in the asset's
       provenance record, so moving it out of `tags` loses nothing.
-    - **No datasheet is auto-promoted.** The 11,073 descriptions containing a URL yield
-      **zero** automatically populated Part `datasheet` fields; each is a candidate under
-      R17's authored-or-corroborated rule (§4.6). Negative control: an import that fills
-      `datasheet` from a footprint description **fails**.
+    - **`datasheet` is unwritable without a basis.** Negative control: an attempt to
+      write a `datasheet` value with no `datasheet_basis` is **refused by the schema**,
+      and a value whose basis is `derived` does not satisfy R17's authored-or-corroborated
+      requirement (§4.6). **This grades the invariant, not where any particular value came
+      from** — a sourcing rule would be import-unit work (§12.24).
 
 37. **A shared drawing cannot carry pin numbering** (§3.1, §3.2, R11). The required
     structural check, and it is the one an implementation built on today's types fails
@@ -3331,7 +3339,7 @@ reading code. Sources:
 - Corpus figures: token and refusal censuses over the source library, read-only.
 - Converter defect figures (§3.7): census counts, not samples.
 
-**Ten standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
+**Eleven standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
 caught, which is why each is stated as a **fact about a claim's scope** rather than as
 advice. The design record's corrections log §6 is the full record; these are the rules
 themselves:
@@ -3417,6 +3425,17 @@ themselves:
   corpus cannot find an error **both inherited from a shared source** — and the corpus
   was the shared source. Every other rule here is about verifying a claim; this one is
   about the claim's whole basis.
+- **A measurement needs an AUTHORITY as well as a method: before recording a figure,
+  name which document owns the decision it serves.** None of the other nine rules catches
+  a **correct figure in the wrong artifact**, and that is now the most frequent defect in
+  this specification's history — three instances, each a true measurement attached to the
+  wrong authority, and **each remedy made the document smaller**: §10's publication
+  mechanics (63 lines of migration tooling inside a scope exclusion, §12.16), §9.1's
+  shortfall arithmetic (a campaign status inside an acceptance bar, §12.17), and the
+  datasheet-URL thread (a sourcing rule inside a schema document, §12.24).
+
+  **The test is one question — *which document owns the decision this figure serves?* —
+  and it is cheaper than every remedy it prevents.**
 - **A field being PRESENT is not a field having CONTENT, and they are different
   measurements.** Three instances in this effort: `standards_basis` and
   `style_profile_assertions` **structurally empty** across all 97,567 assets (§3.9);
@@ -4791,3 +4810,65 @@ section disagree, **the operative section governs.** That closes the ambiguity w
 rewriting history, which would defeat the point of retaining it.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.22.
+
+### 12.24 Revision 21 — one missing column was generating an importer conversation
+
+**Owner-directed, and he is right.** His words: *"the agent working on the DBV2 spec seems
+to be getting hung up on the datasheet links from the kicad library. again this is import
+tooling work and not DBV2 specification work if I'm not mistaken."*
+
+He is not mistaken, and **the document gets smaller.**
+
+**What was contamination.** §3.9 carried *"the 11,073 datasheet URLs in those descriptions
+are a CANDIDATE for a Part's `datasheet`, never an automatic promotion"*, and acceptance
+condition 36 carried *"the 11,073 descriptions containing a URL yield zero automatically
+populated Part `datasheet` fields… an import that fills `datasheet` from a footprint
+description fails."* **The intent was defensible and the expression was not:** the intent
+is *the schema must not admit an unauthored datasheet*, which is a schema invariant; written
+as a count of corpus descriptions yielding zero populated fields, it grades **importer
+behaviour**.
+
+**The one legitimate DBV2 question underneath, and it explains why this kept recurring.**
+`part_meta` carried `mpn_basis` and `manufacturer_basis` and **no `datasheet_basis`** —
+verified zero occurrences before this revision. R17 requires purchasing identity to carry
+the basis it was established on, so **a schema gap was generating the import
+conversation.** With the third basis column present the harvest question answers itself:
+a URL taken from a footprint description is written with basis `derived`, and R17 already
+says `derived` is not `authored`. **No corpus figure, no acceptance condition about
+importer behaviour, no 11,073.**
+
+**Net change: one column added, one requirement clause and one acceptance bullet narrowed
+to invariants, one measurement relocated to the import unit.** Kept: `symbol_meta.datasheet`
+and its 96.6% non-empty figure, which is a sufficiency measurement **about a column**
+rather than a sourcing instruction.
+
+**THE PATTERN, and it is now the most frequent defect in this document's history.** Three
+instances of one shape — a **true measurement attached to the wrong authority** — and in
+all three the remedy **shrank** the specification: §10's publication mechanics (§12.16),
+§9.1's shortfall arithmetic (§12.17), and this. §11 gains rule 10: *a measurement needs an
+authority as well as a method; before recording a figure, name which document owns the
+decision it serves.* **None of the other nine rules catches a correct figure in the wrong
+artifact**, which is why the shape recurred three times under nine rules that were all
+working.
+
+**THE MECHANISM, which neither session can fix and which is this document's structural
+risk.** §3.1 records that the design record sits under gitignored `.datum/`, *"so a reader
+in a clean checkout would find nothing behind a citation… which is why the contents are
+CARRIED rather than referenced."* **That policy is correct and it is also the contamination
+engine.**
+
+A tracked specification cannot cite an untracked design record. So material that belongs
+in the design record gets **carried into the spec to be citable**; it is then caught as
+contamination and **relocated to the design record, where it becomes uncitable again**;
+and the next author needing to cite it carries it back. **Every relocation performed in
+this effort pushed material to the invisible side, where it is structurally likely to be
+re-absorbed.**
+
+**The import unit has no committable document.** Until it has one, every import finding
+either hides in a gitignored scratch file or contaminates this specification, and **there
+is no third option.** That is not fixable from here: it requires the owner committing the
+design record (tracker `dat-v2-design-untracked-home-786p`) or authorizing a tracked
+import specification. **Recorded as a structural risk rather than relocated again**, since
+relocating it is the loop.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.23.
