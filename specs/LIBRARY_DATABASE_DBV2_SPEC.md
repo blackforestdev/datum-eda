@@ -2931,6 +2931,19 @@ it.
   picker visibility and engineering support reported separately) and a **shipped set**
   that is an output of the rework campaign, not an input to this specification. R1 is
   graded on capture; curation answers the rest.
+- **H-19 — no revision selector exists, so 9N's queries cannot be written.**
+  `footprint_meta` is keyed `(asset_uuid, revision_digest)` and **retains superseded and
+  retired revisions** (§6.2, §9.1), but this specification defines **no mechanism for
+  restricting a query to the revisions a workspace selects** — no `is_selected` column, no
+  selection relation, no resolved projection. Every 9N workload needs that restriction, and
+  **condition 9N's control exists to detect its absence.** *The consequence reaches past
+  acceptance: the same gap sits under the **13,145 picker-visible** commitment, since
+  "visible" is a selection claim, and under §9.1's separate counting of active and retired
+  identities.* **Also at stake: whether the index-only workload can stay covering**, since
+  a join to a selection relation is not a covering index lookup — so the answer shapes §4.4,
+  not just §9. *Decider: this is a SCHEMA question for the specification to answer, not an
+  owner decision and not a derivation; it needs a §4 clause and may need a numbered
+  decision if it introduces a new mechanism.*
 - **H-18 — no native population harness exists for condition 9N.** 9N requires a store
   populated **by native means** to **exactly 13,658 footprint identities** — 9N's pinned
   reference run — **with a named distribution returning exactly 1,099 anchor matches**
@@ -3369,14 +3382,56 @@ curation, and the two are never summed into one number.
    decide whether the index is covering, so each workload names them.
 
    **The identity the Rust API returns is `asset_uuid`** — `footprint_meta` is keyed
-   `(asset_uuid, revision_digest)` (§4.3), and the revision is fixed by the caller's
-   workspace head, so a lookup yields asset identities and not row ids.
+   `(asset_uuid, revision_digest)` (§4.3), so a lookup yields asset identities, not row
+   ids.
 
-   | workload | native DBV2 query | fields materialized | plan must show | §5.2 historical |
+   **ALL THREE WORKLOADS ARE RESTRICTED TO THE WORKSPACE-SELECTED REVISION, and the
+   restriction is part of the measured query.** `footprint_meta` is keyed per revision and
+   **retains superseded and retired revisions** — retirement is a visibility change, not a
+   deletion (§6.2, §9.1) — so **an unrestricted query reads revisions the workspace does
+   not select.** Each workload therefore returns **exactly one row per asset: that asset's
+   workspace-selected revision**, and:
+
+   - **the restriction is INSIDE the timed path.** It is a cost of answering the question
+     a designer actually asked, so excluding it measures a query no caller can issue;
+   - **if an implementation answers from an already-resolved projection** — a materialized
+     view, a cached selection table, a resolver-held snapshot — **the measurement names it
+     and states whether resolving it is in the timing.** Resolution counts **unless** the
+     projection is genuinely persistent and incrementally maintained, in which case the
+     measurement says so and **reports the maintenance cost separately.** *An unnamed,
+     pre-warmed projection makes the figure unreproducible and flatters it.*
+
+   | workload | native DBV2 query, restricted to selected revisions | fields materialized | plan must show | §5.2 historical |
    |---|---|---|---|---|
-   | **index-only** | `SELECT asset_uuid FROM footprint_meta WHERE mounting_technology='smd' AND pad_count=2` | **`asset_uuid` only** | **covering** use of §4.4's `(mounting_technology, pad_count)` index, touching **no table page** | 0.455 ms |
-   | **row-fetching** | same predicate, `SELECT asset_uuid, name, package_code` | **`asset_uuid`, `name`, `package_code`** — neither `name` nor `package_code` is in that composite index, so the plan **must** fetch table rows | index **seek plus a row fetch** | 1.08 ms |
-   | **enumeration** | `SELECT asset_uuid, name, mounting_technology, pad_count, package_code FROM footprint_meta` | those five | a **full scan** of `footprint_meta` and of no other relation | 13.78 ms |
+   | **index-only** | `mounting_technology='smd' AND pad_count=2`, selecting `asset_uuid`, one row per asset at its selected revision | **`asset_uuid` only** | **covering** use of §4.4's `(mounting_technology, pad_count)` index for the predicate, touching **no `footprint_meta` table page** | 0.455 ms |
+   | **row-fetching** | same predicate and restriction, selecting `asset_uuid`, `name`, `package_code` | those three — **neither `name` nor `package_code` is in that composite index**, so the plan **must** fetch table rows | index **seek plus a row fetch** | 1.08 ms |
+   | **enumeration** | no predicate, same restriction, selecting `asset_uuid`, `name`, `mounting_technology`, `pad_count`, `package_code` | those five | a **full pass over the selected revisions** | 13.78 ms |
+
+   > **The revision restriction cannot be written today, and that is a schema gap rather
+   > than a wording one: §8 H-19.** This specification defines **no** selector — no
+   > `is_selected` column, no selection relation, no resolved projection. *Revision 38's
+   > phrase "the caller's workspace head" was introduced in that revision and is defined
+   > nowhere in this document; it is withdrawn here rather than left to read as settled.*
+   > The index-only workload is the sharpest instance: whether it can stay covering depends
+   > entirely on how selection is represented, because a join to a selection relation is
+   > not a covering index lookup.
+
+   **CONTROL — a retained older revision that the filter must NOT match.** Alongside the
+   pinned population, author **one asset with two retained revisions**: an **older
+   revision that is two-pad SMD** and a **current revision that is four-pad.** Then:
+
+   | assertion | the defect it catches |
+   |---|---|
+   | **the two-pad anchor EXCLUDES that asset** — the match count stays **exactly 1,099** | a query missing the revision restriction, which would match the superseded two-pad revision and **inflate 1,099** |
+   | **enumeration returns that asset's CURRENT revision exactly once** — not twice, not the old one, and the identity count stays **exactly 13,658** | the same omission in the scan, which would return the asset **once per retained revision and inflate 13,658** |
+
+   **This is why the two pinned counts are the detector and not merely the scale.** Both
+   assertions are *count* assertions on figures already required, so a missing restriction
+   does not produce a wrong-looking query — **it produces a fixture that fails its own
+   pre-timing assertions**, before any measurement is taken. *And the control is a
+   four-to-two pad change specifically: a revision that alters an indexed predicate column
+   is the one an unrestricted query gets wrong, where a revision changing `name` would slip
+   through both counts.*
 
    > **The prototype SQL is retained as HISTORICAL EVIDENCE only** (§5.2): `fp_meta`,
    > `mounting`, `id` and `drilled` are that store's names, and **`drilled` is not a
@@ -7142,3 +7197,76 @@ actually waiting on him.
 after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.40.
+
+### 12.42 Revision 39 — the queries were reading revisions the workspace never selected
+
+**Owner-directed. One defect, and it was a correctness defect in the test rather than an
+imprecision.**
+
+**All three of 9N's workloads queried `footprint_meta` with no revision restriction.** That
+relation is keyed `(asset_uuid, revision_digest)` and **retains superseded and retired
+revisions** — retirement is a visibility change, not a deletion (§6.2, §9.1). So as
+written, every workload **read revisions the workspace does not select**, and the two
+pinned counts were not merely imprecise but **unmeasurable**: a single asset with three
+retained revisions contributes three rows to a 13,658 identity count and up to three to a
+1,099 match count.
+
+**Fixed: each workload returns exactly one row per asset at that asset's workspace-selected
+revision, and the restriction is INSIDE the timed path** — it is a cost of answering the
+question a designer actually asked, so excluding it measures a query no caller can issue.
+
+**And the already-resolved-projection case is answered rather than left open.** If an
+implementation serves these from a materialized view, a cached selection table or a
+resolver-held snapshot, **the measurement names it and states whether resolving it is
+timed.** Resolution **counts**, unless the projection is genuinely persistent and
+incrementally maintained — in which case the measurement says so and **reports the
+maintenance cost separately.** *An unnamed, pre-warmed projection makes the figure
+unreproducible and flatters it, which is the same failure as a tolerance chosen after the
+fact (§12.40).*
+
+**The control is the part worth keeping.** One asset with two retained revisions — an
+**older two-pad SMD** revision under a **current four-pad** revision — and two assertions:
+
+| assertion | defect caught |
+|---|---|
+| the two-pad anchor **excludes** that asset; the match count stays **exactly 1,099** | a missing restriction matching the **superseded** revision and inflating 1,099 |
+| enumeration returns its **current** revision **exactly once**; the identity count stays **exactly 13,658** | the same omission in the scan, returning the asset **once per retained revision** |
+
+**Both assertions land on counts the condition already required**, so a missing restriction
+does not produce a suspicious-looking query — **it produces a fixture that fails its own
+pre-timing assertions, before any measurement is taken.** The two pinned counts stop being
+only the scale and become **the detector.** *And the four-to-two pad shape is deliberate: a
+revision that changes an INDEXED PREDICATE column is the one an unrestricted query gets
+wrong, where a revision changing `name` would pass both counts unnoticed.*
+
+**What this exposed is larger than the test, and it is recorded as §8 H-19: there is NO
+revision selector in this specification.** No `is_selected` column, no selection relation,
+no resolved projection. **So 9N's queries cannot be written today** — a second reason,
+independent of H-18's missing population harness.
+
+**And revision 38's phrase *"the caller's workspace head"* is withdrawn here.** I introduced
+it in that revision and **it is defined nowhere in this document** — it read as a settled
+mechanism while naming nothing, which is the failure mode §11's basis vocabulary exists to
+prevent. *Left standing, an implementer would have gone looking for it.*
+
+**H-19 reaches past acceptance, which is why it is a hole and not a test fix:**
+
+- the **13,145 picker-visible** commitment is a **selection claim**, and §9.1 counts active
+  and retired identities separately — both need the same mechanism;
+- **whether the index-only workload can stay covering depends on how selection is
+  represented**, because a join to a selection relation is **not** a covering index lookup.
+  So the answer shapes **§4.4**, not only §9.
+
+**Its decider differs from the other three gaps, and the §12.41 correction applies again:
+H-19 is a SCHEMA question for this specification to answer** — not an owner decision, not a
+PM051 derivation, not audit work. It needs a §4 clause, and a numbered decision if it
+introduces a new mechanism.
+
+**The pinned assertions are retained unchanged** — exactly **13,658** identities, exactly
+**1,099** anchor matches — and the index was re-checked: **36 native, 19 downstream, zero
+missing, zero stale.**
+
+**The commitments are unchanged and undemonstrated:** **13,145** picker-visible footprints
+after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.41.
