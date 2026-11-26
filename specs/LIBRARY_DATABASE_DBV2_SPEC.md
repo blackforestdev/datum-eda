@@ -3034,11 +3034,19 @@ it.
   a routine implementation-planning matter as a gate on the specification. **It is not a
   hole.** The obligation, which replaces it:
 
-  > **9N must be demonstrated through the IMPLEMENTED NATIVE RUST PATH**, using a
-  > reproducible fixture of **exactly 13,658 selected footprint identities**, **exactly
-  > 1,099 anchor matches** (8.0% selectivity), and the **retained older-revision control**
-  > (§9.3 condition 9N). **Fixture construction and work packaging belong to implementation
-  > planning** — they are not specification decisions and need no owner disposition.
+  > **9N must be demonstrated through the IMPLEMENTED NATIVE RUST PATH** as a **realistic,
+  > repeatable performance test of the native DBV2 library**, using a reconstructible
+  > fixture of **exactly 13,658 selected footprint identities**, **exactly 1,099 anchor
+  > matches** (8.0% selectivity), and the **retained older-revision control** (§9.3
+  > condition 9N). **Existing footprint data is REUSED in preference to synthesis**, which
+  > is what makes the test realistic rather than merely large. **Fixture construction and
+  > work packaging belong to the implementation team** — not specification decisions, and
+  > needing no owner disposition.
+
+  **And 9N is not the population proof.** The **>10,000 picker-visible gain is demonstrated
+  by the actual import-and-reopen run** (conditions 1 and 2, downstream), never by 9N's
+  fixture. *Two numbers of similar magnitude for unrelated purposes is a standing confusion
+  risk, so the separation is stated at both sites.*
 
   **9N's status: UNMEASURED.** It remains an outstanding test, not a satisfied one, and
   nothing in this resolution measures anything. *What changed is that the measurement is
@@ -3174,10 +3182,14 @@ governing rule: **capture as much as possible; the shipped count emerges from re
 and curation.** So capture is graded on identities captured, not on what survives
 curation, and the two are never summed into one number.
 
-1. **[DOWNSTREAM]** **Interim milestone — availability floor.** At least **10,001 additional distinct
-   picker-visible footprints against the 3,144 baseline** (13,145 total). Distinct by
-   native UUID, visible through the ordinary picker after a reopen, zero duplicates on
-   a repeated run. **6,541 through-hole candidates reported separately** so a
+1. **[DOWNSTREAM]** **Interim milestone — availability floor. Proven by the ACTUAL
+   import-and-reopen run, and by nothing else** (owner-directed 2026-11-26). At least
+   **10,001 additional distinct picker-visible footprints against the 3,144 baseline**
+   (13,145 total). Distinct by native UUID, visible through the ordinary picker after a
+   reopen, zero duplicates on a repeated run. **No benchmark fixture, projection or
+   converter-acceptance count substitutes for the run** — including condition 9N's
+   13,658-identity measurement fixture, whose similar magnitude makes it the likeliest
+   thing to be mistaken for this. **6,541 through-hole candidates reported separately** so a
    through-hole shortfall cannot hide inside an SMD surplus. **This is a checkpoint,
    not the requirement.**
 
@@ -3465,10 +3477,26 @@ curation, and the two are never summed into one number.
 9. **Query measurements — two identifiers, because "full corpus scale" is not reachable
    from an empty store.**
 
-   **9N — [NATIVE]. Scale is a ROW COUNT, not a provenance.** §5.2 already treats corpus
-   size as a scale parameter — it names 3,144 against 13,658 and refuses to call the
-   ratios speedups *precisely because the populations differ in size.* So the native
-   measurement populates the store **by native means** to:
+   **9N — [NATIVE]. A REALISTIC, REPEATABLE performance test of the native DBV2 library**
+   (owner-directed 2026-11-26). Scale is a ROW COUNT, not a provenance — §5.2 already
+   treats corpus size as a scale parameter, naming 3,144 against 13,658 and refusing to
+   call the ratios speedups *precisely because the populations differ in size.*
+
+   **REUSE EXISTING FOOTPRINT DATA in preference to synthesising it.** Real footprint
+   geometry and metadata already exist in native form, and reused data is **realistic by
+   construction** where generated rows have to be argued into realism. **Synthesis is the
+   fallback, used only for whatever the existing data cannot supply, and the measurement
+   says which rows came from where.**
+
+   **REPEATABLE means the fixture is reconstructible and the run can be re-measured and
+   compared** — which is what the pinned counts below are for. A figure from a fixture
+   nobody can rebuild is not a performance test; it is an anecdote.
+
+   > **Fixture construction and work packaging belong to the IMPLEMENTATION TEAM** and are
+   > not specified here (§8 H-18). This condition fixes **what must be true of the
+   > fixture**, not how it is built.
+
+   So the measurement populates the store to:
 
    - **a pinned row count: exactly 13,658 footprint identities**, the scale §5.2's
      figures were taken at, so the historical comparison is like-for-like rather than
@@ -3542,6 +3570,14 @@ curation, and the two are never summed into one number.
    |---|---|
    | **the two-pad anchor EXCLUDES that asset** — the match count stays **exactly 1,099** | a query missing the revision restriction, which would match the superseded two-pad revision and **inflate 1,099** |
    | **enumeration returns that asset's CURRENT revision exactly once** — not twice, not the old one, and the identity count stays **exactly 13,658** | the same omission in the scan, which would return the asset **once per retained revision and inflate 13,658** |
+
+   > **9N's 13,658 is a MEASUREMENT SCALE and is not evidence for any population
+   > commitment.** The **>10,000 picker-visible gain is proven only by the actual
+   > import-and-reopen run** — conditions **1** and **2**, downstream, counting distinct
+   > native UUIDs visible through the ordinary picker after a reopen. *A reader who sees
+   > 13,658 here and infers the population target was demonstrated has confused a benchmark
+   > fixture with a delivery. The two numbers are near enough to invite exactly that
+   > error, which is why the separation is stated at both.*
 
    **This is why the two pinned counts are the detector and not merely the scale.** Both
    assertions are *count* assertions on figures already required, so a missing restriction
@@ -7680,3 +7716,61 @@ footprint identities.**
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.45 **except** the two statements marked
 in place at §12.44 and §12.45.
+
+### 12.47 Revision 44 — reuse real data, and keep the benchmark away from the delivery claim
+
+**Owner-directed, confirming H-18 stays closed and adding the requirement it was missing.**
+
+**1. 9N is a REALISTIC, REPEATABLE performance test of the native DBV2 library, and
+existing footprint data is REUSED in preference to synthesis.** The previous wording said
+*"populated by native means"* with a *"named distribution"*, which read as licence to
+generate rows and then argue them into realism. **Reused real footprint geometry and
+metadata is realistic by construction.** Synthesis is the **fallback**, for whatever the
+existing data cannot supply, and the measurement **says which rows came from where.**
+
+**And "repeatable" is given operative content: the fixture is reconstructible and the run
+can be re-measured and compared.** *A figure from a fixture nobody can rebuild is not a
+performance test; it is an anecdote.* That is what the pinned counts are for.
+
+**Fixture construction and work packaging belong to the IMPLEMENTATION TEAM.** The
+condition fixes **what must be true of the fixture**, not how it is built — which is the
+line H-18's closure drew, now stated where the fixture is specified rather than only at the
+hole.
+
+**2. The more consequential edit: 9N's 13,658 is a MEASUREMENT SCALE and is not evidence
+for any population commitment.** The **>10,000 picker-visible gain is proven by the actual
+import-and-reopen run and by nothing else** — conditions **1** and **2**, downstream,
+counting distinct native UUIDs through the ordinary picker after a reopen.
+
+**This separation is stated at THREE sites** — condition 9N, condition 1, and H-18 —
+because the confusion it prevents is structural rather than careless:
+
+| number | what it is | what it proves |
+|---|---|---|
+| **13,658** | 9N's benchmark fixture scale | **nothing about availability** |
+| **13,145** | picker-visible footprints after reopen | the availability floor, **by the run** |
+
+**Two figures of near-identical magnitude for unrelated purposes, in one document.** A
+reader meeting 13,658 in an acceptance condition and concluding the population target was
+demonstrated would be making an entirely reasonable inference from a genuine measurement —
+which is why the fix is to say so at every site rather than to rely on care. *Condition 1
+now also names 9N specifically as the likeliest thing to be mistaken for it, and rules out
+benchmark fixtures, projections and converter-acceptance counts as substitutes for the
+run.*
+
+**What this closes.** H-18 was a miscategorised owner question (§12.46); it is now a
+qualification obligation **with a quality bar** — realistic, repeatable, real data
+preferred — rather than merely a scale and a control. *The earlier version could have been
+satisfied by 13,658 generated rows meeting the selectivity target, which would have
+produced a number with no bearing on how the library behaves for a designer.*
+
+**Unchanged and still outstanding:** **9N's status is UNMEASURED**; **H-6** holds the PM051
+threshold derivation, so conditions 8 and 10 return no verdict; **9D** remains downstream
+for the converted-catalog comparison; **H-19** is the `workspace_heads` assessment this
+document owes.
+
+**The downstream commitments are preserved and their yield remains unverified:** **13,145**
+picker-visible footprints after reopen, net **+10,001**, and **15,001 active captured
+footprint identities.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.46.
