@@ -3355,18 +3355,32 @@ curation, and the two are never summed into one number.
    ratios speedups *precisely because the populations differ in size.* So the native
    measurement populates the store **by native means** to:
 
-   - **a stated row count: at least 13,658 footprint identities**, the scale §5.2's
-     figures were taken at, so the comparison is like-for-like;
-   - **a NAMED distribution, and this clause is load-bearing.** The anchor query
-     `mounting='smd' AND pad_count=2` must return **1,099 rows — 8.0% selectivity at
-     13,658** — reproducing §5.2's measured anchor. **15,000 identical generated assets
-     would make every index measurement meaningless**, so the fixture states its
-     distribution and the selectivity is asserted *before* any timing is taken.
+   - **a pinned row count: exactly 13,658 footprint identities**, the scale §5.2's
+     figures were taken at, so the historical comparison is like-for-like rather than
+     approximately so;
+   - **a pinned match count: the anchor returns exactly 1,099 rows — 8.0% selectivity**,
+     reproducing §5.2's measured anchor. **This clause is load-bearing: 13,658 identical
+     generated assets would make every index measurement meaningless**, so the fixture
+     states its distribution and **both counts are asserted before any timing is taken.**
 
-   Then: typed-column filter against the key-value `properties` path; **each §4.4 index
+   **Three timed workloads, each with its returned fields specified, because the returned
+   fields are what decide whether the index is covering:**
+
+   | workload | query | returned fields | §5.2 reference |
+   |---|---|---|---|
+   | **index-only** | `mounting='smd' AND pad_count=2` | **`id` only** — every returned column is in the composite index, so the plan must read `COVERING INDEX` and touch no table page | 0.455 ms split / 0.437 ms one-table |
+   | **row-fetching** | same predicate | **`id`, `name`, `drilled`** — `name` is **not** in the index, so the plan must fetch table rows | 1.08 ms split / 18.09 ms one-table |
+   | **enumeration** | all footprint metadata, no predicate | **`id`, `name`, `pad_count`, `mounting`, `drilled`** | 13.78 ms split / 16.07 ms one-table |
+
+   **The enumeration workload is R2's AI-throughput vehicle and its unit is stated:
+   sustained ROWS PER SECOND** over the full 13,658-row metadata scan, median of at least
+   20 repetitions, reported with min and max. *A latency figure answers the human half of
+   R2; only a sustained rate answers the agent half, and R2 binds both.*
+
+   Also: typed-column filter against the key-value `properties` path; **each §4.4 index
    exercised by the query it exists for, with its plan recorded** — a claimed-fast query
    whose plan shows no index use is a failure, not a slow pass; single-asset open
-   compressed against uncompressed; **all of it cold-cache and warm-cache.**
+   compressed against uncompressed; **all three workloads cold-cache and warm-cache.**
 
    **What 9N actually owes is the RUST PATH.** §5.2 closes by stating that every figure in
    it is a Python harness against SQLite and that **the Rust-path cost is UNMEASURED, with
@@ -3384,10 +3398,24 @@ curation, and the two are never summed into one number.
    > fixtures at scale **nowhere** before this revision — zero occurrences — so 9N implies
    > a facility that does not exist. **§8 H-18.**
 
-   **9D — [DOWNSTREAM].** Re-measure the same queries on the **converted catalog** and
-   confirm the native proxy held: the authored distribution's timings predict the real
-   corpus's within a stated tolerance. **If they diverge, 9N's fixture was
-   unrepresentative — and the fixture is the defect, not the store.**
+   **9D — [DOWNSTREAM].** Re-measure the same three workloads on the **converted
+   catalog** and confirm the native proxy held.
+
+   **The tolerance is established BEFORE 9D runs, and it is derived from 9N rather than
+   chosen.** 9N reports each workload's median with min and max over its repetitions;
+   **the band is 9N's own observed spread**, and 9D's acceptance band is recorded in
+   9N's results **before the converted catalog is measured**. A tolerance picked after
+   seeing 9D's numbers is an after-the-fact artifact, which is the defect PM051 names and
+   §12.1 already caught once on R2's ceiling.
+
+   **A divergence beyond the band opens an INVESTIGATION, and does not assign a cause.**
+   An earlier version of this clause said *"the fixture is the defect, not the store"* —
+   that prejudged the answer. **At least three causes are live and the evidence
+   distinguishes them:** the fixture's distribution was unrepresentative (compare
+   selectivity and row count); the converted catalog differs structurally (compare the
+   recorded query plans); or the store's performance depends on something neither
+   population captured (compare cold against warm). **The cause is named only after the
+   plans and distributions are compared, never from the timing alone.**
 10. **[NATIVE]** **DBV2-R6.** Measured bytes per asset for the whole projection against the stated
    budget. Anchors: 4.6 kB per asset measured in v1; 1.2 kB per object in Horizon.
 11. **An authored 3D model reference round-trips with independent X, Y and Z scale — two
@@ -3415,8 +3443,14 @@ curation, and the two are never summed into one number.
     `asset_triage`. Element ids are identical and a board carrying overrides resolves every
     one. **Then exercise the cases same-input repeatability
     cannot reach:**
-    - an override on an element that is **edited** in the next revision (the pad moves,
-      the silkscreen mark stays) — the override still lands on *that* element;
+    - **an override on an element that is itself EDITED in the next revision.** Put a board
+      override on **one specific silkscreen mark** — say, moved to copper per §4.2's UL94V0
+      case — then **edit that same mark** in the next library revision (reposition or
+      reshape it, not a neighbour), and confirm the override **still resolves to that
+      occurrence** and not to another. *The earlier wording edited a different element —
+      "the pad moves, the silkscreen mark stays" — which tests that an untouched element
+      keeps its override, a weaker claim: identity is hardest to preserve across a change
+      to the element itself.*
     - an override on an element that is **deliberately removed** — the override is
       **reported as orphaned**, never silently dropped (R13);
     - two **equal-looking occurrences** of the same primitive in one footprint — an
@@ -3519,11 +3553,15 @@ curation, and the two are never summed into one number.
       or **`not_applicable`** is **absent from the release.** Negative control: construct
       one of each — **including `not_applicable`, which is the one an "absence of failure"
       gate would wrongly admit** — and show the release excludes every one.
-    - **Every shipped footprint's closure resolves** — its package and its padstacks are
-      present and reachable in the release. **Graded on authored assets, where it is a
-      real test:** author a footprint whose package or padstack is *excluded* from the
-      release and confirm the release is **refused**, not shipped with a dangling
-      reference.
+    - **Closure resolution, in two steps and the positive one first.**
+      1. **POSITIVE CONTROL: publish and reopen an ELIGIBLE footprint** — authored, with
+         an affirmative `origin` pass, and with **its package and all its padstacks
+         present**. The release **succeeds**, and after reopen the footprint resolves its
+         package and every padstack. *Without this step a refusal-only test is satisfied by
+         an implementation that refuses everything.*
+      2. **Then exclude ONE required dependency** — the package, or one padstack — and
+         confirm the release is **REFUSED**, not shipped with a dangling reference. **One
+         dependency, not several**, so the refusal is attributable.
 
     > **The "zero s-expression payloads in `content`" half is moved to 17D, because in an
     > empty store it is TRUE BY CONSTRUCTION.** It would **pass vacuously**, which is worse
@@ -3537,11 +3575,20 @@ curation, and the two are never summed into one number.
       s-expression payloads in `content`, no import tooling shipped — measured on a release
       built from a store that **did** contain them, so the assertion has something to
       disprove.
-    - **A repaired footprint appears exactly once in the picker after the source payload is
-      removed** (§6.2). **Not gradeable natively:** §6.2 defines *repaired* as refusal
-      suppression keyed on **source locator and source-file fingerprint**, and an empty
-      store has no source locators, no stale refusals to suppress, and no source payload to
-      remove.
+    - **The picker is checked on BOTH sides after release and reopen** (§6.2) — one
+      assertion alone is satisfiable by an implementation that is simply wrong in the other
+      direction:
+      1. **A repaired footprint appears exactly once.** Not twice (the stale refusal
+         surviving beside the repair) and not zero times (over-suppression hiding the
+         repair itself).
+      2. **An unrelated UNREPAIRED refusal remains visible.** An implementation that
+         suppresses refusals wholesale once source is dropped passes (1) and **fails (2)**,
+         and that is the likelier defect — suppression is easier to over-apply than to
+         apply precisely.
+
+      **Not gradeable natively:** §6.2 defines *repaired* as refusal suppression keyed on
+      **source locator and source-file fingerprint**, and an empty store has no source
+      locators, no stale refusals to suppress, and no source payload to remove.
 
 ### 9.4 Contents and shape conditions
 
@@ -3660,6 +3707,8 @@ is not DBV2's and is not yet anybody's.**
 
 | delegated check | from | status |
 |---|---|---|
+| **re-measure 9N's three timed workloads on the CONVERTED catalog** — index-only, row-fetching and enumeration — and report each against the acceptance band 9N recorded **before** this run; a divergence opens an investigation comparing selectivity, row count and query plans, and names a cause only from that comparison | cond. **9D** | **unreceived** |
+| **the picker checked on BOTH sides after release and reopen** — a repaired footprint appears **exactly once**, and an unrelated **unrepaired** refusal **remains visible**; plus zero s-expression payloads in `content` on a release built from a store that did contain them | cond. **17D** | **unreceived** |
 | 3D model fidelity across admitted sources — 10,361 of 10,514, the 7 non-unit-scale files, 7,354 dangling refs, 496 multi-`attr` | cond. **11D** | **unreceived** |
 | field fidelity on admitted assets of the relevant kind whose sources declare the field | cond. 26 | **unreceived** |
 | **primitive-level drop findings** — the 51 files with 96 zero-length `fp_line` nodes, the 3 degenerate arcs | cond. **27D** | **unreceived** |
@@ -6910,3 +6959,92 @@ after reopen, net **+10,001**, and **15,001 active captured footprint identities
 yield still awaits the import and reopen run.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.38.
+
+### 12.40 Revision 37 — the edited tests, read as an implementer would run them
+
+**Owner-directed bounded corrections, with the instruction to read each edited test as an
+implementer and name the faulty behaviour it would catch. That read-through is below, and
+it is the point of the revision rather than a postscript.**
+
+**1. 9N and 9D are reproducible.** The comparison is **pinned** — exactly **13,658**
+footprint identities and exactly **1,099** anchor matches, both asserted before any
+timing — and **three timed workloads each state their returned fields**, because the
+returned fields are what decide whether the index is covering:
+
+| workload | returned fields | why the fields matter |
+|---|---|---|
+| **index-only** | `id` only | every column is in the composite index, so the plan must read `COVERING INDEX` and touch no table page |
+| **row-fetching** | `id`, `name`, `drilled` | `name` is **not** indexed, so the plan must fetch table rows |
+| **enumeration** | `id`, `name`, `pad_count`, `mounting`, `drilled` | R2's agent half |
+
+**The enumeration workload's unit is stated: sustained ROWS PER SECOND** over the full
+13,658-row scan, median of ≥20 repetitions with min and max. *A latency figure answers the
+human half of R2; only a sustained rate answers the agent half, and R2 binds both.*
+
+**9D's tolerance is derived from 9N and recorded before 9D runs** — the band is 9N's own
+observed spread, written into 9N's results **before the converted catalog is measured**. A
+tolerance chosen after seeing 9D's numbers is the after-the-fact artifact PM051 forbids and
+§12.1 already caught once on R2's ceiling.
+
+**And a divergence now opens an INVESTIGATION rather than assigning a cause.** The previous
+wording said *"the fixture is the defect, not the store"* — **that prejudged the answer.**
+Three causes are live and the evidence distinguishes them: an unrepresentative fixture
+(compare selectivity and row count), a structurally different catalog (compare the recorded
+plans), or a dependence neither population captured (compare cold against warm). **The
+cause is named from the comparison, never from the timing.**
+
+**2. 17N and 17D have controls.** 17N now **publishes and reopens an ELIGIBLE footprint
+first** — package and all padstacks present, affirmative origin pass, release succeeds and
+the closure resolves — **then** excludes **one** dependency and requires refusal. 17D checks
+the picker on **both sides**: the repaired footprint appears **exactly once**, and an
+unrelated **unrepaired** refusal **remains visible**.
+
+**3. Condition 12 edits the overridden element itself.** The previous case moved a pad while
+*"the silkscreen mark stays"* — which tests that an **untouched** element keeps its override.
+Now the override is placed on **one specific mark** and **that same mark** is edited in the
+next revision. Deletion and look-alike cases retained.
+
+**4. The register carries 9D and 17D** with what onboarding must demonstrate. Conversion
+procedures stay in the onboarding specification. Register integrity re-checked: 17 rows,
+**one** bare condition reference and it is `26`, which is correct because 26 is not split.
+Index re-extracted: **36 native, 19 downstream, zero missing, zero stale.**
+
+#### The implementer read-through: what each edited test catches
+
+| test | faulty behaviour it catches |
+|---|---|
+| **9N pinned counts** | A fixture at the right row count with the **wrong distribution** — 13,658 near-identical assets. Every index measurement would look excellent and mean nothing, and the defect is invisible in a timing figure |
+| **9N returned fields** | An implementation whose *index-only* query is fast because it quietly fetches rows and whose plan was never read. **Specifying `id` only makes `COVERING INDEX` checkable**; the row-fetching variant then proves the index is not covering by accident |
+| **9N rows/second** | A store with excellent per-query latency that **collapses under sustained enumeration** — exactly the agent-pacing failure R2's second half names, and wholly invisible to a latency-only measurement |
+| **9D pre-recorded band** | A tolerance widened after the fact to admit a result that missed. The band exists before the number does |
+| **9D investigate-first** | **Misattribution.** The previous wording would have had an implementer blame the fixture for a divergence that was the store's, and stop looking |
+| **17N positive control** | **An implementation that refuses every release.** A refusal-only test is fully satisfied by it, and the bug ships as a passing gate |
+| **17N one excluded dependency** | A refusal that **fires for the wrong reason** — exclude several and any one of them explains it, so the attribution is unearned |
+| **17D exactly once** | Both directions of one bug: a **stale refusal surviving beside the repair** (twice), and **over-suppression hiding the repair** (zero) |
+| **17D unrepaired stays visible** | **Wholesale suppression once source is dropped** — which passes the exactly-once check and is the likelier defect, since suppression is easier to over-apply than to apply precisely |
+| **12 edit the same mark** | An identity scheme that survives a **neighbour** changing but **re-mints when the element itself changes** — the §3.1 defect where identity is derived from content that an edit alters. The previous case could not reach it |
+
+#### Acceptance decisions that still lack evidence
+
+Reported as instructed, and all three are owner-held:
+
+1. **H-6 — conditions 8 and 10 cannot return a verdict.** R2's latency ceiling and
+   throughput floor and R6's per-asset index budget are **underived**. 9N now produces the
+   measurements; **there is still nothing to compare them against.**
+2. **H-18 — 9N is specified and not runnable.** No native population harness exists or is
+   scoped, so the vehicle for mandatory R2 **cannot be executed today.** H-6 and H-18
+   together mean R2 has neither a threshold nor a way to measure against one.
+3. **Fixture sufficiency is unexamined.** Whether the conditions naming authored fixtures
+   have fixtures that exercise what they grade is untested — **condition 15 is this
+   document's own proof it matters**, having been revised because its fixture created only
+   an origin verdict. This revision strengthened five tests on exactly that axis; **the
+   other thirty-odd have not been read this way.**
+
+**And the §9.4A register remains unreceived in full** — 19 downstream identifiers and both
+population targets with no receiving document, pending `.datum/` being tracked or a tracked
+import specification.
+
+**The commitments are unchanged and undemonstrated:** **13,145** picker-visible footprints
+after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.39.
