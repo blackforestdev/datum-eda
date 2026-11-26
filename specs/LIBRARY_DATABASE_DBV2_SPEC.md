@@ -1,0 +1,3730 @@
+# Library Database DBV2 — specification
+
+**Status:** DRAFT, unratified. Authorizes no implementation.
+**Opened:** 2026-11-24. **Revision 1:** 2026-11-25 (three corrected defects, §12).
+**Revision 2:** 2026-11-25 (full annotation pass against the design record, §12.4).
+**Revision 3:** 2026-11-25 (import-shape pass: the thirteen refusal families given
+specified native shapes; one contradiction and one refuted claim corrected, §12.5).
+**Revision 4:** 2026-11-25 (owner review: capture target, net-tie and courtyard
+semantics, symbol electrical identity, and the shipment/purchasing/3D reconciliation
+applied to the requirements and tests themselves, §12.6; reconciliation §12.7).
+**Revision 5:** 2026-11-25 (three design-session findings recovered: the withholding
+mechanism, IPC-SM-817A as the adhesive basis, and R31's precedent chain, §12.8).
+**Revision 6:** 2026-11-25 (the withholding consequence corrected twice; the real defect
+is a safety report keyed on a KiCad layer name that R29 compliance silences, §12.9).
+**Revision 7:** 2026-11-25 (exposure narrowed per caller — one caller is immune — and the
+severity answered by enumeration: a designer reaches an exposed export unguarded, §12.10).
+**Revision 8:** 2026-11-25 (not silent — an unconditional load-time report means the
+defect is a downgraded escalation; condition 33 re-aimed and split, §12.11).
+**Revision 9:** 2026-11-25 (protection is four states, one of them conditional; §11 gains
+the stopping condition — go outward until the conclusion stops changing, §12.12).
+**Revision 10:** 2026-11-25 (adhesive geometry preserved not deleted and reclassified
+56/25/1; projection authority split in two; re-import test made real, §12.13).
+**Revision 11:** 2026-11-25 (the sixth standing rule — grep for a superseded instruction
+rather than trusting it was updated; one root found in two artifacts, §12.14).
+**Revision 12:** 2026-11-25 (forecast recalculated by destination kind — 92 logos are not
+footprints; deposit extent and all five keepout restrictions specified; the payload-only
+rebuild rule corrected at source, §12.15).
+**Revision 13:** 2026-11-25 (import-tooling contamination removed from the acceptance bar
+and §10; six unhomed requirements found by cross-check and given homes, §12.16).
+**Owner:** bfadmin.
+**Design record:** `.datum/scratch/dat-catalog-onboarding-requirements-9lr5/LIBRARY_DATABASE_DBV2_DESIGN.md`
+holds how each decision was reached and the owner's words. Where this file and the
+design record disagree, this file is wrong until corrected.
+
+> DBV2 is the redesign of Datum EDA's native engineering library. It defines what
+> the library must hold, how assets relate, how designers find and use them, and
+> what survives revision, placement and shipment. The specification establishes
+> those contents and their data shape first. It then identifies which existing
+> storage mechanisms to retain, change or replace. Import tooling follows the
+> resulting native model.
+
+**Revision 1 corrects three defects in revision 0**, all three owner-raised and all
+three verified by measurement. They are recorded in §12 rather than silently fixed,
+because one of them invalidated this document's strongest claim.
+
+---
+
+## 1. Sequence, and what this document is
+
+### 1.1 Design sequence — contents → data shape → architecture
+
+Owner, 2026-11-21, design record decision log line 3247: *"Sequence is contents →
+shape → architecture"*, on the ground that *"later stages lose resolution without
+the earlier ones fixed."*
+
+- **Stage one, contents** — §3. What the library must hold.
+- **Stage two, data shape** — §4. How it is represented and related.
+- **Stage three, architecture** — §7, **assessment only.** Which existing storage
+  mechanisms to retain, change or replace. §7 reaches no verdict on a structure it
+  has not assessed, and silence in §7 is not retention.
+
+### 1.2 Order of execution — specification → implementation → import
+
+Owner, 2026-11-24, restating the principle set 2026-11-22: *"that was the problem
+with V1, the importer determined the data shape."* No converter change and no
+publication of the pinned corpus precedes this specification. Read-only refusal
+**analysis** feeds this spec; converter **code** follows it.
+
+### 1.3 One inherited constraint, which is not a stage-three decision
+
+The governed `specs/SHARED_LIBRARY_ASSET_SPEC.md` forecloses one option in
+owner-directed text, three times — §9 preamble (*"SQLite as an index of
+authoritative external JSON is not the destination"*), SL-050 (*"It is not an index
+over authoritative external library files"*) and §9.0 (*"Native SQLite is
+authoritative for library payloads… not an index-only fallback"*).
+
+**What that settles:** the library's payloads are authoritative inside Datum's own
+store, not in external files that a store merely indexes. The design record's
+files-as-truth passages, and DBV2-R22's structural argument insofar as it rests on
+*"one asset, one text file,"* are withdrawn on that ground.
+
+**What it does not settle, and revision 0 wrongly treated as settled:** which of
+§9.B's existing relations a redesign carries forward. A governed contract
+establishes today's baseline. It cannot by itself decide what a redesign should
+keep. That is stage three, and §7 does it per structure.
+
+---
+
+## 2. Requirement accounting — DBV2-R1 through R32
+
+Each requirement is accounted against the brief: the data or designer behavior it
+names, where this specification defines it, and how someone can verify it.
+
+Statuses are exact. **DEFINED** — this file specifies the data or behavior and a
+verification. **DEFERRED** — not in DBV2, with the reason stated here, not omitted.
+**OPEN** — named as a hole in §8 with its decider. A requirement is never recorded
+as satisfied by prose that mentions it.
+
+| R | the requirement | data or designer behavior | defined in | verified by | status |
+|---|---|---|---|---|---|
+| R1 | Maximal capture, then curation | A designer completes an ordinary board without leaving Datum for assets | §9.1, §4.11 | Two staged bars: **interim** ≥10,001 additions (13,145 total); **capture objective** ≥15,001 distinct native footprint identities, with capture / picker visibility / engineering support reported separately | **DEFINED as a staged bar**; the *shipped* count is an output of rework (§8 H-7 CLOSED) |
+| R2 | Access speed, MANDATORY | Filter/enumerate latency a human reads as instant; throughput that does not pace an agent | §5.2, §9.2 | Two derived numbers per PM051, then measured cold and warm on the candidate | **OPEN** (§8 H-6) — numbers underived |
+| R3 | Minimum stored size at no quality cost | Smallest store preserving full asset fidelity | §5.3 | Per-reduction measured figures; no aggregate target stated | **DEFINED** |
+| R4 | Imported-immutable distinct from authored-mutable | Re-import is an ordinary operation, not an impossibility | §4.8 | Re-import of the full corpus into a populated store succeeds without a per-asset repair path | **DEFINED** |
+| R5 | The index is disposable, not data | A schema change costs an index rebuild, never a payload migration | §4.9, §4.11 | Every projection dropped and regenerated **from both authoritative inputs — payload and `asset_triage`** — byte-identical, with a graded verdict surviving (§9.3 cond. 15) | **DEFINED** |
+| R6 | Stated per-asset index budget | Index cost is a design parameter with a number | §9.3 | Measured bytes per asset against the stated budget | **DEFINED** (budget value OPEN, §8 H-6) |
+| R7 | Adding an asset kind is a declaration | A new kind ships without schema surgery | §4.1, §4.3 | Add one kind by declaration only; no ALTER on shared relations | **DEFINED** |
+| R8 | Every addressable element carries a stable identity | A designer overrides one element of a placed footprint | §4.2 | Every pad, opening, keepout, hole and drawing addressable by id | **DEFINED** |
+| R9 | Element identity stable across rebuilds | An override survives a library rebuild instead of silently reverting | §4.2 | Rebuild twice from source; element ids identical; a board's overrides still resolve | **DEFINED** |
+| R10 | Overridable property set declared per element kind | What a placement may override is model-declared, not GUI-decided | §4.2 | The declaration is data; an undeclared override is refused | **DEFINED** |
+| R11 | One stored geometry per distinct shape, **electrical identity preserved per Part** | 99 MPNs share one drawing and each keeps its own pin numbering, electrical roles and pad map | §3.2, §4.1 | §9.5 cond. 32 — the 2N7000/BS107 case: shared drawing, opposite pin-1 assignment, both correct on a board | **DEFINED, corrected** — a signature match is a *candidate*, never a redundancy |
+| R12 | Pinned is the default posture | A design keeps the revision it was built against until explicitly updated | §4.7 | Open a board after an asset revision lands; geometry unchanged | **DEFINED** |
+| R13 | Instance deltas survive an asset update | A designer does not re-place text that was fine before the pads changed | §4.7 | Update an asset; overrides re-apply by element id; orphans reported, never dropped | **DEFINED** (anchoring mode OPEN, §8 H-8) |
+| R14 | Schema plasticity | An older Datum reads a newer asset without failing or discarding | §4.9 | Round-trip an asset carrying unknown fields through an older reader; fields preserved | **DEFINED** — conflicts with 17 measured `deny_unknown_fields` (§4.9) |
+| R15 | Queryable metadata and geometry in separate tables | Metadata queries do not pay for geometry | §5.2, §4.3 | Non-covering indexed filter, split vs single table | **DEFINED, magnitude corrected to 16.7× — see §12.1** |
+| R16 | The BOM is a projection, not an export | A designer gets a BOM, grouped or per-refdes, from the resolved model | §4.6 | Both IPC-2578 encodings produced from one model with no export script | **DEFINED** |
+| R17 | Purchasing identity authored or corroborated, never inferred | A Part's manufacturer identity carries the basis it was established on | §4.6 | No field admits a symbol or footprint name as an MPN; candidate names stored where they cannot be mistaken for one | **DEFINED** |
+| R18 | Volatile commercial data cached with source and timestamp | A BOM never shows an undated price | §4.6 | Every price/stock/lifecycle row carries source and as-of; BOM states its as-of date | **DEFINED** |
+| R19 | Parametric values: four typed shapes with a definition reference | A parametric search filters on real typed values | §4.5 | Logical shape conformance; physical layout OPEN | **DEFINED logically**, physical layout OPEN (§8 H-1) |
+| R20 | Lifecycle/preference use the standards' enumerations verbatim | Status and preference are interoperable with PLM/ERP | §4.6 | Every value a legal literal of its enumeration; additions use the standard's `*Other` escape | **DEFERRED** — no substrate (§8 H-5) |
+| R21 | Validation against a standard replaces peer approval | A Part is checkable rather than voted on | §4.6 | AASc-009, AASc-010 (IDTA constraints, §4.5) and IPC-2578 required attributes enforced | **DEFERRED** — satisfied vacuously at 0 rows (§8 H-5) |
+| R22 | The A/B1/B2 git disposition; stage A is Datum's own lane | Versioning without requiring git | §4.7 | No git dependency anywhere in the library path | **DEFINED**, its files-as-truth premise withdrawn (§1.3) |
+| R23 | What a revision records | A designer sees a linear revision list with author and note | §4.7 | Record shape; one lane per asset; no DAG, no delta compression | **DEFINED** |
+| R24 | Datum ships its own asset library | Assets reach a user reworked, never in imported form | §6 | Shipped inventory declared separately from the development inventory | **DEFINED** |
+| R25 | Origin status is a per-asset pass/fail criterion | Each asset carries a graded origin verdict with its basis | §4.11, §6.1 | Mechanical predicate over retained source while source is retained; the predicate itself is **unratified** (§8 H-10) | **DEFINED**, bar unratified |
+| R26 | A footprint with no copper pads is a valid asset class | A logo, sheet frame, fiducial or mounting hole is a first-class asset | §3.3 | `pad_count` 0 accepted; 322 measured corpus candidates install | **DEFINED** |
+| R27 | The rework campaign is one agent, not a swarm | — (process, not library data) | §10 | Not a library requirement | **DEFERRED**, process scope |
+| R28 | Visual refinement guides are a dependency of the import refactor | Imported assets take a uniform vintage shaped by the rendering studies | §10, coupling at §4.10 | The coupling is structural, not aesthetic: a footprint cannot express silk minimum feature width because `Primitive::Text` has no stroke width (§4.10) | **DEFERRED to the import unit**, coupling now proven by construction |
+| R29 | Inherited layer identity is remapped | Layers carry Datum's own function vocabulary **and no geometry is silently withheld** | §3.6, §4.10 | Zero KiCad layer literals in native assets (vocabulary) **and §9.4 cond. 33 — withholding is observable on every output path** | **DEFINED**, vocabulary source OPEN (§8 H-3) |
+| R30 | Adhesive layers removed, assets flagged | Adhesive stops being a drawing layer | §3.5, §4.11 | Vocabulary removed; affected assets flagged for rework | **DEFINED** |
+| R31 | Adhesive is a typed process feature | Adhesive is process data, not graphics | §3.5 | Modelled as `process_definition`, absent from layer graphics | **DEFINED** |
+| R32 | The adhesive deposit record carries geometry only | Material and cure are a process-basis selection, never per footprint | §3.5 | Record is exactly `{ uuid, face, center, diameter_nm }` | **DEFINED** |
+
+**Count:** 21 DEFINED, 5 DEFERRED with the reason stated, 6 carrying an OPEN hole
+(R1, R2, R6, R13, R19, R29 — two of which are DEFINED apart from one parameter).
+Revision 0 left 17 of 32 unmentioned by name; that was the defect, not the count.
+
+**Owner-defined contents that carry no R tag**, specified here and accounted the
+same way, because a requirement without a number is still a requirement:
+
+| subject | defined in | verified by |
+|---|---|---|
+| Keepouts: three restriction kinds, `warning` severity, always surfaced | §3.4 | §9.4 cond. 18 |
+| Courtyard derived, and its duplicate layer variants deleted | §3.4, §3.6 | §9.4 cond. 19 |
+| Non-component asset class: graphic / sheet frame, target surface, rights record | §3.3 | §9.1 cond. 3, §9.4 cond. 20 |
+| Vendor branding never emitted to fabrication by default | §3.3, §4.10 | §9.4 cond. 21 |
+| Footprint annotation objects: text field set and a dimension object | §4.10 | §9.4 cond. 22 |
+| Fabrication constraints land in typed fields, not glyphs | §3.10 | §9.4 cond. 23, partial (§8 H-11) |
+| One per-asset triage record rather than three flags | §4.11 | §9.4 cond. 24 |
+| Retention priced per asset group | §4.7 | §9.4 cond. 25 |
+| No field is silently dropped on an accepted asset | §3.9 | §9.5 cond. 26 |
+| A primitive is dropped; only an asset is refused | §4.11 | §9.5 cond. 27–27 |
+| Padstack clearance, bore, polygon land, unnamed land | §4.12 | §9.5 cond. 29 |
+| A footprint may contribute board-profile geometry | §4.13 | §9.5 cond. 30 |
+| Layer function carries its own output policy, declared once | §3.6 | §9.4 cond. 21, §9.5 cond. 26 |
+| Keepout layer span in function and relative position | §3.4 | §9.4 cond. 18 |
+
+---
+
+## 3. Stage one — contents
+
+What the library must hold. Settled in the design record §3 and design record §3A.
+
+### 3.1 A component is seven things, not one
+
+Conflating them is what produced v1's measured duplication.
+
+```
+Part      -> the orderable thing (MPN)
+ |- Entity -> schematic-side logical part (gates, refdes prefix)
+ |   |- Unit -> electrical interface (pins only, NO graphics)
+ |      |- Symbol -> one drawing of that unit (IEC, IEEE, house)
+ |- Package -> the physical part
+    |- Footprint -> the land pattern
+       |- Padstack -> one pad's shape / drill / process stack
+```
+
+**Per-kind contents are NORMATIVE and are carried here, not cited into a scratch
+file.** The design record is gitignored, so a reader in a clean checkout would find
+nothing; this specification therefore states the field inventory itself.
+
+| kind | authored fields this specification requires |
+|---|---|
+| **Footprint** | identity (id, name, provenance source hash + corpus version, **not** source text) · copper: pads (position, rotation, name/number, layer, → padstack ref) and standalone copper shapes (net ties §9.5 cond. 29, thermal spreaders) · process: mask openings and paste/stencil windows independent of pads · mechanical: non-plated mounting holes, board cutouts / milled slots (§4.13) · keepouts: copper-pour, route, placement with layer span (§3.4) · graphics: silkscreen, fabrication body outline, assembly marks, user documentation · adhesive as process data (§3.5) · courtyard **state** (§3.4) · text anchors: refdes and value position · engineering metadata: package family, package code, body L×W×H, terminal count, pitch, mounting technology, standards basis + IPC density class, 3D model reference + offset/rotation/XYZ scale (§3.8), rights/licence |
+| **Padstack** | aperture shape + dimensions (rect, circle, roundrect, obround, polygon §4.12c) · **bore**: `Round { diameter }` or `Slot { diameter, half_span }`, plated flag, `bore_offset` (§4.12b) · layer span (surface, through, blind, front+back) · mask rule · paste rule · thermal relief · antipad · **electrical clearance policy** (§4.12a, distinct from the antipad clearance) |
+| **Package** | family · code · body dimensions · height · terminal count · pitch · mounting technology · 3D model + nine-value transform (§3.8) · → footprint(s) |
+| **Unit** | pins: number · name(s) + primary name · electrical type (input, output, bidirectional, passive, power in/out, tristate, open-collector, unconnected) · **swap group** · alternate functions |
+| **Symbol** | → unit · standard conformance (IEC 60617 / IEEE 315 / house, §8 H-4) · pin placement (position, orientation, stub length) · **pin decorations** (clock, inverted, active-low, edge-triggered, differential) · body graphics (lines, arcs, rects, circles, polygons, fill) · text anchors · grid pitch |
+| **Entity** | gates (each → a unit) · refdes prefix · swap groups between gates |
+| **Part** | MPN + its basis · manufacturer + its basis · **qualification state** (§4.6) · datasheet · description · value · → Entity · → Package · **pad map (pin ↔ pad)** · **simulation** (§3.7) · parametric values (§4.5) · tags · inheritance from a base part |
+
+**Pin numbering, electrical roles and the pad map belong to Unit and Part, never to a
+shared Symbol drawing** (§3.2, R11). Where this table and the design record §3A
+disagree, **this table governs.**
+
+> **Why the table is here rather than cited.** The design record lives at
+> `.datum/scratch/dat-catalog-onboarding-requirements-9lr5/LIBRARY_DATABASE_DBV2_DESIGN.md`
+> and `.datum/` is gitignored (`.gitignore:84`), so a reader in a clean checkout would
+> find nothing behind a citation. Tracker row `dat-v2-design-untracked-home-786p`
+> tracks that burial, and clearing it is an owner action. Two reviewers flagged this
+> independently, which is why the contents are **carried** rather than referenced.
+
+**Measured gap this closes:** a usable component requires a Part record binding a
+symbol to a footprint with an MPN. **v1 holds zero Part records.**
+
+### 3.2 Generic assets — one DRAWING shared, electrical identity never shared
+
+One glyph per device function, not one per MPN. 99 transistors sharing a glyph are
+1 symbol + 1 unit + 99 Parts.
+
+**Measured screening figure:** 17,527 symbols, 5,709 distinct geometry signatures,
+2,230 distinct groups — **11,818 signature-duplicate, 67.4%.**
+
+**CORRECTED — that figure is a screening measure, not a redundancy count.** The
+signature compares **drawing geometry**. It does **not** compare pin numbering,
+electrical type or anchor position, so it identifies **candidates for drawing
+reuse** and establishes nothing about interchangeability. An audit comparing the
+installed pins inside those signature groups found **434 groups containing 4,260
+symbols whose pin assignments or anchor tuples differ.** Collapsing a signature group
+to one asset would silently merge electrically different devices.
+
+**The counterexample, verified 2026-11-25 in `Transistor_FET.kicad_sym`:**
+
+| symbol | pin 1 | pin 2 | pin 3 |
+|---|---|---|---|
+| **2N7000** | **S** (source) | G | **D** (drain) |
+| **BS107** | **D** (drain) | G | **S** (source) |
+
+Identical drawing. **Opposite source/drain numbering.** A shared symbol that does not
+carry per-Part pin identity puts the drain where the board expects the source — a
+defect that passes every geometric check and is only visible when the hardware fails.
+
+**DBV2-R11, restated.** One stored **drawing** per distinct shape. **Pin numbering,
+pin electrical roles and the pin→pad map belong to the Part/Unit binding, never to the
+shared drawing**, and they survive schematic placement and board transfer unchanged.
+A signature group is a **reuse candidate list** requiring per-member electrical
+comparison before any asset is collapsed; the 11,818 is the size of the candidate
+pool, not a saving.
+
+**Consequence for the 145 MB wrapper collapse (§5.3, H-2):** that collapse is a
+*symbol↔unit* 1:1 wrapper question and is unaffected by this correction. **Collapsing
+across a signature group is a different operation and is not authorized by R11.**
+
+**A parallel trap in the footprint corpus, same class:** two 1×2 vertical SMD headers
+of the same pitch place pin 1 on opposite sides (`Pin1Left` / `Pin1Right`). A
+filename- or geometry-derived cohort cannot establish electrical equivalence there
+either — which is also why §6.1's 3,492-member parametric cohort cannot serve as an
+automatic origin pass.
+
+### 3.3 Non-component assets are first-class — DBV2-R26
+
+A user or company must be able to store logos and branding as library assets in
+their own right, **queryable and callable exactly like any other asset.**
+
+**Three kinds, not one** (owner, 2026-11-21):
+
+- **graphic** — board-placed artwork: company branding, certification and listing
+  marks (CE, UL, RoHS, FCC), QR and barcodes, date-code and revision stamps.
+- **sheet frame** — schematic furniture: title blocks, borders, revision tables,
+  drawing notes. **Never placed on a board.**
+- **fiducials and test points stay ORDINARY FOOTPRINTS.** They carry copper and
+  have a real manufacturing function, so they are not this class.
+
+Horizon carries this class as separate `decals` and `frames` directories; DBV2
+carries it as asset kinds under the §4.1 envelope.
+
+**Required elements of a graphic asset**, each a schema obligation:
+
+| element | requirement |
+|---|---|
+| pads, pins, electrical model, simulation | **none** — absent by kind, not null by accident |
+| **target surface** | silkscreen, copper, mask, paste, documentation. A copper logo and a silkscreen logo are **different manufacturing objects**, so the surface is data, not a rendering choice |
+| **placement context** | board or sheet (§4.1's envelope field), which is what forbids a sheet frame on a board |
+| BOM and position-file exclusion | **BY CONSTRUCTION, not by a flag someone may forget** |
+| parameterisable content | date codes, revision strings, serials, QR payloads |
+| **its own rights record** | a company logo is owned property and a CE or UL mark carries legal conditions on when it may lawfully be printed |
+
+**Vendor branding does NOT belong in silkscreen by default.** Silkscreen is
+fabricated: anything in it prints on every board using the part. Attribution —
+vendor, author, licence, library origin — is **metadata**, shown in the library and
+in documentation and **never emitted to fabrication.** Where a vendor does place a
+mark in silkscreen it must be **its own element with an explicit output flag
+defaulting to not-emitted**, so *"use this footprint but do not print their logo"*
+is a setting rather than surgery. This links SL-060, already ratified and
+unenforced. §4.10 records that the engine already has the enum this needs
+(`TextRenderIntent`) and that footprints cannot reach it.
+
+**Measured scope.** 236 corpus files contain no `(pad` token at all (graphics-only:
+logos, gauges, panelization artwork); 87 carry pads that are all `np_thru_hole`
+(real mounting hardware); sum **323**, one above the 322 refusals, so one member
+refuses earlier on a different cause. A further **869** source entries declare
+`exclude_from_bom` + `exclude_from_pos_files` and **90** declare `board_only`, so
+roughly **1,200** source entries are non-component assets. **Datum holds zero
+fiducials today.**
+
+**The refusal is one unratified line.** `crates/engine/src/import/kicad_footprint_library/convert.rs:50`:
+
+```rust
+if pads.is_empty() {
+    return Err(refusal("no supported physical pads"));
+}
+```
+
+Introduced in `711e0fc1` (2026-11-13), an agent commit. A case-insensitive search of
+`docs/decisions/`, `docs/*.md` and `specs/` for `padless`, `no supported physical
+pads` and `without copper` returns **no match**; there is no doctrine comment at the
+site and no numbered decision. **The loss is gratuitous:** `pads.rs:33` has already
+converted non-plated holes into a separate `mounting_holes` collection, and
+`convert.rs:50` then tests only `pads`, finds it empty, and discards the whole asset
+*including the mounting holes built one function earlier.* For those assets the
+geometry exists in memory at the moment of refusal.
+
+Removing the guard recovers the **87** outright. The **236** require this section's
+product decision on what a graphics-only asset IS — which is their real coupling,
+not a converter bug.
+
+### 3.4 Keepouts are DRC-informing geometry; courtyard is DERIVED — OWNER DEFINED
+
+**A keepout is a boundary that reports to the rules checker.** Owner's words:
+*"these are warnings that a rule is sometimes broken but need to warn the system."*
+
+- **Severity is `warning`, not `error`.** A keepout violation is advisory and
+  knowingly overridable, but it **must always surface.** It never silently passes
+  and it never hard-blocks.
+- **Three distinct kinds, not one:** **copper-pour**, **route** (tracks and vias),
+  and **placement** (other footprints). A keepout carries **which restriction kinds
+  it asserts**, so the set is data.
+- **A keepout is stored geometry** — it is authored, not derivable.
+
+**Measured v1 shortfall, with its cohort and units stated** — the two figures below
+count different things and are not interchangeable. v1 models only copper-pour
+(`footprint.rs:80`, `pour_keepouts: Vec<CopperPourKeepout>`) and refuses every other
+restriction combination.
+
+| cohort | unit | count | how measured |
+|---|---|---|---|
+| **source corpus** (`/usr/share/kicad/footprints`, 15,416 files) | footprint-level **zone declarations** | **473** | regex `\(\s*zone\b` over all 15,416 files, 2026-11-25 |
+| same | **files** carrying at least one | **228** | same pass |
+| same | files whose restriction set v1 can represent | **2** | converter guard replay |
+| **installed store** (generation 4) | payloads containing a **copper-pour keepout** | **0** | `library.sqlite` `mode=ro&immutable=1`, `content` scan |
+| same | payloads containing any `keepout` token | **267** | same scan; a substring count, so an **upper bound**, not a declaration count |
+
+**CORRECTED 2026-11-25 — the previous "1,352 source footprints carry a rule area" was
+a substring artifact, and the corrected figure is 473 across 228 files.** Searching for
+the substring `(zone` matches **1,352** files because it also matches **`(zone_connect`,
+present in 1,138 files.** `zone_connect` is a **pad's thermal-relief policy** — a
+property of one pad — not a rule area. The word-boundary count is 473 declarations in
+228 files. The two constructs were conflated, and the earlier figure was also
+mislabelled as installed-store evidence when it came from the source corpus.
+
+**Each cohort now carries its own measurement**, and any acceptance condition on
+keepouts names which cohort and which unit it grades. A zone *connection policy* is a
+third construct, counted in its own row above and in no keepout figure. The board model already has the general form —
+`Keepout { uuid, polygon, layers, kind }` — and the footprint model does not
+(§4.10).
+
+**A keepout also carries a LAYER SPAN, and that — not the restriction set — is what
+blocks the measured 50.** The refusal at `keepouts.rs:15-31` keys on the **plural
+`(layers …)` field name**: measured, 322 source zone nodes use `layers` and 151 use
+the singular `layer`. The source spans are not simple — 32-copper-layer spans,
+`*.Cu` wildcards, and mixed copper/non-copper sets (`F.Cu`+`F.Paste` 60 nodes,
+`F.Cu`+`Dwgs.User` 21).
+
+**DBV2 requires a `LayerSpan` type** carrying an explicit set, a wildcard over a
+class (all copper), or a named range — not a layer list whose meaning depends on a
+foreign name. **This is entangled with §3.6:** a footprint-local keepout on `In7.Cu`
+is meaningless until layer identity is Datum's own, because a library asset cannot
+know the board's inner-layer count. The span must be expressed in **layer
+function and relative position**, not absolute board layer numbers.
+
+**Courtyard is DERIVED, not stored.** Owner confirmed. It is computed from body
+dimensions plus IPC density class, so **it cannot drift from the body it
+describes**, and it costs nothing to store. v1 imports it as a polygon; DBV2
+computes it.
+
+#### The derivation needs an INPUT, and at import there is none — this is a required decision
+
+**Measured, and it is a contradiction in this specification as first written.** A
+derived courtyard needs body dimensions and a density class. The converter supplies
+**neither**: `convert.rs:79` sets `Package.body_dimensions: None`, along with
+`body_height_nm: None`, `ipc_basis: None` and `standards_basis: None`. For many of
+the affected assets **the courtyard artwork is the only body evidence in the
+source.**
+
+So "courtyard is derived, not stored" taken alone **converts 154 refusals into
+13,658+ imported footprints with no courtyard at all.** That is worse than the
+refusals it removes.
+
+**And 205 source files declare that they have NO courtyard ON PURPOSE.** Measured
+2026-11-25: 205 corpus files carry `allow_missing_courtyard` in their `attr` list, and
+**all 205 contain no courtyard-layer artwork whatsoever.** For those assets absence is
+an authored engineering statement, not missing data. A requirement that every footprint
+carry a courtyard would **overwrite 205 deliberate waivers with a fabricated
+clearance** — the inverse of the defect this section was written to prevent.
+
+**DBV2 therefore carries courtyard STATE as typed data, four values, never a bare
+polygon-or-nothing:**
+
+| state | meaning | source evidence |
+|---|---|---|
+| `waived` | the author declared no courtyard applies | `allow_missing_courtyard` present — 205 measured |
+| `inherited` | a source courtyard contour was retained as authored geometry | courtyard-layer artwork present, not yet verified |
+| `derived_verified` | computed from a body dimension and density class that are themselves verified | both inputs present and verified |
+| `unresolved` | no courtyard, no waiver, no verifiable input | the honest state for the remainder |
+
+**`unresolved` is a reportable state, not a silent null.** A designer and the DRC must
+be able to tell "this asset asserts no courtyard" from "we do not know this asset's
+courtyard," and an unverified derived value must never be presented as a verified
+clearance. **An inferred package body and an unverified density class cannot validate
+each other** — two unverified inputs do not produce a verified output.
+
+**DBV2 therefore requires BOTH of the following for the non-waived population, and
+they are not alternatives:**
+
+1. **A stated body-dimension derivation for imported assets.** The candidate inputs
+   are the `F.Fab` fabrication outline, the courtyard contour inverted by the
+   density class it implies, or the package code where §6.1's 22.65% parametric
+   families supply one. **Which input, and its precedence order, is specified in
+   the import unit against this requirement — but a footprint with no body
+   dimensions does not satisfy DBV2-R3's "full fidelity."**
+2. **The source courtyard is RETAINED as authored geometry alongside the derived
+   one**, flagged as inherited under §4.11's `origin` criterion, until a body
+   dimension exists to derive from. Retention is the fallback that stops the
+   derivation requirement from destroying data while it is being built.
+
+**Consequence for §3.6's deletion of the courtyard layer variants:** the variants
+go, because a courtyard is not a drawing layer. But an **arc-capable, hole-capable
+boundary type** is required for the retained contour in (2) — measured: 218 files
+carry an arc on a courtyard layer (497 `F.CrtYd` arc nodes, 83 `B.CrtYd`), and the
+dominant unsupported shape is **one arc plus three straight edges** (80 files),
+which the current certifier rejects because it accepts only one-arc-plus-one-edge or
+the two-arc capped strip. `Polygon { vertices, closed }` cannot hold an arc.
+
+**This is the highest-leverage single unresolved sentence in the import question**
+(§8 H-12): if the derivation lands, 154 refusals vanish with guard deletions and no
+new geometry type; if it does not, an arc boundary type is required. The decision is
+**not** a converter decision.
+
+**And v1 models courtyard TWICE, which is a defect DBV2 removes.**
+`pool/footprint.rs:89-92` carries `courtyard: Polygon` and
+`additional_courtyards: Vec<Polygon>` — a typed field — while
+`FrontCourtyard` / `BackCourtyard` **also** exist as `FootprintDrawingLayer`
+variants matched against the `"F.CrtYd"` / `"B.CrtYd"` string literals at
+`pool/footprint_drawing.rs:224-228`, and `open_source_courtyards()`
+(`footprint.rs:116-120`) reads the courtyard back out of `self.drawings` — out of
+the layer representation. **The same concept is modelled once correctly as data and
+once as an inherited layer name.** That is a redundant representation of one
+capability, the same defect class as a redundant tool under the Lean doctrine.
+DBV2 keeps the typed field and **deletes the two layer variants.**
+
+Corroborating evidence from the output vocabulary (§3.6): `FrontCourtyard` and
+`BackCourtyard` have **no Gerber X2 `.FileFunction` at all**, because a courtyard is
+not a fabrication output. Two independent lines of evidence reach the same split.
+
+### 3.5 Adhesive is a typed process feature — DBV2-R30 / R31 / R32
+
+Adhesive leaves the layer vocabulary and becomes `process_definition` data under
+governed §9.C C5. The per-footprint record carries **geometry only**:
+`{ uuid, face, center, diameter_nm }`. Material and cure properties are a
+process-basis selection and are **never stored per footprint**.
+
+**`diameter_nm` is the PAINTED extent — the outer edge of the stroke, not twice the
+authored radius.** A KiCad adhesive dot is an `fp_circle` whose `end` gives a radius and
+whose `stroke` has width, and a filled circle paints outward to half that stroke beyond
+the radius:
+
+```
+diameter_nm = 2 * radius + stroke_width
+```
+
+Measured on the specimen, `Crystal.pretty/Crystal_SMD_5032-2Pin_5.0x3.2mm.kicad_mod`:
+`(center 0 0) (end 0.4 0) (stroke (width 0.1) (type solid)) (fill yes)` — radius
+**0.40 mm**, stroke **0.10 mm**, so the painted deposit is **0.90 mm** across.
+**Copying twice the radius yields 0.80 mm and loses 0.10 mm — 11% of the deposit.** A
+dispense instruction wrong by 11% is a process defect, not a rounding difference, so the
+extent is specified here rather than left to the implementer.
+
+#### The governing standard, named — and the question it CLOSES
+
+**`IPC-SM-817A`, "General Requirements for Dielectric Surface Mounting Adhesives"**
+(Rev A 12/14, original 11/89), researched 2026-11-24 under explicit owner
+authorization. Note: `docs/standards/IPC_SM_817_ADHESIVES.md`.
+
+**The finding is negative, and its evidence is the standard's STRUCTURE, not its
+text.** The register records that **no document was acquired and nothing is held in
+`source/`**; what was read is the freely published **table of contents** —
+*"the requirement VALUES were not read; only headings."* Those headings are complete,
+and they contain **no section on deposit volume, diameter, height, location or
+dispense order**, while §§3.2–3.5 and 4.5 are entirely material and test properties:
+viscosity, working time, spread/slump, shear strength, cure, solvent resistance,
+hydrolytic stability, dielectric strength and constant, dissipation factor.
+
+**What that evidence can and cannot establish — narrowed 2026-11-25.** A complete
+table of contents **can** establish that the standard has no geometry *section*. It
+**cannot** establish everything the standard requires inside its sections, because the
+values were never read. **So `{ uuid, face, center, diameter_nm }` is a PROJECT
+DECISION, informed by the standard's structure and consistent with it — not a
+derivation from the standard's requirements.** This specification claims the former and
+not the latter. Material and cure belong to a project-level basis selection on the same
+footing.
+
+**CORRECTED — an earlier revision closed this section by calling the question
+"unmeasured."** It is not unmeasured; it is **answered in the negative**, and the
+schema's justification is that answer. What remains genuinely unknown is only what a
+*fab* might want beyond the standard, which is a different question from what the
+standard requires.
+
+**Datum already has the home for the material half:**
+`Footprint.process_basis: Option<ProcessBasisSelector>` (`pool/footprint.rs:110`).
+
+**Acquisition is recorded as NOT RECOMMENDED**, so the absence of the source text is
+a **decision**, not an evidence gap. IPC lists IPC-SM-817 as *"No Longer
+Maintained"* and **gives no reason**; the causal account — SMT, reflow and paste
+chemistry made the adhesive stage obsolete — is **the owner's attributed engineering
+judgement and is NOT a sourced finding.** This specification does not cite it as one.
+
+#### R31/R32 are NOT a new mechanism — the precedent is four features deep
+
+**This matters because §8 correctly gates new mechanisms behind numbered decisions
+(H-14 does that for `BoardProfileContribution`). R31 and R32 must not be gated that
+way, because they add no mechanism.** `Footprint` already carries four typed process
+features (`pool/footprint.rs:80-92`):
+
+| existing field | type | line |
+|---|---|---|
+| `pour_keepouts` | `Vec<CopperPourKeepout>` | :80 |
+| `mounting_holes` | `Vec<MountingHole>` | :82 |
+| `stencil_windows` | `Vec<StencilWindow>` | :84 |
+| `mask_openings` | `Vec<ProcessOpening>` | :86 |
+
+and `ProcessOpening` (`:64`) is **structurally almost identical to the adhesive record
+R32 specifies**:
+
+```rust
+pub struct ProcessOpening { uuid: Uuid, face: StencilFace, center: Point,
+                            rotation: i32, aperture: PadstackAperture }
+```
+
+An adhesive deposit is `{ uuid, face, center, diameter_nm }` — the same shape with a
+simpler aperture. **A typed, faced, centred process feature on a footprint is an
+established pattern in this codebase, used four times.** R31 and R32 therefore need
+no numbered decision; they are a fifth instance of an existing mechanism.
+
+**The same four precedents are what make §3.4's courtyard change a DELETION rather
+than a redesign.** `Footprint.courtyard: Polygon` (:89) and `additional_courtyards`
+(:92) already coexist with the `FrontCourtyard`/`BackCourtyard` layer variants — one
+capability represented twice, which is CLAUDE.md's redundant-tool defect in its Lean
+doctrine. Removing the variants removes a duplicate, not a feature.
+
+#### Corroboration from the output vocabulary
+
+Gerber X2's `.FileFunction` `Glue,(Top|Bot)` is a **deposit**, not a layer, which
+corroborates the typed field independently (§3.6). Note:
+`docs/standards/GERBER_X2_LAYER_FUNCTIONS.md`, which also records three deliberate
+Datum deviations: no `%TF` attributes are emitted at all, `LayerId` is KiCad's
+numbering, and whether Datum's outline export satisfies `Profile,(P|NP)`'s
+**mandatory** status in a fabrication data set is **NOT VERIFIED — no claim either
+way.**
+
+> **Dependency, flagged rather than assumed:** `docs/standards/` is **present on disk
+> and untracked in git** (verified 2026-11-25: not ignored, but `git ls-files
+> docs/standards/` is empty). A clean checkout therefore lacks every note this
+> specification cites there. Committing that directory is an owner action; until it
+> happens, these citations are unresolvable for a new reader, and that is a known
+> gap, not an oversight.
+
+**Measured scope — this is 0.53% of the corpus.**
+
+| layer | node references | files |
+|---|---:|---:|
+| `F.Adhes` | 156 | 82 |
+| **`B.Adhes`** | **0** | **0** |
+
+82 of 15,416 files. Owning families: `Oscillator` 38, `Crystal` 21, `Inductor_SMD`
+19, `Resistor_SMD` 3, `Sensor` 1. For scale, in the same scan `F.Paste` has 242,683
+references and `F.Mask` 241,213 — adhesive is **three orders of magnitude** below
+the process layers actually in use. **`B.Adhes` is referenced by nothing in the
+entire corpus**, and bottom-side glue is the one case the process ever existed for:
+a bottom-side SMD part surviving a wave-solder bath on a mixed-technology board.
+The library carries a front-side adhesive layer and zero instances of the only side
+that needed it.
+
+**Datum carries it anyway, through every layer of the stack** — 26 production
+references across 7 files: two of the ten `FootprintDrawingLayer` variants
+(`footprint_drawing.rs:11-12`), the string match **with aliases** `"F.Adhesive"` /
+`"B.Adhesive"` (`:230-234`), the unassigned-mechanical fallback (`:269-270`),
+converter routing (`drawings.rs:66,79,144,437-438`), KiCad layer numbers 32/33
+(`import/kicad/parser_helpers.rs:877-908`), and **the wire format itself** —
+`gui-protocol/src/lib.rs:2445-2446`, `32 => "B.Adhes"`, `33 => "F.Adhes"`. Datum
+maintains an alias table for a layer used by 0.53% of the corpus and carries
+`BackAdhesive` plus layer number 32 through the native model and the wire format
+**for a layer with zero instances anywhere.** This is §3.6's unbounded-alias-list
+defect in its purest form.
+
+**The same layer carries TWO INCOMPATIBLE meanings, and they separate perfectly by
+producer.** 152 adhesive nodes, 148 `fp_circle` and 4 `fp_line`:
+
+| producer | files | adhesive class | exceptions |
+|---|---:|---|---:|
+| `kicad-footprint-generator` | **56** | exactly one **filled** circle — a glue dot | **0** |
+| `pcbnew` (saved from the GUI) | **26** | zero filled nodes — **outline rings only** | **0** |
+
+**100% separation — a partition, not a tendency.** A further 21 files carry 2 to 7
+adhesive nodes, which is not a glue dot by construction.
+
+- *Legitimate:* `Crystal_SMD_5032-2Pin_5.0x3.2mm` — one filled circle, radius
+  0.4 mm, centred at the origin. That is a glue dot.
+- *Repurposed:* `Inductor_SMD/L_12x12mm_H6mm` — three **unfilled** concentric
+  circles at the origin, radii ≈0.21 / 0.55 / 0.9 mm, each with stroke width
+  0.38 mm. **A ring whose stroke is wider than its own radius is geometrically
+  meaningless as a dispensed deposit.** It is an illustration of the inductor's
+  winding, drawn on the adhesive layer because the author had nowhere else to put a
+  body feature.
+
+**This is the owner's thesis demonstrated inside a single layer:** a manufacturing
+process layer repurposed as scratch artwork, because no schema ever existed. The
+destination for that artwork is a body feature or `UserDrawings` (§3.10), not glue.
+
+**Corroborating triage marker.** `_HandSoldering` variants appear on **25 of 82**
+adhesive-bearing assets (30.5%) against **86 of 15,416** corpus-wide (0.6%) — a
+**55× enrichment**, and all 25 fall in the generated glue-dot class. An asset that
+is both hand-solderable and glued down is **self-contradictory as a process
+description**: you do not dispense adhesive for a part a person will solder with an
+iron. The template applied adhesive without reference to the process its own
+variant exists for. (The producer split is *not* a marker for the *presence* of
+adhesive — 0.76% of `pcbnew` files versus 0.47% of generated files, only 1.6×. The
+producer predicts the **shape**, not the presence.)
+
+**CAUTION — executing *"remove the adhesive layers"* literally destroys data in
+every one of the 82, and the classification is THREE-WAY, not two.** Re-scanned
+2026-11-25 with a balanced-paren node walk over all 15,416 corpus files, cross-tabbed
+against the `(generator)` token, **zero exceptions**:
+
+| class | files | producer | what the data is | correct action |
+|---|---:|---|---|---|
+| **filled adhesive drawing** | **56** | `kicad-footprint-generator` | a real glue dot | **PRESERVE as a typed deposit** — `{ uuid, face, center, diameter_nm }` under DBV2-R32. Remove the *layer*, keep the *geometry as data*. Flag the asset |
+| **unfilled outline rings** | **25** | `pcbnew` | a body feature with nowhere to live | **PRESERVE and relayer**, flag for rework |
+| **no adhesive drawing at all — four RULE AREAS referencing `F.Adhes`** | **1** | `pcbnew` | layer restrictions, not artwork | **PRESERVE or explicitly report the restrictions** (§3.4) |
+
+**CORRECTED — an earlier revision instructed the importer to DELETE the geometry of
+the 56.** That predated DBV2-R31/R32, which make a glue dot a **typed process
+deposit**. Deleting it destroys the very data R32 specifies a home for. Removing the
+*vocabulary* is correct for all 82; **removing the geometry is correct for none of
+them.**
+
+**CORRECTED — the second class was 26 and is actually 25 + 1.** The specimen is
+`Sensor.pretty/SPEC_110-xxx_SMD-10Pin_20x20mm_P4.0mm.kicad_mod`: it contains **no
+adhesive drawing whatsoever** and **four zones** whose layer span is
+`"F.Cu" "F.Adhes" "F.Paste"` carrying `(keepout (tracks not_allowed))`. Here `F.Adhes`
+appears only as one member of a **mixed copper/non-copper layer span** on a rule area.
+A remap that drops the adhesive layer without reading layer spans silently narrows four
+track-keepout restrictions on a real sensor footprint. **This is the §3.4 `LayerSpan`
+requirement and the adhesive remap colliding in one asset**, and it is the acceptance
+specimen for both (§9.4 cond. 18, cond. 34).
+
+DBV2-R30 is therefore **two operations on three populations**: the vocabulary goes for
+all 82; the data is preserved in all 82, as a typed deposit (56), as relayered artwork
+(25), or as a layer-span restriction (1). The per-asset verdict needs somewhere to
+live, which is §4.11.
+
+**What is NOT established, and is not this specification's to assert:** whether
+adhesive-and-wave remains a live process anywhere. That is a domain judgement the
+corpus cannot answer. The measurement is *consistent* with the owner's reading — a
+front-only layer, three orders of magnitude below the real process layers, unused
+back side, a third of instances repurposed — but **consistency is not proof of a
+process question**, and no standards text or web source was used to support a
+process claim. Equally, whether a deposit needs a volume, dispense order, material
+or cure profile is **unmeasured**: the 56 corpus instances carry only a centre and a
+radius, which bounds what the SOURCE can supply, not what a fab needs.
+
+### 3.6 Layer identity is Datum's own — DBV2-R29
+
+**The requirement, owner-directed 2026-11-24:** *Datum's layer identity must not be
+KiCad's.* Layer function is carried by **Datum's own typed vocabulary, mapped to a
+published standard.* Foreign layer names and foreign layer numbers are legal **ONLY
+inside import and export boundary modules.** Every load-bearing dependency on the
+inherited scheme is refactored onto the new vocabulary, and the inherited strings
+are **DELETED** from the native model, the GUI protocol and the renderer — not
+aliased, not extended.
+
+The governed `SHARED_LIBRARY_ASSET_SPEC.md` contains **zero KiCad layer literals**
+(measured 2026-11-24), so DBV2 adds a vocabulary rather than correcting governed
+text. Rollout detail in `specs/LAYER_IDENTITY_REMAP_SPEC.md`.
+
+#### What is already inside the native model, measured
+
+| site | what is there |
+|---|---|
+| `pool/footprint_drawing.rs:207-258` | hardcoded KiCad name literals — `"B.SilkS" "F.SilkS" "B.CrtYd" "F.CrtYd" "B.Adhes" "F.Adhes" "Cmts.User" "Dwgs.User" "B.Fab" "F.Fab"` — **in the native pool model, not in `import/`** |
+| same site | an **alias list** accepting `"Bottom Silk"`, `"Bottom Silkscreen"`, `"Top Silkscreen"`, `"F.Adhesive"`, `"B.Adhesive"`, `"User.Comments"`, `"User.Drawings"` |
+| `board/stackup.rs:49` | `StackupLayerType` has six variants and **`Mechanical` collapses five distinct layer functions** — courtyard, adhesive, fabrication, user comments, user drawings |
+| `gui-protocol/src/lib.rs:2443-2462` | the **integer** identity is KiCad's too: `0 => "F.Cu"`, `31 => "B.Cu"`, `36 => "B.SilkS"`, `37 => "F.SilkS"`, `44 => "Edge.Cuts"`, `46 => "B.CrtYd"` … |
+
+**`F.CrtYd` and `Cmts.User` are KiCad abbreviations drawn from no standards
+vocabulary.** The root cause is the under-typed stackup: with `layer_type`
+ambiguous, the only remaining discriminator is `StackupLayer.name`, so the engine
+resolves a **typed** `FootprintDrawingLayer` to a board `LayerId` by
+**case-insensitive string match against the KiCad literals above.** A typed enum on
+one side, a foreign string literal on the other, and the string decides.
+
+**The alias list is the signature of the problem, not a fix.** Someone knew the
+names were foreign and patched around it rather than typing the function. An alias
+list is **unbounded by construction** — every new naming convention needs another
+entry and nothing tells the author which conventions exist. This is a defect in
+kind, not a shortfall in coverage, and standards-compliant naming is precisely what
+breaks it.
+
+#### The remap target is ACQUIRED, and six of ten variants resolve
+
+design record §3R recorded that a remap *"cannot be specified against an unacquired target"* and
+refused to write an enumeration from memory. **That blocker is closed.** The Gerber
+X2 `.FileFunction` enumeration is now read from *The Gerber Layer Format
+Specification* (Ucamco, rev. 2021-11) and recorded in
+`docs/standards/` — the acquisition also closes Datum's missing output vocabulary,
+since Datum emits RS-274X with **no `%TF` attributes at all**.
+
+```
+Copper,L<p>,(Top|Inr|Bot)[,<type>]      <type> = Plane | Signal | Mixed | Hatched
+Plated,i,j,(PTH|Blind|Buried)[,<label>] <label> = Drill | Rout | Mixed
+NonPlated,i,j,(NPTH|Blind|Buried)[,<label>]
+Profile,(P|NP)                          board outline; MANDATORY in a fab data set
+Soldermask,(Top|Bot)[,<index>]
+Legend,(Top|Bot)[,<index>]               "a.k.a. 'silk' or 'silkscreen'"
+Component,L<p>,(Top|Bot)                 Paste,(Top|Bot)        Glue,(Top|Bot)
+Carbonmask | Goldmask | Heatsinkmask | Peelablemask | Tinmask ,(Top|Bot)[,<index>]
+Depthrout,(Top|Bot)   Viafill   Pads,(Top|Bot)
+Drillmap | FabricationDrawing | Vcutmap | ArrayDrawing
+AssemblyDrawing,(Top|Bot)                Other
+```
+
+| Datum `FootprintDrawingLayer` | Gerber X2 function | DBV2 disposition |
+|---|---|---|
+| `FrontSilkscreen` / `BackSilkscreen` | `Legend,(Top\|Bot)` | **genuine drawing layer** — plotted artwork |
+| `FrontFabrication` / `BackFabrication` | `AssemblyDrawing,(Top\|Bot)` / `FabricationDrawing` | **genuine drawing layer** — assembly documentation |
+| `FrontAdhesive` / `BackAdhesive` | `Glue,(Top\|Bot)` | **a deposit, not a layer** → typed field, DBV2-R31 (§3.5) |
+| `FrontCourtyard` / `BackCourtyard` | **NONE** | not a fabrication output → typed field; **the layer variants are the duplicate to delete** (§3.4) |
+| `UserDrawings` / `UserComments` | **NONE** | internal documentation, correctly not an output → destination for the misfiled annotation in §3.10 |
+
+**Six of the ten variants resolve against the output vocabulary, and the two with no
+Gerber function are exactly the two independently identified as belonging in typed
+fields.** Two independent lines of evidence reaching the same split is the strongest
+result available here.
+
+#### The remap must make a per-layer SURVIVAL decision first
+
+The remap was originally specified as a mapping problem — inherited vocabulary in,
+standards vocabulary out. **Adhesive showed it is not.** The remap also has to
+decide **which inherited layers survive at all**, and that is a product decision per
+layer, not a table lookup.
+
+**DBV2 therefore requires a per-layer survival decision, made once, for all ten
+`FootprintDrawingLayer` variants, BEFORE any mapping table is written.** The table
+above is that decision for the ten; the vocabulary each surviving layer maps to is
+narrowed to Gerber X2 above, with IPC-2581 `LayerFunction` and ODB++ still
+unexamined (§8 H-3).
+
+#### The current-state behaviour R29 replaces: geometry is WITHHELD, and on one path silently
+
+**This is what the remap is fixing, and it was absent from this specification.**
+Verified 2026-11-25, grepped across `crates/` rather than one crate.
+
+When a footprint drawing's layer cannot be resolved to a board layer, its geometry is
+**diverted, not rendered**: `pool/footprint_drawing.rs:274` pushes the drawing's uuid
+into `projection.unassigned_mechanical` and `continue`s, so the geometry never reaches
+`projection.graphics`. The affected layers are the same collapse family as §4.10 —
+`BackFabrication`, `FrontCourtyard`, `BackCourtyard`, `UserDrawings`,
+`FrontAdhesive`, `BackAdhesive`, `UserComments`.
+
+**`unassigned_mechanical` itself is adequately surfaced** — verified by mapping every
+caller across `crates/`:
+
+| reader / caller | behaviour |
+|---|---|
+| `gui-protocol/src/native_board_graphics.rs:111-116` | **ungated** notice: *"{} has {} mechanical drawings awaiting their named board layers."* |
+| `gerber/layers.rs:630`, `mechanical.rs:326`, `mechanical.rs:404`, `mechanical/graphic_comparison.rs:94` | all pass `require_fabrication = true`, so `artwork.rs:37` reports **and** `:50` bails |
+| `gerber/artwork.rs:60` (inside `silkscreen_artwork`, the only `false` caller) | does not report mechanical withholding — **defensible**, since `unassigned_mechanical` holds only fabrication, courtyard, user-drawing, user-comment and adhesive layers (`footprint_drawing.rs:270-277`) and never silkscreen |
+
+So the `require_fabrication` gate is **not** the defect: every caller that plots
+mechanical layers passes `true`, and the one that passes `false` plots silkscreen,
+where nothing silkscreen-relevant is withheld.
+
+#### The ACTUAL silent-withholding defect: the report is keyed on a KiCad layer NAME
+
+**This one is an R29 consequence in the strictest sense — complying with R29 silences
+an existing safety report.** Verified 2026-11-25.
+
+A second withholding path exists alongside the first. `footprint_drawing.rs:190`
+diverts an arc whose exact-arithmetic range is exceeded into
+`projection.unavailable` as an `ArtworkRangeFinding` and `continue`s, so its geometry
+never reaches `projection.graphics`. The finding's own message says *"…exceeds exact
+arithmetic range. Display and fabrication output unavailable."* This is the same class
+as the census's **102** `ArithmeticRange` refusals, so it is not hypothetical geometry.
+
+`ArtworkRangeFinding.role` (`pool/footprint_artwork_limit.rs`) can take **exactly four
+values, and every one is a KiCad name literal**: `F.CrtYd`, `B.CrtYd`, `F.Fab`,
+`B.Fab`. Every other layer returns `None` — **there is no silkscreen role.**
+
+The only thing that ever surfaces these findings is `artwork.rs:50`, and they must
+first survive the filter at `artwork.rs:26-33`:
+
+```rust
+if selected_layer.is_some_and(|id| {
+    !stackup.layers.iter().any(|l| {
+        l.id == id
+            && l.layer_type == StackupLayerType::Mechanical
+            && l.name.eq_ignore_ascii_case(finding.role)   // <- a KiCad literal
+    })
+}) { continue; }
+```
+
+**There IS an unconditional report, so what the name comparison controls is
+ESCALATION, not reporting.** `load_output_board_and_model`
+(`gerber/artwork.rs:116-118`) prints every finding at load time:
+
+```rust
+for finding in projection.unavailable {
+    eprintln!("Placement {id}: {}", finding.message());
+}
+```
+
+No `require_fabrication` gate, no `selected_layer` filter, no stackup-name comparison.
+`load_output_board` (`:88`) is a thin wrapper over it, and **every CLI load goes through
+one of the two** — 31 call sites across 11 files in `crates/cli/src/` (`gerber/layers.rs`
+14, `drill/drill.rs` 5, `drill/panel.rs` 3, `gerber/mechanical.rs` 2,
+`drill/projection.rs` 2, and one each in `plan`, `panel`, `graphic_comparison`,
+`copper_projection`, `artwork`, `nc_inspection`). `mechanical.rs:284` loads and prints
+**before** `:326` makes the exposed call.
+
+**So the corrected statement is:**
+
+| board stackup names that layer | behaviour |
+|---|---|
+| `F.Fab` / `F.CrtYd` (KiCad literal) | the finding survives the filter, reaches `unavailable`, and `:50` **HARD-FAILS** the export |
+| Datum's own layer-function name (what R29 mandates) | the finding is `continue`d away, `:50` never fires, the export **SUCCEEDS and writes a gerber with the geometry missing** — the only trace is the stderr line emitted at load |
+
+**R29 compliance downgrades a hard fabrication stop to a stderr warning on a successful
+export.** That is still a real defect and still a genuine R29 consequence — an output
+that *completes* while geometry is missing is worse than one that refuses — but it is
+**NOT silent data loss**, and this specification does not claim it is.
+
+**The exposure is PER CALLER, and one caller is immune.** `Option::is_some_and` returns
+`false` for `None`, so with `selected_layer = None` the guard never fires, every finding
+is pushed, and `:50` bails. Enumerated over `crates/`:
+
+| caller | `selected_layer` | exposure |
+|---|---|---|
+| `gerber/mechanical.rs:326` | `Some(layer)` | **silenceable by stackup layer name** |
+| `gerber/mechanical.rs:404` | `Some(layer)` | **silenceable** |
+| `gerber/mechanical/graphic_comparison.rs:94` | `Some(layer)` | **silenceable** |
+| `gerber/layers.rs:630` | **`None`** | **IMMUNE** — reports and bails whatever the layers are named |
+
+`layers.rs:630` sits in `preflight_process_set` (`:624`), whose doc comment reads
+*"Resolve every planned process adapter before any set artifact or journal mutation."*
+
+**So the severity turns on whether a designer can reach a per-layer mechanical export
+without passing preflight — and they can.** Enumerated:
+
+**Four protection states, not two** — verified per site, because a condition asserting
+"the set path is protected" would be true of one caller and false of another:
+
+| path | preflight | state |
+|---|---|---|
+| `gerber/set_export.rs:64` | **unconditional** at `:15` | **PROTECTED** — preflight hard-fails first |
+| `manufacturing/scope.rs` → per-layer | **conditional**: `if let Some(plan) = &self.gerber_plan { preflight_process_set(root, plan)? }` (`:51`) | **PROTECTED ONLY IF `gerber_plan.is_some()`** — a manufacturing export with no gerber plan skips preflight entirely and reaches its per-layer exports unguarded |
+| **`gerber/layer_commands.rs:73`** | **none** (zero `preflight` occurrences in that file) | **EXPOSED — the graded path.** `ProjectExportGerberMechanicalLayerArgs::run`, a CLI command a designer invokes directly |
+| `manufacturing/match.rs:154` | **none** | **EXPOSED, different consequence.** It exports to a temp path read back at `:159` and deleted at `:161`, then panelized — so missing geometry corrupts a **comparison/panelization input** rather than shipping a short artifact. Not graded by condition 33 |
+
+**Therefore the hazard is a completed-but-incomplete artifact, reachable unguarded.** A
+designer exporting one mechanical layer on an R29-compliant board gets a **zero exit
+code and a written gerber missing the arc**, with a stderr line as the only trace. Under
+the set-export flow preflight hard-fails upstream; under the single-layer command nothing
+escalates.
+
+**Whether that stderr line reaches a designer at all is a separate and better question**
+— stderr is not a designer surface, and CLAUDE.md's usability doctrine makes reachability
+the thing that decides whether this is *reported* in product terms. It is **§8 H-16**,
+not part of condition 33.
+
+**This is the same defect class as §3.6's unbounded alias list, in its most dangerous
+form: standards-compliant naming is what breaks it.** The alias list degrades a
+lookup; this one silences a fabrication-safety report. The remap must therefore carry
+this reporting path with it, or R29's own compliance introduces a silent data loss that
+the pre-remap code would have caught.
+
+**Consequence for R29's verification.** *"Zero KiCad layer literals in native assets"*
+is a **vocabulary** test, and both withholding paths pass it. Withholding must be
+**observable** — §9.4 condition 33.
+
+**Two withdrawn claims recorded so neither returns.** (1) *"No product code reads
+`unassigned_mechanical`; nothing surfaces it to a designer"* — withdrawn; its grep was
+scoped to `crates/engine/src/` while its conclusion was product-wide, and the readers
+above exist. (2) *"The gerber path drops mechanical geometry silently whenever
+`require_fabrication` is false"* and *"silkscreen arcs produce range findings"* — both
+withdrawn on the measured caller map and the four-value role match above. The surviving
+defect is the **name-keyed filter**, which neither earlier version named.
+
+#### Layer function carries its OUTPUT policy — specified once, not twice
+
+A layer function determines **whether geometry on it may enter manufacturing
+output**, and two separate decisions reduce to that one property:
+
+- **Text** needs `TextRenderIntent` (`text/semantic.rs:7`) — `Manufacturing` versus
+  `Annotation` and the rest — which is what §3.3's vendor-branding rule and §4.10's
+  text field set both depend on.
+- **Uncertifiable curves** need the same question answered. Measured: the existing
+  artwork-range finding covers **four** layers
+  (`pool/footprint_artwork_limit.rs:34-40`), while **111 files** need it on
+  `F.SilkS` — a layer whose geometry **is** plotted to CAM. A curve Datum cannot
+  certify is a different thing on a documentation layer than on a plotted one.
+
+**DBV2 specifies this ONCE, as a property of layer function:** each surviving layer
+declares whether it is a manufacturing output, and both the text intent and the
+uncertified-curve admissibility read that one declaration. Specifying it separately
+per primitive kind is the redundancy the Lean doctrine forbids.
+
+#### The refactor surface, measured
+
+| category | files | refs |
+|---|---:|---:|
+| **LEGITIMATE BOUNDARY — keep** (`import/kicad*`, `gui-protocol/kicad_scene_import`, `api/save_kicad`, `schematic_scene_import`) | 18 | 157 |
+| **GENUINE LEAK — must be removed** (`engine/src/pool/**` 24, `drc/source_courtyard.rs` 3, `gui-protocol/src/` 52, `gui-render/src/**` 53, `gui-viewport/src/hit.rs` 1) | **23** | **133** |
+
+**The refactor is 133 references across 23 production files in four crates** — a
+serious, bounded change, not an unbounded rewrite. The native model itself is only
+**4 files and 24 references.** Blast radius if `LayerId` becomes a newtype rather
+than a bare `i32`: `LayerId` 460 refs / 101 non-test files; `StackupLayer` 763 / 99;
+`StackupLayerType` 384 / 38; `FootprintDrawingLayer` 61 / 10 — most of which pass a
+layer identity through without interpreting it.
+
+**Attribution is not asserted.** The owner attributed the inherited vocabulary to
+code agents; git history can neither confirm nor deny it, and this specification
+makes no claim either way.
+
+### 3.7 Simulation is a required element class and v1 has none
+
+**Measured:** no symbol or unit payload carries any model field; `Sim.Device`
+appears on **65 of 22,583** source symbols. The corpus supplies almost none of this,
+so it is authored data, not imported data.
+
+Required granular elements, carried on **Part**:
+
+- **model type** — primitive / subcircuit / behavioural
+- **model source** — inline text, external library reference, or named subcircuit
+- **node map** — pin → **positional** SPICE node order. SPICE nodes are ordered
+  (a BJT is C-B-E); an unordered map is wrong, not merely incomplete.
+- **device and model parameters**
+- **corner variants**
+- **enable / exclude flag**
+- **model provenance, including redistribution rights**
+
+**Structural note, and the reason this is not a new mechanism:** node map and pad
+map are one concept. Part binds a Unit's pins to an external ordering — physical for
+pads, positional for SPICE nodes. One pin-binding mechanism, used twice.
+
+A `has_simulation_model` flag is a **search affordance over this data, not a
+substitute for it.** Revision 0 carried the flag and not the data; see §12.2.
+
+### 3.8 3D models are asset data, not provenance
+
+`Package` owns the model reference plus its placement transform (design record §3A,
+governed §9.C C7).
+
+**A 6-DOF pose is NOT sufficient, and this is a correction.** Six degrees of freedom
+are three translations and three rotations. **Scale is a seventh, eighth and ninth
+independent quantity** and cannot be folded into a pose. Measured 2026-11-25 across
+the corpus: **7 footprints declare a non-unit model scale**, and one is
+**non-uniform** —
+
+| footprint | declared `(scale (xyz …))` |
+|---|---|
+| `Connector.pretty/Banana_Jack_1Pin`, `_2Pin`, `_3Pin` | 2, 2, 2 |
+| `Oscillator.pretty/Oscillator_SMD_TCXO_G158` | **0.95, 1.08, 1.0** — non-uniform |
+| `Connector.pretty/NS-Tech_Grove_1x04_P2mm_Vertical` | 0.3937 ×3 |
+| `Fuse.pretty/Fuse_Blade_ATO_directSolder`, `_Mini_directSolder` | 0.39 ×3 |
+
+A single scale factor would corrupt the oscillator; dropping scale entirely would
+render a Banana Jack at half size. **DBV2 therefore stores, per model reference:
+offset (x,y,z), rotation (x,y,z) and scale (x,y,z) — nine authored values — plus the
+reference itself, including a reference that does not currently resolve.**
+
+**Unresolved references are retained, not dropped.** Measured: roughly half of v1's 3D
+references are dangling in this installation (**7,354 of 14,817**). A dangling
+reference is a recorded fact about the asset; discarding it destroys the only evidence
+that a model was ever specified.
+
+**This is a measured defect in the current converter, not a new requirement:**
+10,361 of 10,514 candidate footprints declare a source 3D model and the converter
+leaves both native model lists empty, keeping the reference only in source
+provenance. A further 496 candidates carry multiple `attr` tokens and the converter
+reads only the first. Because §6 drops raw source at ship, **an import that does not
+carry these fields loses them permanently.** Separately measured: roughly half of
+v1's 3D references are dangling in this installation (7,354 of 14,817).
+
+### 3.9 Silent field loss on footprints the converter ACCEPTS
+
+**This is invisible to every refusal count in this specification, and it is the
+defect that can let the import meet its number and fail its purpose.**
+
+Measured at the cited sites, the converter sets these to nothing on footprints it
+**accepts**:
+
+| field | site | consequence |
+|---|---|---|
+| `Package.body_dimensions` | `convert.rs:79` | no body L×W; **and no input for the derived courtyard** (§3.4) |
+| `Package.package_code` | `convert.rs:75` | `footprint_meta.package_code` is structurally empty, so §6.1's 22.65% parametric families cannot be identified from the record |
+| `Package.body_height_nm` | `convert.rs:79-84` | no Z extent; 3D placement and keep-height rules have nothing |
+| `Package.ipc_basis`, `standards_basis`, `process_basis` | `convert.rs:79-84` | `footprint_meta.standards_basis` and `density_class` are structurally empty — which is why they measure empty across all 97,567 assets |
+| footprint-level equivalents | `convert.rs:98-101` | same, on the footprint record |
+| `models_3d` | left empty | **10,361 of 10,514** candidates declare a source 3D model (§3.8) |
+| `mounting_type` | reads only the **first** `attr` token | **496** candidates carry several (§3.8) |
+
+**The requirement.** A DBV2 import populates every §4.3 column from source where
+the source declares it, or records an explicit finding that it does not. **A
+15,000-footprint catalog whose records carry no body dimensions and no 3D models has
+met the count and failed the requirement.** §9.3 condition 11 grades this as counted
+checks over the whole corpus, not samples, and §9.1 condition 1's yield is **not**
+sufficient on its own.
+
+**Why it is permanent.** §6.1 drops raw source at ship. A field not carried at
+import cannot be recovered afterwards.
+
+### 3.10 Fabrication constraints are structured data, not glyphs
+
+**Measured.** Of the 1,125 text nodes on `Cmts.User` / `Dwgs.User` / `B.SilkS` that
+the converter refuses, the top normalized concepts are:
+
+```
+ 106  pcb edge            30  keep out zone        15  pcb thickness 0 8 mm
+  58  keepout             30  mated pcb distance 2 05 mm min
+  46  "2"                 30  mated pcb distance 3 69 mm max
+  45  board edge          24  cu keepout           15  chamfer 20 degree 0 3 mm
+  45  chamfer 30 degree 0 45 mm                    15  mated pcb distance 1 80 mm ref
+```
+
+**181 of 1,125 nodes (16.1%) contain both a number and a unit** (`mm`, `um`, `deg`,
+`mil`, `inch`). A chamfer angle and depth, a mated-connector clearance and a board
+thickness **are dimensions and mechanical constraints.** They sit on a comment layer
+because KiCad offered no structured field, not because anyone wanted a glyph.
+
+**The design consequence, and it is the one that matters:** for this subset the
+import question is not *"where do we draw the text."* **Capturing the glyph
+preserves the picture of a constraint and discards the constraint.** DBV2 therefore
+requires structured destinations:
+
+| source text, today | DBV2 destination |
+|---|---|
+| `"Chamfer 30 degree 0.45 mm"`, `"mated PCB distance 2.05 mm (min)"` | a footprint-level **dimension object** — `{ uuid, from, to, layer, text }` — which **does not exist** (§4.10) |
+| `"CU KEEPOUT"`, `"keep out zone"` | a **keepout with a named restriction kind** (§3.4) |
+| `"pcb edge"`, `"board edge"` | a **board-edge reference** |
+| `"PCB thickness 0.8 mm"` | a **package-body / stackup requirement field** |
+
+**If a constraint is claimed to be machine-evaluable, it carries four things, not a
+string:** a **typed magnitude**, its **unit**, the **comparison** it asserts
+(`min`, `max`, `nominal`, `reference`), and the **features it relates**. *"mated PCB
+distance 2.05 mm min"* is `{ magnitude: 2_050_000 nm, comparison: min, from: <this
+footprint's mating face>, to: <the mated board> }`. Without the comparison and the
+feature references it is a labelled number that no checker can act on, and DBV2 must
+not claim DRC support for it. Measured: the source distinguishes `min`, `max` and
+`ref` on the mated-distance family alone (30 / 30 / 15 nodes).
+
+**Which part of the population goes to which destination is not yet determined, and
+is an open design item** (§8 H-11). What is settled is that the destinations are
+typed fields, that text capture alone is not a fix for this subset, and that a
+constraint without the four elements above is captured as annotation rather than
+advertised as a checkable rule.
+
+**A disjoint set, recorded so the two are not conflated.** `Cmts.User`, `Dwgs.User`
+and `B.SilkS` are **known** to the converter and already mapped to `out.mechanical`;
+lines, arcs and polygons on them import today and only *text* refuses. The
+"unsupported drawing layer" refusals are a **different and disjoint 118**:
+`Edge.Cuts` 102, `F.Mask` 9, `F.Paste` 3, `B.Mask` 2, `F.Cu` 1, `Margin` 1. That set
+is already segregated by layer name, so its audit list is enumerable without a
+judgement call.
+
+---
+
+## 4. Stage two — data shape
+
+### 4.1 One envelope, kinds differ only in queryable columns — DBV2-R7
+
+Every kind shares: `id · kind · name · provenance · rights · placement context ·
+geometry blob`. A new kind is a **declaration** of its queryable columns, never
+surgery on a shared relation. This one mechanism serves both per-kind columns and
+per-category parametric columns, which the design record previously treated as two
+problems.
+
+**Ruled out, measured:** typed key-value restricted to numerics. That is the EAV
+pattern that cost v1 **446 MB**.
+
+### 4.2 Element identity — DBV2-R8 / R9 / R10
+
+The geometry blob is **opaque to search and transparent to placement.** Its internal
+element ids are part of the contract.
+
+- Every pad, process opening, keepout, mounting hole and drawing carries an id. v1
+  already assigns these, so this is supported today.
+- **Identity is derived from element content, not minted per import.** Rebuild is
+  idempotent at **element** level, not merely at asset level.
+- The overridable property set is **declared per element kind** — position, size,
+  rotation, visibility, layer are overridable; pad geometry, drill and electrical
+  type are library-only.
+
+**The failure R9 prevents:** a rebuild that mints fresh ids makes every board that
+overrode an element lose its override **silently**. The library improves and designs
+quietly revert. This is the one requirement here whose violation is invisible until
+a board is already wrong.
+
+**Layer reassignment is a first-class operation, not a property edit.** The owner's
+case — a UL94V0 mark pushed from silkscreen to copper with a mask opening over it so
+the finish makes it stand out — (1) changes the target layer, (2) **generates
+companion geometry**, the mask opening, and (3) moves the element into a different
+rule domain: copper clearance, pour keepout, DRC.
+
+### 4.3 Typed metadata tables, one per asset kind
+
+Keyed by `(asset_uuid, revision_digest)`, holding only fields the design record §3B
+marked **F** (filtered/compared), **S** (sorted) or **T** (free-text). Typed and
+checked; authored dimensions are signed 64-bit nanometres per governed §9.B; no
+string-to-number coercion. Design record §3B's rule: *"Everything marked F/S/T becomes a
+typed column. Everything else stays in the blob."*
+
+> **PROVENANCE WARNING — the per-field assignments below are UNRATIFIED PROPOSALS, and
+> they are the gate on the one mandatory requirement.** Established 2026-11-25: the owner
+> ratified §3B's **structure only** — *"broken down by each element's taxonomy, not one
+> flat list"* — and **not one** of its individual F / S / T / blob assignments. Every
+> assignment is a steward proposal, none carries a cited basis, and none has been
+> reviewed.
+>
+> Worse, they were derived from **what fields the data contains**, not from **what a
+> designer filters on** — no designer-workflow derivation was performed. §3B states of
+> itself that this list *is* the column schema and therefore the gate on DBV2-R2, and
+> DBV2-R2 is the requirement the owner called mandatory. **So the gate on the mandatory
+> requirement is inherited, unreviewed, and derived from the wrong question.** An earlier
+> revision of this specification adopted it *"verbatim"* and quoted it as *"the rule,"*
+> which propagated all three properties without marking any of them.
+>
+> **The table below is a starting point for review, not a settled schema** (§8 H-17). Its
+> *shape* — one typed table per kind, columns for finding and payload for using — is
+> sound and independently argued in §4.1 and in the three-tier split below. What is
+> unratified is which specific field sits in which tier.
+
+**`footprint_meta`**
+
+| column | type | access |
+|---|---|---|
+| name | TEXT | T, S |
+| package_family, package_code | TEXT | F, S |
+| terminal_count | INTEGER | F, S |
+| pitch_nm | INTEGER | F, S |
+| mounting_technology | TEXT CHECK in (smd, through_hole, mixed, non_component) | F |
+| body_length_nm, body_width_nm, body_height_nm | INTEGER | F, S |
+| standards_basis, density_class | TEXT | F |
+| has_3d_model | INTEGER CHECK in (0,1) | F |
+| pad_count | INTEGER | F, S |
+| layer_count_required | INTEGER | F |
+| rights_class | TEXT | F |
+| origin_status, origin_basis | TEXT | F (§6.1) |
+| courtyard_state | TEXT CHECK in (waived, inherited, derived_verified, unresolved) | F (§3.4) — **required: §9.4 condition 31 grades per state and a designer must distinguish `waived` from `unresolved` at every surface** |
+| provenance_source_hash | TEXT | F, exact lookup only |
+
+**`symbol_meta`** — name (T,S); unit_ref (F); standard_conformance (F); pin_count
+(F,S); grid_pitch_conformant (F); style_profile_assertions (F, §8 H-4).
+
+**`unit_meta`** — name (T,S); pin_count (F,S); **electrical-type histogram** —
+counts, not booleans, per type (input, output, bidirectional, passive, power in/out,
+tristate, open-collector, unconnected) (F); **`swap_group_count` (F)** and
+**`has_alternate_functions` (F)**, because pin swapping and alternate-function
+selection are designer operations and a designer must be able to find the units that
+support them. The swap groups and alternate-function lists themselves are **structured
+payload** (below), not a blob.
+
+**`part_meta`** — mpn (T,F,S); mpn_basis (F, §4.6); manufacturer (F,S);
+manufacturer_basis (F); description (T); value (T,F,S); entity_ref, package_ref (F);
+tags (F); lifecycle_phase (F, §4.6); **qualification_state (F, §4.6 — CHECK in
+(approved, candidate, disqualified, unqualified); required, since §9.2 condition 5
+grades it)**; has_simulation_model (F, §3.7); has_node_map (F); has_pad_map (F);
+**base_part_ref (F)** — the Part this one inherits from, null when none. Inheritance is
+a reference, so it is a column; the inherited field set is resolved, not stored
+duplicated.
+
+**`package_meta`** — family, code (F,S); body dims (F,S); terminal_count (F,S);
+pitch_nm (F,S); mounting_technology (F); has_3d_model (F).
+
+**`padstack_meta`** — shape_kind (F); plated (F); layer_span (F);
+drill_diameter_nm (F); principal dimensions (F). These exist for dedup (§5.3) as
+much as for query.
+
+**`entity_meta`** — refdes_prefix (F); gate_count (F); **`has_gate_swap` (F)** —
+whether any swap group exists between gates. The gate swap groups themselves are
+structured payload.
+
+#### Not-a-column is TWO categories, not one
+
+**This distinction is required, and conflating it was a defect.** An earlier revision
+declared *"all footprint geometry (pads, graphics, keepouts, openings)"* to be blob —
+which contradicts §3.4 and §3.5, where keepouts carry a restriction-kind set and a layer
+span, and where adhesive deposits, mask openings, stencil windows and mounting holes are
+**typed process features** with named fields. "Not projected as a queryable column" does
+not mean "opaque."
+
+**STRUCTURED PAYLOAD — typed, named fields inside the payload; not a queryable column,
+not opaque:**
+
+- footprint process features: `pour_keepouts` (with restriction kinds and layer span,
+  §3.4), `mask_openings`, `stencil_windows`, `mounting_holes`, adhesive deposits
+  (§3.5), board-profile contributions (§4.13);
+- footprint annotation: text with its full field set and dimension objects (§4.10), and
+  refdes/value text anchors;
+- courtyard contour when `courtyard_state` is `inherited` (§3.4);
+- unit pin list: number, names, electrical type, **swap group**, alternate functions;
+- symbol pin placement, pin decorations, text anchors, grid pitch;
+- Part pad map and node map (§3.7), and parametric values (§4.5).
+
+**OPAQUE GEOMETRY — a blob that search never parses:** pad and copper shape outlines,
+silkscreen/fabrication/assembly/user-documentation primitive geometry, and symbol body
+graphics.
+
+**The rule:** a column is for finding an asset; structured payload is for using one;
+opaque geometry is for drawing one. **Anything a designer operates on by name — a swap
+group, a keepout's restriction set, a deposit's diameter — is structured payload at
+minimum, never opaque**, because an operation cannot address what the model does not
+name. Everything not listed as a column in this section stays in the payload; what this
+section now also states is **which parts of that payload are typed.**
+
+### 4.4 Index shape is part of the schema, not a tuning detail
+
+**This is new in revision 1 and it is the lesson of §12.1.** The measured 228×
+improvement attributed to the table split was the **composite covering index**. A
+schema that specifies tables without specifying their indexes has not specified its
+query performance.
+
+Therefore every queryable field combination this specification claims is fast
+carries a **named index** in the schema, and §9.2 measures the claim against the
+index, not against the table layout. Required minimum, measured in §5.2:
+
+- `(mounting_technology, pad_count)` on `footprint_meta` — composite
+- `(package_family, package_code)` on `footprint_meta` and `package_meta`
+- `(name)` on each `*_meta` for prefix and LIKE search
+- `(mpn)`, `(manufacturer)` on `part_meta`
+- `(shape_kind, drill_diameter_nm)` on `padstack_meta`
+
+### 4.5 Parametric values — DBV2-R19
+
+Logical shape is settled: one of **measured / ranged / enumerated / textual**, each
+carrying a `definitionSource`-equivalent pointer to the authority defining its
+permitted values, and measured/ranged values carrying a unit. Basis: IPC-2578 §20
+and `LevelType` (min/nom/typ/max as four independent booleans).
+
+**Provenance, narrowed 2026-11-25 — this is a SECONDARY encoding and the spec now says
+so.** `LevelType`, `DataSpecificationIec61360` and the `AASc-` constraints are read from
+**IDTA's AAS Part 1 Metamodel 3.0.1** (`source/IDTA-01001-3-0-1-AAS-Part1-Metamodel.txt`,
+full text held), which **re-specifies** the IEC 61360 data specification. IEC 61360
+itself is held only as a **2-page introduction excerpt, reference only**, and no licence
+for IEC's own text is held. The note states it directly: *"Constraint identifiers
+prefixed `AASc-` are IDTA's, not IEC's."*
+
+**So this specification's basis for R19's value shape and R21's checks is the IDTA
+encoding, normative-grade for the data shape but not IEC 61360-1/-2 itself.** Where this
+document says "IEC 61360" it means that encoding. **This is the same over-attribution
+class as the IPC-SM-817A narrowing (§12.14)** — citing a standard when what was read is
+a document *about* it — and it was found by sweeping the other standards notes for the
+same defect rather than waiting to be told. IPC-2578 and the Gerber X2 specification are
+**full text held** and carry no such caveat.
+
+**Physical layout is OPEN (§8 H-1) and the governed key-value `properties` relation
+holds these in the interim.** Measured reason it cannot be settled now, re-verified
+2026-11-25: the store holds **13 distinct property keys across 576,473 rows and zero
+rows carrying a unit**, and **not one of the 13 is a parametric engineering key.**
+They are `uuid`, `schema_version`, `name` (97,567 each), four padstack policy flags
+(`plated`, `paste_policy`, `mask_policy`, `layer_span`, 56,225 each), three symbol
+references (`unit`, `manufacturer`, `default_refdes_prefix`, 17,527 each),
+`package` and `mounting_type` (3,144 each) and `drill_nm` (3 rows). There is no
+parametric population to lay out — not a sparse one, none.
+
+### 4.6 Purchasing, BOM and commercial data — DBV2-R16 / R17 / R18 / R20 / R21
+
+**The BOM is a projection.** CLAUDE.md's one-model law already makes manufacturing
+a projection over the resolved model. It is not a script that writes a CSV and not a
+separate authority, and it must produce **both** legal IPC-2578 encodings — grouped,
+and one row per reference designator.
+
+**A BOM line joins THREE sources, not one**, and the distinction decides what the
+import can and cannot deliver:
+
+| BOM column | source | available from import? |
+|---|---|---|
+| refdes, quantity, DNP/fitted | **the design** | n/a |
+| value, description, footprint, datasheet | **library, imported** | **YES** |
+| MPN, manufacturer, approved alternates | **library, AUTHORED or corroborated** | **NO** — fields unpopulated; names are candidates only |
+| price, stock, lifecycle, compliance | **a live feed** (Octopart-class) | **NEVER stored as library data** |
+
+**Consequence, and it is a source-data condition rather than an importer defect:**
+the imported library can project a **generic** BOM, of the kind a prototype shop
+substitutes from. A **purchasable** BOM additionally requires authored or
+corroborated purchasing identity. No amount of import work produces the third row.
+
+**Purchasing identity never infers.** No field admits a symbol or footprint name as
+an MPN. A Part's manufacturer identity enters **only** by authoring or by
+corroborated lookup, and `mpn_basis` / `manufacturer_basis` carry **how** it was
+established. Part-like names are stored as candidates in a field that cannot be
+mistaken for an MPN.
+
+**This is what the Entity layer is for, independent of Horizon.** An Entity is the
+function ("10k 0603 1%"); the Parts beneath it are specific MPNs from different
+manufacturers.
+
+**But sharing an Entity does NOT make a Part an approved alternate.** Qualification is
+a per-Part state and it includes **disqualified**. DBV2 carries
+`part_meta.qualification_state` — at minimum `approved`, `candidate`, `disqualified`,
+`unqualified` — and **a BOM line lists as an approved alternate only a Part whose state
+is `approved`.** A disqualified Part under the same Entity still appears in the library
+and must never appear as an alternate; silently promoting every Entity sibling is how a
+banned part reaches a purchase order.
+
+**And R17 governs EVIDENCE, not string shape.** A rejection rule keyed on *"the MPN
+equals a symbol name"* is the wrong test in both directions: it refuses a legitimate
+MPN that happens to match a symbol name, and it admits an invented string that
+matches nothing. The rule is: **an identity is accepted when it carries independent
+corroborating evidence and refused when it rests on inference, whatever the string
+looks like.**
+
+**Two populations, two rules, not to be conflated:** the *imported* corpus has an
+empty purchasing substrate (§8 H-5), which is a source-data condition; a *newly
+authored* Part is subject to first-write validation. Whether first-write validation
+blocks the write or records a finding is **OPEN** (§8 H-15) — and the earlier text
+marking it both "deferred" and "open" was a contradiction, now resolved to OPEN.
+
+**Volatile commercial data is never library data.** Price, stock and lifecycle are
+cached per Part with the source and the time they were true. Any BOM showing them
+states its as-of date. An undated price on a BOM is wrong in a way that costs money.
+
+**Standards conformance tests shape, not truth.** A record can be fully conformant
+to IPC-2578 and IEC 61360 and name a manufacturer part that does not exist. R21's
+checks therefore never satisfy R17.
+
+**R20 and R21 are DEFERRED, with the measurement that forces it, stated to the limit
+of what was measured.** What is measured is **field population**: the `manufacturer`
+property carries one distinct value across all 17,527 symbols and that value is the
+empty string (re-verified 2026-11-25); in the source corpus 1 MPN and 4 Manufacturer
+values are non-empty of 22,583 declarations; AASc-009 is satisfied vacuously at
+**0 of 576,473** rows. So the *typed* substrate these requirements check is empty.
+
+**What is NOT established — and the design record withdrew this overstatement
+once already, so this specification does not repeat it:** that the corpus lacks part
+identity. **Part-like names are a second, unmeasured channel.** They are retained as
+lookup **candidates** under R17 and never promoted, because a name establishes
+neither manufacturer nor orderability — `STM32F103C8Tx` carries a placeholder `x`
+and is not orderable, and `2N3904` and `BAV99` are second-sourced by many
+manufacturers. §8 H-5.
+
+### 4.7 Revision, instance deltas and the git disposition — DBV2-R12 / R13 / R22 / R23
+
+**A placed component is a reference plus a delta**, and the delta lives in the
+design, not the library. This is a third category alongside imported-immutable and
+authored-mutable.
+
+**DBV2-R23 — a revision records:** asset id; revision label (`Rev_A`, sequential per
+asset); content digest; timestamp; local author string, which is **not** an identity
+credential; optional one-line note. Linear, one lane per asset. No branches, no DAG,
+no merge, no delta compression.
+
+**DBV2-R22 — stage A is Datum's own revision lane. DBV2 builds no git at all.**
+Owner: *"My desire was to implement a simple system that has some versioning
+without requiring git."* The design driver never wanted git present, so git is not a
+feature switched off — it is absent. A later privately-held git **export** stays
+possible, as consequence 5 of R22.
+
+**DBV2-R12 — pinned is the default.** A design keeps the revision it was built
+against until a user or agent explicitly updates it.
+
+**DBV2-R13 — instance deltas survive an update.** On an explicit update, the
+design's deltas re-apply to the new revision: refdes and value text position, size,
+rotation, visibility, and layer reassignments. **R9 is the mechanism that makes R13
+possible** — an override keyed to a stable element id survives automatically.
+
+Two cases handled explicitly rather than silently:
+- **the element no longer exists** — the override is **reported** to the user, never
+  silently dropped.
+- **the geometry changed under the override** — anchoring mode (absolute vs relative
+  to a body feature) is **OPEN**, probably per property. §8 H-8.
+
+**Measured retention cost, per kind** (payload bytes per revision):
+
+| kind | revisions | total | avg | min | max |
+|---|---:|---:|---:|---:|---:|
+| symbol | 17,527 | 86.9 MB | 4,957 B | 1,266 | 48,574 |
+| unit | 17,527 | 46.0 MB | 2,622 B | 270 | 43,619 |
+| footprint | 3,145 | 28.6 MB | 9,089 B | 1,057 | 47,783 |
+| padstack | 56,227 | 20.1 MB | 356 B | 312 | 401 |
+| package | 3,144 | 7.3 MB | 2,319 B | 481 | 22,687 |
+
+One extra revision of every installed footprint costs ~28.6 MB of payload; one extra
+revision across the pinned target set is **≈95.6 MB per revision generation.** Store
+file 1,552.5 MB against 736.1 MB of content blobs = **2.11× overhead ratio**, which
+is the measured size of the indexing cost DBV2-R3 is trying to bound.
+
+**Retention MUST be priced per ASSET GROUP, not per footprint file.** A footprint
+does not retain alone — it drags its `package` (2,319 B) and its padstacks (356 B
+each). Pricing per footprint file makes DBV2-R23's figure **low by a large factor.**
+No retention *policy* is yet chosen (§8 H-9).
+
+**Exactly one reader of per-asset revision history exists**, which is what makes
+§6.2's obligation tractable. `revision_parents` has three non-test sites:
+`library_store/schema.rs:31` (DDL), `library_store/writer/projection.rs:107` (the
+only **write**) and `library_store/v2/search.rs:49` (the only **read**).
+`library_history` and `library_timeline` are **not** per-asset revision history —
+they are the store's undo/redo transaction log (`v2/history.rs`) and were miscounted
+as history readers in earlier greps.
+
+### 4.8 Imported-immutable vs authored-mutable — DBV2-R4
+
+Assets derived from an external corpus and assets a person authors are different
+kinds of thing and are not stored by one mechanism.
+
+**The requirement stands on lifecycle, not size.** The original size justification
+was wrong by a factor of seven — revision history is 60 MB of 1,552 MB, **3.9%**.
+
+**The lifecycle consequence, stated precisely — revision 3 narrows this.**
+`migration::begin` (`job.rs:72-81`) refuses any store that is not generation 0 with
+zero heads: `if generation != 0 || heads != 0 { … "migration starts only in an empty
+private destination" }`. The live store is generation 4 with 97,567 heads, so **bulk
+re-migration into it refuses categorically.** Separately, `library_store/backup.rs:12-14`
+refuses a cutover onto an existing path, so `migration_finish` can never land on the
+live file.
+
+**What that gate does NOT block, and an earlier reading of this specification got
+wrong:** `Request::Import` and the `--add-missing-from` path are a **different
+action** and are **not** gated by the generation-0 check (§10). So improving the
+converter is not absolutely cut off from the installed catalog — assets can be
+*added*. What remains impossible is **re-shaping the 3,144 already installed**, since
+that needs a re-migration the gate refuses, leaving only a per-asset repair path.
+
+R4 therefore stands on the narrower and still-sufficient ground: **separating
+imported-immutable from authored-mutable is what makes a full re-import an ordinary
+operation instead of an impossible one** — which is precisely what DBV2 needs, since
+the whole catalog will be re-imported into the new shape.
+
+### 4.9 Projections and plasticity — DBV2-R5 / R14
+
+Governed §9.B already states `search_documents` is *"derived, rebuildable and
+generation-qualified; never payload authority."* DBV2 extends that to every §4.3 table
+and every §4.4 index: **mechanically projected, written only by the engine transaction,
+and rebuildable from durable records.**
+
+**Projections have TWO authoritative inputs, not one** (§4.11): the **immutable revision
+payload** for every column derived from asset content, and the **revision-specific
+`asset_triage` record** for every triage criterion's state and basis. A rebuild joins
+both. **A projection rebuilt from the payload alone is incomplete, not merely stale** —
+it would reset a reviewed verdict to `pending`, because review changes no payload byte.
+§9.3 condition 15 tests exactly that.
+
+**Narrowed against the design record: payloads are NOT disposable and are NOT
+files.** Only projections are rebuildable.
+
+**Plasticity (R14):** a new field is a new key, not a migration; **unknown fields are
+preserved, not rejected** — an older Datum reading a newer asset must not fail and
+must not silently discard what it did not understand; the index is rebuilt, never
+migrated.
+
+**Measured conflict this specification must resolve:** `deny_unknown_fields` appears
+**17 times** in `crates/engine/src/pool/`, including on Padstack, MountingHole,
+FootprintDrawing, FootprintCurve and the process faces. That setting makes a newer
+field a hard parse failure in an older reader — the exact opposite of R14. DBV2
+relaxes it on payload-carrying types and retains it on wire-protocol types.
+
+### 4.10 Annotation objects and typed layer identity — the complementary half-build
+
+**This is the structural reason the import refactor cannot settle layer and text
+work inside the importer, and it is stated by construction rather than by
+assertion.**
+
+The library model and the board model are each half-built, **in opposite
+directions:**
+
+| | layer identity | annotation objects |
+|---|---|---|
+| **footprint / library** | **typed, complete** — 10-variant `FootprintDrawingLayer` | **impoverished** — `Primitive::Text`, no dimension |
+| **board** | **untyped `LayerId = i32`**, magic numbers | **rich** — `BoardText`, `Dimension`, `Keepout` |
+
+**Evidence, each a type definition at a cited site.**
+
+`crates/engine/src/pool/mod.rs:364` — the footprint text primitive:
+
+```rust
+Text { text: String, position: Point, rotation: i32 }
+```
+
+`crates/engine/src/board/board_types.rs:139` — the board text object:
+
+```rust
+BoardText { text, position, rotation, layer: LayerId, render_intent, family,
+            family_source, style, height_nm, stroke_width_nm,
+            h_align, v_align, mirrored, ... }
+```
+
+**Three fields against thirteen-plus.** The footprint text model has no layer, no
+height, no stroke width, no alignment, no mirroring, no render intent and no font
+family. **A footprint cannot express silk minimum feature width**, which is exactly
+what DBV2-R28's filled-outline silk requirement needs.
+
+`crates/engine/src/ir/geometry.rs:108` — `pub type LayerId = i32;`. Board layer
+identity is a **bare integer with no enum**: `default_dimension_layer()` returns `0`
+(`board/dimension.rs:3-5`) and an annotation test fixture writes `layer: 41` as a
+literal. A survey of `^pub enum .*Layer` across `crates/engine/src/` finds only
+`PadLayerConnection`, `StackupLayerType`, `PadstackLayerSpan` and
+`FootprintDrawingLayer` — **no board layer enum.**
+
+**The capability the refusal names already exists and the footprint cannot reach
+it.** `crates/engine/src/text/semantic.rs:7`:
+
+```rust
+pub enum TextRenderIntent { Manufacturing, Annotation, Branding,
+                            Documentation, UiPreview }
+```
+
+with an outline engine at `crates/engine/src/text/outline.rs` exercising
+`Manufacturing` and `Annotation`. **`TextRenderIntent` already encodes the owner's
+own distinction** — text plotted to the silk CAM versus text that exists for
+reference and is not plotted — and it is precisely the mechanism §3.3's
+vendor-branding rule needs. Board text consumes it; footprint text cannot see it.
+
+`board_types.rs:127` gives the dimension object that §3.9 needs:
+
+```rust
+Dimension { uuid, from, to, layer: LayerId, text: Option<String> }
+```
+
+and `Keepout { uuid, polygon, layers: Vec<LayerId>, kind: String }`. **A footprint
+can carry neither.** A search of `crates/engine/src/pool/` for `Dimension` returns
+only `PackageBodyDimensions` and `IpcSourceDimensions` — measurements *of* a
+package, not drawn dimension annotations. Footprints do carry `pour_keepouts`
+(`footprint.rs:80`), so the keepout half exists at footprint level in its
+single-kind form and the dimension half does not exist at all.
+
+**DBV2 REQUIREMENT — the two models exchange their built halves:**
+
+1. **The library model gains the board's annotation objects.** Footprint text
+   carries layer, render intent, height, stroke width, alignment, mirroring and font
+   family — whether by adding a layer field to `Primitive::Text` or by promoting
+   footprint text to the `BoardText` model is a schema choice this specification
+   leaves to implementation, but **the field set is required, not optional.**
+2. **A footprint-level dimension object exists**, structurally equivalent to
+   `Dimension { uuid, from, to, layer, text }`.
+3. **A footprint-level keepout carries its restriction kind set** (§3.4), not only
+   copper-pour.
+4. **The board model gains the library model's typed layer identity.** `LayerId`
+   stops being a bare `i32` whose values are KiCad's layer numbers (§3.6).
+
+**Keeping a dimensions layer is right in intent, but the layer is not the missing
+piece** — `UserDrawings` already exists. The missing piece is the dimension
+**object**. A dimension placed on a user layer as text is the KiCad failure mode
+repeated inside Datum: a drawn string where a constraint belongs.
+
+**Scope limit, stated because the evidence is type definitions.** Every claim in
+this subsection is a type read at a cited site. **No behavioural claim is made**
+about what the GUI exposes or whether these objects are reachable through an
+ordinary designer workflow, and **the schematic editor was not inspected.**
+
+### 4.11 One per-asset validation and triage record — not three flags
+
+Three requirements independently need per-asset triage state, and specifying it once
+is both correct and less work than three flags:
+
+| requirement | the per-asset state it needs |
+|---|---|
+| **DBV2-R25** | origin criterion — pass / fail per asset, with its basis |
+| **DBV2-R1** (reframed) | obsolescence filter — survives rework or does not |
+| **DBV2-R30** | legacy-process flag — adhesive: examined, modernized or removed |
+
+**DBV2 specifies one mechanism: a per-asset validation and triage record carrying a
+SET of named criteria, each with a state and a reason.** Not a column per question.
+
+```
+asset_triage(asset_uuid, revision_digest, criterion, state, basis, recorded_at)
+  PRIMARY KEY (asset_uuid, revision_digest, criterion)
+  criterion : TEXT   -- 'origin', 'obsolescence', 'legacy_process', ...
+  state     : TEXT CHECK in ('pass','fail','pending','not_applicable')
+  basis     : TEXT   -- why; never empty when state is pass or fail
+```
+
+`footprint_meta.origin_status` / `origin_basis` in §4.3 are the **projection** of the
+`origin` criterion for query, under §4.9's rule — the record above is the authority.
+
+#### TWO authoritative inputs, named — this resolves a conflict with §4.9
+
+§4.9 says every metadata projection is *"mechanically projected from the source revision
+payload."* §4.11 makes `asset_triage` authoritative for the origin verdict. **Those two
+statements conflict, and grading exposes it:** reviewing an unchanged revision from
+`pending` to `pass` changes no payload byte, so a rebuild sourced only from the payload
+would reset the verdict to `pending` and **silently discard the review.**
+
+**DBV2 therefore declares two authoritative inputs for the projection, explicitly:**
+
+| projected column group | authoritative input |
+|---|---|
+| every §4.3 column derived from asset content — names, dimensions, counts, flags, hashes | the **immutable revision payload** (§4.9) |
+| `origin_status`, `origin_basis`, and every other triage criterion's state and basis | the **`asset_triage` record**, keyed `(asset_uuid, revision_digest, criterion)` |
+
+A rebuild joins both. **A projection rebuilt from the payload alone is incomplete, not
+merely stale**, and §9.3 condition 15 tests exactly that. This is not an exception to
+§4.9's "projections are rebuildable" rule — both inputs are durable records, and the
+projection remains fully derivable from them. What is excluded is the idea that the
+payload is the *only* input.
+
+**Why the verdict cannot live in the payload.** An origin verdict is a statement *about*
+a revision made *after* it was sealed. Writing it into the payload would change the
+content hash, which would make the reviewed revision a different revision from the one
+that was reviewed — and §6.2 keys refusal suppression on exactly those digests.
+
+**The constraint this must satisfy:** it must not become a third empty column beside
+`standards_basis` and `style_profile_assertions`, both **measured empty across all
+97,567 assets.** A criterion whose `state` is `pass` or `fail` with an empty `basis`
+is a schema violation, not a sparse row.
+
+**Why this is a requirement and not a convenience:** §3.5's measurement shows 26 of
+82 adhesive files use the layer for something that is not adhesive, so a naive remap
+*"would hand the fab 26 files' worth of decorative rings as glue-dispense
+instructions."* The chosen disposition — carry the function and treat the 26 as a
+rework defect under DBV2-R25's origin criterion — **only works if there is a place
+to record the per-asset verdict.** This is that place.
+
+#### Refusal granularity — a primitive is dropped, only an asset is refused
+
+**DBV2 RULE:** a degenerate or uncertifiable **primitive** is dropped with a recorded
+per-asset finding in `asset_triage`. **Only an unrepresentable ASSET is refused.**
+
+Measured cost of not having this rule: **96 zero-length `fp_line` nodes across 51
+files** and **3 degenerate arcs** (three collinear or coincident anchors) currently
+cost **52 whole assets.** The refusals are *correct about the geometry* — an arc
+through three collinear points does not exist, and a zero-length stroke is an
+authoring accident — and *wrong about the unit of refusal.*
+
+**These 52 are NOT an additional unlock — they are already inside family #8's 154**
+(`ArithmeticRange` 102 + `InvalidPolygon` 50 + `InvalidArc` 2), which is already inside
+the 1,292 subtotal. **Counting them again as "52 free" double-counts them**, and an
+earlier revision of this specification did exactly that. What this rule changes is
+**how** those assets are recovered — by policy rather than by curve engineering — and
+**what the ceiling means**, not the headline total.
+
+At asset-level refusal granularity the arithmetic ceiling is 15,416 − 52 =
+**15,364 (99.66%)**; at primitive granularity it returns to the printed-cause maximum
+of 15,412, with the four unprinted causes **unexamined rather than proven
+unreachable**. The rule costs one sentence here and no engineering.
+
+**It also covers source features Datum does not model — but a net tie is NOT one of
+them.** Measured: **39** corpus files declare `net_tie_pad_groups` (25 of which refuse
+on that cause today) and **12** declare `group`.
+
+**The finding is the fallback for features with no native representation, never for
+data this specification requires.** §9.4 condition 28 governs net ties and its
+definition is used throughout this document: **capture requires the typed pad group**,
+and an `unsupported_source_feature` finding **alone fails capture**. A net tie is a
+real component that deliberately shorts its declared pads, and that declaration is
+exactly the data that makes it correct — so it is carried, not annotated.
+
+Features with genuinely no native representation — the 12 `group` assets — import with
+a recorded `unsupported_source_feature` finding naming the feature. That is **level (a)
+capture only** under condition 28's vocabulary, and the loss is then visible and
+re-importable instead of silent.
+
+### 4.12 Padstack shape — four decisions the current type cannot express
+
+Each is measured, each blocks a named refusal family, and each has an existing
+in-model precedent so none is a new mechanism.
+
+**(a) Electrical clearance — 29 assets, and the observed first refusal on all 10
+fiducials.**
+`Padstack` (`pool/padstack.rs:14-46`) carries `annular_ring_nm`, `thermal`,
+`antipad`, `mask_policy`, `paste_policy` and **no electrical clearance field at
+all**, so the converter's per-pad allowlist (`pads.rs:79-99`) drops an authored
+manufacturing value.
+
+> **Trap, verified 2026-11-25 — do not wire the existing field.** A grep finds
+> `pub clearance_nm: Option<i64>` at `pool/padstack.rs:200`. **It belongs to
+> `PadstackAntipad`** (struct at `:198-203`), which is the void around a pad where it
+> passes through a plane. That is a **different physical quantity** from the pad's
+> electrical clearance to other nets. Reusing it would conflate a plane void with a
+> net-to-net rule. The field required below is new.
+
+```
+Padstack.clearance: PadstackClearancePolicy
+enum PadstackClearancePolicy { Inherit, OverrideNm(i64) }
+```
+
+**The Inherit/Override split is mandatory, not cosmetic** — without it DBV2 cannot
+distinguish *"the rule set's minimum applies"* from *"the author pinned 0.2 mm
+here."* The precedent is exact: `PadstackMaskPolicy { Tented, Inherit,
+ExpansionNm(i64) }` already exists at `padstack.rs:37`.
+
+**Measured 2026-11-25: this allowlist is the first refusal on all 10 fiducials, and
+the complete blocker on 9 of them.** `Fiducial_Cross_1.5mm_Mask2mm` also carries an
+unnamed `smd custom` pad and therefore needs §4.12c/§4.12d as well, on a separate
+converter path. **A clearance fix alone recovers 9, not 10** — see §9.1 condition 3,
+which this gates and which grades successful import and placement rather than the
+removal of one refusal.
+
+**(b) Plated bore geometry — 133 assets.** `Padstack.drill_nm: Option<i64>`
+(`padstack.rs:31`) is a single diameter. Measured source: **383 `(drill oval w h)`**
+nodes and **363 `(drill d (offset x y))`** nodes; 130 files oval, 20 offset, 3 both.
+
+```
+Padstack.drill: Option<PadstackBore>
+enum PadstackBore { Round { diameter_nm: i64 },
+                    Slot  { diameter_nm: i64, half_span_nm: Point } }
+Padstack.bore_offset_nm: Option<Point>
+```
+
+**Datum already represents this slot — on the wrong type.** `MountingHole` carries
+`slot_half_span_nm: Option<Point>`, so Datum can describe a slot for a hole with
+**no copper** and cannot describe the same slot when it is **plated.** The `Slot`
+arm above is that existing pair, so the two **unify rather than duplicate** — Lean:
+one slot representation, configured per padstack class.
+
+`bore_offset_nm` is a **different concept** from the existing
+`routing_anchor_offset_nm` (`padstack.rs:25`), which displaces an undrilled SMD land
+from its routing point. A plated bore displaced inside its land is the drill moving
+relative to the copper. **DBV2 names both and conflates neither.**
+
+**Open sub-decision (§8 H-13):** whether a slot is stored as **(axes, angle)** or as
+an **end-to-end centreline.** The existing parity constraint (`slots.rs:18` rejects
+an odd axis difference) exists *only because of the axes form*; the centreline form
+removes it.
+
+**(c) `PolygonLand` — four undecided properties, 366 assets (203 + 84 + 44 + 35).**
+This is one coherent rework of one existing type, and it is entirely unspecified
+today.
+
+| property | assets | what the source carries |
+|---|---:|---|
+| anchor shape | **84** | one token — `(anchor rect)` instead of `(anchor circle)`. The corpus has **no third variant**, so `anchor_diameter_nm: i64` → `enum LandAnchor { Circle { diameter_nm }, Rect { size_nm: Point } }` |
+| authored stroke width | **44** | a nonzero `gr_poly` width — an outline grown by a stroke, not a filled boundary. Needs `stroke_width_nm` **and** a statement of whether the stored boundary is the authored path or the grown outline |
+| admissibility over a through bore | **35** | a polygon land on a drilled hole. Needs a rule, and the polygon's reference point for that case |
+| arc segments in the boundary | 6 printed, plus measured `gr_circle`-only (269) and `gr_arc`+`gr_line` (388+) custom-pad nodes behind earlier guards | the boundary is not a vertex list |
+
+**(d) A copper land may have no terminal name.** Measured: the 204 files behind
+*"unsupported shape custom"* reach it because the custom pad has an **empty name**
+(`pads.rs:150`), and **724 of `Mounting_Wuerth`'s custom pad nodes are exactly
+that.** `PadstackAperture::Polygon(PolygonLand)` already exists (`padstack.rs:100`),
+so this is **not a geometry limit** — it is §3.3's unnamed-asset question arriving
+through a second door. DBV2 states that a `Pad` may exist with an empty name and
+contribute no `PackageTerminal`, which the converter already does at
+`convert.rs:51-52`.
+
+**Costing consequence:** families #1 (322) and #3 (203) are **one decision, not
+two.** Fixing the padless class without the unnamed-land rule moves neither.
+
+### 4.13 A footprint may contribute geometry to the BOARD PROFILE — new mechanism
+
+**102 refusals, but the justification is correctness, not the count.** Measured: 181
+files carry a drawing on `Edge.Cuts` — **1,107 `fp_line`, 355 `fp_arc`, 90 `fp_rect`**
+nodes. `Edge.Cuts` is not one of `FootprintDrawingLayer`'s ten variants and has no
+home in the model.
+
+**`Edge.Cuts` inside a footprint is not artwork.** It is a **board fabrication
+feature contributed by a component** — a castellation, a connector cut-out, a milled
+relief. Mapping it to `UserDrawings` would be the KiCad failure mode repeated inside
+Datum: a drawn line where a routing instruction belongs. **Today, placing such a
+footprint silently omits a required cut-out.**
+
+```
+Footprint.board_features: Vec<BoardProfileContribution>
+BoardProfileContribution { uuid, kind: ProfileFeatureKind,
+                           curve: FootprintCurve, width_nm: i64 }
+ProfileFeatureKind : Cutout | Castellation | Edge   (+ Milling if the corpus warrants)
+```
+
+The placement resolver merges these into the board outline. **This is the only item
+in this specification that crosses from the library authority into the board
+authority, so it requires a numbered decision under CLAUDE.md's new-mechanism rule**
+(§8 H-14) — not merely a field on an existing type. External vocabulary exists:
+Gerber X2 `.FileFunction` `Profile,(P|NP)` (§3.6).
+
+---
+
+## 5. Measured basis for the shape
+
+### 5.1 The measured problem
+
+Read-only, `library.sqlite`, generation 4, `PRAGMA query_only`.
+
+| | |
+|---|---:|
+| file | 1.552 GB |
+| asset records | 97,567 |
+| footprints installed | 3,144 of 15,416 source (20.4%) |
+| **actual asset data** | **189 MB — 12%** |
+| search / lookup projection | 446 MB — 29% |
+| retained KiCad source (15,416 s-expression payloads) | 153,331,112 B = **146.2 MiB = 153.3 MB** |
+| fingerprint / manifest records | 31 MB |
+| duplicate symbol wrapper records | 145 MB |
+| migration scaffolding | 109 MB |
+| revision history (the journal) | 60 MB — 3.9% |
+| bookkeeping per record | ~6.9 kB |
+| padstack assets / padstack revisions | **56,225 / 56,227**, holding 20.1 MB |
+| distinct padstacks ignoring IDs | 771 — sharing **candidates**, not confirmed |
+| records edited since import | **3** |
+| distinct property keys across 576,473 rows | 13, none parametric |
+
+**88% of the file is **overhead**, which is not the same as garbage** — a distinction
+the design record had to make twice. **The reclaimable share is UNKNOWN.** 446 MB of
+the overhead is a *functional* search index that DBV2 must **replace at some cost**
+(DBV2-R5/R6), not delete, so **no net saving can be stated until a replacement index
+is sized.** The journal is not the cause — at 3.9% it is nearly free. The projection
+is.
+
+**And the asset data itself is correctly sized.** A real 2-pad footprint record is
+**2.6 kB, 47% of which is drawing geometry.** DBV2-R3 is not a fight against asset
+payloads; it is a fight against the 1.363 GB around them.
+
+**Unit convention, because two figures in the design record read as a conflict and
+are not one:** retained source is **153,331,112 bytes**, which is 146.2 MiB and
+153.3 MB. The "146 MB" and "153 MB" figures are the same measurement in different
+units. Likewise **56,225 padstack assets carry 56,227 padstack revisions** — two
+different counts of two different things, not a discrepancy. This specification
+states bytes where the unit could be ambiguous.
+
+### 5.2 Query cost — decomposed
+
+**Revision 0 attributed a 228× improvement to the table split and stated the
+prototype stores were gone. Both claims were wrong.** The stores are on disk at
+`/tmp/claude-1000/-home-bfadmin-Documents-datum-eda/e0ca6b77-81fd-4a80-a900-43de4855dc6c/scratchpad/v2_dedup.sqlite`
+and `…/v2_split.sqlite`, dated 2026-11-22. Re-measured 2026-11-25 on read-only
+copies, 13,658 footprints, query `mounting='smd' AND pad_count=2`, 1,099 rows, 20
+warm iterations, median reported:
+
+| configuration | median | query plan |
+|---|---:|---|
+| one table, geometry blob present, single-column index | **96.53 ms** | `SEARCH fp USING INDEX fp_mount (mounting=?)` |
+| one table, geometry blob present, **composite** index | **0.437 ms** | `SEARCH fp USING COVERING INDEX m_mount2` |
+| split metadata table, composite index | **0.455 ms** | `SEARCH fp_meta USING COVERING INDEX m_mount` |
+
+**The 228× is the composite covering index, not the table split.** Row one
+reproduces design record §3I's 95.59 ms and row three reproduces its 0.42 ms, but row two — the
+same single table with the blob still in it — is as fast as the split. A covering
+index never reads table pages, so the blob in the row is never touched. design record §3I's causal
+story (*"a geometry blob in the same row drags geometry pages through memory on
+every metadata scan"*) does not hold for that measurement.
+
+**What the split is actually worth,** same stores, same method:
+
+| query | one table | split | ratio |
+|---|---:|---:|---:|
+| covering filter | 0.437 ms | 0.455 ms | **1.0× — none** |
+| non-covering filter (must fetch the row) | 18.09 ms | 1.08 ms | **16.7×** |
+| full metadata enumerate | 16.07 ms | 13.78 ms | **1.17×** |
+
+**DBV2-R15 therefore stands at 16.7×, confined to queries that fetch rows rather
+than being answered from a covering index.** The bounded 1.17× on a full scan is
+explained by large blobs living on overflow pages, which SQLite does not read for
+columns a query does not select.
+
+**Two consequences for this specification:** index shape is part of the schema
+(§4.4), and DBV2-R15 is **narrowed, not withdrawn**.
+
+**ONE disposition for R15, stated here and nowhere else — §7.1 defers to this
+paragraph.** The metadata/geometry split is **ADOPTED**, on the measured 16.7× for
+row-fetching queries, and it is **not** adopted on the 228×, which was the index.
+Its qualification is part of the requirement: the benefit applies to queries that
+**fetch rows**, is ~1.17× on a full metadata scan, and is **nil** for a query a
+covering index can answer. A workload served entirely by covering indexes gains
+nothing from the split and still pays its join.
+
+**Evidence status, per clause:** the 16.7× / 1.17× / 1.0× figures are **measured**
+(Python harness, prototype stores, warm, §11); the adoption is a **spec-author
+decision** on that measurement; DBV2-R15's original 228× justification is
+**withdrawn** (§12.1).
+
+**v1 comparators, 3,144 footprints, key-value `properties` path:** smd + 2 pads
+70.50 ms; 3-field filter 80.86 ms; full enumerate 139.01 ms. These are a 4.3×
+**smaller** corpus than the prototype figures, so the two sets are not equal-size
+comparisons. Where the design record states ratios it states them **per query, with
+both corpus sizes named** — 168×, 65× and 12× for the three rows that have a
+comparator at all — and the earlier blended *"50× to 170×"* was withdrawn because
+four of its seven rows had no v1 comparator. This specification treats even the
+per-query ratios as **unequal-corpus comparisons**, not speedups, and §9.3 condition
+8 measures the real figures on the candidate at one scale.
+
+**ALL figures in this subsection are a PYTHON harness against SQLite. The Rust-path
+cost is UNMEASURED and no bound is claimed in either direction.** The engine adds
+layers, typed deserialization and possibly IPC that the harness never exercised.
+Both *"these carry to Rust unchanged"* and *"Rust will beat it, so this is a
+pessimistic bound"* were struck as inference during the design work, and this
+specification does not restate either.
+
+**One further figure that must not be read as a sharing rate:** the `v2_dedup`
+prototype holds 327,508 `fp_pad` rows against 3,665 stored `pad` rows. That is the
+**prototype's stored count after byte-level dedup of the serialised padstack**, not a
+production sharing rate. Production sharing stays contingent on geometry, process
+fields and reference behaviour agreeing — the same contingent status as §5.3's 771
+candidates.
+
+### 5.3 Size — each reduction with its measured basis
+
+DBV2-R3 is "the smallest stored footprint that preserves full fidelity." Each item
+is a measured quantity, not a target. **No aggregate size target is stated** (PM051).
+
+- **Padstack dedup** — 56,225 rows, **771 distinct ignoring IDs**. Specified as
+  identity-preserving reuse of one padstack revision across footprints per governed
+  §9.C C6. The 20.1 MB they hold is small; the larger figure is `owned_features` /
+  `owned_feature_identity` at 138 MB including indexes. **Expected saving is not
+  stated** — a reduction carries a measured figure or none.
+- **Duplicate symbol wrappers — 145 MB.** 17,527 symbols and 17,527 units, 1:1. A
+  unit with exactly one symbol stores one record, not two, under governed §9.C C8
+  (Unit owns pin identity, Symbol owns graphics). **OPEN**, §8 H-2.
+- **Migration scaffolding — 109 MB.** `migration_payloads` 35 MB,
+  `migration_inventory` 22 MB, `migration_members` 11 MB, `migration_edges` 6 MB and
+  siblings. Staging state for a completed migration; **droppable after cutover**,
+  retaining only the provenance §6 requires.
+- **Retained KiCad source — 146 MB.** Retained through development, dropped at ship
+  (§6).
+- **Compression is per-asset-kind optional, never global.** Measured counter-cost:
+  decompression sits on the single-asset open path, the path a human notices most
+  (0.091 ms measured with decompression). DBV2-R2 takes precedence over R3.
+
+**Prototype file sizes, for the record and against misreading:** `v2_dedup.sqlite`
+104,235,008 B; `v2_split.sqlite` 80,252,928 B. **97.68% of that 23,982,080 B
+difference is objects the split store simply does not have** — `fp_pad` 14,213,120,
+its `fpp` index 8,212,480, `pad` 860,160 and `pad_shape` 139,264 = 23,425,024 B. The
+split prototype omits the padstack and footprint-to-pad link tables entirely, so it
+establishes **nothing** about how much space an equivalent library would save.
+
+---
+
+## 6. Retention and provenance across shipment
+
+### 6.1 Retention — three lanes, all decided
+
+| what | policy | source |
+|---|---|---|
+| KiCad source artifacts | retained through development, **dropped before ship** | owner 2026-11-22; DBV2-R25 |
+| Datum's own intermediate rework copies | **retained** | owner 2026-11-24 |
+| import tooling | not shipped | owner 2026-11-22 |
+
+**A consequence of lane (c) that governs this whole document: a permanent artifact
+cannot cite a transient one as its route.** The import tooling is scheduled for
+deletion, so any clause in this specification whose meaning depends on that tooling's
+CLI verbs, call paths, configuration files or field values **stops being evaluable the
+moment the lane is executed.** That is a durability defect, not merely a misplaced
+detail, and it is why §10's publication bullet was compressed to the facts that survive
+the tooling's removal (§12.16) and why §9.1 condition 2's bar is stated so it can be
+evaluated from the store alone. **An acceptance bar that cannot be evaluated once the
+tooling is gone is not a bar on the database.**
+
+Owner, 2026-11-22: *"why is the kicad anything being stored? once the database is
+created we have no need for the tooling use to import the data or the source
+artifacts."* And on ship: *"before it goes live all kicad work will be gone."* The
+source is a **build-time input**, not stored data.
+
+**DBV2-R24 — Datum ships this library**, and no asset reaches a user in its imported
+form. Owner's controlling sequence: *"importation of the assets and recodeing to the
+database is just the begnining not the end."* Import, then rework, then ship.
+
+**DBV2-R25 — origin status is a per-asset pass/fail criterion** with a recorded
+basis, graded by the rework campaign. It is `origin_status` + `origin_basis` in
+§4.3, typed, not free text, and it must not become a third empty column beside
+`standards_basis` and `style_profile_assertions` (both measured empty across all
+97,567 assets).
+
+The predicate is mechanically checkable **while source is retained**: every migrated
+revision's provenance carries `sources[].retained_blob` and the raw bytes are in
+`content` (measured: 15,416 s-expression payloads, 146 MB). The check asks *"does any
+inherited expression survive?"* — no coordinate, curve or arc parameter inherited
+from source; courtyard, silk and mask derived by Datum's rules; text placement from
+Datum's layout rules; naming by Datum's convention; symbols drawn to the ratified
+style profile. **Strictly-parametric footprints pass by construction** — nothing was
+inherited, because the land pattern is computed from a package code and a published
+dimensional standard.
+
+**Measured size of that lever, and it is smaller than the roadmap assumed.** Of
+15,416 footprint names, **3,492 (22.65%)** match a strict parametric family where a
+published package code plus size, pitch and pin count determines the land pattern;
+**11,924 (77.35%)** do not.
+
+| family | count |
+|---|---:|
+| pin header / socket array (`PinHeader_NxM`, `PinSocket_NxM`) | 2,070 |
+| QFN / DFN / SON / LGA | 525 |
+| SOIC / SOP / SSOP / TSSOP / MSOP | 267 |
+| DIP / SDIP / PDIP | 183 |
+| BGA / CSP | 115 |
+| chip 2-terminal metric (`R_0402_1005Metric` form) | 102 |
+| screw terminal array | 91 |
+| QFP | 83 |
+| SOT | 56 |
+
+The unmatched remainder is dominated by vendor-specific geometry no package code
+determines: Connector_Molex 812, Inductor_SMD 668, Connector_JST 558,
+Capacitor_THT 384, Connector_FFC-FPC 372.
+
+Three consequences for this specification:
+- **The generate-rather-than-store lever is capped at roughly one fifth of the
+  corpus.** Real, but not the dominant term in DBV2 sizing, and DBV2-R1 must not be
+  set on an assumption that most of the corpus is generatable.
+- **The largest generatable block is connectors-on-a-grid (2,070), not IC packages
+  (1,229 across all six IC families).** A generator built IC-first would address the
+  smaller half — the opposite of the intuition the roadmap has carried.
+- 102 chip 2-terminal metric entries is small for the most mechanically regular
+  family in electronics, which suggests the passive libraries are already
+  near-minimal and the bulk is genuinely irregular.
+
+**The predicate above is a STEWARD PROPOSAL, not an owner-ratified bar** (§8 H-10).
+The owner ratified that origin status *is* a per-asset pass/fail criterion; he did
+not ratify *"no inherited coordinate from `retained_blob`"* as the test. Freezing an
+acceptance bar graded by the process that executes it is exactly what CLAUDE.md
+forbids, so this predicate needs ratification before the rework campaign grades a
+single asset against it.
+
+### 6.2 The shipped inventory must carry superseded source keys
+
+The picker suppresses a stale refusal after a repair by walking active revision
+history keyed on **source locator and source-file fingerprint**
+(`library_store/v2/search.rs:49`, the single reader of per-record revision history).
+The §4.7 revision record lists the **native content hash**, which identifies
+different bytes.
+
+**Removing the source payload at ship therefore breaks refusal suppression unless
+DBV2 carries a durable superseded-source key.** DBV2 specifies that the development
+inventory and the shipped inventory are declared **separately**, and that the shipped
+inventory retains, per asset, the superseded source keys needed to answer *"which
+source keys have been superseded"* without a `revision_parents` parent walk.
+
+---
+
+## 7. Stage three — storage mechanisms: retain, change, replace
+
+**This stage is not complete and this specification does not pretend it is.** §7.1
+records what is assessed. §7.2 records what is not. A structure absent from both
+lists has not been considered, and **silence here is not retention** — that was
+revision 0's error (§12.3).
+
+### 7.1 Assessed, with a verdict and its ground
+
+| mechanism | verdict | ground |
+|---|---|---|
+| key-value `properties` for queryable fields | **REPLACE** with §4.3 typed tables | 576,473 rows, 13 keys, N self-joins for N fields; measured 70.50 ms |
+| key-value `properties` for parametric values | **RETAIN** in the interim | §4.5 — no parametric population exists to lay out |
+| `search_documents` | **RETAIN**, already governed as rebuildable | §9.B states it; §4.9 extends the rule |
+| single-table metadata + geometry | **CHANGE** to split — disposition owned by §5.2, qualified to row-fetching queries; not re-decided here | §5.2 |
+| single-column indexes on filter fields | **REPLACE** with composite covering | §5.2, this is where the 228× actually was |
+| `migration_*` staging relations | **DROP** after cutover | §5.3, 109 MB of completed-migration state |
+| retained source blobs in `content` | **DROP** at ship, retain in development | §6.1 |
+| `deny_unknown_fields` on payload types | **CHANGE** — relax on payloads, retain on wire types | §4.9, 17 measured occurrences conflict with R14 |
+| `migration::begin` generation-0 precondition | **CHANGE** | §4.8 — it is what makes re-import impossible |
+
+### 7.2 NOT yet assessed — carried forward as stage-three work
+
+The following governed §9.B relations are **not** assessed by this document. Revision
+0 listed them as "UNCHANGED", which asserted a verdict this specification had not
+earned:
+
+`store_metadata`, `content`, `records`, `assets`, `revisions`, `revision_parents`,
+`dependencies`, `collection_members`, `workspace_heads`, `library_transactions`,
+`local_ids`, `resolved_snapshots`, `adoption_receipts`.
+
+Each needs the same treatment as a §7.1 row: a verdict with a ground. Until then
+they continue to govern under `SHARED_LIBRARY_ASSET_SPEC.md` §9.B **by default, not
+by decision.** Two carry a known question already: `content` as the single blob home
+interacts with §5.3's compression decision, and `collection_members` /
+`dependencies` are part of the 446 MB projection measured in §5.1.
+
+---
+
+## 8. Open holes — named, with deciders
+
+None blocks the rest of this document. Each names who decides and what would settle
+it.
+
+- **H-1 — parametric physical layout.** Per-category tables, one sparse table, or
+  typed key-value restricted to numerics. **Cannot be settled by measurement:** 13
+  property keys, three shapes, zero rows carrying a unit. Decide on migration and
+  integrity grounds, or leave deferred per §4.5. *Decider: owner or standing PM.*
+- **H-2 — symbol/unit wrapper collapse.** Whether a unit with exactly one symbol
+  stores one record or two, under governed §9.C C8. Worth 145 MB measured.
+  *Decider: spec author, needs review.*
+- **H-3 — internal layer-function vocabulary, NARROWED.** The blocker design record §3R recorded
+  (*"a remap cannot be specified against an unacquired target"*) is **closed**: the
+  Gerber X2 `.FileFunction` enumeration is acquired and recorded, six of ten
+  `FootprintDrawingLayer` variants resolve against it, and §3.6 fixes the per-layer
+  survival decision for all ten. **What remains open is narrow:** whether Datum's
+  internal identity adopts the Gerber X2 function names directly or IPC-2581
+  `LayerFunction`. IPC-2581 and ODB++ are still unexamined and IPC revision currency
+  is an existing PM029 acquisition item. This blocks no schema work in §3.6.
+  *Decider: owner (new mechanism), under PM029.*
+- **H-4 — symbol style profile.** `style_profile_assertions` is empty on all 17,527
+  symbols and nothing consumes it. IEEE-315, IEC 60617, JIS C 0617, or per-asset
+  with a named default. The only standard "locked" in the repo is a self-citing IEC
+  60617 lock the owner never ratified. **This does not block the schema** — the
+  column exists either way. It blocks the **rework** specification, because an
+  unratified default would be written into every symbol the campaign touches.
+  *Decider: owner.*
+- **H-5 — R20 / R21 over absent substrate.** `manufacturer` carries one distinct
+  value across 17,527 symbols and that value is **empty**; AASc-009 is satisfied
+  vacuously at 0 of 576,473 rows. Either DBV2 populates that substrate or these stay
+  deferred with that stated. *Decider: owner.*
+- **H-6 — DBV2-R2's two numbers and R6's budget.** The human latency ceiling, the AI
+  throughput floor, and the per-asset index budget. **Not owner-derived** — owner,
+  2026-11-23: *"these are not owner derrived values."* Authority is the DERIVATION,
+  per PM051. Measured anchors available: 4.6 kB per asset in v1; 1.2 kB per object
+  in Horizon's derived index. *Decider: derivation under PM051.*
+- **H-7 — CLOSED 2026-11-25, and the question was malformed.** It asked for a
+  "sufficient" final library size. The owner's recorded decision is **maximal capture
+  followed by curation**: capture as much as the corpus allows, and let the **shipped**
+  count emerge from rework. So there is no single number to decide — there is a
+  **capture bar** (§9.1 condition 2: ≥15,001 distinct native identities, with capture,
+  picker visibility and engineering support reported separately) and a **shipped set**
+  that is an output of the rework campaign, not an input to this specification. R1 is
+  graded on capture; curation answers the rest.
+- **H-17 — §4.3's F/S/T column assignments are unreviewed and derived from the wrong
+  question.** The owner ratified §3B's structure, not its per-field assignments; none
+  carries a cited basis; and they were derived from field content rather than designer
+  query behaviour. **This is the gate on DBV2-R2, the one mandatory requirement**, so
+  H-17 and H-6 are the same defect from two ends — R2 has no number, and the schema that
+  would make a number meaningful is an untested proposal. Settling it needs a
+  designer-workflow derivation: which fields a designer actually filters, sorts and
+  free-text searches on, with a basis per field. *Decider: owner for the workflow
+  question; spec author for the resulting tier assignment, with review.*
+- **H-16 — does the load-time artwork warning reach a designer surface?**
+  `gerber/artwork.rs:116-118` prints every `ArtworkRangeFinding` to **stderr** at load,
+  unconditionally, from all 31 CLI load sites. **stderr is not a designer surface.**
+  Whether that line reaches anything a designer reads — a result view, a notice, a log
+  pane — or is swallowed at the process boundary is unmeasured, and CLAUDE.md's usability
+  doctrine makes reachability the thing that decides whether this is *reported* in
+  product terms rather than merely *emitted*. The GUI has its own ungated notice for
+  `unassigned_mechanical` (`native_board_graphics.rs:111`) and **no equivalent is known
+  for range findings.** Condition 33 deliberately does not grade this; it grades
+  escalation. *Decider: spec author after measurement; needs a GUI-surface check in an
+  isolated compositor envelope.*
+- **H-15 — first-write validation for an authored Part.** Whether R21's checks
+  **block** the write or **record a finding** on it. The imported corpus cannot answer
+  this (its purchasing substrate is empty, H-5), so it is a product decision about
+  authoring behavior. An earlier revision marked this both "deferred" and "open," which
+  is a contradiction; it is **OPEN**. *Decider: owner.*
+- **H-8 — instance-delta anchoring mode.** Text overrides anchored absolutely, or
+  relative to a body feature so they track the asset's evolution. Relative delivers
+  the owner's intent in the common case; absolute is what a user expects when they
+  deliberately placed something. Probably per property. *Decider: owner.*
+- **H-9 — the retention POLICY, priced per asset group.** The three retention
+  *lanes* are decided (§6.1); what is not decided is **how many generations are
+  kept**. The pricing rule is settled — per asset group, since a footprint drags its
+  package and padstacks (§4.7) — and the per-kind figures are measured. The policy
+  number is not. *Decider: owner or standing PM, on the §4.7 figures.*
+- **H-10 — ratification of DBV2-R25's predicate.** Origin status being a per-asset
+  pass/fail criterion is owner-ratified; the mechanical test *"no inherited
+  coordinate survives from `retained_blob`"* is a steward proposal. An acceptance bar
+  must be fixed outside the work it grades, so this needs ratification **before** the
+  rework campaign grades any asset. *Decider: owner.*
+- **H-12 — the body-dimension derivation for imported assets.** §3.4 requires it and
+  does not choose the input: `F.Fab` outline, the courtyard contour inverted by its
+  implied density class, or the package code where §6.1's parametric families supply
+  one — and a precedence order among them. **This is the highest-leverage single
+  decision in the import question:** if it lands, 154 courtyard refusals vanish with
+  guard deletions and no new geometry type; if it does not, an arc-capable boundary
+  type is required for the retained contour. *Decider: owner or standing PM; a
+  product decision, not a converter decision.*
+- **H-13 — slot storage form.** `PadstackBore::Slot` stored as **(axes, angle)** or as
+  an **end-to-end centreline** (§4.12b). The existing parity constraint at
+  `slots.rs:18` exists only because of the axes form. *Decider: spec author, needs
+  review.*
+- **H-14 — `BoardProfileContribution` requires a numbered decision.** §4.13 is the
+  only item here that crosses from the library authority into the board authority, so
+  CLAUDE.md's new-mechanism rule applies. Also open: whether `ProfileFeatureKind`
+  needs `Milling` beyond `Cutout | Castellation | Edge`. *Decider: owner (numbered
+  decision).*
+  **Contrast, stated so the gate is not over-applied:** DBV2-R31 and R32 (adhesive as
+  a typed process feature) are **NOT** new mechanisms and need **no** numbered
+  decision — `Footprint` already carries four typed process features and
+  `ProcessOpening` is nearly the same shape (§3.5). Gating a settled owner directive
+  behind a decision it does not need would park it for nothing. H-14 applies to §4.13
+  alone.
+- **H-11 — destination split for the 181 dimensioned annotation nodes.** §3.9
+  establishes that the destinations are typed fields — dimension object, keepout with
+  restriction kind, board-edge reference, stackup requirement — and that glyph
+  capture discards the constraint. **Which of the 1,125 nodes goes to which
+  destination is undetermined.** The 181 carrying a number and a unit are the
+  tractable subset; the remaining 944 may be genuine annotation. *Decider: spec
+  author, needs review; requires a classification pass over the 1,125 nodes.*
+
+---
+
+## 9. Acceptance
+
+**Every condition is measured on the candidate, not projected.** DBV2-R2 is
+mandatory and is not traded against any other requirement; where R2 and R3 conflict,
+R2 wins and R3 is satisfied by other means.
+
+Conditions 1–6 are designer-behavior checks. A candidate that passes only the
+numeric conditions has not met this specification — that was revision 0's defect
+(§12.2).
+
+### 9.1 Population and usability
+
+**A designer completes an ordinary board without leaving Datum for assets.**
+
+**The capture bar is STAGED, and the two stages prove different things.** Owner's
+governing rule: **capture as much as possible; the shipped count emerges from rework
+and curation.** So capture is graded on identities captured, not on what survives
+curation, and the two are never summed into one number.
+
+1. **Interim milestone — availability floor.** At least **10,001 additional distinct
+   picker-visible footprints against the 3,144 baseline** (13,145 total). Distinct by
+   native UUID, visible through the ordinary picker after a reopen, zero duplicates on
+   a repeated run. **6,541 through-hole candidates reported separately** so a
+   through-hole shortfall cannot hide inside an SMD surplus. **This is a checkpoint,
+   not the requirement.**
+
+2. **Capture objective — at least 15,001 distinct native footprint identities in DBV2
+   shape.**
+
+   **This bar is stated in database terms and is answerable without the converter's
+   refusal list.** It asks how many native footprint identities the store holds in DBV2
+   shape, each traceable to one source locator, reported per destination kind. **It is
+   not a function of which converter fixes land**, and nothing below may be read as
+   making it one — a bar whose value depends on the yield of the work it grades anchors
+   nothing (CLAUDE.md's acceptance-bar rule).
+
+   Against a 15,416-file source corpus, 15,001 is 1,343 above the 13,658 the current
+   converter accepts. **That comparison is context for the import unit, not a term in the
+   bar.**
+
+   **Counting unit:** a distinct **native footprint identity** (UUID), each traceable
+   to exactly one source locator. Two identities from one source file count once; one
+   identity claimed by two source files is a defect, not a surplus.
+
+   **Three states reported SEPARATELY and never added together:**
+
+   | state | what it asserts | how it is counted |
+   |---|---|---|
+   | **captured** | the asset exists in DBV2 shape with its source fields carried (§3.9) | count of native identities, plus every source file accounted for as captured or refused-with-cause |
+   | **picker-visible** | a designer can find and select it after a reopen | count of identities reachable through the ordinary picker |
+   | **engineering-supported** | it places, renders, resolves its pad map, and its special semantics survive DRC and output | count per capability, with the net-tie and courtyard cases of §9.5 cond. 29 and 30 graded explicitly |
+
+   **Baseline survival is reported, not assumed.** Every one of the 3,144 installed
+   identities is accounted for as retained, superseded with its successor named, or
+   **lost** — and lost identities are listed individually. A net gain that hides
+   baseline losses does not pass.
+
+   **One measured fact belongs here because it is about DESTINATION KIND, which is a
+   schema matter rather than a converter matter.** §3.3 assigns graphic assets to their
+   own kind, so a file that imports successfully as a **logo** does not increment the
+   **footprint** count. Any count of "footprints" that includes graphic assets is
+   measuring the wrong thing, whatever the converter does.
+
+   Measured 2026-11-25 over the padless cohort: of the **236** source files containing no
+   `(pad` node at all, **92 are named `*Logo*`** — KiCad-Logo 28, OSHW-Logo 24, six each
+   of FCC, UKCA, CE, ESD, RoHS and WEEE, plus 4 singletons — and **all 92 sit in the
+   padless refusal cohort** that fix #1 unlocks. Under §3.3 every one is a **graphic
+   asset**.
+
+   | quantity | count |
+   |---|---:|
+   | §12.5 forecast, counted as if all were footprints | 15,034 |
+   | less the 92 padless logos, which become graphic assets | **14,942** |
+   | **shortfall against the 15,001 footprint bar** | **59** |
+   | remainder of the padless cohort whose destination kind is **NOT YET ASSIGNED** — 115 further `Symbol.pretty` files, 19 `Calibration_Scale`, 7 `Heatsink`, 2 `Panelization`, 1 `Battery` | 144 |
+   | footprint forecast if all 236 no-pad files are non-footprint kinds | **14,798** → **203 short** |
+
+   So **14,942 is an upper bound, not an estimate**, and the true shortfall is between
+   **59 and 203** depending on how the 144 unassigned files are classified. The 87
+   `np_thru_hole`-only files remain footprints — they are real mounting hardware with
+   non-plated holes.
+
+   **The logos stay in the source-capture total.** Capture is graded over all 15,416
+   source files; what changes is which destination kind each increments. §9.1 therefore
+   reports **per destination kind**, and a graphic asset is never counted toward the
+   footprint bar.
+
+   **Which converter fixes would close the gap is the IMPORT UNIT's problem, and this
+   specification deliberately does not answer it.** An earlier revision carried the
+   candidate-fix arithmetic here — the remaining printed tail, which causes to attack,
+   how many each might yield — and that made a database acceptance bar a function of
+   converter-fix selection. **That was the V1 failure mode relocated to the acceptance
+   layer**, and the forecasts are withdrawn from this section (§12.16). They are recorded
+   as **input to the import unit** in the design record and tracker, where they are
+   actionable.
+
+   **What stands here:** the bar is 15,001 native footprint identities, reported per
+   destination kind, and **only a measured post-import count satisfies it.** No forecast
+   in or out of this document is evidence for it, and this specification makes no claim
+   about whether the bar is reachable — that is the import unit's to demonstrate.
+
+   **The ceiling is an evidence gap, not a limit.** Printed census rows sum to 1,754
+   against an authoritative 1,758; the four unprinted causes are **unexamined**, not
+   proven unreachable. A claim that 100% is impossible requires re-running the census
+   without the top-45 truncation.
+
+3. **An ordinary footprint places end to end, fiducials included.** A Part record
+   binds a symbol to a footprint with an MPN; the designer places it from the schematic,
+   it carries to the board, and the pad map resolves. v1 holds **zero** Part records, so
+   this is a from-zero check.
+
+   **A fiducial is graded here, not under condition 4.** §3.3 makes fiducials ordinary
+   footprints because they carry copper and have a real manufacturing function.
+   **Datum holds zero fiducials today**, so this is a from-zero check.
+
+   **Clearance is the OBSERVED FIRST REFUSAL, not the whole blocker** — measured across
+   `Fiducial.pretty`, 2026-11-25:
+
+   | member | pads | what it needs |
+   |---|---|---|
+   | 9 of 10 | one unnamed `smd circle` carrying `(clearance …)` | §4.12a clearance policy |
+   | **`Fiducial_Cross_1.5mm_Mask2mm`** | an unnamed `smd circle` with `(clearance 0.975)` **and** an unnamed `smd custom` pad with `(clearance outline)`, `(anchor circle)` and `(primitives …)` | clearance policy **plus** §4.12c/§4.12d — the unnamed custom copper land |
+
+   The converter refuses at the first guard it reaches, so clearance is what the census
+   *observes*; the cross additionally requires the unnamed-custom-pad rule, which the
+   converter handles on a separate path. **A clearance fix alone recovers 9, not 10.**
+
+   **The recovery test is successful import and placement, not the absence of a
+   particular refusal:** every member of the family imports, places and renders, with
+   the cross exercised explicitly. Reporting "clearance fixed" while the cross still
+   refuses does not pass.
+
+4. **A zero-copper asset and a hole-only asset each place — two cases, not one.**
+   **A copper fiducial does NOT demonstrate this**, because §3.3 makes fiducials
+   ordinary footprints. Required: (a) a true zero-copper graphic asset — no `(pad`
+   node at all, one of the measured 236 — places, renders on its target surface, and
+   is absent from BOM and position output; (b) a hole-only mounting footprint — pads
+   all `np_thru_hole`, one of the measured 87 — places with its mounting holes intact.
+   Report **actual import results with any remaining refusal causes**, since removing
+   the `convert.rs:50` guard leaves later guards able to refuse. **A fiducial does not satisfy this condition** — it carries copper, so it
+   is condition 3's business.
+
+### 9.2 Designer workflows the schema exists to serve
+
+5. **BOM projection, and an Entity sibling is not automatically an alternate.** From
+   one resolved model, produce **both** IPC-2578 encodings — grouped, and one row per
+   reference designator — with an as-of date wherever cached commercial data appears
+   and no export script.
+
+   **Required case:** one Entity with **two Parts, one `approved` and one
+   `disqualified`.** The BOM line lists **only the approved Part as an approved
+   alternate.** The disqualified Part remains present in the library and must not appear
+   as an alternate anywhere in either encoding. An implementation that treats every
+   Part under an Entity as an alternate passes a one-Part test and **fails this one** —
+   which is how a banned part reaches a purchase order.
+
+6. **Purchasing identity is graded on EVIDENCE, and the same string must both pass and
+   fail.** R17 forbids *inference*, not a particular spelling, so a rule keyed on the
+   string is wrong in both directions.
+
+   **Required case, run twice with one identical MPN string that is also a symbol
+   name:**
+   - **Accepted** when it carries independent corroborating evidence — the Part stores
+     the MPN with `mpn_basis` recording that corroboration.
+   - **Refused** when the only warrant is the symbol name itself. **Automatic promotion
+     from a name is the thing refused**, not the characters.
+
+   A Part authored with an MPN carries its basis; a corroborated Part carries its
+   corroboration. Part-like names with no evidence are stored as **candidates**, in a
+   field that cannot be mistaken for an MPN. Negative control: attempt the
+   name-only promotion and observe the refusal, then supply evidence for the **same
+   string** and observe acceptance. An implementation that refuses on string equality
+   fails this condition.
+7. **Simulation.** A Part carrying a subcircuit model exports a netlist in which
+   the **node order matches the model's declared positional map** — verified on a
+   device whose ordering is asymmetric (a BJT, C-B-E), so a wrong order is
+   detectable. Model source, parameters, corner variant and enable flag round-trip.
+   `has_simulation_model` is **not** evidence for this condition.
+
+### 9.3 Performance, size and integrity
+
+8. **DBV2-R2.** A derived human latency ceiling and a derived AI throughput floor,
+   each with its derivation, representative evidence, configuration, limits and
+   product rationale per PM051. Candidate basis for the human figure is the
+   perceptual threshold for "instant" (order 100 ms), **to be confirmed, not
+   assumed.** A ceiling rounded up from the measurement is an after-the-fact
+   artifact, not a derivation.
+9. **Query measurements, on the candidate at full corpus scale, cold and warm:**
+   typed-column filter against the key-value `properties` path; **each §4.4 index
+   exercised by the query it exists for, with its plan recorded** — a claimed-fast
+   query whose plan shows no index use is a failure, not a slow pass; single-asset
+   open compressed against uncompressed. The compressed/uncompressed and cold-cache
+   measurements **have never been run and are owed.**
+10. **DBV2-R6.** Measured bytes per asset for the whole projection against the stated
+   budget. Anchors: 4.6 kB per asset measured in v1; 1.2 kB per object in Horizon.
+11. **Field fidelity across the whole corpus, as counted checks and not samples:**
+    3D model reference present wherever the source declares one (**10,361 of 10,514**
+    candidates), **each with its offset, rotation and XYZ scale compared value-by-value
+    after a round-trip** — including the 7 measured non-unit-scale footprints, of which
+    `Oscillator_SMD_TCXO_G158` at (0.95, 1.08, 1.0) is the one that detects a
+    single-factor scale implementation, and including references that do not resolve
+    (**7,354 of 14,817** are dangling and must survive as recorded facts). All `attr`
+    tokens read, not the first only (**496** candidates; the net-tie specimen in
+    condition 28 carries three). Every §4.3 column populated or explicitly null.
+12. **Element identity (R9) — repeatability is necessary and NOT sufficient.** Rebuild
+    the library twice from source; element ids are identical and a board carrying
+    overrides resolves every one. **Then exercise the cases same-input repeatability
+    cannot reach:**
+    - an override on an element that is **edited** in the next revision (the pad moves,
+      the silkscreen mark stays) — the override still lands on *that* element;
+    - an override on an element that is **deliberately removed** — the override is
+      **reported as orphaned**, never silently dropped (R13);
+    - two **equal-looking occurrences** of the same primitive in one footprint — an
+      override on one does not migrate to the other.
+    An override that silently fails to resolve, or resolves to the wrong twin, is the
+    failure R9 exists to prevent, and no identical-rebuild test detects it.
+13. **Instance deltas (R13).** Update an asset under a design with text and
+    layer-reassignment overrides; overrides re-apply by element id, orphans are
+    reported, and nothing is silently dropped.
+14. **Plasticity (R14).** An older reader loads an asset carrying unknown fields
+    without failing, **edits a field it does know**, and writes the asset back with
+    **every unknown field intact.** A reader that preserves unknown fields only on an
+    untouched round-trip has not met R14.
+15. **Rebuild proof (R5) — and a graded verdict survives it.** Every §4.3 table, every
+    §4.4 index and `search_documents` dropped and regenerated, byte-identical.
+
+    **Required sequence, because an unchanged revision is where this breaks:** take a
+    revision whose `origin` criterion is `pending`; grade it to `pass` with a basis;
+    **confirm the revision's content digest is unchanged** (it must be — review alters no
+    payload byte); then drop and rebuild every projection.
+
+    - **That exact revision retains `origin_status = pass` and its `origin_basis`
+      verbatim.** A rebuild that resets it to `pending` fails, and it is the failure mode
+      a payload-only rebuild produces (§4.11).
+    - The rebuild joins **both** authoritative inputs — payload and `asset_triage` — and
+      a rebuild implemented from the payload alone must be shown to fail this condition.
+    - Every other triage criterion's state and basis survives identically.
+16. **Re-import (R4) preserves the designer's work — a bulk success proves nothing on
+    its own.** As previously written this condition passed on an empty-handed store; it
+    must be run on a store that contains something worth losing.
+
+    **Required fixture, all three present together:**
+    - an upstream footprint that has **changed** since the installed revision,
+    - a **locally refined** asset — a revision authored or repaired in this store,
+    - a **board pinned** to the earlier revision of the changed footprint.
+
+    **Then re-import the full corpus and verify all four:**
+    1. the **new upstream revision becomes available** for selection;
+    2. the **local refinement survives** — its revision, its content and its triage
+       record are intact and it is not overwritten by the upstream asset;
+    3. the **pinned board reopens with its original geometry** unchanged (DBV2-R12) —
+       nothing in the design moved because the library did;
+    4. **repeating the import creates no duplicates** — no second identity for the same
+       source locator, and the picker shows each asset exactly once.
+
+    A run that satisfies the bulk operation while failing any of the four fails this
+    condition.
+17. **Shipment (§6.1, §6.2) — graded per shipped REVISION, not per asset.**
+    - **Every revision in the shipped inventory carries an applicable `origin` verdict
+      with a non-empty basis** (§4.11). An exact shipped revision is checked, not the
+      asset in the abstract, because a pass recorded against one revision says nothing
+      about the bytes actually shipped.
+    - **An affirmative `pass` is required — nothing else ships.** Shipment is gated on
+      the verdict *being* `pass`, not on the absence of a failure.
+    - **Exclusion is proven, not assumed.** A revision whose origin verdict is
+      **missing**, **stale** (recorded against different content), **pending**, **fail**
+      or **`not_applicable`** is **absent from the release.** Negative control: construct
+      one of each — **including `not_applicable`, which is the one an "absence of failure"
+      gate would wrongly admit** — and show the release excludes every one.
+    - **Source bytes and importer tooling are absent from the release** — zero
+      s-expression payloads in `content`, no import tooling shipped — **while every
+      native dependency still resolves**: each shipped footprint's package and
+      padstacks are present and reachable. Dropping source must not strand a closure.
+    - A repaired footprint appears **exactly once** in the picker after the source
+      payload is removed (§6.2).
+
+### 9.4 Contents and shape conditions
+
+18. **Keepouts.** A footprint stores keepouts of all three kinds — copper-pour, route,
+    placement — each carrying its asserted restriction set **and its layer span**
+    (§3.4). A violation surfaces as a **warning** that is overridable and never silently
+    passes.
+
+    **Required specimen, because it is where the keepout and adhesive work collide:**
+    `Sensor.pretty/SPEC_110-xxx_SMD-10Pin_20x20mm_P4.0mm.kicad_mod` — four zones with
+    layer span `"F.Cu" "F.Adhes" "F.Paste"` and `(keepout (tracks not_allowed))`, and
+    **no adhesive drawing at all.** All four restrictions import with their mixed
+    copper/non-copper span intact, or the span narrowing is explicitly reported.
+    Dropping `F.Adhes` from the span silently weakens four real track keepouts (§3.5).
+
+    **Baseline to beat, cohort and unit named:** across the source corpus, **473
+    footprint-level zone declarations in 228 files**, of which v1 can represent the
+    restriction set in **2**. The bar is the count of those 473 declarations imported
+    with their restriction set and layer span intact. **The retired "1,352" figure is
+    not the baseline** — it counted `zone_connect` pad properties, which this condition
+    does not grade.
+19. **Courtyard is modelled ONCE** (§3.4). `FrontCourtyard` / `BackCourtyard` do
+    **not** appear as `FootprintDrawingLayer` variants anywhere in the native model, and
+    no code path reads a courtyard back out of a drawings collection — the v1 defect was
+    the same concept represented twice. Negative control: grep the native model for
+    `CrtYd` and find nothing outside import/export boundary modules. **Courtyard
+    *content* is graded by condition 31, not here**, because a courtyard is not always
+    computed — 205 assets waive it.
+20. **Non-component assets.** A graphic asset and a sheet frame each install, carry a
+    target surface and a rights record, and are excluded from BOM and position files
+    **by kind** — verified by attempting to include one and observing the refusal,
+    not by reading a flag. A sheet frame cannot be placed on a board.
+21. **Branding.** A footprint carrying a vendor mark in silkscreen emits **no** mark
+    to fabrication output by default, and the mark is a separately addressable
+    element whose output flag can be turned on.
+22. **Footprint annotation.** Footprint text carries layer, render intent, height,
+    stroke width, alignment, mirroring and font family; a footprint-level dimension
+    object round-trips. Verified by a footprint that expresses a **silk minimum
+    feature width**, which v1 cannot represent at all.
+23. **Fabrication constraints.** The 181 annotation nodes carrying both a number and
+    a unit import as typed constraints — dimension, keepout kind, board-edge
+    reference or stackup requirement — and not as text. **Partial condition:** the
+    destination split is H-11 and this condition is graded only over the classes
+    H-11 assigns, never over all 1,125.
+24. **Triage record.** `asset_triage` holds the `origin`, `obsolescence` and
+    `legacy_process` criteria as rows, not columns; `footprint_meta.origin_status`
+    is a rebuildable projection of it (condition 15); and a row with `state` in
+    (`pass`, `fail`) and an empty `basis` is **rejected by the schema.**
+25. **Retention.** The retention figure is computed per **asset group** — footprint
+    plus its package plus its padstacks — and a per-footprint-file figure is shown
+    to be low, demonstrating the §4.7 rule rather than asserting it.
+
+### 9.5 Conditions on the reshaped import
+
+These grade the import unit against this specification. They are here because a
+shape requirement with no acceptance condition is prose.
+
+26. **Field fidelity on ACCEPTED assets, not only on the yield** (§3.9). Body
+    dimensions, body height, IPC/standards/process basis, `models_3d` and the full
+    `attr` token set are populated wherever the source declares them, or carry an
+    explicit recorded finding. Counted over the whole corpus. **A catalog that meets
+    condition 1's count with these fields empty fails this specification.**
+27. **Refusal granularity** (§4.11). A degenerate primitive is dropped with a recorded
+    `asset_triage` finding and the asset imports. Negative control: the 51 files
+    carrying 96 zero-length `fp_line` nodes and the 3 with degenerate arcs import, each
+    carrying a finding that names the dropped primitive. An asset is refused only when
+    it is unrepresentable as a whole.
+28. **A net tie's declared pad group is CARRIED, not just noted** (§4.11, §4.12).
+    Recording a finding while dropping the tie group loses the one piece of data that
+    makes the asset electrically correct, so this condition has two levels and they are
+    reported separately.
+
+    **Specimen, and it is required:**
+    `/usr/share/kicad/footprints/NetTie.pretty/NetTie-3_SMD_Pad2.0mm.kicad_mod`, which
+    declares at line 59 `(net_tie_pad_groups "1, 2, 3")` and at line 58
+    `(attr exclude_from_pos_files exclude_from_bom allow_missing_courtyard)` — so the
+    same three-pad specimen exercises the tie group, the three-token `attr` loss of
+    §3.9, and the courtyard waiver of condition 31 at once. Measured: **39 corpus files
+    declare `net_tie_pad_groups`.**
+
+    **(a) Captured** — the asset imports and the **declared pad group is preserved as
+    typed data**: pads 1, 2 and 3 are recorded as an intentionally connected group on
+    the footprint, not as three unrelated pads plus a comment. An
+    `unsupported_source_feature` finding alone **fails this level.**
+
+    **(b) Engineering-supported** — before a net tie may be counted in §9.1's
+    engineering-supported column, **DRC distinguishes the declared intentional
+    connection from an accidental short**: a short across pads 1–3 of this footprint
+    raises no violation, while an otherwise identical short across two pads *not* in a
+    declared group still does. Negative control required; a DRC that simply suppresses
+    shorts inside any footprint passes level (a) and fails level (b).
+
+    Features Datum genuinely cannot model — measured: 12 `group` assets — import with
+    an `unsupported_source_feature` finding naming the feature, which is level (a)
+    only. **The loss is then visible and re-importable rather than silent.**
+29. **Padstack shape** (§4.12). A pad with an authored clearance round-trips and is
+    distinguishable from an inherited one; an oval bore and an offset bore round-trip;
+    a polygon land with a rect anchor, an authored stroke width and a through bore
+    round-trips; an unnamed copper land imports and contributes no package terminal.
+30. **Board profile contribution** (§4.13). A footprint carrying a cut-out places, and
+    the cut-out appears in the resolved board outline and in fabrication output.
+    **Negative control, and the reason this item exists:** the same footprint on
+    today's code silently omits the cut-out.
+31. **Courtyard state is correct per asset — four states, and a waiver is not a
+    defect** (§3.4, H-12). Every imported footprint carries one of `waived`,
+    `inherited`, `derived_verified` or `unresolved`, and the grading is per state, not
+    a single count:
+
+    - The **205** measured files declaring `allow_missing_courtyard` import as
+      **`waived`**. **Zero of them carry a fabricated courtyard.** A derived clearance
+      written onto a waived asset is a failure of this condition, not a pass.
+    - A footprint with source courtyard artwork and no verified body dimension imports
+      as **`inherited`**, with the contour preserved — including the measured arc
+      shapes (218 files carry a courtyard-layer arc; the dominant unsupported form is
+      one arc plus three straight edges, 80 files).
+    - **`derived_verified` requires both inputs verified.** An inferred body dimension
+      with an unverified density class yields `unresolved`, never
+      `derived_verified` — two unverified inputs do not make a verified clearance.
+    - **`unresolved` is reported to the designer and to DRC as unknown**, and is
+      distinguishable from `waived` at every surface. Negative control: a `waived` and
+      an `unresolved` asset must not render or report identically.
+
+    **What the earlier wording got wrong, kept here so it does not return:** *"every
+    imported footprint has a courtyard"* would have forced a fabricated clearance onto
+    205 assets whose authors explicitly declared none applies.
+
+32. **Shared drawing preserves electrical identity (R11, §3.2).** Required case: two
+    Parts bound to **one shared symbol drawing** whose pin numbering differs — the
+    verified pair is **2N7000** (pin 1 = S, pin 3 = D) and **BS107** (pin 1 = D,
+    pin 3 = S) from `Transistor_FET.kicad_sym`. Place both from the schematic and carry
+    both to a board. **Each Part's pin numbering, pin electrical roles and pin→pad map
+    arrive unchanged**, so the net attached to the source of one is attached to the
+    source of the other — not to its drain.
+
+    **Negative control, and it is the point of the case:** an implementation that
+    collapses a signature group to one asset and shares the pin mapping with the drawing
+    passes every geometric check and **fails this condition**. Run it as a standing
+    regression over the measured **434 signature groups / 4,260 symbols** that differ in
+    pin assignment or anchor tuple: no group may be collapsed without a per-member
+    electrical comparison.
+
+33. **An incomplete mechanical export FAILS rather than completing** (§3.6, R29). A
+    vocabulary test is not sufficient, because the **escalation** is keyed on a KiCad
+    layer **name** and R29 removes those names. This condition grades **exit code and
+    whether an output file is written — not whether a message exists**, because a message
+    already exists unconditionally at load (§3.6).
+
+    **Fixture:** a footprint whose **courtyard or fabrication** artwork includes an arc
+    outside exact arithmetic range — the same class as the census's 102 `ArithmeticRange`
+    cases, and it must carry width > 0, a non-nil uuid and non-collinear anchors or
+    `range_finding()` returns `None` — placed on a board whose stackup carries that
+    mechanical layer under **Datum's own layer-function name**, not `F.Fab` / `F.CrtYd`.
+    Exported through **`mechanical.rs:326` via the single-layer CLI command**
+    (`layer_commands.rs:73`), which passes `Some(layer)` and no preflight.
+
+    **`layers.rs:630` must NOT be the graded path.** It passes `selected_layer = None`,
+    which makes the filter unreachable, so it reports correctly under Datum-named layers
+    and would read as a pass against a path that cannot exhibit the defect. It belongs in
+    the controls, not the test.
+
+    - **The export fails and writes no output file.** The arc's geometry cannot be
+      represented, so the export must refuse rather than emit a gerber that silently
+      lacks it. Passing requires that the escalation survive the stackup layer being
+      named in Datum's vocabulary — i.e. it is keyed on **layer function**, not on
+      `l.name.eq_ignore_ascii_case(finding.role)`.
+    - **Observables, captured separately:** exit code, whether `out` exists afterwards,
+      the written gerber's flash/aperture count, and **stdout and stderr captured apart
+      from each other** — the whole finding turns on a message going to stderr while the
+      command returns success, so lumping the streams measures the wrong thing.
+    - **Negative control, and it is the point of the case:** run the same fixture on
+      today's code. The finding is `continue`d away at `artwork.rs:26-33` because the name
+      comparison fails, `:50` never bails, and **the gerber is written with a zero exit
+      code while a stderr line from load reports the finding.** The defect to observe is
+      the **successful completion**, not an absence of output.
+    - **Status: PREDICTED from the code, NOT measured — and deliberately so.** The
+      measurement is deferred rather than dropped, and the complete fixture specification
+      lives in tracker row `dat-layer-identity-remap-qha1` (comment dated 2026-11-25)
+      together with the sibling row `dat-layer-identity-remap-qha1.3`, so any session can
+      execute it without this conversation. It needs a native project with two stackups
+      differing only in one layer's name and a guarded `datum-eda` build. **Everything
+      this condition asserts is enumeration, independently verified in two sessions**
+      (§3.6, §12.9–§12.12); the run would confirm predicted behaviour rather than
+      establish the finding. The word "predicted" is replaced only by observed stdout,
+      stderr, exit code and flash count. **Status: predicted from the code, NOT yet measured** — the
+      measurement needs a native project fixture and a guarded build, and is in progress
+      (`qha1.3`). The word "predicted" is replaced only by an observed run.
+    - **Counter-case, so the condition does not over-reach:** a **silkscreen** export
+      must **not** be required to report mechanical withholding. `unassigned_mechanical`
+      never holds silkscreen layers and `ArtworkRangeFinding` has no silkscreen role, so
+      a report there would concern geometry irrelevant to the run. Verified caller map:
+      the only `require_fabrication = false` caller is `artwork.rs:60` inside
+      `silkscreen_artwork`.
+    - **Second counter-case, which is also the severity control:** the `None`-selector
+      preflight path (`layers.rs:630`) **must** report and bail under Datum-named layers.
+      That proves the name comparison is the discriminator rather than something else,
+      and it bounds the exposure — set-export flows are protected by preflight
+      (`set_export.rs:15`, `manufacturing/scope.rs:51`) while the single-layer command
+      (`layer_commands.rs:73`) is not.
+    - **`unassigned_mechanical` is already adequately surfaced** (§3.6) and is not what
+      this condition grades; the GUI notice at `native_board_graphics.rs:111` is the
+      behaviour the mechanical paths already match.
+
+34. **Adhesive data is preserved in all three classes — nothing is deleted** (§3.5,
+    R30/R31/R32). The vocabulary goes; the data does not. Graded per class, over the
+    re-verified corpus split (56 / 25 / 1, zero exceptions by producer):
+
+    - **56 filled glue dots → typed deposits, with the PHYSICAL extent verified.** Each
+      imports as `{ uuid, face, center, diameter_nm }`, carried as `process_definition`
+      data and **not** as a drawing layer.
+
+      **Required specimen and value:**
+      `Crystal.pretty/Crystal_SMD_5032-2Pin_5.0x3.2mm.kicad_mod` — radius 0.40 mm,
+      stroke 0.10 mm, filled — must import as **`diameter_nm = 900000`**, the painted
+      extent (§3.5). **Negative control: `800000` fails.** That is the value a
+      twice-the-radius implementation produces, it is wrong by 11% of the deposit, and no
+      geometric or schema check distinguishes it from the correct one — only this value
+      does.
+      Negative control 2: an implementation that **deletes** the geometry — which an
+      earlier draft of this specification instructed — fails, because R32's record is then
+      empty.
+    - **25 unfilled outline-ring files → artwork preserved for relayering.** The contours
+      survive with their stroke widths, are **absent from any adhesive/glue process
+      output**, and each asset carries a `legacy_process` triage finding for rework
+      (§4.11). Specimen class detail: a ring whose stroke exceeds its own radius is not a
+      dispensable deposit, so admitting it as one is a failure.
+    - **1 rule-area file → ALL FIVE restrictions and the layer span preserved, per
+      polygon.** The sensor specimen in condition 18. Measured: each of its four zones
+      carries `(keepout (tracks not_allowed) (vias not_allowed) (pads not_allowed)
+      (copperpour not_allowed) (footprints not_allowed))` — **five prohibitions × four
+      polygons = 20 explicit restrictions.**
+
+      **A track-only check verifies 4 and misses 16.** Passing requires all five
+      restriction kinds to survive on each of the four polygons, together with the
+      `"F.Cu" "F.Adhes" "F.Paste"` span. **Silently dropping `F.Adhes` from the span
+      fails, and so does importing the polygons as track-keepouts only** — which is what
+      a v1-shaped `CopperPourKeepout` would produce, since it carries one restriction
+      kind (§3.4).
+    - **Across all 82:** zero native assets retain an adhesive *layer* in their
+      vocabulary, and zero source adhesive nodes are lost without either a native
+      representation or a recorded finding naming them.
+
+**Not accepted as evidence:** the design record §3I prototype figures as originally
+stated. §5.2 supersedes them with a decomposed re-measurement, and §5.2's own
+figures are a hypothesis for condition 9 to test on the candidate, not its result.
+
+---
+
+## 10. What this specification does not cover
+
+- **Import.** No converter change is authorized or specified here. The eight refusal
+  families and the +1,292 projection belong to the import unit, which follows this
+  spec per §1.2. The 14,950 / 97.0% figure is a **projection**: the census records
+  only the first error per file, so a file credited to one fix may refuse again on
+  another. **DBV2-R28** — the rendering-study refinement guides — is a ratified
+  **sequencing dependency on that unit**, not on this schema.
+- **Publication of the pinned corpus.** The set is **enumerated, not subtracted**:
+  corpus 15,416; accepted by the current converter 13,658; installed 3,144; installed
+  **and** accepted 3,143; installed **not** accepted 1; **accepted not installed =
+  10,515.** The deliverable target is **10,514**, one fewer, because one listed path is
+  already installed from a scratch workspace with identical source bytes and the same
+  native UUID. Both numbers are correct for what they count, and no installed head came
+  from a converter vintage today's code rejects.
+
+  Its done statement needs the minimum yield fixed in §9.1 — *"present or carries a
+  recorded refusal"* can be satisfied at zero imports.
+
+  **One claim this specification previously made is WITHDRAWN:** that the publication
+  route *"cannot run as written"* because it hands a migrated SQLite store to an exporter
+  expecting a project directory. Measured against the live catalog, the corrected route
+  **has already run** — `workspace_transactions` holds an `import` transaction taking
+  generation 2→3 whose request names a `.sqlite` candidate with a selection. The
+  directory-expecting exporter is real but is **not on that route**. The defective step
+  belonged to one *proposed* plan and is unnecessary.
+
+  **The route's mechanics, host configuration and remaining work are NOT specified
+  here** — they are the publication unit's, and an earlier revision carried 63 lines of
+  CLI invocations, `file:line` call paths, an environment-variable prescription and a
+  named one-line code change inside this very section, which opens *"no converter change
+  is authorized or specified here."* A scope exclusion that contains an implementation
+  plan is not an exclusion. Those findings are verified and retained **in the design
+  record and tracker row `dat-layer-identity-remap-qha1`'s sibling publication rows**,
+  where they are actionable.
+
+  **What bears on DBV2 and stays:** the corrected route reads a staged store **as a
+  SQLite store** under schema 2, which DBV2 must therefore keep satisfiable (§7.2's
+  `store_metadata` assessment); the **full-scale outcome is UNMEASURED** — no store
+  holding the full 13,658 has ever been staged, the largest found on disk holds 9,108;
+  and the route adds **footprints only**, so symbol publication is a separate question
+  this specification does not answer.
+- **The rework campaign.** Its specification and operating procedure are separate
+  artifacts, fixed outside the campaign and frozen before it starts. **DBV2-R27** —
+  one agent, serial — belongs there; it returns the moment anything parallel is
+  proposed, and it still cannot be a textual merge of geometry. §8 H-4 blocks that
+  specification, not this one.
+- **Stage three's unassessed half.** §7.2 names it rather than leaving it implicit.
+
+---
+
+## 11. Verification method for this document's own figures
+
+Every number here is from measurement or arithmetic over measurement, never from
+reading code. Sources:
+
+- Live store figures: `library.sqlite` generation 4, opened `mode=ro&immutable=1` or
+  `PRAGMA query_only`, per-object bytes from `dbstat`.
+- §5.2 query figures: re-measured 2026-11-25 on read-only copies of the 2026-11-22
+  prototype stores, 20 warm iterations, median reported, `EXPLAIN QUERY PLAN`
+  recorded for every row.
+- Corpus figures: token and refusal censuses over the source library, read-only.
+- Converter defect figures (§3.7): census counts, not samples.
+
+**Six standing rules, stated as rules so they survive a context-cleared reader.** Every one was learned by being wrong in a way care alone would not have
+caught, which is why each is stated as a **fact about a claim's scope** rather than as
+advice. The design record's corrections log §6 is the full record; these are the rules
+themselves:
+
+- **A grep's `-r` path argument IS the claim's scope.** A search over
+  `crates/engine/src/` cannot support a sentence beginning *"nothing in Datum…"*. To
+  make a product-wide claim, search product-wide — `crates/` — and say which path was
+  searched. The withdrawn `unassigned_mechanical` claim (§3.6) is the worked example.
+- **A function's behaviour is not a product claim until the callers of EVERY function
+  in the path — the loader included — are enumerated and their arguments read.** This is
+  the concrete instrument behind the rule above, and it is what corrected the withholding
+  defect four times (§12.9–§12.11). Reading `board_artwork` showed what its gate does;
+  enumerating its five callers showed which are exposed (four of five, the `None` caller
+  immune); enumerating *those* callers showed a designer reaches an exposed one with no
+  preflight; and enumerating the callers of the **loader** — a function already read
+  twice without ever asking who calls it — revealed an unconditional `eprintln!` three
+  frames up that changed the defect from *silent loss* to *downgraded escalation*.
+  **A gate three frames up changes the answer, and no amount of care at the gate itself
+  reveals it.** Reasoning about a function predicts; enumerating the whole path measures.
+  **The rule is not code-specific.** It governs structural claims about a *document*
+  identically: "this section's organizing principle must have produced a coverage gap"
+  is one frame, and "does the independent instrument exist, is it independent, does it
+  cover what it should" is the next one outward — and that next frame changed the answer
+  (§12.16). A claim about an artifact's shape needs the same enumeration as a claim about
+  a function's behaviour.
+
+  **The stopping condition is the honest part: keep going outward until the conclusion
+  stops changing.** The four corrections landed at three *different* depths — one
+  function's callers, the callers' callers, and the loader's callers — and nobody knew in
+  advance how far out the answer lived. A claim is ready when one more frame outward
+  changes nothing, not when the reader feels satisfied.
+- **A substring match's TOKEN BOUNDARY is part of the claim's scope.** `(zone` matched
+  **1,352** files because it also matches `(zone_connect`, present in 1,138 — a pad's
+  thermal-relief policy, not a rule area. The word-boundary count is **473 declarations
+  in 228 files**, and 14 files carry both constructs. S-expression corpora are full of
+  compound tokens whose prefixes are themselves valid tokens, so a prefix match over one
+  is an upper bound until the boundary is stated (§3.4).
+  **Third instance, and it failed the other way:** a regex pass over the adhesive corpus
+  meant to separate filled from unfilled drawing nodes matched **nothing** and reported
+  0/0, which read as a clean result rather than a broken instrument. A balanced-paren
+  node walk returned 56/25/1 (§3.5). **A zero is a measurement only once the instrument
+  has returned non-zero on a known positive.**
+- **When a decision SUPERSEDES another, grep the artifact for the superseded
+  instruction rather than trusting that it was updated.** The only rule here that is not
+  about measurement, and the one that cost the most. A superseded instruction left
+  standing is **worse than a wrong claim**: a claim misleads a reader, an instruction
+  **gets executed.** Two instances, both destructive, both caught by the owner rather
+  than by review:
+  - §3.4's courtyard requirement, which taken alone would have written a fabricated
+    clearance over **205** assets whose authors declared none applies (§12.6);
+  - §3.5's *"delete the geometry"* for the **56** genuine glue dots, written before
+    DBV2-R31/R32 existed and never revisited once they superseded it — it instructed the
+    importer to destroy exactly what R32 specifies a home for (§12.13, §12.14).
+
+  **Why review did not catch either.** Two sessions cross-checked every code claim in
+  this specification and corrected four of them. Both stale instructions survived that,
+  because cross-checking compares **text against code**, and neither defect is visible in
+  the code — each text was internally coherent and the codebase had nothing to
+  contradict. The defect is text against **a later decision**, and nothing in the method
+  pointed there.
+- **A similarity measurement yields CANDIDATES; only a comparison over the field that
+  carries the MEANING yields equivalence.** Two instances of this error class are on
+  record: *"~20 shared padstacks"* (geometry signature, withdrawn to 771 candidates,
+  §5.3) and *"11,818 redundant symbols"* (drawing signature, corrected to a candidate
+  pool, §3.2). Both compared a proxy and reported an identity.
+- **A measurement harness's output limit is part of the claim's scope, exactly like a
+  grep path.** `take(n)`, `head`, `LIMIT` and a truncated table all bound what the
+  measurement can support. The census's `take(45)`
+  (`corpus_census_harness.rs:50`) is why this specification refuses to call 15,416
+  unreachable (§9.1 condition 2) — four causes are unprinted, therefore unexamined,
+  therefore not evidence of a ceiling.
+
+Claims this document does **not** make: any ratio between the 13,658-footprint
+prototype and the 3,144-footprint v1 store, since those corpora differ by 4.3×; any
+space saving from the split prototype, since it omits two tables (§5.3); any
+unmeasured cold-cache figure; any Rust-path cost (§5.2); any net size saving before
+a replacement index is sized (§5.1).
+
+### 11.1 Claims withdrawn during the design work — NOT to be reintroduced
+
+The design record keeps a corrections log of 33 withdrawn claims so they do not
+return. These are the ones that bear on this specification's own text, recorded here
+because a specification is exactly where a withdrawn claim creeps back in. **Revision
+2 found one already reintroduced — the last row — and corrected it.**
+
+| withdrawn | the correction that stands |
+|---|---|
+| "~20 shared padstacks" | **771 sharing CANDIDATES.** ~20 would require moving dimensions onto the pad reference — a real mechanism change, not a dedup |
+| "88% garbage" | 88% is **overhead**; the reclaimable share is unknown while 446 MB of it is a functional index that must be replaced (§5.1) |
+| "journaling records nobody edits is the largest cause of v1's size" | **wrong by 7×.** The journal is 3.9%; the index is 29%. DBV2-R4 re-grounded on lifecycle (§4.8) |
+| "1,552 MB → 80.3 MB as the v2 saving" | **not like-for-like** — different contents in both directions. Only 188.0→104.2 and 104.2→80.3 are like-for-like shape measurements |
+| "50× to 170× faster on a 4.3× larger dataset" | a blended range over seven rows, four with no comparator. Restated per query with both corpus sizes (§5.2) |
+| "327,508 pads reduce to 3,665 distinct padstacks" as a sharing rate | the prototype's **stored** count after byte-level dedup (§5.2) |
+| "118 MB confirms the earlier 123 MB projection" | 118 MB is **itself a projection** whose symbol/unit component was never built. Two projections on one unbuilt component cannot confirm each other |
+| "the query timings carry to Rust unchanged" / "Rust will beat it" | **both struck as inference.** The Rust path is unmeasured (§5.2) |
+| "DBV2-R2 budgets await owner ratification" | **wrong in both directions.** A budget's authority is its derivation; the owner neither supplies nor ratifies a measured number (§8 H-6) |
+| "an asset's version is its git object identity" | withdrawn — it made git **mandatory**. Corrected to the content hash (§4.7) |
+| "the schema is the healthy part" | too generous: parametric padstacks, per-field part inheritance and parametric selection are **absent**, not merely unpopulated |
+| "delete retained source for refused footprints" | not obviously garbage — it is the seed for converting them later without re-reading the installation (§6.1) |
+| "publish first, fix storage later" | **withdrawn twice.** Storage shape precedes publication or the padstack migration quadruples (§1.2) |
+| "that is DBV2-R17's rule, arrived at independently by IPC" | overstated — IPC cautions against inferring item type from a refdes. An **analogy**, not independent arrival (§4.6) |
+| **"purchasing identity does not exist in the corpus" / "there is nothing to import"** | **OVERSTATED.** What was measured is field population; part-like **names** are a second, unmeasured channel retained as candidates (§4.6). **Revision 1 reintroduced this; revision 2 corrected it** |
+
+---
+
+## 12. Revision history
+
+### Revision 1 — the three corrected defects (§12.1–§12.3)
+
+Recorded rather than silently fixed, because the first invalidated this document's
+strongest claim.
+
+#### 12.1 The 228× did not support DBV2-R15
+
+Revision 0's §3 made the metadata/geometry table split *"the one structural
+requirement"* on a 95.59 ms → 0.42 ms comparison, and stated the prototype stores
+were no longer on disk.
+
+**Both stores exist.** Re-measured, the comparison changed three things at once: the
+table split, a composite covering index, and the removal of two tables. The same
+single table with the geometry blob still in it runs the query in **0.437 ms** once
+it has the composite index. **The speedup was the index.** The split is worth
+**16.7×** on row-fetching queries and **1.17×** on a metadata scan.
+
+Revision 0 also reported a file-size reduction without noting that **97.68%** of it
+is two tables the split prototype does not contain.
+
+Three changes in revision 1: §5.2 carries the decomposition; §4.4 makes index shape
+part of the schema; and the one-table/split choice moves to stage three (§7.1) as an
+assessed verdict rather than a structural requirement.
+
+**The general failure:** a conclusion was taken as measured when the measurement had
+three independent variables in it. §11 now states what this document will not claim.
+
+#### 12.2 Acceptance could be satisfied while missing the contents
+
+Revision 0 had six numeric acceptance conditions and did not exercise a single
+designer workflow. A Part carried a `has_simulation_model` flag where the contents
+stage specified model type, model source, **ordered** pin-to-node bindings,
+parameters, corner variants, an enable flag and model provenance. BOM and purchasing
+had columns and no check.
+
+Revision 1 specifies the simulation data at §3.6 and the purchasing/BOM behavior at
+§4.6, and §9.1–§9.2 make them acceptance conditions with negative controls.
+**Seventeen of 32 requirement identifiers did not appear in revision 0 by name**;
+§2 now accounts for all 32, including the five it defers and the eight holes.
+
+#### 12.3 The sequence was inverted
+
+Revision 0 declared storage authority *"SETTLED and not reopened here"*, listed
+fourteen §9.B relations as *"UNCHANGED"*, and closed by saying architecture had not
+started. Those are architectural decisions taken before the contents and shape
+stages they were supposed to follow.
+
+The error was treating the governed contract's **baseline** as the redesign's
+**decision**. The contract does settle one thing (§1.3 — payload authority is
+internal, not an index over external files). It does not settle which relations a
+redesign carries forward. Revision 1 restores contents → shape → architecture, and
+§7.2 lists the thirteen relations revision 0 declared unchanged as **not yet
+assessed.**
+
+### 12.4 Revision 2 — the annotation pass
+
+Revision 1 was structurally sound and **substantively thin.** It carried the
+requirement tags out of the design record's twenty-two lettered sections and left
+the owner-defined substance behind — three days of Q&A compressed into summary.
+This revision carries it.
+
+Added, each from a design-record section that revision 1 cited but did not reproduce:
+
+| added | from | why it is a requirement, not background |
+|---|---|---|
+| §3.3 the full non-component asset class — three kinds, target surface, placement context, exclusion by construction, parameterisable content, own rights record, branding default-not-emitted | 3D | A copper logo and a silkscreen logo are different manufacturing objects; a CE mark carries legal conditions on printing |
+| §3.3 `convert.rs:50` as one unratified line from `711e0fc1`, discarding mounting holes it built one function earlier | 3O F5 | 87 assets recovered by deleting a guard with no decision behind it |
+| §3.4 keepouts — three kinds, `warning` severity, always surfaced; v1 represents the restriction set in 2 of **473 source zone declarations across 228 files** | 3C | v1 models one of three kinds |
+| §3.4 courtyard derived, **and modelled twice in v1** | 3C, 3U F4 | A redundant representation of one capability — a Lean defect |
+| §3.6 the acquired Gerber X2 `.FileFunction` enumeration, six-of-ten resolution, and the per-layer survival decision for all ten variants | 3V F4, 3S F5 | design record §3R's "target not acquired" blocker is closed; survival is a product decision per layer, not a table lookup |
+| §3.6 the measured refactor surface — 133 leaked refs in 23 files across 4 crates, against 157 legitimate boundary refs in 18 | 3R F2 | Bounds the work without understating it |
+| §3.10 fabrication constraints — 181 of 1,125 nodes carry a number and a unit | 3O F3 | Capturing the glyph preserves the picture and discards the constraint |
+| §4.10 the complementary half-build: typed layers with poor annotation in the library, rich annotation with untyped layers on the board | 3P F1–F5 | This is the structural reason the import refactor cannot settle layer and text work inside the importer |
+| §4.11 one per-asset triage record instead of three flags | 3T F5 | R25, R1 and R30 need the same mechanism; the design record says its shape "belongs in the DBV2 specification" |
+| §4.6 the three-source BOM join | 3J | Separates what import can deliver from what authoring must |
+| §4.7 retention priced per **asset group**, with per-kind figures | 3L F4 | Per-file pricing is low by a large factor |
+| §4.7 exactly one reader of per-asset revision history, and the two tables previously miscounted as readers | 3L F2 | Makes §6.2's obligation tractable |
+| §6.1 the 22.65% parametric coverage with its family table | 3L F3 | The generate-rather-than-store lever is capped at a fifth, and the largest block is connectors, not ICs |
+| §6.1 DBV2-R25's predicate marked **unratified** | 3M, §7 item 10 | A bar graded by the process that executes it anchors nothing |
+| §10 the pinned set **enumerated** (10,515) and the deliverable target (10,514) reconciled | 3L F1 | Both are correct for what they count |
+| §8 H-9, H-10, H-11 | §7 items 6, 10; 3O F3 | Three real holes revision 1 did not name |
+
+Also corrected: two apparent conflicts in the design record that are **not**
+conflicts. Retained source is 153,331,112 bytes — 146.2 MiB and 153.3 MB are the
+same measurement in different units. 56,225 padstack **assets** carry 56,227
+padstack **revisions**. §5.1 now states bytes wherever the unit could be ambiguous.
+
+Also added: **§11.1, the withdrawn-claims guard.** The design record keeps a log of
+33 claims withdrawn during the design work; the fifteen that bear on this
+specification's own text are now listed so they cannot creep back. **One already
+had:** revision 1 stated that purchasing identity is *"absent data, not sparse
+data,"* which is the overstatement the design work withdrew — field population was
+measured, and part-like names are a second, unmeasured channel. §4.6 is corrected and
+the claim is logged.
+
+Two further guards the measurement discipline required and revision 1 omitted:
+**§5.1** now records that 88% is overhead rather than garbage and that no net saving
+can be stated until a replacement index is sized; **§5.2** now records that every
+figure in it is a Python harness against SQLite and that the **Rust-path cost is
+unmeasured**, with both earlier inferences about it struck.
+
+**What revision 2 does not change:** the sequence (§1.1), the order of execution
+(§1.2), the three retention lanes (§6.1), and the corrections in §12.1–§12.3.
+
+### 12.5 Revision 3 — the import-shape pass
+
+Revisions 1 and 2 made this specification correct and complete **about the library**.
+They did not say what the import must reshape the data **into**, family by family,
+which is what makes a converter change targetable. A read-only steward pass measured
+all 15,416 corpus files by replaying the converter's own guard predicates in document
+order, and validated that model against the census before making any claim: custom-pad
+chain reproduced at 35 = 35, 6 = 6, 2 = 2, 204 vs 203, 93 vs 84; clearance 29 = 29;
+padless 236 + 87 = 323 vs 322. The residual differences are files that refuse earlier
+on an unrelated cause.
+
+**Two corrections to this specification's own text, both material.**
+
+**12.5a — §3.4's courtyard requirement contradicted itself.** *"Courtyard is derived,
+not stored"* is right, and taken alone it **gives 13,658+ imported footprints no
+courtyard at all**, because the converter supplies `Package.body_dimensions: None` at
+`convert.rs:79` and for many of these assets the courtyard artwork is the only body
+evidence in the source. §3.4 now requires **both** a stated body-dimension derivation
+**and** retention of the source contour until one exists, with H-12 naming the
+derivation decision. This is the highest-leverage unresolved item in the import
+question: it is worth 154 refusals and either zero new geometry types or one.
+
+**12.5b — the "publication route cannot run as written" claim is REFUTED.** Measured
+against the live catalog, that route **has already run**: `workspace_transactions`
+holds an `import` transaction taking generation 2→3 whose request names a `.sqlite`
+candidate with a selection. The directory-expecting exporter is real but is **not on
+that route** and is called only by one unrelated CLI. The defect belonged to one
+*proposed* middle step, and that step is unnecessary. §10 now records the real route
+and the three things actually in the way — none of them a code gap, and the largest
+being that the 13,658-footprint corpus **has never been staged into a store** (the
+biggest staged store on disk holds 9,108).
+
+That same pass narrowed **§4.8**: `migration::begin`'s generation-0 gate blocks **bulk
+re-migration**, not `Request::Import`, so an earlier reading — that improving the
+converter *"can never reach the installed assets"* — was too strong. Assets can be
+added; what cannot be done is re-shaping the 3,144 already installed. R4 stands on
+that narrower ground.
+
+**Added: specified native shapes for the thirteen refusal families.**
+
+| added | assets | why it is a shape decision and not a converter fix |
+|---|---:|---|
+| §3.9 silent field loss on **accepted** assets | all | Invisible to every refusal count; permanent once source is dropped |
+| §3.4 courtyard derivation input + retained contour | 154 | The derivation has no input at import |
+| §3.4 keepout `LayerSpan` in function and relative position | 50 | The blocker is the plural `(layers …)` field, not the restriction set |
+| §3.6 layer function carries its output policy | 102 | Text intent and uncertified-curve admissibility are **one** property; specifying both separately is a Lean violation |
+| §4.11 refusal granularity | 52 free | Changes the reachable ceiling, costs one sentence |
+| §4.12a `PadstackClearancePolicy` | 29 | No clearance field exists on `Padstack`; it is the observed first refusal on all 10 fiducials and the complete blocker on 9 (§9.1 cond. 3) |
+| §4.12b `PadstackBore` + `bore_offset_nm` | 133 | Datum describes this slot for an **unplated** hole and cannot for a plated one |
+| §4.12c `PolygonLand`'s four properties | 366 | One coherent rework of one type, entirely unspecified before now |
+| §4.12d an unnamed copper land is legal | — | Makes families #1 and #3 **one decision**, which the eight-fix framing hid |
+| §4.13 `BoardProfileContribution` | 102 | The only item crossing library → board authority; needs a numbered decision (H-14) |
+
+**Two misnamings corrected in the cost model**, both of which would have sent
+converter work at the wrong thing: the *"compound or stroked copper boundary"* cause
+(44) is reached by **zero** files via its compound condition and by all of them via a
+nonzero `gr_poly` width; and the keepout blocker is a field **name**, not a
+restriction set.
+
+**Arithmetic the owner should hold onto.** The eight fixes total 1,292 and land at
+**14,950 — 50 short of 15,000.** The cheapest route over the line is the eight plus the
+84-asset anchor-shape enum (**15,034**); a sensible target is the eight plus the five
+largest tail causes (**15,194, 98.6%**). **15,416 is not reachable** — printed census
+rows sum to 1,754 against an authoritative 1,758, so four causes are unexamined
+singletons, and at asset-level refusal granularity the ceiling is 15,364 (99.66%).
+
+**What revision 3 does not change:** the sequence (§1.1), the order of execution
+(§1.2), the retention lanes (§6.1), and §12.1–§12.4. **No converter work is authorized
+by anything in this revision** — PM011 still freezes imported KiCad conversion, and
+every shape above is a specification obligation, not a change order.
+
+### 12.6 Revision 4 — the owner review, applied to the requirements
+
+Revisions 1–3 were reviewed against the recorded DBV2 requirements. **The corrections
+below are applied to the requirement definitions and the acceptance tests themselves,
+not recorded in this history alone** — a revision note does not stop an implementer
+building from a wrong requirement.
+
+**Three directed corrections.**
+
+**1. The capture target was too low to satisfy the requirement (§9.1, R1, H-7).**
+§9.1 could pass with 10,001 additions — **13,145 total** — while the recorded objective
+is **more than 15,000 total footprints in DBV2 shape.** §9.1 now carries a **staged
+bar**: the 10,001 floor is kept as an interim milestone, and the capture objective is
+**≥15,001 distinct native footprint identities**, with the counting unit defined and
+**capture, picker visibility and engineering support reported separately** so a
+placeable-but-unsupported asset cannot be counted as delivered. **Baseline survival is
+now reported per identity**, with losses listed individually. The §12.5 forecasts of
+15,034 and 15,194 are marked **projections, not evidence** — they are built from
+first-refusal counts, a second failure can surface once the first is fixed, and 15,034
+leaves 33 of margin against 15,001. **H-7 is CLOSED** against the recorded decision —
+maximal capture, then curation — so R1 is graded on capture and the shipped count is an
+output of rework.
+
+**2. A real net tie corrected two tests that would have destroyed data (§9.5 cond. 29,
+30).** Specimen
+`/usr/share/kicad/footprints/NetTie.pretty/NetTie-3_SMD_Pad2.0mm.kicad_mod`, verified
+2026-11-25: line 59 declares `(net_tie_pad_groups "1, 2, 3")` and line 58 declares
+`allow_missing_courtyard` among three `attr` tokens.
+
+- **Condition 30 was wrong.** It required every imported footprint to have a courtyard.
+  Measured: **205 corpus files declare `allow_missing_courtyard` and all 205 carry no
+  courtyard artwork.** The condition would have written a fabricated clearance over 205
+  deliberate engineering waivers. §3.4 now carries **four typed courtyard states** —
+  `waived`, `inherited`, `derived_verified`, `unresolved` — and condition 31 grades per
+  state. `derived_verified` requires **both** inputs verified, because an inferred body
+  and an unverified density class cannot validate one another.
+- **Condition 27 was insufficient.** It let a net tie import with a finding while
+  **dropping the pad group that makes it correct.** It now has two levels: the declared
+  pad group is **carried as typed data**, and before a net tie counts as
+  engineering-supported, **DRC must distinguish the declared intentional connection from
+  an accidental short** — with a negative control, since blanket suppression inside a
+  footprint would otherwise pass.
+
+**3. Symbol deduplication threatened electrical identity (R11, §3.2).** §3.2 described
+11,818 symbols as *redundant*. The signature compares **drawing geometry only**; an
+audit of installed pins inside those groups found **434 groups / 4,260 symbols**
+differing in pin assignment or anchor tuple. Verified in `Transistor_FET.kicad_sym`:
+**2N7000** has pin 1 = S and pin 3 = D; **BS107** has pin 1 = D and pin 3 = S —
+identical drawing, opposite source/drain. R11 and §3.2 now state that a signature match
+is a **reuse candidate, never a redundancy**, that pin numbering, electrical roles and
+the pad map live on **Unit and Part and never on the shared drawing**, and new condition
+**32** uses that pair as a standing regression with a negative control. The 11,818 is
+restated as the size of a candidate pool, not a saving.
+
+**Reconciled from the independent review.**
+
+| finding | applied where | what the test now proves |
+|---|---|---|
+| 3D **scale** is independent of pose; a 6-DOF transform loses it | §3.8, cond. 11 | Nine authored values per model — offset, rotation **and XYZ scale** — compared after round-trip. Verified: 7 corpus footprints carry non-unit scale and `Oscillator_SMD_TCXO_G158` is **non-uniform (0.95, 1.08, 1.0)**, which is the case that detects a single-factor implementation. Dangling references (7,354 of 14,817) survive as recorded facts |
+| Shipment test exercised picker dedup only | §9.3 cond. 17 | Graded **per shipped revision**: an applicable origin verdict with non-empty basis, and proven **exclusion** of missing / stale / pending / failed verdicts; source bytes and importer absent **while every native dependency still resolves** |
+| Entity siblings treated as approved alternates | §4.6, cond. 6 | `qualification_state` is per Part; **only `approved` appears as an alternate**, proven on a BOM carrying an approved and a **disqualified** Part under one Entity |
+| R17 tested as a string rule | §4.6 | Identity is accepted on **independent evidence** and refused on inference, whatever the string looks like — a symbol-name equality test is wrong in both directions |
+| First-write validation marked both deferred and open | §8 H-15 | Resolved to **OPEN**, with the imported-corpus and newly-authored cases separated |
+| A copper fiducial was allowed to prove padless support | §9.1 cond. 4 | **Two distinct cases**: a true zero-copper graphic (one of 236) and a hole-only mounting footprint (one of 87), with remaining refusal causes reported |
+| Repeatability did not prove override survival | §9.3 cond. 12 | Override survives a revision that **edits** its element; a **removed** element reports as orphaned; **equal-looking twins** do not swap overrides |
+| Unknown-field preservation only on untouched round-trips | §9.3 cond. 14 | An older reader **edits a known field** and preserves every unknown one |
+| R15 described as both assessed and decided | §5.2, §7.1 | **One disposition, owned by §5.2**: the split is ADOPTED on 16.7× for row-fetching queries, is ~1.17× on a scan and **nil** under a covering index; §7.1 defers rather than re-deciding |
+| Rule-area evidence mixed cohorts and units | §3.4, cond. 18 | **Recounted:** 473 footprint-level zone declarations across 228 **source** files; the retired 1,352 was a `(zone` substring also matching `(zone_connect` in 1,138 files — a pad thermal-relief policy, not a rule area. The installed store now carries its own separate measurement |
+| The 50 + 2 degenerate assets double-counted | §4.11 | Stated as **already inside family #8's 154** and therefore inside the 1,292; the rule changes *how* they are recovered and what the ceiling means, not the total |
+| The ceiling asserted as a limit | §9.1, §4.11 | The four unprinted causes are an **evidence gap** — a 100% impossibility claim requires re-running the census without the top-45 truncation |
+| Publication finding both retracted and repeated | §10 | Stated **once**: the proposed route's exporter step was genuinely incompatible, the available selected-SQLite import skips it, and the full-scale outcome stays **unmeasured** |
+| §3.1 depended on a gitignored scratch file | §3.1 | A **normative per-kind field inventory** is carried in the specification, including padstack bore/plating/clearance, Unit swap groups, Symbol pin decorations and Part pad maps; it governs over the design record where they differ |
+| Constraints advertised as checkable | §3.10 | A machine-evaluable constraint carries **typed magnitude, unit, comparison and feature references**; anything less is captured as annotation and **not** claimed as DRC support |
+| Filename-derived parametric cohort as automatic pass | §3.2, §6.1 | The `Pin1Left`/`Pin1Right` pair shows a name- or geometry-derived cohort cannot establish electrical equivalence; the 3,492 cannot serve as an automatic origin pass |
+
+**What revision 4 does not change:** the sequence (§1.1), the order of execution
+(§1.2) — specification → DBV2 implementation → import — the retention lanes (§6.1),
+and §12.1–§12.5. **The changes remain uncommitted**, per the owner's standing hold, and
+**no converter or publication work is authorized** by anything here; PM011 and the
+catalog-mutation hold remain in force.
+
+### 12.7 Revision 4 reconciliation — four discrepancies in the operative text
+
+Revision 4's corrected capture, courtyard, net-tie and symbol-reuse requirements stand
+unchanged. These four were internal inconsistencies between a section and its test, or
+a measurement error, and are corrected **in the operative text**, not noted here only.
+
+**1. Purchasing identity contradicted itself across §4.6 and condition 6.** §4.6 says
+an identity is accepted on independent evidence and refused on inference *"whatever the
+string looks like"*; condition 6 still required that an MPN equal to a symbol name be
+**refused**. A string rule is wrong in both directions. Condition 6 now runs **the same
+MPN string twice** — accepted with independent corroborating evidence, refused when the
+only warrant is the symbol name — so what is graded is the **evidence**, and an
+implementation that refuses on string equality now fails. Condition 5 gained the
+required Entity case: one **`approved`** and one **`disqualified`** Part under one
+Entity, with only the approved one listed as an alternate.
+
+**2. §4.11 still let a net tie import on a finding alone, which condition 28 fails.**
+§4.11 now adopts condition 28's vocabulary explicitly: **capture requires the typed pad
+group**; an `unsupported_source_feature` finding alone **fails capture**; engineering
+support additionally requires the positive and negative DRC cases. The finding is the
+fallback for features with **no native representation** — the 12 `group` assets — never
+for data this specification requires. Measured: **39** corpus files declare
+`net_tie_pad_groups`, 25 of which refuse on that cause today.
+
+**3. The keepout figure was wrong and mislabelled. Recounted over all 15,416 source
+files:** **473 footprint-level zone declarations across 228 source files.** The retired
+**1,352** came from matching the substring `(zone`, which also matches **`(zone_connect`
+in 1,138 files** — a *pad's thermal-relief policy*, not a rule area. The §3.4 table also
+attributed the source figures to the installed store. The table now gives every cohort
+its own measurement and names the method, the installed store is measured separately in
+its own database (**0** payloads carrying a copper-pour keepout; **267** containing any
+`keepout` token, flagged as a substring **upper bound**), and condition 18's baseline is
+restated as 2 of **473**.
+
+**4. Clearance is the observed first refusal on the fiducials, not the whole blocker.**
+Measured across `Fiducial.pretty`: 9 of 10 members need only the clearance policy;
+**`Fiducial_Cross_1.5mm_Mask2mm`** carries an unnamed `smd circle` with
+`(clearance 0.975)` **and** an unnamed `smd custom` pad with `(clearance outline)`,
+`(anchor circle)` and `(primitives …)`, so it additionally needs §4.12c/§4.12d on a
+separate converter path. **A clearance fix alone recovers 9, not 10.** §9.1 condition 3
+and §4.12a now say so, and the recovery test remains **successful import and
+placement** — reporting "clearance fixed" while the cross still refuses does not pass.
+
+**Unchanged:** the sequence (§1.1), the order of execution (§1.2), the retention lanes
+(§6.1), and §12.1–§12.6. **Still uncommitted**, per the standing hold; **no converter or
+publication work is authorized** here.
+
+### 12.8 Revision 5 — three design-session findings recovered
+
+The session that produced the design record with the owner audited this specification
+and reported three items from §3O–§3V that had not survived into it. **Every code claim
+below was verified first-hand against `crates/`, not accepted on report**, and one of
+them turned up a fifth precedent the audit did not cite.
+
+**NOTE — item 1 below was corrected twice after it was first applied. §3.6 and
+condition 33 carry the surviving version; the two withdrawn consequences are recorded
+there so neither returns. The short form: the mechanism was real, the
+`require_fabrication` consequence was not, and the actual defect is a report keyed on a
+KiCad layer NAME, which R29's own compliance silences.**
+
+**1. The withholding mechanism was entirely absent, and it is an acceptance gap rather
+than missing prose.** `unassigned_mechanical` and `require_fabrication` occurred **zero
+times** in 2,513 lines. This is the current-state behaviour R29 exists to replace:
+`footprint_drawing.rs:274` diverts an unresolvable drawing's geometry into
+`projection.unassigned_mechanical` and `continue`s, so it never reaches
+`projection.graphics`. Verified: `native_board_graphics.rs:111-116` reports it
+**ungated**, while `gerber/artwork.rs:37` (the message) and `:50` (the bail) are **both
+gated on `require_fabrication`** — so the ungated fabrication run drops geometry and
+says nothing. R29's verification was *"zero KiCad layer literals,"* a **vocabulary**
+test a silently-withholding implementation passes. §3.6 now documents the mechanism and
+**§9.4 condition 33** requires withholding to be observable, with the gerber path
+reporting identically with and without the flag and a negative control against today's
+code.
+
+The audit also supplied the correction history, which this specification records rather
+than repeats: the original claim — *"no product code reads `unassigned_mechanical`"* —
+was **withdrawn** because its grep was scoped to `crates/engine/src/` while its
+conclusion was product-wide. The readers do exist; the defect is the gate.
+
+**2. `IPC-SM-817A` was never named and §3.5 carried a stale "unmeasured."** The
+standard is **"General Requirements for Dielectric Surface Mounting Adhesives"** (Rev A
+12/14), and it specifies **material qualification properties and no geometry at all** —
+which is precisely *why* `{ uuid, face, center, diameter_nm }` is sufficient. The
+question was **answered in the negative**, not left unmeasured, and the schema's
+justification is that answer. §3.5 now names the standard, cites
+`docs/standards/IPC_SM_817_ADHESIVES.md`, records that acquisition is **NOT
+RECOMMENDED** so the absent source text is a decision rather than a gap, and states
+that IPC gives **no reason** for the "No Longer Maintained" status — the obsolescence
+account is **the owner's attributed engineering judgement and is not cited as a sourced
+finding.** §3.5's refusal to make a *process* claim from the corpus is kept verbatim;
+it was the *schema* claim that had an unused basis.
+
+**3. R31's "not a new mechanism" argument was never assembled, which exposed a settled
+directive to being gated as new.** Verified at `pool/footprint.rs`: `Footprint` already
+carries **four** typed process features — `pour_keepouts` :80, `mounting_holes` :82,
+`stencil_windows` :84, `mask_openings` :86 — and `ProcessOpening` (:64) is
+`{ uuid, face: StencilFace, center, rotation, aperture }`, structurally almost identical
+to R32's record. **Found additionally, and not in the audit:**
+`Footprint.process_basis: Option<ProcessBasisSelector>` at **:110** — the existing home
+for the material half, which makes the material/geometry split a use of current
+structure rather than a proposal. §3.5 carries the chain and §8 H-14 now states the
+contrast explicitly: the new-mechanism gate applies to §4.13 alone, and R31/R32 need no
+numbered decision. The same four precedents are also what make §3.4's courtyard change
+a **deletion** — `courtyard` :89 and `additional_courtyards` :92 already coexist with
+the layer variants.
+
+**Minor items, both taken.** §11 now states the two scope rules as rules — *a grep's
+`-r` path is the claim's scope*, and *a harness's output limit is part of the claim's
+scope* — so a context-cleared reader inherits them instead of rediscovering them. §3.1
+now explains that the per-kind inventory is **carried** rather than cited because the
+design record sits under gitignored `.datum/` (`.gitignore:84`, tracker row
+`dat-v2-design-untracked-home-786p`).
+
+**A dependency this revision introduces and flags rather than hides:**
+`docs/standards/` is present on disk and **untracked in git** — verified: not ignored,
+but `git ls-files docs/standards/` returns nothing. A clean checkout lacks every note
+now cited there. Committing it is an owner action.
+
+**Unchanged:** the sequence (§1.1), the order of execution (§1.2), the retention lanes
+(§6.1), and §12.1–§12.7. **Still uncommitted**; no converter, publication or refactor
+work is authorized here.
+
+### 12.9 Revision 6 — the withholding consequence, corrected twice
+
+Revision 5's finding 1 was reported by the design-record session, applied, then
+**corrected twice** — once by that session and once here. The mechanism it described was
+real both times; the product consequence drawn from it was wrong both times. The
+surviving version is in §3.6 and condition 33.
+
+**What was withdrawn, in order.**
+
+1. *"No product code reads `unassigned_mechanical`; nothing surfaces it to a
+   designer."* Withdrawn before Revision 5 — the grep was scoped to
+   `crates/engine/src/` while the conclusion was product-wide.
+2. *"With `require_fabrication` false the gerber path drops mechanical geometry
+   silently."* Withdrawn in Revision 6. **Measured caller map over `crates/`:** the only
+   `false` caller is `artwork.rs:60`, inside `silkscreen_artwork`; `layers.rs:630`,
+   `mechanical.rs:326`, `mechanical.rs:404` and `mechanical/graphic_comparison.rs:94`
+   all pass `true`. Every caller that plots mechanical layers both reports and bails, and
+   `unassigned_mechanical` never holds silkscreen layers — so the silkscreen path not
+   reporting mechanical withholding is **defensible, not defective.** Had condition 33
+   shipped as first written, it would have required a silkscreen export to report
+   geometry irrelevant to the run.
+3. *"Silkscreen arcs produce range findings, so a silkscreen arc is silently dropped
+   from the silkscreen gerber."* Withdrawn here, and this one was checkable in one read:
+   `ArtworkRangeFinding.role` takes **exactly four values** — `F.CrtYd`, `B.CrtYd`,
+   `F.Fab`, `B.Fab` — and every other layer returns `None`. **There is no silkscreen
+   role.** A silkscreen arc out of range takes the `geometry.validate()` path and
+   **errors**, which is loud, not silent.
+
+**The defect that survives, and it is sharper than either withdrawn version.** All four
+role strings are **KiCad name literals**, and the filter at `artwork.rs:26-33` keeps a
+finding only when the stackup has a layer of that id, typed `Mechanical`, **whose
+`name` case-insensitively equals the role**. So the withholding report is keyed on the
+board's stackup layer being literally named `F.Fab` or `F.CrtYd`. **A board using
+Datum's own layer-function vocabulary — which is exactly what DBV2-R29 mandates — fails
+that comparison, the finding is discarded, and the geometry is withheld with no report
+and no bail even with `require_fabrication = true`.**
+
+**R29 compliance silences an existing fabrication-safety report.** That is the same
+defect class as §3.6's unbounded alias list — *standards-compliant naming is what
+breaks it* — in a worse form, because the alias list degrades a lookup while this
+silences a safety report. The remap must carry the reporting path with it. Condition 33
+is re-aimed at that, with the silkscreen counter-case written in so the condition cannot
+over-reach, and its negative control is explicitly marked **predicted, not measured**;
+the `qha1.3` fixture that would settle it needs a native project and a guarded build and
+is in progress elsewhere.
+
+**Two scope rules added to §11 from this exchange**, both earned: *a substring match's
+token boundary is part of the claim's scope* (the `(zone` / `(zone_connect` artifact,
+with 14 files carrying both), and *a similarity measurement yields candidates; only a
+comparison over the field carrying the meaning yields equivalence* — which now has two
+recorded instances, the withdrawn "~20 shared padstacks" and the corrected "11,818
+redundant symbols."
+
+**The lesson this specification records about itself:** three statements of one defect
+were produced from correct local code readings, and two were wrong because the step from
+*what this line does* to *what the product does* was not measured. §11's first rule
+exists for exactly that step.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.8. **Still uncommitted.**
+
+### 12.10 Revision 7 — exposure narrowed per caller, and the severity answered
+
+Revision 6 named the right mechanism and over-stated its reach. Corrected here, on an
+enumeration rather than a reading.
+
+**The silencing is reachable only when `selected_layer` is `Some`.**
+`Option::is_some_and` returns `false` for `None`, so the guard at `artwork.rs:26-33`
+never fires on a `None` selector: every finding is pushed and `:50` bails. Revision 6
+said the geometry is withheld *"even on a mechanical run with `require_fabrication =
+true`"*, which is true of three callers and **false of the fourth**.
+`gerber/layers.rs:630` passes `None` and is **immune**. It sits in
+`preflight_process_set`, which exists to *"resolve every planned process adapter before
+any set artifact or journal mutation."*
+
+That mattered concretely: Revision 6's fixture offered `mechanical.rs:326` **or**
+`layers.rs:630` as the graded path. The second cannot exhibit the defect, so it would
+have reported correctly and read as a **pass**, retiring condition 33 against a path
+immune to what it tests. Condition 33 now names `mechanical.rs:326` via the single-layer
+CLI command as the graded path and moves `layers.rs:630` into the controls.
+
+**And the severity question is answered — by enumeration, not by the pending runtime
+fixture.** If every fabrication flow passed preflight, this would be a reporting-site
+inconsistency. It does not:
+
+- `gerber/set_export.rs:15` calls preflight **before** its per-layer export at `:64` —
+  **protected**.
+- `manufacturing/scope.rs:51` calls preflight — **protected**.
+- **`gerber/layer_commands.rs:73`, `ProjectExportGerberMechanicalLayerArgs::run` — a CLI
+  command a designer invokes directly — calls the single-layer mechanical export with no
+  preflight at all** (zero `preflight` occurrences in that file), reaching the exposed
+  `mechanical.rs:326`.
+- `manufacturing/match.rs:154` likewise, with no preflight in that file.
+
+**So it is a data-loss hazard, not an inconsistency.** A designer exporting one
+mechanical layer from an R29-compliant board receives a gerber missing the arc and no
+indication anything was withheld.
+
+**The instrument, now a standing rule in §11.** Four statements of this defect have been
+produced from locally correct code readings, and three were wrong. Each error was the
+same step: from *what this line does* to *what the product does*. Each correction came
+from the same instrument — **enumerate the callers and read their argument values**, then
+enumerate those callers in turn. Reading `board_artwork` showed what the gate does;
+enumerating its five callers showed which are exposed; enumerating *their* callers showed
+a designer reaches an exposed one unguarded. §11 now carries that as the concrete form of
+its first rule, so a context-cleared session inherits the instrument rather than only the
+warning.
+
+**Still predicted, not measured:** condition 33's negative control. The `qha1.3` fixture
+is in progress elsewhere with four runs over two boards — the Datum-named single-layer
+export, a `F.Fab`-renamed control, the `None`-selector preflight control, and the
+silkscreen counter-case. The word "predicted" is replaced only by observed stdout,
+stderr, exit codes and flash counts.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.9. **Still uncommitted.**
+
+### 12.11 Revision 8 — not silent: an unconditional report three frames up
+
+Revision 7's mechanism survives; its **consequence was wrong for the fourth time**, and
+the correction came from applying §11's caller rule to a function that had been read
+twice without anyone asking who calls **it**.
+
+**The report exists and is unconditional.** `load_output_board_and_model`
+(`gerber/artwork.rs:116-118`) prints every `ArtworkRangeFinding` to stderr with no
+`require_fabrication` gate, no `selected_layer` filter and no stackup-name comparison;
+`load_output_board` (`:88`) is a thin wrapper; and **all 31 CLI load sites across 11
+files** go through one of the two. `mechanical.rs:284` loads and prints before `:326`
+makes the exposed call.
+
+**So the name comparison controls ESCALATION, not reporting.** With the layer named
+`F.Fab` the finding survives the filter and `:50` hard-fails the export. With Datum's own
+layer name the finding is discarded, `:50` never fires, and the export **succeeds and
+writes a gerber missing the geometry**, the stderr line being its only trace.
+
+**R29 compliance downgrades a hard fabrication stop to a stderr warning on a successful
+export.** Still a real defect, still a genuine R29 consequence — a *completed* artifact
+missing geometry is worse than a refused one — but **not silent data loss.** Revisions 6
+and 7 said "no report," which was false, and had condition 33 shipped claiming silence
+the first person to run it would have seen the stderr line and discarded the whole
+condition.
+
+**Condition 33 is re-aimed at the escalation and split.** It now grades **exit code and
+whether an output file is written**, not whether a message exists, with stdout and stderr
+captured separately because the finding turns on a message going to stderr while the
+command returns success. The separable question — **whether that stderr line reaches any
+designer surface at all** — became **§8 H-16** rather than being folded in: stderr is not
+a designer surface, CLAUDE.md's usability doctrine makes reachability the product
+question, and the GUI has an ungated notice for `unassigned_mechanical` with **no known
+equivalent for range findings.**
+
+**Four versions, three wrong, one instrument.** Versions 1 and 2 were the design-record
+session's, version 3 was this session's, version 4 the design-record session's again.
+Every one was a locally correct reading of the function in front of it, and every error
+was the same step — from *what this line does* to *what the product does* — taken without
+enumeration. §11's rule is accordingly broadened from "enumerate the callers" to
+**"enumerate the callers of every function in the path, the loader included."** The
+narrow form would not have caught this one, because the gate that mattered was three
+frames above the gate being studied.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.10. **Still uncommitted**, and condition
+33's negative control remains **predicted, not measured.**
+
+### 12.12 Revision 9 — protection is four states, and the stopping condition
+
+Two refinements from the design-record session, both verified here per site.
+
+**1. `manufacturing/scope.rs:51`'s preflight is CONDITIONAL.** It runs inside
+`if let Some(plan) = &self.gerber_plan`, so a manufacturing export carrying no gerber
+plan skips it and reaches its per-layer exports unguarded. Revision 7 recorded
+set-export as uniformly protected; that is true of `set_export.rs:15`, which calls
+preflight unconditionally, and **false** of the manufacturing projection path. §3.6 now
+carries **four** protection states.
+
+**2. `manufacturing/match.rs:154` is exposed but its consequence differs.** It exports to
+a temp path, reads it back at `:159`, deletes it at `:161` and panelizes the result — so
+missing geometry corrupts a **comparison input**, not a shipped artifact. Recorded as
+exposed, explicitly **not graded** by condition 33, because conflating it with the
+designer-facing command would make the condition grade two different harms with one test.
+
+**3. §11's stopping condition, which is the durable lesson.** The instrument is not
+"enumerate the callers" — that framing was already too narrow twice. The four corrections
+landed at **three different depths**: one function's callers (which paths are exposed),
+the callers' callers (whether a designer reaches one unguarded), and the **loader's**
+callers (whether anything is reported at all). Nobody knew in advance how far out the
+answer lived. §11 now states it as: **keep going outward until the conclusion stops
+changing** — a claim is ready when one more frame outward changes nothing, not when the
+reader feels satisfied.
+
+**Build posture, recorded as the right call.** The `qha1.3` fixture needs a native
+project with two stackup variants and a guarded `datum-eda` build. The design-record
+session is putting that build to the owner rather than spending owner compute on its own
+authority while the specification is the thing being waited on. **Condition 33's negative
+control therefore stays "predicted from the code, NOT yet measured,"** and that is
+honest as written. Everything the condition rests on is enumeration, independently
+verified in both sessions:
+
+- the four `ArtworkRangeFinding` roles are KiCad literals and the filter compares the
+  stackup layer **name**;
+- exposure is per caller, `layers.rs:630` immune and `layer_commands.rs:73` exposed;
+- a designer reaches the exposed path directly and unguarded, so the hazard is real;
+- the load-time `eprintln!` is unconditional across all CLI load sites, so the stackup
+  name controls **escalation**, not reporting.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.11. **Still uncommitted.**
+
+### 12.13 Revision 10 — adhesive data preserved, projection authority named, re-import made real
+
+Three owner findings, each applied to the operative requirement and its test. Revision 5
+corrections are retained unchanged.
+
+**1. §3.5 was instructing the importer to DESTROY the data R32 exists to hold.** It said
+*"generated glue dot — delete the geometry, flag the asset"* for 56 files. That text
+predated DBV2-R31/R32, which make a glue dot a **typed process deposit**; deleting it
+destroys exactly what R32 specifies a home for. **Removing the vocabulary is correct for
+all 82; removing the geometry is correct for none of them.**
+
+**The classification was also wrong, and a fresh scan corrects it from two classes to
+three.** Re-scanned 2026-11-25 with a balanced-paren node walk over all 15,416 corpus
+files — the earlier regex pass had failed silently — and cross-tabbed against
+`(generator)` with **zero exceptions**:
+
+| class | files | producer |
+|---|---:|---|
+| filled adhesive drawing — a real glue dot | **56** | `kicad-footprint-generator` |
+| unfilled outline rings — a body feature misfiled | **25** | `pcbnew` |
+| **no adhesive drawing at all; four RULE AREAS referencing `F.Adhes`** | **1** | `pcbnew` |
+
+The previous "26" was 25 + 1. The one is
+`Sensor.pretty/SPEC_110-xxx_SMD-10Pin_20x20mm_P4.0mm.kicad_mod`, whose four zones carry
+span `"F.Cu" "F.Adhes" "F.Paste"` with `(keepout (tracks not_allowed))`. There
+`F.Adhes` is a **member of a mixed layer span on a rule area**, not artwork — so a remap
+that drops the adhesive layer without reading layer spans **silently narrows four real
+track keepouts.** It is now the required specimen for both condition 18 (keepout layer
+span) and new condition 34 (adhesive preservation), because it is where the §3.4 and
+§3.5 work collide in a single asset.
+
+**The standards claim is narrowed to what the evidence supports.** The register records
+that **no document was acquired and nothing is held in `source/`**; what was read is the
+freely published table of contents — *"the requirement VALUES were not read; only
+headings."* A complete TOC **can** establish that the standard has no geometry
+*section*; it **cannot** establish everything the standard requires inside its sections.
+So `{ uuid, face, center, diameter_nm }` is recorded as a **project decision informed by
+the standard's structure and consistent with it**, not as a derivation from its
+requirements. §3.5 claims the former and explicitly not the latter.
+
+**2. §4.9 and §4.11 contradicted each other, and grading exposed it.** §4.9 projects
+every metadata column from the immutable payload; §4.11 makes `asset_triage`
+authoritative for the origin verdict. Reviewing an unchanged revision from `pending` to
+`pass` changes **no payload byte**, so a payload-only rebuild would reset the verdict and
+**silently discard the review.** §4.11 now names **two authoritative inputs** — payload
+for content-derived columns, `asset_triage` for every criterion's state and basis — and
+states why the verdict cannot live in the payload: it is a statement *about* a sealed
+revision, and writing it in would change the content hash that §6.2 keys refusal
+suppression on. Condition 15 now grades the sequence end to end: grade `pending` → `pass`,
+confirm the digest is unchanged, rebuild, and require the verdict and basis to survive —
+with a payload-only implementation required to **fail**. Shipment (condition 17) now
+requires an **affirmative `pass`** and proves exclusion of `not_applicable` alongside
+missing, stale, pending and fail — `not_applicable` being the one an "absence of failure"
+gate would wrongly admit.
+
+**3. Condition 16 could pass with nothing at stake.** A bulk re-import succeeding in a
+populated store proves nothing if that store holds no refined asset and no pinned board.
+It now requires all three present together — a changed upstream footprint, a local
+refinement, and a board pinned to the earlier revision — and verifies four outcomes: the
+new upstream revision becomes available, the local refinement survives unoverwritten,
+the pinned board reopens with its original geometry (R12), and a repeated import creates
+no duplicates. This is what makes R4's "re-import is an ordinary operation" a designer
+claim rather than a database one.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.12. **Still uncommitted.**
+
+### 12.14 One root, two artifacts, two sessions
+
+Recorded as a finding about the process rather than the schema, because it is the only
+defect class in this specification that review was structurally unable to catch.
+
+The *"delete the geometry"* instruction for the 56 genuine glue dots existed in **both**
+this specification (§3.5) **and** the design record (§3T Finding 3), written by two
+different sessions on the same day DBV2-R31 and R32 superseded it. Both copies survived
+every subsequent pass. The owner caught it **twice, in two artifacts, from one root** —
+which is a stronger result than either instance, because it shows the failure is not a
+lapse in one document but a missing step in how a superseded decision propagates.
+
+Both artifacts are now corrected: capture all 82 adhesive assets as data, delete the
+**layer** from the vocabulary, delete **nothing** else. DBV2-R30's *"removing the
+geometry is correct for 56"* is **withdrawn in both.**
+
+**The same shape had already occurred once**, in §3.4's courtyard requirement (§12.6),
+and it too was owner-caught. Two instances, one root cause, zero caught by review — so
+§11 carries it as the sixth standing rule, and it is the only rule there that is not
+about measurement.
+
+**A related correction at the source.** The IPC-SM-817A note's Finding 2 heading
+asserted *"the standard specifies NO deposit geometry"* while its own body recorded that
+requirement **values were never read, only headings**. A heading claiming more than its
+body supports is where an over-read begins, and this specification duly over-read it
+(§12.13). The note's heading is now narrowed at the source to match what the evidence
+carries, and R32's geometry-only record is stated in both places as a **project decision
+informed by the standard's structure**, not a derivation from its requirements.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.13. **Still uncommitted.**
+
+### 12.15 Revision 12 — the forecast corrected by destination kind, and two tests that could pass while losing data
+
+Three owner findings, each applied to the operative clause rather than noted.
+
+**1. The 15,001 forecast counted graphic assets as footprints.** §12.5's 15,034 was
+computed as if every source file becomes a footprint; §3.3 assigns graphic assets to
+their own kind, so a logo that imports successfully does not increment the footprint
+count. Measured: **92** of the 236 no-pad source files are named `*Logo*` — KiCad 28,
+OSHW 24, six each of FCC, UKCA, CE, ESD, RoHS, WEEE, plus 4 singletons — and **all 92
+sit in the padless cohort fix #1 unlocks.** Deducting them leaves **14,942**, which is
+**59 short** of the bar, before any further refusal.
+
+**And 14,942 is an upper bound, not an estimate.** The destination kind of the remaining
+**144** no-pad files is unassigned — 115 further `Symbol.pretty`, 19
+`Calibration_Scale`, 7 `Heatsink`, 2 `Panelization`, 1 `Battery`. If all 236 are
+non-footprint kinds the footprint forecast is **14,798**, which is **203 short**. So the
+true shortfall is **between 59 and 203**, and §9.1 now carries both bounds with the
+classification gap named.
+
+The logos stay in the **source-capture** total — capture is graded over all 15,416
+files — and §9.1 reports **per destination kind** so a graphic asset is never counted
+toward the footprint bar. Closing the gap needs additional **footprint-kind** candidates,
+available only from the remaining ~382-asset printed tail, every figure of which is a
+first-refusal count. **No route to 15,001 native footprints is demonstrated by any
+figure in this specification.** The bar stands and the forecasts do not meet it.
+
+**2. Condition 34 preserved the right three classes and could still lose the data inside
+them.**
+
+- **The deposit extent was undefined.** Measured on
+  `Crystal_SMD_5032-2Pin_5.0x3.2mm`: `(end 0.4 0)`, `(stroke (width 0.1))`, `(fill yes)`
+  — radius 0.40 mm, stroke 0.10 mm, so the **painted** deposit is **0.90 mm** while
+  twice the radius is **0.80 mm**. §3.5 now specifies
+  `diameter_nm = 2 * radius + stroke_width`, and condition 34 requires the literal value
+  **900000** with **800000 as a named negative control** — the value a
+  twice-the-radius implementation produces, wrong by 11% of the deposit, and
+  indistinguishable from correct by any schema or geometric check.
+- **The sensor test checked one restriction of five.** Measured: each of the four zones
+  carries `(tracks not_allowed) (vias not_allowed) (pads not_allowed) (copperpour
+  not_allowed) (footprints not_allowed)` — **20 explicit prohibitions across the four
+  polygons.** A track-only check verifies 4 and misses 16. Conditions 18 and 34 now
+  require all five kinds per polygon plus the `"F.Cu" "F.Adhes" "F.Paste"` span, and name
+  the v1-shaped single-kind `CopperPourKeepout` as the implementation that would pass a
+  weaker test.
+
+**3. The two-input rebuild correction was applied to the test but not to the rule.**
+§4.11 and condition 15 already required both the payload and the revision-specific
+`asset_triage` record, while **§4.9 and the R5 row in §2 still told the reader to rebuild
+everything from the payload.** An implementer reading the rule rather than the test would
+have built the defect the test catches. Both clauses are corrected in place: §4.9 now
+states the two authoritative inputs and why a payload-only rebuild is **incomplete rather
+than stale**, and R5's verification names both inputs and points at condition 15.
+
+**This is the third instance of the sixth standing rule** (§11): a clause left standing
+after a later decision superseded it. The first two were destructive instructions; this
+one was a stale **rule** that contradicted its own test. Same root — a decision applied
+at one site and not grepped for at the others.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.14. **Still uncommitted.**
+
+### 12.16 Revision 13 — import-tooling contamination removed, and a coverage gap it exposed
+
+The design-record session audited this specification for import-tooling contamination at
+the owner's request and reported three findings. **All three are accepted.** The test it
+applied is the right one: representing data the source carries is a schema matter, while
+route selection, CLI invocation, config prescription and campaign yield planning are the
+importer determining the deliverable.
+
+**1. R1's acceptance bar was derived from converter-fix selection — the V1 failure mode
+at the acceptance layer.** §9.1 condition 2 computed the bar's reachability from §12.5's
+forecast, deducted reclassified logos, and then named which tail causes to attack and what
+each might yield. **Whether DBV2 passed R1 therefore depended on which converter fixes
+landed.** CLAUDE.md is explicit that a bar is fixed outside the work it grades and that a
+bar authored and graded by the same process anchors nothing — and the passage's own
+honesty about not demonstrating a route **did not decontaminate it.**
+
+Condition 2 is re-derived: the bar is **15,001 native footprint identities reported per
+destination kind**, answerable from the store alone without the converter's refusal list.
+The one measured fact retained is destination kind itself — a logo that imports is a
+graphic asset and does not increment the footprint count — because that is a schema
+consequence of §3.3, true whatever the converter does. **The candidate-fix arithmetic is
+withdrawn** and recorded as import-unit input where it is actionable.
+
+**2. §10's publication bullet was 63 lines of migration tooling inside the section titled
+"What this specification does not cover."** It specified the CLI verb, four `file:line`
+call paths, the schema-2 enforcement conditions, a `~/.config` file and its frozen value,
+`DATUM_LIBRARY_RESOURCE_POLICY_FILE` as the delivery mechanism, and a named "one-line
+change." A section opening *"no converter change is authorized or specified here"* cannot
+contain an implementation plan. Compressed to 34 lines: the enumerated target set, the
+withdrawn "cannot run as written" claim, and the three facts that bear on DBV2 — the
+route reads a staged store as schema-2 SQLite, the full-scale outcome is **unmeasured**
+(largest staged store found holds 9,108 of 13,658), and the route adds footprints only.
+Nothing verified was lost; it was relocated.
+
+**3. Organising contents by refusal family can only find what the converter rejects —
+and the cross-check found six real gaps.** The audit's structural point is that three
+classes are invisible to a refusal-family enumeration: fields the converter accepts and
+empties, fields no KiCad asset carries, and data a library asset needs that the source
+cannot express. §3.9 exists because someone noticed the first class, which proves the
+method's blind spot is real.
+
+**I ran the cross-check the audit proposed** — every field in §3.1's normative inventory
+against §4 — and it found **six items the specification requires and never gave a
+home**, two of them fields its own acceptance conditions grade:
+
+| gap | consequence |
+|---|---|
+| **`courtyard_state` had no column** — zero occurrences in §4 | §9.4 condition 31 grades four courtyard states and §3.4 requires `waived` to be distinguishable from `unresolved` at every surface. **The spec graded data it never gave a home** |
+| **`qualification_state` was absent from `part_meta`** | §4.6 requires it and §9.2 condition 5 grades it. Same defect |
+| Unit **swap group** and **alternate functions** had no home | pin swapping is a designer operation; it was swept into "pin list detail stays in the blob" |
+| Entity **gate swap groups** had no home | same |
+| Part **inheritance from a base part** had no home | §3.1 requires it |
+| **"Not a column" conflated two categories** | the blob clause declared keepouts and process openings opaque, contradicting §3.4's restriction-kind sets and layer spans and §3.5's four typed process features |
+
+The last is the root of the other five. §4.3 now distinguishes **structured payload** —
+typed, named fields in the payload, not a queryable column, not opaque — from **opaque
+geometry**, and states the rule: a column is for finding an asset, structured payload for
+using one, opaque geometry for drawing one. **Anything a designer operates on by name is
+structured payload at minimum, because an operation cannot address what the model does
+not name.**
+
+**§6.2 retitled** from *"Dropping source breaks refusal suppression — a required fix"* to
+*"The shipped inventory must carry superseded source keys."* The content was always a
+DBV2 schema obligation; only the title read as a change order.
+
+**Not contamination, and confirmed as the authorised use:** converter `file:line`
+citations used as evidence that a field is structurally empty (`convert.rs:79-84`,
+`pads.rs:33`, `slots.rs:18`, `keepouts.rs:15-31`). Those are measurements proving a
+schema gap, which the owner's rule explicitly permits — read-only refusal analysis feeds
+the spec and converter code follows it.
+
+**A note on finding 3's status, recorded because the audit later withdrew it and the
+withdrawal is a FALSE NEGATIVE.** The auditing session re-ran its own instrument against
+this specification, found that §3.1's inventory is independent of the refusal list, that
+all seven kinds have per-kind tables, that §4.3's three-tier split covers every field it
+expected to fall through, and that the conflation defect was "already fixed" — and
+withdrew the consequence on that basis.
+
+**It was reading the repaired text.** The three-tier split, the catch-all, and the
+`courtyard_state`, `qualification_state`, `swap_group_count`,
+`has_alternate_functions`, `has_gate_swap` and `base_part_ref` columns **are revision
+13's response to finding 3** and did not exist when the finding was raised. `entity_meta`
+is at line 1168 and carries `has_gate_swap` for the same reason. The gap was real, six
+items wide, and two of those items were fields this specification's own acceptance
+conditions graded with no home to grade them in.
+
+**So finding 3 stands as originally raised, and the audit's retraction is withdrawn
+here.** The finding was correct, its consequence materialized, and the evidence that it
+materialized is this revision. A measurement taken after a repair cannot establish that
+the defect was absent before it — which is the same scope error as a grep whose path
+excludes the answer, and it is now noted in §11's stopping-condition rule as applying to
+documents and not only to code.
+
+**On the pattern.** This is the fourth instance of §11's sixth rule in a different dress:
+a decision applied at one site and not swept for at its siblings. Here the decision was
+*"this belongs to the import unit"* — stated in §10's own text and then contradicted 63
+lines below it, and stated in §1.2 and then contradicted in the acceptance bar. The
+coverage gap is the same shape inverted: six requirements added across twelve revisions
+without a sweep asking whether each had a home.
+
+**The sharper statement of findings 1 and 2, adopted into §6.1.** The audit's second
+pass framed both as **durability** defects rather than scope defects, using this
+document's own §6.1 retention lane: *"import tooling | not shipped."* §10 then made the
+specification's text load-bearing on that tooling's CLI verb, call paths, configuration
+file, a configuration **field value** (`files: 1629`), an environment variable and a
+named one-line code change — artifacts this specification itself schedules for deletion.
+Likewise condition 2's bar was a function of converter refusal cohorts, and the converter
+is not shipped either.
+
+**That is an internal conflict in the owner's own terms, and it is checkable in two
+lines.** §6.1 now states the rule it implies: **a permanent artifact cannot cite a
+transient one as its route**, and an acceptance bar that cannot be evaluated once the
+tooling is gone is not a bar on the database. I read the §6.1 / §10 juxtaposition the
+same way the audit does; it is correct, it was built from two sections rather than one,
+and it holds.
+
+**Unchanged:** §1.1, §1.2, and §12.1–§12.15. §6.1 gains the durability rule; its three
+retention lanes are untouched. **Still uncommitted.**
