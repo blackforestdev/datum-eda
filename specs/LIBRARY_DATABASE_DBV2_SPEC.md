@@ -39,6 +39,8 @@ instrument, and it names three more unspecified pad properties, §12.20).
 **Revision 18:** 2026-11-25 (`descr` and `tags` lost on 100% of accepted assets — tags
 overwritten with a provenance marker, description homeless; the search vocabulary R1
 depends on; the tolerate-and-ignore allowlist is the adopt-axis instrument, §12.21).
+**Revision 19:** 2026-11-25 (the pin number lives on the Symbol anchor, not the Unit's
+Pin — R11's failure mode in the type system; symbol/unit sweeps complete, §12.22).
 **Owner:** bfadmin.
 **Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
 **unclassified**, and that is an **enforced** requirement in breach, not an unenforced
@@ -238,6 +240,42 @@ nothing; this specification therefore states the field inventory itself.
 **Pin numbering, electrical roles and the pad map belong to Unit and Part, never to a
 shared Symbol drawing** (§3.2, R11). Where this table and the design record §3A
 disagree, **this table governs.**
+
+#### THE IMPLEMENTED MODEL CONTRADICTS THAT RULE — a misplaced field, not a missing one
+
+**This is the first item in this specification where the stated rule and the code it will
+be implemented against directly contradict each other**, and it is DBV2-R11's failure
+mode encoded in the type system rather than in a signature script.
+
+| site | what is there |
+|---|---|
+| `pool/pin.rs:7` | `Pin { uuid, name, direction, swap_group, alternates }` — **no number.** `grep -n number pool/pin.rs` exits 1 |
+| `pool/symbol.rs:79` | `SymbolPinAnchor { pin, number: Option<String>, position, style }` — **the number lives on the SYMBOL-side anchor** |
+| `import/kicad_library/pins.rs:49-53` | reads the source number, refuses it empty, and uses it **only to mint the pin UUID**: `format!("{identity}:pin:{number}")` |
+| `pins.rs:86` | `number: Some(number)` — written to the anchor |
+
+**Why this is structural and not cosmetic.** R11 shares one drawing across many Parts. If
+the number travels with the **drawing**, then sharing a drawing shares the numbering, and
+2N7000's pin 1 = S cannot coexist with BS107's pin 1 = D (§3.2). The corrections log
+already records that collapsing those two swaps source and drain on a board; **the model
+as implemented makes that outcome structural rather than accidental.**
+
+**And a second consequence that compounds it:** because the number is interpolated into
+the pin UUID at `pins.rs:53`, **pin identity is numbering-derived**. Two differently
+numbered devices therefore produce different pin UUIDs and so different Units — which
+means R11's *"1 symbol + 1 unit + 99 Parts"* cannot hold for them either. **The numbering
+is simultaneously on the wrong object and baked into the identity of the right one.**
+
+**DBV2 REQUIREMENT.** The pin number is a field of the **Unit's `Pin`** (or of the
+Part↔Unit binding where a Part re-numbers), **never of a Symbol drawing or its anchor**,
+and **pin identity must not be derived from the number**. `SymbolPinAnchor` keeps
+position, orientation, length and decoration — the drawing's business — and carries a
+reference to a pin whose number it does not own.
+
+**This is the only item in the symbol/unit sweep an implementation cannot route around.**
+The others are additions; this one **moves an existing field from one authority to
+another**, so an implementation built on the current types satisfies §4.3 and still
+violates §3.1.
 
 > **Why the table is here rather than cited.** The design record lives at
 > `.datum/scratch/dat-catalog-onboarding-requirements-9lr5/LIBRARY_DATABASE_DBV2_DESIGN.md`
@@ -1063,8 +1101,13 @@ Measured at the cited sites, the converter sets these to nothing on footprints i
 |---|---:|
 | files carrying `(descr …)` | **15,415 — 99.99%** |
 | files carrying `(tags …)` | **15,279 — 99.1%** |
-| descriptions containing a URL (predicate `https?://`) | **11,073 — 72%** |
-| distinct tag tokens | **6,674** |
+| descriptions containing a URL (predicate `https?://` over the first `(descr "…")` capture per file) | **11,073 — 72%** |
+| distinct tag tokens (split on whitespace and commas) | **6,674** |
+
+*Both rows above are **predicate-dependent**: a second session measuring independently got
+11,509 and 6,683 under slightly different predicates. Neither figure is load-bearing, and
+the predicates are stated so a future reader treats the gap as a predicate difference
+rather than a contradiction (§11, rule 9's cousin).*
 
 Tag vocabulary, top tokens: `connector` 3,332, `THT` 2,489, `row` 2,293, `pin` 1,986,
 `pitch` 1,559, `horizontal` 1,501, `header` 1,439, `SMD` 1,371. A real pair:
@@ -1115,6 +1158,50 @@ is no `part_meta` to carry the search either.
 
 **And §6.1 drops KiCad source before ship**, so none of this is recoverable after the
 fact.
+
+#### Unit and symbol axis — two constants, two correct refusals
+
+**Measured 2026-11-25 over 223 `.kicad_sym` libraries / 22,583 symbols.**
+
+**(a) `swap_group` is hardcoded 0** (`pins.rs:81`). §4.3 specifies
+`unit_meta.swap_group_count` because pin swapping is a designer operation, and that column
+would be **0 on every row.** Same shape as the footprint `tags` constant: the field exists,
+is populated, and is populated **wrongly**, so a check asserting the column is present
+**passes on the defect** (§9.5 condition 36's reasoning applies verbatim).
+
+**(b) `decoration` is hardcoded `SymbolPinDecoration::None`** (`pins.rs:89`), and
+`pins.rs:32` requires the source pin style to be `line`, refusing every other. Measured:
+**1,842 non-line pin graphics across 56 libraries** — `inverted` 1,194, `clock` 516,
+`input_low` 61, `output_low` 38, `inverted_clock` 28, `clock_low` 3, `non_logic` 2. §3.1
+requires pin decorations *(clock, inverted, active-low, edge-triggered, differential)* and
+there is no source path and no native field receiving them. **An inverted pin rendered
+without its bar is a schematic that reads as the opposite of the circuit.**
+
+**(c) Alternate pin functions are REFUSED — correctly, and the scale is the point.**
+`pins.rs:45-47` refuses any pin carrying `(alternate …)`; `:82` sets
+`alternates: Vec::new()` unconditionally. Measured: **876,081 alternate declarations
+across 47 of 223 libraries.** This is **fail-closed and not silent loss** (§4.12e's
+distinction). But `Pin.alternates: Vec<AlternateName>` exists natively and is populated
+from nothing, §3.1 requires alternate functions with no source path, and
+`unit_meta.has_alternate_functions` would be **false on every row**. **Alternate functions
+are how modern MCUs are modelled, so this refuses the families a designer most needs a
+library for.**
+
+**(d) Two of twelve electrical types are unmapped.** `pins.rs:15-31` maps ten and refuses
+the rest with an interpolated `unsupported electrical pin type {electrical}`. Measured:
+`unspecified` 33 pins, `free` 25 — **58 across 13 libraries.** Small, complete, and found
+in one command. **Three axes, three self-naming instruments** (§4.12).
+
+**The symbol axis does NOT lose its metadata, and that asymmetry is worth recording.**
+`kicad_library/convert.rs:24-37` iterates **every** `(property …)` child and pushes all of
+them into `LibrarySymbolField { key, value, position, visible }`, with a doctrine comment
+at `:20` saying so. So `Reference`, `Value`, `Footprint`, `Datasheet`, `Description`,
+`ki_keywords` and `ki_fp_filters` **are carried** — across 22,583 symbols: `Datasheet` and
+`Description` at **100%**, `ki_keywords` **22,218 (98.4%)**, `ki_fp_filters` **21,444
+(95%)**. The footprint converter overwrites and drops; the symbol converter carries. **The
+symbol defect is therefore not loss but UNREACHABILITY:** the data sits in a generic
+key/value bag and §4.3's `symbol_meta` has no description, keywords or datasheet column, so
+none of it is queryable.
 
 **The requirement.** A DBV2 import populates every §4.3 column from source where
 the source declares it, or records an explicit finding that it does not. **A
@@ -1323,9 +1410,17 @@ typed column. Everything else stays in the blob."*
 | provenance_source_hash | TEXT | F, exact lookup only |
 
 **`symbol_meta`** — name (T,S); unit_ref (F); standard_conformance (F); pin_count
-(F,S); grid_pitch_conformant (F); style_profile_assertions (F, §8 H-4).
+(F,S); grid_pitch_conformant (F); style_profile_assertions (F, §8 H-4);
+**description (T)** and **keywords (F,T)** carried from the source `Description` and
+`ki_keywords` properties, present on 100% and 98.4% of 22,583 source symbols and
+**already carried into the payload today but not queryable** (§3.9);
+**datasheet (F, exact lookup)** from the source `Datasheet` property, present on **100%**;
+**footprint_filters (F)** from `ki_fp_filters` (95%) — the source's own
+symbol-to-footprint compatibility statement, which is the nearest thing the corpus has to
+a Part binding hint.
 
-**`unit_meta`** — name (T,S); pin_count (F,S); **electrical-type histogram** —
+**`unit_meta`** — name (T,S); pin_count (F,S); **pin numbers live here, on the Unit's
+`Pin`, never on a Symbol anchor** (§3.1); **electrical-type histogram** —
 counts, not booleans, per type (input, output, bidirectional, passive, power in/out,
 tristate, open-collector, unconnected) (F); **`swap_group_count` (F)** and
 **`has_alternate_functions` (F)**, because pin swapping and alternate-function
@@ -2425,10 +2520,20 @@ it.
   > **Rule 8 cannot be satisfied here.** Settling a symbol style standard needs a second
   > professional implementation and a standards text, neither held. The corpus exhibits
   > KiCad's choice and that is not evidence. **Cannot be checked from here.**
-- **H-5 — R20 / R21 over absent substrate.** `manufacturer` carries one distinct
-  value across 17,527 symbols and that value is **empty**; AASc-009 is satisfied
-  vacuously at 0 of 576,473 rows. Either DBV2 populates that substrate or these stay
-  deferred with that stated. *Decider: owner.*
+- **H-5 — R20 / R21 over absent substrate, NARROWED 2026-11-25 and it is narrower than
+  stated twice before.** What is measured empty is **MPN and manufacturer**:
+  `manufacturer` carries one distinct value across 17,527 installed symbols and that value
+  is empty; in source, 1 MPN and 4 Manufacturer values are non-empty of 22,583; AASc-009
+  is satisfied vacuously at 0 of 576,473 rows.
+
+  **But "absent purchasing substrate" was too broad.** Measured over the same 22,583
+  source symbols: **`Datasheet` is present on 100%**, `Description` on 100%, `ki_keywords`
+  on 98.4%, `ki_fp_filters` on 95% — and all of them are **already carried into the store
+  today** as `LibrarySymbolField` entries (§3.9). R17/R18 describe `datasheet` as a Part
+  field with no source; **there is a source, at 100% coverage, in the store now.** So
+  R20/R21's deferral rests on MPN and manufacturer specifically, and the datasheet and
+  footprint-binding substrate is present rather than missing. *Decider: owner, on a
+  narrower question than previously put.*
 - **H-6 — DBV2-R2's two numbers and R6's budget.** The human latency ceiling, the AI
   throughput floor, and the per-asset index budget. **Not owner-derived** — owner,
   2026-11-23: *"these are not owner derrived values."* Authority is the DERIVATION,
@@ -3084,6 +3189,44 @@ shape requirement with no acceptance condition is prose.
       R17's authored-or-corroborated rule (§4.6). Negative control: an import that fills
       `datasheet` from a footprint description **fails**.
 
+37. **A shared drawing cannot carry pin numbering** (§3.1, §3.2, R11). The required
+    structural check, and it is the one an implementation built on today's types fails
+    while satisfying every other condition:
+
+    - **The pin number is a field of the Unit's `Pin`, not of `SymbolPinAnchor`.** Grep
+      the native model: `Pin` carries a number and no symbol-side anchor does. Today the
+      reverse is true (`pool/pin.rs:7` has none; `pool/symbol.rs:79` has it).
+    - **Pin identity is not derived from the pin number.** Negative control: two Units
+      that differ only in numbering produce pins whose **identities are unrelated to the
+      numbers**, so a renumbering is not a new Unit. Today `pins.rs:53` interpolates the
+      number into the pin UUID.
+    - **Condition 32's 2N7000/BS107 pair passes through a shared drawing** — which it
+      cannot if the number lives on the drawing. Conditions 32 and 37 are the same
+      requirement checked from the data side and the type side; **an implementation can
+      pass 32 by not sharing and still fail 37.**
+
+38. **The symbol and unit axes carry what the source models** (§3.9). Graded as
+    additions, with two constants as negative controls:
+
+    - **`swap_group` is not 0 on every row.** It is `pins.rs:81`'s hardcoded value today,
+      so a check asserting the column exists passes on the defect; the test asserts
+      source swap groups are present where the source declares them.
+    - **`decoration` is not `None` on every row.** Measured source: **1,842 non-line pin
+      graphics across 56 libraries** — inverted 1,194, clock 516, input_low 61,
+      output_low 38, inverted_clock 28, clock_low 3, non_logic 2. An **inverted pin
+      renders with its bar**; a schematic that drops it reads as the opposite of the
+      circuit.
+    - **Alternate pin functions either import or refuse with a recorded finding naming
+      them** — **876,081 declarations across 47 of 223 libraries.** A refusal is
+      acceptable under §4.11; `alternates: Vec::new()` beside a populated native field
+      with no finding is not.
+    - **The two unmapped electrical types** — `unspecified` 33, `free` 25, 58 across 13
+      libraries — import or refuse by name.
+    - **`description`, `keywords`, `datasheet` and `footprint_filters` are queryable on
+      `symbol_meta`.** They are already carried into the payload today (100%, 98.4%,
+      100%, 95% of 22,583 symbols) and are not reachable by search, so this condition
+      grades **reachability**, not carriage.
+
 **Not accepted as evidence:** the design record §3I prototype figures as originally
 stated. §5.2 supersedes them with a decomposed re-measurement, and §5.2's own
 figures are a hypothesis for condition 9 to test on the candidate, not its result.
@@ -3198,6 +3341,15 @@ themselves:
   clean result rather than a broken instrument (a balanced-paren walk returned 56/25/1,
   §3.5); and a filename regex for the card-edge cohort returning 82/830/53% against the
   correct 92/1,155/74%, where the right cut was by **library directory** (§4.13).
+
+  **A cheaper detection than a second predicate, when the matcher returns CATEGORIES:
+  ask whether the returned categories are category members at all.** Two sessions
+  independently ran an unanchored `\(pin\s+(\w+)\s+(\w+)` over the symbol libraries and
+  both got artifact rows — `number` 360 and `consists` 360 — in a list that was supposed
+  to hold electrical pin types and pin graphic styles. **The counts were perfectly
+  plausible; the tokens were not members of the category.** Excluding them gave 58 and
+  1,842, matching between sessions exactly. So the detection was **semantic, not
+  numeric** — which the numeric heuristic below does not predict and does not replace.
 
   **The detection heuristic, which is the useful part: a matcher's failure mode is a
   SMALLER PLAUSIBLE NUMBER, not an obvious one.** None of the four errored or returned an
@@ -4452,3 +4604,71 @@ converters have not been swept this way**, and §4.12 records that explicitly so
 absence is not read as coverage.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.20.
+
+### 12.22 Revision 19 — the pin number is on the wrong object
+
+**The symbol and unit sweeps are done. One finding is architectural and the rest are
+additions.**
+
+**The spec's stated rule and the implemented types directly contradict each other, and
+this is the first instance of that in this document.** §3.1 says *"pin numbering,
+electrical roles and the pad map belong to Unit and Part, never to a shared Symbol
+drawing."* Measured: `pool/pin.rs:7` is `Pin { uuid, name, direction, swap_group,
+alternates }` with **no number** (`grep -n number` exits 1), and `pool/symbol.rs:79`
+carries `number: Option<String>` on `SymbolPinAnchor` — **the drawing's anchor.**
+
+**That is DBV2-R11's failure mode in the type system rather than in a signature script.**
+R11 shares one drawing across many Parts; if the number travels with the drawing then
+sharing the drawing shares the numbering, and 2N7000's pin 1 = S cannot coexist with
+BS107's pin 1 = D. **And it compounds:** `pins.rs:53` interpolates the number into the
+pin UUID, so pin identity is **numbering-derived** — two differently numbered devices
+yield different Units, which breaks R11's *"1 symbol + 1 unit + 99 Parts"* from the other
+direction. The numbering is simultaneously on the wrong object and baked into the identity
+of the right one.
+
+**It is also the only item in either sweep an implementation cannot route around.** The
+rest are additions; this one **moves an existing field between authorities**, so code
+built on today's types can satisfy §4.3 and still violate §3.1. New condition 37 grades
+it from the type side, and conditions 32 and 37 are now the same requirement checked from
+the data side and the type side — **an implementation can pass 32 by not sharing drawings
+at all and still fail 37.**
+
+**Two constants, same shape as the footprint `tags` defect.** `swap_group: 0`
+(`pins.rs:81`) and `decoration: SymbolPinDecoration::None` (`pins.rs:89`) are hardcoded, so
+`unit_meta.swap_group_count` and every pin decoration would be constant — **fields that
+exist, are populated, and are populated wrongly, which a presence check passes.** Source
+scale for decorations: **1,842 non-line pin graphics across 56 libraries.** An inverted pin
+without its bar reads as the opposite of the circuit.
+
+**Two correct refusals, and the scale of one is the finding.** Alternate pin functions are
+refused at `pins.rs:45-47` — **876,081 declarations across 47 of 223 libraries** — and two
+of twelve electrical types are unmapped (`unspecified` 33, `free` 25, 58 across 13
+libraries). Both fail closed, so **neither is silent loss** (§4.12e's distinction). But
+`Pin.alternates` exists natively and is populated from nothing, and alternate functions
+are how modern MCUs are modelled, so this refuses the families a designer most needs a
+library for.
+
+**The symbol axis does NOT lose its metadata, which is the result I predicted wrong.**
+`kicad_library/convert.rs:24-37` pushes **every** source property into
+`LibrarySymbolField`, with a doctrine comment at `:20` stating the intent. So `Datasheet`
+and `Description` (100% of 22,583 symbols), `ki_keywords` (98.4%) and `ki_fp_filters`
+(95%) are all carried. **The footprint converter overwrites and drops; the symbol
+converter carries.** The symbol defect is therefore **unreachability, not loss** — the data
+sits in a generic key/value bag and `symbol_meta` had no column for any of it. Four
+columns added, and condition 38 grades reachability rather than carriage.
+
+**H-5 is narrowed, and it had been overstated twice.** *"Absent purchasing substrate"* is
+true of **MPN and manufacturer** — 1 and 4 non-empty of 22,583 in source, one empty value
+across 17,527 installed. It is **false of `datasheet`, which is present on 100% of source
+symbols and already in the store.** R17/R18 describe `datasheet` as a Part field with no
+source; there is a source at full coverage. The hole now states the narrower question.
+
+**Rule 3 gains a cheaper detection than a second predicate.** Both sessions independently
+ran an unanchored `\(pin\s+(\w+)\s+(\w+)` over the symbol libraries and **both produced
+the same artifact rows** — `number` 360 and `consists` 360 — in lists meant to hold
+electrical types and pin styles. The counts were plausible; **the tokens were not members
+of the category.** Excluding them gave 58 and 1,842, matching between sessions exactly.
+**When a matcher returns categories, ask whether the returned categories are category
+members** — a semantic check the numeric heuristic does not predict and does not replace.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.21.
