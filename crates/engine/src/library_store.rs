@@ -14,6 +14,7 @@ mod authoring;
 mod backup;
 mod closure;
 mod footprint_metadata;
+mod footprint_query;
 mod migration;
 mod package_metadata;
 mod query;
@@ -115,6 +116,10 @@ enum Request {
     },
     Inspect {
         store_id: Uuid,
+    },
+    QueryFootprints {
+        store_id: Uuid,
+        query: footprint_query::Query,
     },
     Search {
         store_id: Uuid,
@@ -275,6 +280,7 @@ pub(crate) fn request_with_source(
         | Request::PreviewDefinition { store_id, .. }
         | Request::MigrationStatus { store_id, .. }
         | Request::Resolve { store_id, .. }
+        | Request::QueryFootprints { store_id, .. }
         | Request::Search { store_id, .. }
         | Request::Get { store_id, .. }
         | Request::History { store_id, .. }
@@ -431,6 +437,7 @@ pub(crate) fn request_with_source(
             limits,
         ),
         Request::Get { asset, .. } => query::get(&mut conn, &asset, limits),
+        Request::QueryFootprints { .. } => Err(refusal("typed footprint queries require schema2")),
         Request::Search { .. } => Err(refusal(
             "kind-filtered search requires explicit SQL schema2 upgrade",
         )),

@@ -31,6 +31,7 @@ pub(super) fn request(
             definition,
             ..
         } => super::authoring::preview(conn, expected_generation, base, definition),
+        Request::QueryFootprints { query, .. } => super::footprint_query::run(conn, query, limits),
         Request::Inspect { .. } => query::inspect(conn, limits),
         Request::Search {
             query,

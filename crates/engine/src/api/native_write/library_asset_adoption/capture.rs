@@ -259,17 +259,7 @@ impl Builder<'_> {
         {
             return Err(refusal("candidate payload changes its identity or schema"));
         }
-        for field in ["models_3d", "behavioural_models"] {
-            if value.get(field).is_some_and(|v| {
-                !v.is_null()
-                    && !v.as_array().is_some_and(Vec::is_empty)
-                    && !v.as_object().is_some_and(serde_json::Map::is_empty)
-            }) {
-                return Err(refusal(
-                    "owned model dependency transport is not yet supported",
-                ));
-            }
-        }
+        crate::substrate::library_asset_resolver::release::validate_model_fields(kind, &value)?;
         // Proposed registration seam: expose the existing schema-owned slot API;
         // this unregistered module does not duplicate its reference classification.
         let mut dependencies = Vec::new();

@@ -7,9 +7,17 @@ const SOURCE: &str = "SELECT r.asset_uuid,r.revision_digest,
     json_extract(CAST(c.bytes AS TEXT),'$.library_family') AS library_family,
     json_extract(CAST(c.bytes AS TEXT),'$.description') AS description,
     COALESCE(json_extract(CAST(c.bytes AS TEXT),'$.tags'),'[]') AS tags,
-    (SELECT COUNT(*) FROM json_each(CAST(c.bytes AS TEXT),'$.pads')) AS pad_count
+    (SELECT COUNT(*) FROM json_each(CAST(c.bytes AS TEXT),'$.pads')) AS pad_count,
+    json_extract(CAST(pc.bytes AS TEXT),'$.package_family') AS package_family,
+    json_extract(CAST(pc.bytes AS TEXT),'$.package_code') AS package_code,
+    CASE WHEN json_extract(CAST(pc.bytes AS TEXT),'$.mounting_type') IN
+      ('smd','through_hole','mixed','non_component')
+      THEN json_extract(CAST(pc.bytes AS TEXT),'$.mounting_type') END AS mounting_technology
     FROM revisions r JOIN assets a USING(asset_uuid)
-    JOIN content c ON c.digest=r.payload_digest WHERE a.kind='footprint'";
+    JOIN content c ON c.digest=r.payload_digest
+    LEFT JOIN dependencies d ON d.owner_revision=r.revision_digest AND d.slot=json_array('package') AND d.role='package'
+    LEFT JOIN revisions pr ON pr.asset_uuid=d.target_asset AND pr.revision_digest=d.target_revision
+    LEFT JOIN content pc ON pc.digest=pr.payload_digest WHERE a.kind='footprint'";
 
 /// SQLite lower() only handles ASCII. Apply the same Unicode mapping to the
 /// authored vocabulary and to the query terms, without modifying stored text.
@@ -62,31 +70,53 @@ pub(super) fn source(conn: &Connection) -> Result<String, EngineError> {
     })
 }
 
+/// Stores with the earlier discovery-only layout stay readable until maintenance
+/// installs the physical fields and their indexes.
+pub(super) fn physical_source(conn: &Connection) -> Result<String, EngineError> {
+    let source = source(conn)?;
+    if source == "footprint_meta" {
+        if !conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('footprint_meta') WHERE name='mounting_technology')",[],|r|r.get::<_,bool>(0))? {
+            return Ok(format!("({SOURCE})"));
+        }
+        if !conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='project_footprint_package')",[],|r|r.get::<_,bool>(0))? {
+            return Err(refusal("footprint package projection incomplete; refresh search metadata"));
+        }
+    }
+    Ok(source)
+}
+
 /// Runs inside the native writer's transaction, including for explicit maintenance
 /// of schema-2 stores created before this projection was introduced.
 pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
+    let new_row = "SELECT NEW.asset_uuid,NEW.revision_digest,NEW.name,NEW.library_family,
+            NEW.description,NEW.tags,NEW.pad_count,NEW.package_family,NEW.package_code,NEW.mounting_technology";
+    let differs = format!(
+        "EXISTS ({new_row} EXCEPT {SOURCE}
+            AND r.asset_uuid=NEW.asset_uuid AND r.revision_digest=NEW.revision_digest)"
+    );
     conn.execute_batch(&format!(
         "
-        CREATE TABLE IF NOT EXISTS footprint_meta(
+        DROP TRIGGER IF EXISTS project_native_footprint;
+        DROP TRIGGER IF EXISTS project_footprint_package;
+        DROP TABLE IF EXISTS footprint_meta;
+        CREATE TABLE footprint_meta(
             asset_uuid TEXT NOT NULL,revision_digest TEXT NOT NULL,
             name TEXT,library_family TEXT,description TEXT,tags TEXT NOT NULL,
             pad_count INTEGER NOT NULL CHECK(pad_count>=0),
+            package_family TEXT, package_code TEXT,
+            mounting_technology TEXT CHECK(mounting_technology IN ('smd','through_hole','mixed','non_component')),
             PRIMARY KEY(asset_uuid,revision_digest),
             FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest)
         ) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS footprint_projection_state(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1), valid INTEGER NOT NULL);
-        DROP TRIGGER IF EXISTS invalidate_footprint_edit;
-        DROP TRIGGER IF EXISTS invalidate_footprint_delete;
-        DROP TRIGGER IF EXISTS project_native_footprint;
-        DROP TRIGGER IF EXISTS validate_footprint_insert;
-        CREATE TRIGGER validate_footprint_insert BEFORE INSERT ON footprint_meta
-        WHEN EXISTS (
-            SELECT NEW.asset_uuid,NEW.revision_digest,NEW.name,NEW.library_family,
-                   NEW.description,NEW.tags,NEW.pad_count
-            EXCEPT {SOURCE} AND r.asset_uuid=NEW.asset_uuid AND r.revision_digest=NEW.revision_digest
-        ) BEGIN SELECT RAISE(ABORT,'footprint projection differs from native revision'); END;
+        CREATE INDEX footprint_mounting_pads ON footprint_meta(mounting_technology,pad_count);
+        CREATE INDEX footprint_family_code ON footprint_meta(package_family,package_code);
+        CREATE INDEX footprint_prefix ON footprint_meta(name COLLATE NOCASE);
+        CREATE TRIGGER validate_footprint_insert BEFORE INSERT ON footprint_meta WHEN {differs}
+        BEGIN SELECT RAISE(ABORT,'footprint projection differs from native revision'); END;
         CREATE TRIGGER invalidate_footprint_edit AFTER UPDATE ON footprint_meta
+        WHEN NEW.asset_uuid!=OLD.asset_uuid OR NEW.revision_digest!=OLD.revision_digest OR {differs}
         BEGIN UPDATE footprint_projection_state SET valid=0; END;
         CREATE TRIGGER invalidate_footprint_delete AFTER DELETE ON footprint_meta
         BEGIN UPDATE footprint_projection_state SET valid=0; END;
@@ -95,7 +125,14 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
             INSERT INTO footprint_meta {SOURCE}
             AND r.asset_uuid=NEW.asset_uuid AND r.revision_digest=NEW.revision_digest;
         END;
-        DELETE FROM footprint_meta;
+        CREATE TRIGGER project_footprint_package AFTER INSERT ON dependencies
+        WHEN NEW.role='package' AND NEW.slot=json_array('package') BEGIN
+            UPDATE footprint_meta SET (package_family,package_code,mounting_technology)=
+                (SELECT package_family,package_code,mounting_technology FROM ({SOURCE}
+                  AND r.revision_digest=NEW.owner_revision))
+            WHERE revision_digest=NEW.owner_revision AND asset_uuid=
+                (SELECT asset_uuid FROM revisions WHERE revision_digest=NEW.owner_revision);
+        END;
         INSERT INTO footprint_meta {SOURCE};
         INSERT OR REPLACE INTO footprint_projection_state VALUES(1,1);"
     ))?;

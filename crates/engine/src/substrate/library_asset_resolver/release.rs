@@ -208,16 +208,20 @@ pub(crate) fn read_candidate_bytes(
 
 /// Existing owned-model transport capability shared by SQL and file readers.
 pub(crate) fn validate_models(asset: &VerifiedAsset) -> Result<(), EngineError> {
+    validate_model_fields(asset.revision().kind, asset.payload().value())
+}
+
+pub(crate) fn validate_model_fields(
+    kind: crate::library_assets::AssetKind,
+    payload: &serde_json::Value,
+) -> Result<(), EngineError> {
     for field in ["models_3d", "behavioural_models"] {
         // Package model references are authored path and transform data. Reading
         // a library revision neither opens the path nor promises attached bytes.
-        if field == "models_3d"
-            && asset.revision().kind == crate::library_assets::AssetKind::Package
-        {
-            // VerifiedPayload already admitted the Package and its ModelRef values.
+        if field == "models_3d" && kind == crate::library_assets::AssetKind::Package {
             continue;
         }
-        if asset.payload().value().get(field).is_some_and(|value| {
+        if payload.get(field).is_some_and(|value| {
             !value.is_null()
                 && !value.as_array().is_some_and(Vec::is_empty)
                 && !value.as_object().is_some_and(serde_json::Map::is_empty)
