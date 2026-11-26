@@ -24,6 +24,7 @@ mod property_query;
 mod purchasing;
 mod query;
 pub(crate) mod reader;
+mod retirement;
 mod revision_metadata;
 mod schema;
 mod schema_v2;
@@ -123,6 +124,12 @@ enum Request {
     },
     Inspect {
         store_id: Uuid,
+    },
+    Retire {
+        request_id: Uuid,
+        store_id: Uuid,
+        expected_generation: u64,
+        asset: AssetRevisionRef,
     },
     RecordTriage {
         store_id: Uuid,
@@ -254,6 +261,7 @@ pub(crate) fn request_with_source(
     let mutation = matches!(
         &request,
         Request::Initialize { .. }
+            | Request::Retire { .. }
             | Request::RecordTriage { .. }
             | Request::RefreshSearchMetadata { .. }
             | Request::CommitDefinition { .. }
@@ -290,6 +298,7 @@ pub(crate) fn request_with_source(
     let (id, write) = match &request {
         Request::Upgrade { store_id, .. }
         | Request::RefreshSearchMetadata { store_id, .. }
+        | Request::Retire { store_id, .. }
         | Request::RecordTriage { store_id, .. }
         | Request::CommitDefinition { store_id, .. }
         | Request::Create { store_id, .. }
@@ -463,6 +472,7 @@ pub(crate) fn request_with_source(
             limits,
         ),
         Request::Get { asset, .. } => query::get(&mut conn, &asset, limits),
+        Request::Retire { .. } => Err(refusal("retirement requires a schema2 store")),
         Request::RecordTriage { .. } => Err(refusal("triage requires a schema2 store")),
         Request::QueryProperties { .. } => {
             Err(refusal("selected property queries require schema2"))
@@ -524,12 +534,16 @@ fn response(conn: &Connection) -> Result<Value, EngineError> {
     let mut result = json!({"store_id":store_id,"generation":generation(conn)?,"schema_version":version,"catalog":serde_json::from_str::<Value>(&catalog)?});
     if version == 2 {
         result["catalog_scope"] = json!("retained_legacy_exchange_baseline_only");
-        let (active, roots): (u64, u64) =
-            conn.query_row("SELECT head_count,root_count FROM head_state", [], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })?;
-        result["active_assets"] = json!(active);
-        result["root_count"] = json!(roots);
+        let (heads, roots, retired, retired_roots): (u64,u64,u64,u64) = conn.query_row(
+            "WITH retired(id) AS (SELECT json_extract(result,'$.asset.asset_id') FROM workspace_transactions WHERE operation='retire')
+             SELECT head_count, root_count,
+             (SELECT count(*) FROM retired JOIN workspace_heads ON asset_uuid=id),
+             (SELECT count(*) FROM retired JOIN collection_members ON asset_uuid=id) FROM head_state",
+            [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+        result["active_assets"] = json!(heads - retired);
+        result["root_count"] = json!(roots - retired_roots);
+        result["retired_selected_assets"] = json!(retired);
+        result["retained_root_count"] = json!(roots);
         let (undo, redo) = v2::history::hints(conn)?;
         result["undo_transaction_id"] = json!(undo);
         result["redo_transaction_id"] = json!(redo);

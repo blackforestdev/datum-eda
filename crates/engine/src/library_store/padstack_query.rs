@@ -91,8 +91,9 @@ pub(super) fn run(
             ));
         }
     };
+    let heads = super::retirement::VISIBLE_HEADS;
     let mut sql = format!(
-        "SELECT asset_uuid, revision_digest, {} FROM {source} m JOIN workspace_heads h USING(asset_uuid,revision_digest) WHERE 1",
+        "SELECT asset_uuid, revision_digest, {} FROM {source} m JOIN {heads} h USING(asset_uuid,revision_digest) WHERE 1",
         padstack_metadata::OBJECT
     );
     let mut values = Vec::new();

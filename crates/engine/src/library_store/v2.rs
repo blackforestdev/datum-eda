@@ -31,6 +31,12 @@ pub(super) fn request(
             definition,
             ..
         } => super::authoring::preview(conn, expected_generation, base, definition),
+        Request::Retire {
+            request_id,
+            expected_generation,
+            asset,
+            ..
+        } => super::retirement::retire(conn, request_id, expected_generation, asset, value),
         Request::RecordTriage {
             request_id,
             expected_generation,

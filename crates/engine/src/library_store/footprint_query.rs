@@ -102,8 +102,9 @@ pub(super) fn run(
         .map(|f| format!("f.{}", f.name()))
         .collect::<Vec<_>>()
         .join(",");
+    let heads = super::retirement::VISIBLE_HEADS;
     let mut sql = format!(
-        "SELECT {columns} FROM {source} f JOIN workspace_heads h USING(asset_uuid,revision_digest)"
+        "SELECT {columns} FROM {source} f JOIN {heads} h USING(asset_uuid,revision_digest)"
     );
     let mut terms = Vec::new();
     let mut values = Vec::new();

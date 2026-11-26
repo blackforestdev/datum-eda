@@ -167,6 +167,7 @@ CREATE TABLE schema_transitions(request_id TEXT PRIMARY KEY,request_hash TEXT NO
 CREATE TABLE workspace_transactions(transaction_uuid TEXT PRIMARY KEY,request_hash TEXT NOT NULL,
  operation TEXT NOT NULL,expected_generation INTEGER NOT NULL,new_generation INTEGER NOT NULL,
  before_heads TEXT NOT NULL,after_heads TEXT NOT NULL,result TEXT NOT NULL,request TEXT NOT NULL);
+CREATE UNIQUE INDEX retired_asset_identity ON workspace_transactions(json_extract(result,'$.asset.asset_id')) WHERE operation='retire';
 CREATE TABLE review_subjects(record_digest TEXT PRIMARY KEY REFERENCES records(digest),
  asset_uuid TEXT NOT NULL,revision_digest TEXT NOT NULL);
 CREATE INDEX review_subject_lookup ON review_subjects(asset_uuid,revision_digest);

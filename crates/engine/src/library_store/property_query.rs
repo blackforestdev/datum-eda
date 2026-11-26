@@ -72,8 +72,9 @@ pub(super) fn run(
     v2::query::verify(&tx)?;
     let kind = serde_json::to_value(query.kind)?;
     // EXISTS keeps multi-valued properties from duplicating an asset in a page.
+    let heads = super::retirement::VISIBLE_HEADS;
     let sql = format!(
-        "SELECT h.asset_uuid FROM workspace_heads h JOIN assets a USING(asset_uuid)
+        "SELECT h.asset_uuid FROM {heads} h JOIN assets a USING(asset_uuid)
         WHERE a.kind=?1 AND EXISTS (SELECT 1 FROM properties p
         WHERE p.asset_uuid=h.asset_uuid AND p.revision_digest=h.revision_digest AND p.key=?2
         AND p.type=?3 AND p.unit IS ?4 AND {predicate})

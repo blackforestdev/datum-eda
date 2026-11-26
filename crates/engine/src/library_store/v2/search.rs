@@ -36,10 +36,11 @@ pub(super) fn page(
             .collect::<Vec<_>>(),
     )?;
     let footprints = super::super::footprint_metadata::source(conn)?;
+    let heads = super::super::retirement::VISIBLE_HEADS;
     let mut union = format!("SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
         NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key
         FROM search_documents s JOIN assets a USING(asset_uuid)
-        JOIN workspace_heads h USING(asset_uuid,revision_digest)
+        JOIN {heads} h USING(asset_uuid,revision_digest)
         WHERE (?1 IS NULL OR a.kind=?1)
         AND CASE WHEN a.kind='footprint' THEN (SELECT NOT EXISTS (
             SELECT 1 FROM json_each(?3) term

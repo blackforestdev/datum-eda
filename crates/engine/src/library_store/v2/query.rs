@@ -44,17 +44,16 @@ pub(super) fn inspect(
     let tx = conn.transaction()?;
     verify(&tx)?;
     let mut result = response(&tx)?;
-    let (heads, roots, digest): (u64, u64, String) = tx.query_row(
-        "SELECT head_count,root_count,heads_digest FROM head_state",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
+    let digest: String = tx.query_row("SELECT heads_digest FROM head_state", [], |r| r.get(0))?;
     let revisions: u64 = tx.query_row("SELECT count(*) FROM revisions", [], |r| r.get(0))?;
     // Legacy caller compatibility uses one bounded first page. New callers use
     // generation-qualified roots paging; no giant portable manifest is decoded.
-    let mut stmt = tx.prepare(
-        "SELECT asset_uuid,revision_digest FROM collection_members ORDER BY asset_uuid LIMIT ?1",
-    )?;
+    let visible = super::super::retirement::VISIBLE_HEADS;
+    let root_source =
+        format!("FROM collection_members c JOIN {visible} h USING(asset_uuid,revision_digest)");
+    let mut stmt = tx.prepare(&format!(
+        "SELECT asset_uuid,revision_digest {root_source} ORDER BY asset_uuid LIMIT ?1"
+    ))?;
     let mut page = Vec::new();
     for row in stmt.query_map([limits.files as i64], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
@@ -64,11 +63,10 @@ pub(super) fn inspect(
     }
     drop(stmt);
     result["schema_version"] = json!(2);
-    result["active_assets"] = json!(heads);
     result["retained_revisions"] = json!(revisions);
-    result["root_count"] = json!(roots);
     result["roots"] = json!(page);
-    result["roots_complete"] = json!(roots <= limits.files as u64);
+    result["roots_complete"] =
+        json!(page.len() as u64 == result["root_count"].as_u64().unwrap_or_default());
     result["closure_digest"] = json!(digest);
     result["catalog_scope"] = json!("retained_legacy_exchange_baseline_only");
     tx.commit()?;
