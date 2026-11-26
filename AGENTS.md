@@ -152,13 +152,17 @@ of the procedures before unfamiliar mutations.
   Governance/closure commits identify disposition, outcomes and retained boundaries.
 - No AI attribution in commits, PRs, comments or documents.
 - Force-push, history rewrite and `--no-verify` require explicit owner authority.
-- Owner transfer (2026-11-16): Codex now owns the former Claude responsibilities,
-  including `docs/gui/prototypes/*.html`, within existing bounded grants.
-  Preserve historical actors/evidence and shared work. The normal staged gate
-  accepts `DATUM_VISUAL_TRUTH_LANE=codex` only for the authorized visual session;
-  never impersonate the retired Claude lane or bypass hooks. A tripped gate
-  stays with its responsible lane; review affected evidence before reconciling
-  digests/parity/goldens. Independent review remains mandatory.
+- Owner transfer (2026-11-16), AMENDED BY THE OWNER 2026-11-22: the transfer gave
+  Codex the former Claude responsibilities, including `docs/gui/prototypes/*.html`,
+  within existing bounded grants. Preserve historical actors/evidence and shared
+  work. The exclusivity is now released: `docs/gui/prototypes/*.html` is a SHARED
+  lane that neither Codex nor Claude owns. The normal staged gate still fails
+  closed and accepts `DATUM_VISUAL_TRUTH_LANE` as `codex` or `claude`, declared by
+  the committing session only; an unassigned session must not set or forward the
+  marker, and setting it to pass the gate without an authorized assignment is a
+  bypass, not a lane. A tripped gate stays with its responsible lane; review
+  affected evidence before reconciling digests/parity/goldens. Independent review
+  remains mandatory.
 
 Before spec/research/visual work, inspect the complete owning evidence route.
 Reuse a verified unchanged baseline and review changed artifacts and affected

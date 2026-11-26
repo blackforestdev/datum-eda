@@ -232,3 +232,31 @@ Existing QA013 work continues under its fixed component workflow correction;
 prior artifacts and actual producer/reviewer provenance remain intact.
 Independent visual/source review, affected-route reconciliation and real
 ordinary application proof remain required before readiness or delivery.
+
+## 12. Owner amendment — exclusivity released, 2026-11-22
+
+The owner amended the section 11 transfer on 2026-11-22. Section 11 remains the
+accurate record of the 2026-11-16 direction and of the credit-exhaustion
+circumstance that prompted it; this section supersedes it only as to
+exclusivity.
+
+`docs/gui/prototypes/*.html` is now a SHARED lane. Neither Codex nor Claude owns
+the folder, and both may author and commit prototype files under their existing
+bounded product grants. The `claude` value is therefore **no longer retired**;
+section 11's sentence "the retired `claude` value is refused" is superseded and
+must not be cited as current enforcement.
+
+The marker contract itself is otherwise unchanged and still fails closed. The
+authorized values are now `codex` and `claude`
+(`scripts/check_file_lane_ownership.py`, `VISUAL_TRUTH_VALUES`). A committing
+session declares its own truthful marker; an unassigned session must not set or
+forward it, and setting it to pass the gate without an authorized assignment is
+a bypass, not a lane. Protected paths, staged add/copy/modify/mode/delete/rename
+coverage, NUL-safe parsing, fail-closed behavior, nonmutation and hook ordering
+before rustfmt all remain exactly as sections 4 through 7 specify.
+
+This amendment grants no acceptance, no hook bypass, no new dependency and no
+product scope. Independent visual and source review, affected-route
+reconciliation and real ordinary application proof remain required before
+readiness or delivery. Historical producer and reviewer provenance throughout
+this packet retains its actual actors.

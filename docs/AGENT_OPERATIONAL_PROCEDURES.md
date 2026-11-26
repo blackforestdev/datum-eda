@@ -149,14 +149,18 @@ changes.**
   `.beads/issues.jsonl` if you touched the tracker. **Never** `git add -A`,
   `git add .`, or `git commit -a` — you will clobber another session's uncommitted
   work. Run `git status` first and confirm what you're staging.
-- **Owner-transferred visual lane (2026-11-16).** Codex takes over the former
-  Claude responsibilities, including every `docs/gui/prototypes/*.html` file,
-  within existing bounded grants. Preserve prior producer provenance and
-  unrelated prototype states. The normal staged gate requires the exact
-  `DATUM_VISUAL_TRUTH_LANE=codex` marker in the authorized visual session only;
-  do not store it in shared configuration or impersonate the retired Claude
-  marker. Required visual/source/workflow review and evidence reconciliation
-  remain; ownership transfer supplies no acceptance or hook bypass.
+- **Shared visual lane (owner transfer 2026-11-16, AMENDED 2026-11-22).** The
+  2026-11-16 transfer gave Codex the former Claude responsibilities, including
+  every `docs/gui/prototypes/*.html` file, within existing bounded grants; the
+  owner released that exclusivity on 2026-11-22. The folder is now a SHARED lane
+  owned by neither session. Preserve prior producer provenance and unrelated
+  prototype states. The normal staged gate still fails closed and requires
+  `DATUM_VISUAL_TRUTH_LANE` set to one of the authorized values `codex` or
+  `claude`, declared by the committing session only; do not store it in shared
+  configuration, and do not set it to pass the gate without an authorized
+  assignment -- that is a bypass, not a lane. Required visual/source/workflow
+  review and evidence reconciliation remain; neither the transfer nor its
+  amendment supplies acceptance or hook bypass.
 - **A tripped gate stays with the responsible lane.** If an agent's own
   out-of-lane edit makes evidence traceability, parity, golden, digest, or other
   governance checks fail, that agent must report the failure and hand the edit
