@@ -536,14 +536,19 @@ fn parse_transform3d(
         transform.rotation_tenths_deg.yaw_tenths_deg = yaw_tenths_deg;
     }
     if let Some(scale) = scale {
-        let scale = scale.trim();
-        if scale.is_empty() {
-            bail!("package model scale must be a positive JSON number");
-        }
-        let parsed: serde_json::Number = serde_json::from_str(scale)
-            .context("package model scale must be a positive JSON number")?;
-        if !parsed.as_f64().is_some_and(|value| value > 0.0) {
-            bail!("package model scale must be a positive JSON number");
+        use eda_engine::pool::ModelScale;
+        const INVALID_SCALE: &str =
+            "package model scale must be a positive JSON number or three positive XYZ factors";
+        let parsed: ModelScale = serde_json::from_str(scale).context(INVALID_SCALE)?;
+        let factors = match &parsed {
+            ModelScale::Uniform(value) => std::slice::from_ref(value),
+            ModelScale::Axes(values) => values.as_slice(),
+        };
+        if !factors
+            .iter()
+            .all(|factor| factor.as_f64().is_some_and(|v| v > 0.0))
+        {
+            bail!(INVALID_SCALE);
         }
         transform.scale = parsed;
     }

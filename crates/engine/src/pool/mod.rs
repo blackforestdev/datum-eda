@@ -49,7 +49,7 @@ pub use library_graph::{
     LibraryGraphValidationReport, LibraryGraphValidationSummary, LibraryGraphValidationTier,
     LibraryModelBlob,
 };
-pub use package::{Package, PackageBodyDimensions, PackageTerminal};
+pub use package::{ModelScale, Package, PackageBodyDimensions, PackageTerminal};
 pub use padstack::{
     PadFunction, PadZoneConnection, Padstack, PadstackAntipad, PadstackAperture, PadstackLayerSpan,
     PadstackMaskGeometry, PadstackMaskPolicy, PadstackPastePolicy, PadstackProcessFaces,
@@ -313,7 +313,7 @@ pub struct Euler3D {
 pub struct Transform3D {
     pub translation_nm: Point3D,
     pub rotation_tenths_deg: Euler3D,
-    pub scale: serde_json::Number,
+    pub scale: ModelScale,
 }
 
 impl Default for Transform3D {
@@ -321,7 +321,9 @@ impl Default for Transform3D {
         Self {
             translation_nm: Point3D::default(),
             rotation_tenths_deg: Euler3D::default(),
-            scale: serde_json::Number::from_f64(1.0).expect("1.0 is a finite JSON number"),
+            scale: ModelScale::Uniform(
+                serde_json::Number::from_f64(1.0).expect("finite unit scale"),
+            ),
         }
     }
 }

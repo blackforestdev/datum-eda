@@ -152,8 +152,13 @@ pub(super) fn get(
     let exact = super::closure::exact(&tx, reference, limits, &mut 0)?;
     let asset = &exact.asset;
     let id: String = tx.query_row("SELECT store_uuid FROM store_metadata", [], |r| r.get(0))?;
-    let result = json!({"store_id":id,"asset":reference,"kind":asset.revision().kind,"revision":asset.revision(),"provenance":asset.provenance(),
+    let mut result = json!({"store_id":id,"asset":reference,"kind":asset.revision().kind,"revision":asset.revision(),"provenance":asset.provenance(),
         "payload_json":std::str::from_utf8(asset.payload().raw_bytes()).map_err(|_|refusal("payload is not UTF-8"))?,"generation":generation(&tx)?});
+    if asset.revision().kind == crate::library_assets::AssetKind::Package
+        && schema_v2::version(&tx)? == 2
+    {
+        result["metadata"] = super::package_metadata::get(&tx, reference)?;
+    }
     tx.commit()?;
     Ok(result)
 }

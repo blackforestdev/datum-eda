@@ -66,6 +66,7 @@ pub(super) fn refresh(conn: &mut Connection, expected: u64) -> Result<Value, Eng
     }
     v2::query::verify(&tx)?;
     super::footprint_metadata::rebuild(&tx)?;
+    super::package_metadata::rebuild(&tx)?;
     let updated = enrich_migrated(&tx)?;
     let mut result = response(&tx)?;
     result["search_metadata_updated"] = json!(updated);

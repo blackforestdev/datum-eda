@@ -578,7 +578,7 @@ pub(crate) struct ProjectAddPoolPackageModel3dArgs {
     /// Yaw in tenths of a degree
     #[arg(long = "yaw-tenths-deg")]
     pub(crate) yaw_tenths_deg: Option<i32>,
-    /// Uniform model scale as a positive JSON number
+    /// Model scale as a positive number or an array of three positive XYZ factors
     #[arg(long = "scale")]
     pub(crate) scale: Option<String>,
 }

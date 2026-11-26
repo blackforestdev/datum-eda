@@ -15,6 +15,7 @@ mod backup;
 mod closure;
 mod footprint_metadata;
 mod migration;
+mod package_metadata;
 mod query;
 pub(crate) mod reader;
 mod schema;

@@ -1049,6 +1049,11 @@ fn project_add_pool_package_silkscreen_text_rejects_blank_text() {
 
 #[test]
 fn project_add_pool_package_model_3d_authors_model_ref_and_undoes() {
+    check_package_model_scale("1.25", serde_json::json!(1.25));
+    check_package_model_scale("[0.95,1.08,1.0]", serde_json::json!([0.95, 1.08, 1.0]));
+}
+
+fn check_package_model_scale(scale: &str, expected: serde_json::Value) {
     let root = unique_project_root("datum-eda-cli-project-pool-package-model-3d");
     create_native_project(&root, Some("Pool Package Model 3D".to_string()))
         .expect("initial scaffold should succeed");
@@ -1076,7 +1081,7 @@ fn project_add_pool_package_model_3d_authors_model_ref_and_undoes() {
             "--yaw-tenths-deg",
             "900",
             "--scale",
-            "1.25",
+            scale,
         ])
         .expect("CLI should parse"),
     )
@@ -1085,12 +1090,13 @@ fn project_add_pool_package_model_3d_authors_model_ref_and_undoes() {
         serde_json::from_str(&output).expect("add model report JSON should parse");
     assert_eq!(report["action"], "add_package_model_3d");
     let payload = query_pool_object_payload(&root, "packages", package_id);
+    let models = payload["models_3d"]
+        .as_array()
+        .expect("the package should have a model list");
     assert_eq!(
-        payload["models_3d"]
-            .as_array()
-            .expect("models should be array")
-            .len(),
-        1
+        models.len(),
+        1,
+        "one model should be attached for scale {scale}"
     );
     assert_eq!(payload["models_3d"][0]["path"], "models/sot23.step");
     assert_eq!(payload["models_3d"][0]["format"], "Step");
@@ -1102,7 +1108,7 @@ fn project_add_pool_package_model_3d_authors_model_ref_and_undoes() {
         payload["models_3d"][0]["transform"]["rotation_tenths_deg"]["yaw_tenths_deg"],
         900
     );
-    assert_eq!(payload["models_3d"][0]["transform"]["scale"], 1.25);
+    assert_eq!(payload["models_3d"][0]["transform"]["scale"], expected);
 
     execute(
         Cli::try_parse_from([
@@ -1117,13 +1123,7 @@ fn project_add_pool_package_model_3d_authors_model_ref_and_undoes() {
     )
     .expect("model undo should succeed");
     let payload = query_pool_object_payload(&root, "packages", package_id);
-    assert_eq!(
-        payload["models_3d"]
-            .as_array()
-            .expect("models should be array")
-            .len(),
-        0
-    );
+    assert_eq!(payload["models_3d"], serde_json::json!([]));
     let _ = std::fs::remove_dir_all(&root);
 }
 

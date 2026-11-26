@@ -182,5 +182,6 @@ CREATE TABLE library_history(singleton INTEGER PRIMARY KEY CHECK(singleton=1),cu
 INSERT INTO library_history VALUES(1,0,0);
 CREATE TABLE library_timeline(position INTEGER PRIMARY KEY,transaction_uuid TEXT NOT NULL UNIQUE);
 "#)?;
-    super::footprint_metadata::rebuild(conn)
+    super::footprint_metadata::rebuild(conn)?;
+    super::package_metadata::rebuild(conn)
 }

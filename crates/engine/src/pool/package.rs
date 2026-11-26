@@ -7,6 +7,14 @@ use crate::ir::geometry::Polygon;
 
 use super::{ModelRef, Pad, Primitive};
 
+/// Legacy uniform scales keep their wire representation. Axis scales follow XYZ order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ModelScale {
+    Uniform(serde_json::Number),
+    Axes([serde_json::Number; 3]),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct PackageBodyDimensions {
     #[serde(default)]

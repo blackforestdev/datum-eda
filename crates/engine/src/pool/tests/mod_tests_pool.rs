@@ -87,7 +87,7 @@ fn sample_package() -> Package {
                     pitch_tenths_deg: 0,
                     yaw_tenths_deg: 900,
                 },
-                scale: serde_json::Number::from_f64(1.0).unwrap(),
+                scale: ModelScale::Uniform(serde_json::Number::from_f64(1.0).unwrap()),
             },
             provenance: None,
         }],
