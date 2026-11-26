@@ -290,9 +290,26 @@ numbered devices therefore produce different pin UUIDs and so different Units �
 means R11's *"1 symbol + 1 unit + 99 Parts"* cannot hold for them either. **The numbering
 is simultaneously on the wrong object and baked into the identity of the right one.**
 
-**DBV2 REQUIREMENT.** The pin number is a field of the **Unit's `Pin`** (or of the
-Part↔Unit binding where a Part re-numbers), **never of a Symbol drawing or its anchor**,
-and **pin identity must not be derived from the number**. `SymbolPinAnchor` keeps
+**DBV2 REQUIREMENT, with the resolution order stated because two homes are permitted and
+one must win.** The pin number lives in **two places and exactly two**, and the resolved
+value is defined:
+
+1. the **Unit's `Pin`** carries the **default** number — this is the authority, and it is
+   where a reader finds the number absent any binding;
+2. a **Part↔Unit binding** may carry an **override** for a Part that re-numbers;
+3. **the resolved number is the binding override if present, else the Unit default.** The
+   binding wins where it speaks, and silence in a binding is not a value.
+
+**Never a Symbol drawing or its anchor**, and **pin identity must not be derived from the
+number** in either location.
+
+**That resolution order is what makes R11 work on the 2N7000/BS107 case** (§3.2): both
+Parts share **one drawing and one Unit**, and their opposite source/drain numbering lives
+in **two bindings**, not in two Units and not in the drawing. Without the override there
+would have to be two Units, which defeats *"1 symbol + 1 unit + 99 Parts"*; without the
+Unit default every Part would have to restate every number. §9.5 condition 37 grades the
+**resolved** pin-to-pad mapping for both Parts, not the stored value on either object
+alone. `SymbolPinAnchor` keeps
 position, orientation, length and decoration — the drawing's business — and carries a
 reference to a pin whose number it does not own.
 
@@ -1513,9 +1530,41 @@ payload** (below), not a blob.
 manufacturer_basis (F); **datasheet_basis (F, §4.6)** — the third basis column, absent
 until revision 21 while the other two existed, which is the asymmetry that kept
 generating an importer conversation inside this document (§12.24); description (T); value (T,F,S); entity_ref, package_ref (F);
-tags (F); lifecycle_phase (F, §4.6); **qualification_state (F, §4.6 — CHECK in
-(approved, candidate, disqualified, unqualified); required, since §9.2 condition 5
-grades it)**; has_simulation_model (F, §3.7); has_node_map (F); has_pad_map (F);
+tags (F); lifecycle_phase (F, §4.6); **qualification_state (F, §4.6) and
+preference_rank (F, S — §4.6)**, the two being separate questions and the normative
+definitions being:
+
+> **`qualification_state`** — eligibility. `TEXT CHECK in (approved, candidate,
+> disqualified, unqualified, conditional, obsolete, unrecognized)`. **Seven native values,
+> not four**, because the external vocabulary has ten and a four-value column cannot
+> receive them without silently discarding a distinction.
+>
+> **`preference_rank`** — `INTEGER`, nullable, **1 = first choice**, ascending, no implied
+> maximum, **and no default.** Null means *unranked*, which is distinct from *last*. Rank
+> is **meaningless on an ineligible Part** and is never read before eligibility (§4.6).
+>
+> **Mapping from IPC-2578 `globalManufacturerPartStatusCode`, all ten values accounted
+> for:**
+>
+> | external | native | note |
+> |---|---|---|
+> | `Approved` | `approved` | eligible |
+> | `Conditional` | **`conditional`** | eligible **only against a recorded condition**; it is not `approved` and must not be collapsed into it |
+> | `UnderQualification` | `candidate` | not eligible yet |
+> | `Unqualified` | `unqualified` | not eligible |
+> | **`QualityHold`** | **`unqualified`**, with the external literal retained in the basis | **not eligible.** A hold is a *temporary* ineligibility, and the distinction between temporary and permanent is preserved in `qualification_state_basis` rather than in the state — a Part on hold must never appear as an alternate while the hold stands |
+> | `Disqualified` | `disqualified` | not eligible, permanently |
+> | `Obsolete` | `obsolete` | not eligible for new designs; the standard's own note records that *"Obsolete is an enumeration value in a standard, not a Datum concept"* |
+> | `Nonpreferred` | `approved` + a **high `preference_rank`** | eligible but deprecated — **this is the one value that maps to a rank rather than to a state**, and conflating it with ineligibility would wrongly exclude a usable part |
+> | `Reference` | `unqualified` | not an orderable choice |
+> | `Other` | **`unrecognized`** | see below |
+>
+> **An unrecognized or absent external value maps to `unrecognized`, which is NOT
+> eligible.** It is not `candidate`, not `unqualified` and never `approved`: the import
+> must not guess, and **the fail-closed direction is the one that keeps an unknown part off
+> a BOM.** The external literal is retained verbatim in `qualification_state_basis` so the
+> mapping is auditable and a later vocabulary addition is a remap rather than a
+> re-import. has_simulation_model (F, §3.7); has_node_map (F); has_pad_map (F);
 **base_part_ref (F)** — the Part this one inherits from, null when none. Inheritance is
 a reference, so it is a column; the inherited field set is resolved, not stored
 duplicated.
@@ -2266,6 +2315,19 @@ PadstackAperture::RoundRect { ..., chamfer_ratio: Option<i32>,   // micro-ratio,
                                    chamfered_corners: CornerSet }
 ```
 
+**A declared RATIO and a selected CORNER are independent, and the pair must not collapse
+into one field.** Measured in the 12 source files: `(chamfer_ratio 0.41)` states *how
+much*, `(chamfer top_left)` states *which corners*, and the corner set took **five distinct
+combinations** — `top_left` 7, `bottom_right` 3, `top_right` 2, `top_left top_right` 2,
+`bottom_left` 2. A ratio with no corner set is **a magnitude with no geometry**; a corner
+set with no ratio is **a selection with no dimension**. Both are representable and neither
+implies the other.
+
+**The corner selection is ORIENTATION-BEARING, which is what makes it easy to get wrong.**
+`top_left` names a corner in the **pad's own frame**, so a rotated pad's `top_left` is not
+the board's top-left. §9.5 condition 29 therefore requires two specimens, one of them
+rotated and checked on its physical layer.
+
 **Why this item exists at all, and it is the method rather than the finding:** it was
 found by chasing the 70-vs-72 predicate difference above. Of the 84 corpus files
 mentioning `chamfer`, 72 are the card-edge free text, and the remaining **12 are this** —
@@ -2899,18 +2961,49 @@ curation, and the two are never summed into one number.
    padless refusal cohort** that fix #1 unlocks. Under §3.3 every one is a **graphic
    asset**.
 
+   **R33's refusal is applied BEFORE any destination is assigned**, because a refused
+   class has no destination. An earlier version of this table assigned all 87
+   `np_thru_hole`-only files to footprints and left two padless panelization files
+   unclassified — both wrong, since 29 of those 31 sit inside those two cohorts
+   (§12.31).
+
    | measured cohort | count | destination kind |
    |---|---:|---|
-   | source files with no `(pad` node at all | **236** | — |
+   | **`Panelization.pretty`, refused as a class (R33)** | **31** | **none** — 27 `np_thru_hole`-only, 2 no-pad, 2 SMD (the baseline jumpers) |
+   | source files with no `(pad` node at all | 236 | — |
+   | less the 2 panelization | **234** | — |
    | of those, named `*Logo*` | **92** | **graphic** (§3.3) — never counts toward the footprint bar |
-   | of those, destination kind **NOT YET ASSIGNED** — 115 further `Symbol.pretty`, 19 `Calibration_Scale`, 7 `Heatsink`, 2 `Panelization`, 1 `Battery` | **144** | **open** |
-   | pads present, all `np_thru_hole` | **87** | **footprint** — real mounting hardware with non-plated holes |
+   | of those, destination kind **NOT YET ASSIGNED** — 115 further `Symbol.pretty`, 19 `Calibration_Scale`, 7 `Heatsink`, 1 `Battery` | **142** | **open** |
+   | pads present, all `np_thru_hole` | 87 | — |
+   | **less the 27 panelization** | **60** | **footprint** — real mounting hardware with non-plated holes |
 
    **That is the whole of what this condition needs, and it is a measurement rather than
-   a forecast.** At least 92 and at most 236 of the files a padless fix would admit are
-   **not footprints**, so the footprint yield of any such fix is **not** its refusal
-   count. The classification of the 144 is an open item and is the only thing standing
-   between these two bounds.
+   a forecast.** Of the files a padless fix would otherwise admit, **31 are refused
+   outright**, at least 92 more are **graphic**, and at most **60** are footprints — so the
+   footprint yield of such a fix is **not** its refusal count, and the error compounds in
+   both directions if the refusal is applied after the assignment instead of before. The
+   classification of the 142 is an open item and is the only thing standing between the
+   bounds.
+
+   #### The 13,145 floor, with its arithmetic shown
+
+   The interim floor in condition 1 is a **visible-after-reopen** count, and it is not the
+   same as a count of additions. R33 **retires two installed assets**, so:
+
+   | quantity | count |
+   |---|---:|
+   | installed baseline footprints | 3,144 |
+   | **retired** — `MouseBite-Slot-Jumper_01005`, `MouseBite-Slot-Jumper_0201` (R33) | **−2** |
+   | **retained** baseline identities | **3,142** |
+   | **newly visible** required to reach the floor | **+10,003** |
+   | **final visible after reopen** | **13,145** |
+   | **net gain** against the 3,144 baseline | **+10,001** |
+
+   **So "10,001 additions" and "13,145 visible" are consistent only once the two
+   retirements are counted**, and 10,003 new identities are required rather than 10,001.
+   **Four counts are reported separately and none substitutes for another: retained,
+   retired, newly visible, and final visible after reopen.** A report giving only a net
+   gain hides whether a retirement or a loss produced it.
 
    **No shortfall figure is stated here, and that is deliberate.** An earlier revision
    computed one — 14,942, a 59-to-203 range — anchored on §12.5's 15,034, which this same
@@ -3094,10 +3187,13 @@ curation, and the two are never summed into one number.
     its own.** As previously written this condition passed on an empty-handed store; it
     must be run on a store that contains something worth losing.
 
-    **Required fixture, all three present together:**
+    **Required fixture, all four present together:**
     - an upstream footprint that has **changed** since the installed revision,
     - a **locally refined** asset — a revision authored or repaired in this store,
-    - a **board pinned** to the earlier revision of the changed footprint.
+    - a **board pinned** to the earlier revision of the changed footprint,
+    - **a board pinned to one of the two RETIRED jumpers** (§9.1) — so picker retirement
+      is proven to preserve an existing design rather than break it. R33 removes the class
+      from the library; it must not remove it from a board that already uses it.
 
     **Then re-import the full corpus and verify all four:**
     1. the **new upstream revision becomes available** for selection;
@@ -3105,6 +3201,11 @@ curation, and the two are never summed into one number.
        record are intact and it is not overwritten by the upstream asset;
     3. the **pinned board reopens with its original geometry** unchanged (DBV2-R12) —
        nothing in the design moved because the library did;
+    3a. the board pinned to a **retired** jumper **also** reopens with its original
+       geometry, and the retired asset is **absent from the picker while remaining
+       resolvable from that board's pinned revision.** Retirement is a library-visibility
+       change, not a deletion; a design that already used the asset is not retroactively
+       invalidated;
     4. **repeating the import creates no duplicates** — no second identity for the same
        source locator, and the picker shows each asset exactly once.
 
@@ -3215,10 +3316,13 @@ shape requirement with no acceptance condition is prose.
 > database capability.
 >
 > **Stage two — IMPORT, graded separately and after.** Every source accounted for as
-> admitted or refused-with-cause; **field fidelity graded only on ADMITTED assets of the
-> kind the field belongs to** — a refused panelization source is not a missing
-> `description`, and a graphic asset is not a footprint (§9.1 condition 2); and the
-> disposition of the two baseline jumpers named.
+> admitted or refused-with-cause. **Field fidelity is graded over the intersection of
+> three sets: assets that were ADMITTED, of the KIND the field belongs to, and whose
+> SOURCE DECLARES that field.** A refused panelization source is not a missing
+> `description`; a graphic asset is not a footprint (§9.1 condition 2); and a source that
+> never declared `ki_fp_filters` is not a fidelity failure. The denominator is stated with
+> every fidelity figure. And the disposition of the two baseline jumpers is named
+> (§9.1).
 >
 > Conditions 36, 37 and 38 below are **stage-one conditions on authored fixtures**; their
 > corpus figures are *sufficiency evidence that the field is worth having*, never the
@@ -3266,10 +3370,38 @@ shape requirement with no acceptance condition is prose.
     distinguishable from an inherited one; an oval bore and an offset bore round-trip;
     a polygon land with a rect anchor, an authored stroke width and a through bore
     round-trips; an unnamed copper land imports and contributes no package terminal.
-30. **Board profile contribution** (§4.13). A footprint carrying a cut-out places, and
-    the cut-out appears in the resolved board outline and in fabrication output.
-    **Negative control, and the reason this item exists:** the same footprint on
-    today's code silently omits the cut-out.
+
+    **Pad corner chamfer — two specimens, because ratio and corner are independent
+    (§4.12e):**
+    - a **ratio-only** pad — `chamfer_ratio` stores and round-trips with an **empty corner
+      set**, and no corner is chamfered;
+    - a **rotated** pad with an explicit corner selection — the chamfer appears on the
+      selected corner **in the pad's own frame**, verified **on its physical layer** after
+      placement. **Negative control:** a resolver applying the corner in board space
+      chamfers the wrong corner on a rotated pad, which is geometrically valid, visually
+      plausible, and wrong.
+30. **The DRC sequence is observable, and the outline is never touched** (§3.11, §4.13).
+    **REPLACES an earlier condition that required a footprint's cut-out to appear in the
+    resolved board outline and fabrication output** — which an implementer following it
+    would have had to satisfy by violating the owner's design rule, and which contradicted
+    condition 39 in committed text (§12.31).
+
+    What is graded instead is the **warning lifecycle**, in three steps on one board:
+
+    | step | expected |
+    |---|---|
+    | place the edge connector **across** the board edge | a DRC warning is **raised and visible** |
+    | **move it clear** of the edge | the **same warning clears** |
+    | **remove it** | the outline **and** the fabrication profile **still match the starting board**, byte for byte |
+
+    - **The warning must clear on its own**, not on a rebuild or a reopen: a violation
+      that persists after the cause is removed is as wrong as one that never appears.
+    - **A warning is not an error.** Owner-directed: *"sometimes designs require that
+      compoents footprint must violate the edge DRC"*, so the design remains valid and
+      the board remains fabricable with the violation outstanding and knowingly accepted.
+    - **The starting board is the reference for step three**, so this condition also
+      detects a merge that is applied and then imperfectly reverted — which a
+      place-then-inspect test would pass.
 31. **Courtyard state is correct per asset — four states, and a waiver is not a
     defect** (§3.4, H-12). Every imported footprint carries one of `waived`,
     `inherited`, `derived_verified` or `unresolved`, and the grading is per state, not
@@ -3426,9 +3558,12 @@ shape requirement with no acceptance condition is prose.
 36. **A designer finds a part by what it IS, not by its filename** (§3.9, R1). The
     search vocabulary is carried, not overwritten.
 
-    - **`description` and `tags` are populated from source on every asset that declares
-      them** — 15,415 and 15,279 of 15,416 respectively. Counted over the whole corpus,
-      not sampled.
+    - **Graded on AUTHORED FIXTURES, with zero imported assets.** Author a footprint
+      directly in the store with a description and a non-empty tag set; it round-trips,
+      both fields are queryable, and both survive a projection rebuild (condition 15).
+      *The corpus figures — `descr` on 15,415 of 15,416 and `tags` on 15,279 — are
+      **sufficiency evidence that these fields are worth having**, and are graded in the
+      import stage, not here.*
     - **Negative control, and it is the one that matters:** `tags` must not contain
       `source-format:kicad` as its only member. That is what `convert.rs:70` writes
       today, and because the field is **occupied** rather than empty, a check that merely
@@ -3464,6 +3599,12 @@ shape requirement with no acceptance condition is prose.
       the `2.54` term must exclude it. A matcher that drops unmatched terms, or ORs them,
       returns this and fails.
 
+      **Both are AUTHORED as fixtures for stage one** — two records carrying those
+      `library_family`, `name`, `description` and `tags` values, written directly into an
+      empty store. The corpus is where the pair was *found*; it is not where the test gets
+      them. Stage two re-runs the same query against the imported library and expects the
+      same two outcomes.
+
       **That gives the designer workflow, the index design and §9.3's performance test the
       same observable behavior**, which none of them had while the query returned nothing.
     - **Provenance keeps its marker.** `source-format:kicad` is present in the asset's
@@ -3489,31 +3630,54 @@ shape requirement with no acceptance condition is prose.
       cannot if the number lives on the drawing. Conditions 32 and 37 are the same
       requirement checked from the data side and the type side; **an implementation can
       pass 32 by not sharing and still fail 37.**
+    - **The RESOLVED pin-to-pad mapping is demonstrated for both Parts** (§3.1). One
+      drawing, **one Unit**, two Part↔Unit bindings: 2N7000 resolves pin 1 → S and pin 3 →
+      D, BS107 resolves pin 1 → D and pin 3 → S, **and both are placed and carried to a
+      board where the pad each net lands on is checked.** The test reads the *resolved*
+      value, not the stored one on either object — an implementation that stores correctly
+      and resolves in the wrong precedence order passes an inspection and fails a board.
+    - **Negative control on the precedence:** a Part with **no** binding override resolves
+      to the Unit default, and a binding overriding **one** pin leaves the others at their
+      defaults. A resolver treating a partial binding as a complete replacement silently
+      renumbers the pins it was not told about.
 
 38. **The symbol and unit axes carry what the source models** (§3.9). Graded as
     additions, with two constants as negative controls:
 
-    - **`swap_group` is not 0 on every row.** It is `pins.rs:81`'s hardcoded value today,
-      so a check asserting the column exists passes on the defect; the test asserts
-      source swap groups are present where the source declares them.
-    - **`decoration` is not `None` on every row.** Measured source: **1,842 non-line pin
-      graphics across 56 libraries** — inverted 1,194, clock 516, input_low 61,
-      output_low 38, inverted_clock 28, clock_low 3, non_logic 2. An **inverted pin
-      renders with its bar**; a schematic that drops it reads as the opposite of the
-      circuit.
-    - **Alternate pin functions either import or refuse with a recorded finding naming
-      them** — **876,081 declarations across 47 of 223 libraries.** A refusal is
-      acceptable under §4.11; `alternates: Vec::new()` beside a populated native field
-      with no finding is not.
-    - **The two unmapped electrical types** — `unspecified` 33, `free` 25, 58 across 13
-      libraries — import or refuse by name.
+    - **`swap_group` is not 0 on every row — proven on an EXPLICITLY AUTHORED nonzero
+      group.** Author a unit with two pins in swap group **1** and one pin in group **0**;
+      the stored unit reports `swap_group_count` 1, the two grouped pins report group 1,
+      and the ungrouped pin reports 0. `pins.rs:81` hardcodes 0 today, so a check asserting
+      the column exists passes on the defect.
+
+      **The group is authored, never inferred.** Passing must not require deciding which
+      pins are electrically interchangeable — that is a judgement the test has no basis to
+      make and a library must not guess (§3.2's 2N7000/BS107 lesson). The fixture states
+      the grouping; the test checks it survived.
+    - **`decoration` is not `None` on every row.** Author one pin of each decoration
+      Datum supports — at minimum `inverted` and `clock` — and each **renders with its
+      mark**; an inverted pin without its bar reads as the opposite of the circuit.
+      *Sufficiency evidence, graded in the import stage: 1,842 non-line pin graphics
+      across 56 source libraries — inverted 1,194, clock 516, input_low 61, output_low 38,
+      inverted_clock 28, clock_low 3, non_logic 2.*
+    - **An authored alternate pin function round-trips.** Author a pin carrying one
+      alternate; it stores, is queryable through `has_alternate_functions`, and survives a
+      rebuild. *Import-stage grading, separately: alternates either import or refuse with a
+      recorded finding naming them — **876,081 declarations across 47 of 223 source
+      libraries** — and `alternates: Vec::new()` beside a populated native field with no
+      finding fails.*
+    - **Every electrical type Datum supports round-trips on an authored pin**, one pin per
+      type. *Import-stage grading: the two unmapped source types, `unspecified` 33 and
+      `free` 25 across 13 libraries, import or refuse by name.*
     - **`description`, `keywords`, `datasheet`, `footprint_filters` and
-      `source_footprint_ref` are queryable on `symbol_meta`.** All five are already
-      carried into the payload today and none is reachable by search, so this condition
-      grades **reachability**, not carriage. **Graded on NON-EMPTY counts, not presence** —
-      98.5%, 98.4%, 96.6%, 95.0% and **79.2%** of 22,583 symbols. All five properties are
-      *present* at or near 100%, so a condition graded on presence would be satisfied by
-      766 empty datasheets and 4,706 empty footprint bindings (§11).
+      `source_footprint_ref` are queryable on `symbol_meta`** — authored directly, each
+      with a non-empty value, each reachable by search after a reopen. This grades
+      **reachability**, which is the native capability.
+
+      *Sufficiency evidence for the columns' existence, and import-stage grading uses it:
+      non-empty on 98.5%, 98.4%, 96.6%, 95.0% and **79.2%** of 22,583 source symbols. All
+      five properties are **present** at or near 100%, so a presence-graded condition would
+      be satisfied by 766 empty datasheets and 4,706 empty footprint bindings (§11).*
 
 39. **The authored board outline is the board's, and no footprint changes it** (§3.11,
     §4.13). Owner-directed: *"a footprint should never modify a board outline. edge
@@ -5507,3 +5671,106 @@ both had survived multiple reviews by two sessions. **§11's sixth rule names th
 applied it to the acceptance section**, which is where both lived.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.29.
+
+### 12.31 Revision 28 — five owner findings, two of them conditions that contradicted each other
+
+**1. Condition 30 told an implementer to do what §3.11 forbids.** It required a footprint's
+cut-out to *"appear in the resolved board outline and in fabrication output"*, while
+condition 39 requires both to stay identical through placement, movement and removal. **An
+implementer following 30 would have had to violate the owner's design rule to pass**, and
+the two conditions sat nine apart in committed text. Condition 30 is **replaced** by the
+DRC lifecycle: place across the edge → warning raised; move clear → **same warning
+clears**; remove → outline and fabrication profile **still match the starting board**. The
+clearing step is the half a place-then-inspect test misses, and the starting-board
+reference catches a merge that is applied and imperfectly reverted.
+
+**2. The native/import split was stated and then not applied to the numbered conditions.**
+§9.5's two-stage rule says conditions 36–38 pass with **zero imports**, and those
+conditions still instructed the tester to count source fields across 15,416 files and grade
+percentages over 22,583 symbols. **Editing the rule without editing the conditions left the
+contradiction in the only text an implementer runs.** All three now read on **authored
+fixtures**: a footprint authored with description and tags; the two named search results
+authored directly; one pin per decoration; an authored alternate; and the five
+`symbol_meta` columns authored non-empty and reachable after reopen. **Every corpus figure
+is relabelled sufficiency evidence** and moved to stage two, whose grading is now the
+**intersection of three sets** — admitted, of the right kind, **and whose source declares
+the field** — with the denominator stated alongside every fidelity figure.
+
+**The swap-group test is now explicitly authored.** A unit with two pins in group 1 and
+one in group 0, so **passing never requires inferring electrical interchangeability** —
+the judgement §3.2's 2N7000/BS107 case shows a library must not make. The fixture states
+the grouping; the test checks it survived.
+
+**3. The cohort table assigned destinations before applying the refusal.** It gave all 87
+`np_thru_hole`-only files to footprints and left two padless panelization files
+unclassified. **Measured: of the 31 `Panelization.pretty` files, 27 are
+`np_thru_hole`-only, 2 have no pads, and 2 are SMD — and those 2 are exactly the installed
+baseline jumpers**, which is why they converted when the other 29 did not. R33 refuses the
+**class**, so the refusal applies first: **60** np_thru_hole-only files become footprints,
+not 87, and the no-pad cohort is **234**, not 236.
+
+**And the floor's arithmetic is now shown rather than asserted.** Because R33 **retires two
+installed assets**, reaching 13,145 visible requires **10,003 new** identities, not 10,001:
+3,144 − 2 retired = **3,142 retained**, + 10,003 newly visible = **13,145 final visible**,
+a **net gain of 10,001**. *"10,001 additions"* and *"13,145 visible"* are consistent only
+once the retirements are counted, and **four counts are now reported separately —
+retained, retired, newly visible, final visible after reopen** — because a report giving
+only a net gain hides whether a retirement or a loss produced it.
+
+**The re-import test gains a fourth fixture: a board pinned to a retired jumper.** R33
+removes the class from the library and **must not remove it from a board that already uses
+it** — the retired asset is absent from the picker while remaining **resolvable from that
+board's pinned revision**. Retirement is a visibility change, not a deletion.
+
+**4. The Part data dictionary was incomplete in a way the BOM test could not catch.**
+`preference_rank` existed in the basis register, §4.6 and condition 5, and **not in the
+normative `part_meta` column list**, which also permitted four qualification values while
+the register named **ten** external status codes. Both are now specified: seven native
+states rather than four, `preference_rank` as a nullable ascending integer with **1 = first
+choice and null meaning *unranked* rather than *last***, and a mapping that accounts for
+**all ten** external values.
+
+Two mappings carry the weight. **`QualityHold` → `unqualified`**, with the external literal
+kept in the basis, because a hold is *temporary* ineligibility and the temporary/permanent
+distinction belongs in the basis rather than the state — a Part on hold must never appear
+as an alternate while the hold stands. **`Nonpreferred` → `approved` plus a high
+`preference_rank`**, the one value that maps to a **rank** rather than a state, since
+treating it as ineligible would wrongly exclude a usable part. **An unrecognized or absent
+value maps to `unrecognized`, which is not eligible** — not `candidate`, not `unqualified`,
+never `approved` — because the fail-closed direction is the one that keeps an unknown part
+off a BOM.
+
+**5a. Two homes for the pin number, and which wins was unstated.** §3.1 permitted the
+Unit's `Pin` *or* a Part↔Unit binding; condition 37 asserted the Unit's `Pin` flatly. The
+resolution order is now defined: **the Unit's `Pin` carries the default, a binding may
+override, and the resolved value is the override if present else the default** — silence in
+a binding is not a value. **That order is what makes R11 work on 2N7000/BS107:** one
+drawing, **one Unit**, two bindings. Without the override there would have to be two Units,
+defeating *"1 symbol + 1 unit + 99 Parts"*; without the default every Part would restate
+every number. Condition 37 now grades the **resolved** mapping for both Parts on a board,
+with a negative control for a partial binding treated as a complete replacement.
+
+**5b. Pad chamfer ratio and corner are independent.** `(chamfer_ratio 0.41)` states *how
+much* and `(chamfer top_left)` states *which corners*, across **five distinct corner
+combinations** in the 12 source files. A ratio with no corners is a magnitude with no
+geometry; a corner set with no ratio is a selection with no dimension. **And the corner is
+orientation-bearing** — `top_left` is in the pad's own frame — so condition 29 requires a
+**ratio-only** specimen and a **rotated** specimen checked on its physical layer, because a
+resolver applying the corner in board space chamfers the wrong corner on a rotated pad:
+geometrically valid, visually plausible, and wrong.
+
+**The search finding is closed at specification level**, confirmed against the owner's
+independent reproduction: 0 of 15,416 match all seven terms on name + description + tags,
+326 with library family included, the named IDC header matches every term, and the named
+1.27 mm PinHeader misses exactly `2.54`, making it a valid negative control.
+
+**Two of these five were contradictions between numbered acceptance conditions** — 30
+against 39, and the two-stage rule against the conditions it governed. **Both were in the
+acceptance section, and §11's sixth rule names the shape.** This is the second consecutive
+revision where that held, which is itself the finding: **the acceptance section is where
+this document's unswept supersessions accumulate**, because a rule added there is applied
+to the rule's own text and not to the numbered items beneath it.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.30. The 10,001 net additions and 15,001
+captured identities remain **acceptance targets**; demonstrating either requires an actual
+DBV2 import, reopen and count.
