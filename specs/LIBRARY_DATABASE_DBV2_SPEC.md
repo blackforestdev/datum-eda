@@ -2931,6 +2931,14 @@ it.
   picker visibility and engineering support reported separately) and a **shipped set**
   that is an output of the rework campaign, not an input to this specification. R1 is
   graded on capture; curation answers the rest.
+- **H-18 — no native population harness exists for condition 9N.** 9N requires a store
+  populated to **≥13,658 footprint identities with a named distribution** (8.0% anchor
+  selectivity) **by native means**, and this specification contemplated generated fixtures
+  at scale nowhere before revision 36 — zero occurrences. **DBV2-R2 is mandatory and 9N is
+  its only vehicle**, so this is not a convenience: without the harness R2 has no native
+  measurement, and conditions 8 and 10 have no numbers to grade. *Decider: owner, on
+  whether the harness is scoped as DBV2 implementation work or as a separate unit. Its
+  absence is a gap in the acceptance route, not in the schema.*
 - **H-17 — NARROWED 2026-11-25: the tier assignment, not the basis.** Two of the three
   original complaints are now **settled rather than open.** *Derived from the wrong
   question* — **confirmed, and it is recorded as fact** (§4.3): the original §3B
@@ -3339,12 +3347,47 @@ curation, and the two are never summed into one number.
    perceptual threshold for "instant" (order 100 ms), **to be confirmed, not
    assumed.** A ceiling rounded up from the measurement is an after-the-fact
    artifact, not a derivation.
-9. **[NATIVE]** **Query measurements, on the candidate at full corpus scale, cold and warm:**
-   typed-column filter against the key-value `properties` path; **each §4.4 index
-   exercised by the query it exists for, with its plan recorded** — a claimed-fast
-   query whose plan shows no index use is a failure, not a slow pass; single-asset
-   open compressed against uncompressed. The compressed/uncompressed and cold-cache
-   measurements **have never been run and are owed.**
+9. **Query measurements — two identifiers, because "full corpus scale" is not reachable
+   from an empty store.**
+
+   **9N — [NATIVE]. Scale is a ROW COUNT, not a provenance.** §5.2 already treats corpus
+   size as a scale parameter — it names 3,144 against 13,658 and refuses to call the
+   ratios speedups *precisely because the populations differ in size.* So the native
+   measurement populates the store **by native means** to:
+
+   - **a stated row count: at least 13,658 footprint identities**, the scale §5.2's
+     figures were taken at, so the comparison is like-for-like;
+   - **a NAMED distribution, and this clause is load-bearing.** The anchor query
+     `mounting='smd' AND pad_count=2` must return **1,099 rows — 8.0% selectivity at
+     13,658** — reproducing §5.2's measured anchor. **15,000 identical generated assets
+     would make every index measurement meaningless**, so the fixture states its
+     distribution and the selectivity is asserted *before* any timing is taken.
+
+   Then: typed-column filter against the key-value `properties` path; **each §4.4 index
+   exercised by the query it exists for, with its plan recorded** — a claimed-fast query
+   whose plan shows no index use is a failure, not a slow pass; single-asset open
+   compressed against uncompressed; **all of it cold-cache and warm-cache.**
+
+   **What 9N actually owes is the RUST PATH.** §5.2 closes by stating that every figure in
+   it is a Python harness against SQLite and that **the Rust-path cost is UNMEASURED, with
+   no bound claimed in either direction.** 9N is the measurement that discharges that,
+   which is why it cannot be deferred to an importer.
+
+   > **This is why condition 9 is not moved downstream.** DBV2-R2 is **MANDATORY** and
+   > **9 is its only measurement vehicle** — conditions 8 and 10 grade against thresholds
+   > but take their numbers from here. Move 9 to §9.5 and a candidate becomes acceptable on
+   > the native list with **zero performance evidence**, while the §9 preamble decides
+   > acceptance on that list alone.
+
+   > **GAP, named rather than left for an implementer to discover: no native population
+   > harness exists or is scoped anywhere.** This specification contemplated generated
+   > fixtures at scale **nowhere** before this revision — zero occurrences — so 9N implies
+   > a facility that does not exist. **§8 H-18.**
+
+   **9D — [DOWNSTREAM].** Re-measure the same queries on the **converted catalog** and
+   confirm the native proxy held: the authored distribution's timings predict the real
+   corpus's within a stated tolerance. **If they diverge, 9N's fixture was
+   unrepresentative — and the fixture is the defect, not the store.**
 10. **[NATIVE]** **DBV2-R6.** Measured bytes per asset for the whole projection against the stated
    budget. Anchors: 4.6 kB per asset measured in v1; 1.2 kB per object in Horizon.
 11. **An authored 3D model reference round-trips with independent X, Y and Z scale — two
@@ -3365,9 +3408,12 @@ curation, and the two are never summed into one number.
     > 496 multi-`attr` candidates — is **catalog-onboarding field fidelity** and belongs to
     > that unit's Phase A acceptance (§12.32). **DBV2 is responsible for the field existing
     > and round-tripping; the importer is responsible for filling it.**
-12. **[NATIVE]** **Element identity (R9) — repeatability is necessary and NOT sufficient.** Rebuild
-    the library twice from source; element ids are identical and a board carrying
-    overrides resolves every one. **Then exercise the cases same-input repeatability
+12. **[NATIVE]** **Element identity (R9) — repeatability is necessary and NOT sufficient.**
+    Rebuild the library twice **from the stored payload** — not from KiCad source, which is
+    what "source" means at §3.1 and §6.1 and would make this condition ungradeable
+    natively; condition 15 states the rebuild's inputs precisely as the payload and
+    `asset_triage`. Element ids are identical and a board carrying overrides resolves every
+    one. **Then exercise the cases same-input repeatability
     cannot reach:**
     - an override on an element that is **edited** in the next revision (the pad moves,
       the silkscreen mark stays) — the override still lands on *that* element;
@@ -3458,7 +3504,10 @@ curation, and the two are never summed into one number.
     > condition if that run failed — which left DBV2's revision semantics graded by an
     > importer. **Bulk replay is the importer's proof; the revision semantics are DBV2's.**
 
-17. **[NATIVE]** **Shipment (§6.1, §6.2) — graded per shipped REVISION, not per asset.**
+17. **Shipment (§6.1, §6.2) — graded per shipped REVISION, not per asset, and TWO
+    identifiers because half of it needs source that an empty store does not have.**
+
+    **17N — [NATIVE].**
     - **Every revision in the shipped inventory carries an applicable `origin` verdict
       with a non-empty basis** (§4.11). An exact shipped revision is checked, not the
       asset in the abstract, because a pass recorded against one revision says nothing
@@ -3470,12 +3519,29 @@ curation, and the two are never summed into one number.
       or **`not_applicable`** is **absent from the release.** Negative control: construct
       one of each — **including `not_applicable`, which is the one an "absence of failure"
       gate would wrongly admit** — and show the release excludes every one.
-    - **Source bytes and importer tooling are absent from the release** — zero
-      s-expression payloads in `content`, no import tooling shipped — **while every
-      native dependency still resolves**: each shipped footprint's package and
-      padstacks are present and reachable. Dropping source must not strand a closure.
-    - A repaired footprint appears **exactly once** in the picker after the source
-      payload is removed (§6.2).
+    - **Every shipped footprint's closure resolves** — its package and its padstacks are
+      present and reachable in the release. **Graded on authored assets, where it is a
+      real test:** author a footprint whose package or padstack is *excluded* from the
+      release and confirm the release is **refused**, not shipped with a dangling
+      reference.
+
+    > **The "zero s-expression payloads in `content`" half is moved to 17D, because in an
+    > empty store it is TRUE BY CONSTRUCTION.** It would **pass vacuously**, which is worse
+    > than failing — a vacuous pass reads as evidence. This is the same hazard class as the
+    > `layers.rs:630` path excluded from condition 33: **a path that cannot exhibit the
+    > defect reads as a pass.**
+
+    **17D — [DOWNSTREAM].** Both halves that require source to have existed:
+
+    - **Source bytes and importer tooling are absent from the release** — **zero**
+      s-expression payloads in `content`, no import tooling shipped — measured on a release
+      built from a store that **did** contain them, so the assertion has something to
+      disprove.
+    - **A repaired footprint appears exactly once in the picker after the source payload is
+      removed** (§6.2). **Not gradeable natively:** §6.2 defines *repaired* as refusal
+      suppression keyed on **source locator and source-file fingerprint**, and an empty
+      store has no source locators, no stale refusals to suppress, and no source payload to
+      remove.
 
 ### 9.4 Contents and shape conditions
 
@@ -3555,14 +3621,15 @@ rejected on this list alone** (§9 preamble).
 |---|---|
 | **§9.1 population** | **3N** authored fiducial places · **4N** authored zero-copper and hole-only assets place |
 | **§9.2 workflows** | **5** BOM projection incl. eligibility-then-preference and the conditional Part · **6** purchasing identity on evidence · **7** simulation node order |
-| **§9.3 performance, integrity** | **8** R2's two derived numbers · **9** query measurements with plans · **10** R6 index budget · **11N** authored 3D model, nine values · **12** element identity incl. edited, removed and twin elements · **13** instance deltas · **14** plasticity · **15** rebuild proof incl. a graded verdict and a qualification basis · **16N** revision, pinning and retirement · **17** shipment per revision |
+| **§9.3 performance, integrity** | **8** R2's two derived numbers · **9N** query measurements at a stated row count and named distribution, Rust path · **10** R6 index budget · **11N** authored 3D model, nine values · **12** element identity incl. edited, removed and twin elements · **13** instance deltas · **14** plasticity · **15** rebuild proof incl. a graded verdict and a qualification basis · **16N** revision, pinning and retirement · **17N** shipment per revision with closure resolution |
 | **§9.4 contents** | **18N** authored keepouts, all kinds and spans · **19** courtyard modelled once · **20** non-component assets · **21** branding not emitted · **22** footprint annotation · **23N** each supported constraint type · **24** triage record · **25** retention per asset group |
 | **§9.5 shape** | **27N** per-primitive finding on an admitted asset · **28N** net-tie group stored and DRC-distinguished · **29** padstack shape incl. the chamfer pair and the authored unnamed land · **30** DRC lifecycle · **31N** four authored courtyard states · **32N** shared drawing preserves electrical identity · **33** withholding observable · **34N** authored adhesive deposit · **35N** an authored panel feature is REFUSED · **36N** search, description, tags · **37** resolved pin numbering · **38N** symbol and unit axes · **39** outline unchanged |
 
-**17 DOWNSTREAM identifiers — not on the native list and not blocking sign-off:**
-**1**, **2** (population targets), **3D**, **4D**, **11D**, **16D**, **18D**, **23D**,
-**26**, **27D**, **28D**, **31D**, **32D**, **34D**, **35D**, **36D**, **38D** — all
-graded against the catalog-onboarding unit, and **none of them reopens DBV2's verdict.**
+**19 DOWNSTREAM identifiers — not on the native list and not blocking sign-off:**
+**1**, **2** (population targets), **3D**, **4D**, **9D**, **11D**, **16D**, **17D**,
+**18D**, **23D**, **26**, **27D**, **28D**, **31D**, **32D**, **34D**, **35D**, **36D**,
+**38D** — all graded against the catalog-onboarding unit, and **none of them reopens
+DBV2's verdict.**
 
 > **This index is DERIVED, and a stale index is a defect of its own.** An earlier version
 > listed `11`, `32` and `35` as native and omitted `32N`, `35N`, `11D`, `32D` and `35D` —
@@ -6758,3 +6825,88 @@ after reopen, net **+10,001**, and **15,001 active captured footprint identities
 yield still awaits the import and reopen run.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.37.
+
+### 12.39 Revision 36 — the marker sweep proved coverage, not correctness
+
+**Owner-directed. Three conditions, and the provenance of the miss is the most useful part
+of this entry.**
+
+**The sweep that assigned every verdict could not have caught these, and its own commit
+body says why.** `b969213e`'s problem statement was marker **coverage** — *"34 carried
+neither in their own text and five carried both"* — and its proof line was marker
+**presence** — *"zero unmarked after"*. **Condition 9's text is byte-identical across that
+commit; only `**[NATIVE]**` was prepended.** So the sweep established that **every
+condition HAS a verdict. It did not establish that any verdict is RIGHT.** Those are
+different claims and only the first was proven. The same pass caught *"re-import the full
+corpus"* on condition 16 and split it — and missed the identical dependency in two other
+phrasings.
+
+**1. Condition 9 asserted "full corpus scale" on a list premised on an empty store.**
+§9.4B states that premise three times with no carve-out — *"authored fixtures in an empty
+store with zero imports"*, *"no converter in existence"*.
+
+**Moving it downstream would have been the wrong fix, and the reason is structural:
+DBV2-R2 is MANDATORY and condition 9 is its only measurement vehicle.** Conditions 8 and
+10 grade against thresholds but take their numbers from here. Move 9 to §9.5 and a
+candidate becomes acceptable on the native list with **zero performance evidence**, while
+the §9 preamble decides acceptance on that list alone.
+
+**What the requirement needed was a row count, not a provenance** — §5.2 already treats
+corpus size as a scale parameter, naming 3,144 against 13,658 and refusing to call the
+ratios speedups because the populations differ in size. So **9N** populates the store **by
+native means** to **≥13,658 footprint identities** with a **named distribution**: the
+anchor `mounting='smd' AND pad_count=2` must return **1,099 rows, 8.0% selectivity**,
+asserted *before* any timing. **That clause is load-bearing — 15,000 identical generated
+assets would make every index measurement meaningless.** **9D** re-measures on the
+converted catalog, and *if the two diverge the fixture was unrepresentative and the
+fixture is the defect, not the store.*
+
+**And 9N is what finally discharges §5.2's own outstanding debt:** that every figure in it
+is a Python harness and **the Rust-path cost is UNMEASURED.**
+
+**GAP, named rather than left for an implementer: no native population harness exists or
+is scoped anywhere** — zero occurrences of generated fixtures at scale before this
+revision. **§8 H-18**, and it is not a convenience: without the harness, mandatory R2 has
+no native measurement and conditions 8 and 10 have no numbers to grade.
+
+**2. Condition 17 had one ungradeable assertion and one that passed VACUOUSLY.** The
+second is the nastier. *"Zero s-expression payloads in `content`"* is **true by
+construction in an empty store** — it would **pass vacuously, which is worse than failing,
+because it reads as evidence.** Same hazard class as the `layers.rs:630` path excluded
+from condition 33: **a path that cannot exhibit the defect reads as a pass.** Moved to
+**17D**, where a release built from a store that *did* contain source gives the assertion
+something to disprove.
+
+The ungradeable one: *"a repaired footprint appears exactly once after the source payload
+is removed"* — §6.2 defines *repaired* as refusal suppression keyed on **source locator and
+source-file fingerprint**, and an empty store has none of those and no payload to remove.
+Also **17D**.
+
+**17N keeps what is genuinely native, and one bullet is strengthened rather than moved:**
+every shipped footprint's closure resolves, graded by authoring a footprint whose package
+or padstack is *excluded* from the release and confirming the release is **refused** rather
+than shipped with a dangling reference. **That is a real test on authored assets**, where
+the vacuous version was not.
+
+**3. Condition 12 said "rebuild twice from source", and "source" means KiCad source** at
+§3.1 and §6.1 — which would make the condition ungradeable natively. Condition 15 already
+states the rebuild's inputs precisely as **the payload and `asset_triage`**. Corrected to
+*"from the stored payload"*, with the ambiguity named so a future reader does not re-insert
+it. **Wording only; the condition was always producible.**
+
+**The index was re-extracted, as §9.4B requires of any identifier change**, and the check
+it specifies run on itself: **36 native, 19 downstream, zero missing and zero stale on
+either side.** The two new splits took it from 17 downstream to 19.
+
+**NOT examined, and worth stating because it is the obvious next question: fixture
+SUFFICIENCY.** Whether the conditions naming authored fixtures have fixtures that actually
+exercise what they claim to grade is unexamined. **Condition 15 is this document's own
+proof that it matters** — it was revised because its fixture *"creates only an origin
+verdict, so it could pass without exercising qualification retention."* That audit should
+run against the corrected list rather than a previous one.
+
+**The commitments are unchanged and undemonstrated:** **13,145** picker-visible footprints
+after reopen, net **+10,001**, and **15,001 active captured footprint identities.** Actual
+yield still awaits the import and reopen run.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.38.
