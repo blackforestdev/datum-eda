@@ -3043,10 +3043,13 @@ it.
   > work packaging belong to the implementation team** — not specification decisions, and
   > needing no owner disposition.
 
-  **And 9N is not the population proof.** The **>10,000 picker-visible gain is demonstrated
-  by the actual import-and-reopen run** (conditions 1 and 2, downstream), never by 9N's
-  fixture. *Two numbers of similar magnitude for unrelated purposes is a standing confusion
-  risk, so the separation is stated at both sites.*
+  **And 9N is not the population proof.** The **net +10,001 picker-visible gain is
+  demonstrated by the actual import-and-reopen run under CONDITION 1 — 13,145 distinct
+  footprints visible in the ordinary picker after import and reopen** — never by 9N's
+  fixture. **Condition 2 is a separate requirement with a different count and a different
+  state: 15,001 active CAPTURED footprint identities in the store**, which is not a
+  visibility claim. *Three counts of comparable magnitude for three unrelated purposes is a
+  standing confusion risk, so each is attributed to its own condition wherever it appears.*
 
   **9N's status: UNMEASURED.** It remains an outstanding test, not a satisfied one, and
   nothing in this resolution measures anything. *What changed is that the measurement is
@@ -3182,14 +3185,23 @@ governing rule: **capture as much as possible; the shipped count emerges from re
 and curation.** So capture is graded on identities captured, not on what survives
 curation, and the two are never summed into one number.
 
-1. **[DOWNSTREAM]** **Interim milestone — availability floor. Proven by the ACTUAL
-   import-and-reopen run, and by nothing else** (owner-directed 2026-11-26). At least
-   **10,001 additional distinct picker-visible footprints against the 3,144 baseline**
-   (13,145 total). Distinct by native UUID, visible through the ordinary picker after a
-   reopen, zero duplicates on a repeated run. **No benchmark fixture, projection or
-   converter-acceptance count substitutes for the run** — including condition 9N's
-   13,658-identity measurement fixture, whose similar magnitude makes it the likeliest
-   thing to be mistaken for this. **6,541 through-hole candidates reported separately** so a
+1. **[DOWNSTREAM]** **Interim milestone — availability floor. THIS condition is the proof
+   of the net picker-visible gain, by the ACTUAL import-and-reopen run and by nothing
+   else** (owner-directed 2026-11-26). At least **10,001 additional distinct picker-visible
+   footprints against the 3,144 baseline** — **13,145 distinct footprints visible in the
+   ordinary picker after import and reopen.** Distinct by native UUID, zero duplicates on a
+   repeated run.
+
+   **Not interchangeable with condition 2, which asserts a different count in a different
+   state:** condition 2 requires **15,001 active CAPTURED footprint identities in the
+   store**, and **capture is not visibility** (§9.1's three states are reported separately
+   and never added). *An asset can be captured and not yet visible; this condition is
+   satisfied only by what a designer can actually find.*
+
+   **No benchmark fixture, projection or converter-acceptance count substitutes for the
+   run** — including condition **9N**'s **13,658**-identity measurement fixture, which
+   asserts nothing about availability and whose magnitude sits between this condition's
+   13,145 and condition 2's 15,001, making it mistakable for either. **6,541 through-hole candidates reported separately** so a
    through-hole shortfall cannot hide inside an SMD surplus. **This is a checkpoint,
    not the requirement.**
 
@@ -3572,12 +3584,19 @@ curation, and the two are never summed into one number.
    | **enumeration returns that asset's CURRENT revision exactly once** — not twice, not the old one, and the identity count stays **exactly 13,658** | the same omission in the scan, which would return the asset **once per retained revision and inflate 13,658** |
 
    > **9N's 13,658 is a MEASUREMENT SCALE and is not evidence for any population
-   > commitment.** The **>10,000 picker-visible gain is proven only by the actual
-   > import-and-reopen run** — conditions **1** and **2**, downstream, counting distinct
-   > native UUIDs visible through the ordinary picker after a reopen. *A reader who sees
-   > 13,658 here and infers the population target was demonstrated has confused a benchmark
-   > fixture with a delivery. The two numbers are near enough to invite exactly that
-   > error, which is why the separation is stated at both.*
+   > commitment.** The two commitments belong to two different conditions and must not be
+   > merged:
+   >
+   > | count | condition | state asserted |
+   > |---|---|---|
+   > | **13,145** distinct footprints, net **+10,001** | **condition 1** | **visible in the ordinary picker** after import and reopen |
+   > | **15,001** footprint identities | **condition 2** | **active and CAPTURED in the store** — not a visibility claim |
+   > | **13,658** selected identities | **9N** (this condition) | **a benchmark fixture scale** — asserts nothing about either |
+   >
+   > **The net +10,001 picker-visible gain is proven only by the actual import-and-reopen
+   > run under condition 1.** *A reader who sees 13,658 here and infers a population target
+   > was demonstrated has confused a benchmark fixture with a delivery — and 13,658 sits
+   > between 13,145 and 15,001, so it can be mistaken for either.*
 
    **This is why the two pinned counts are the detector and not merely the scale.** Both
    assertions are *count* assertions on figures already required, so a missing restriction
@@ -7739,8 +7758,11 @@ hole.
 
 **2. The more consequential edit: 9N's 13,658 is a MEASUREMENT SCALE and is not evidence
 for any population commitment.** The **>10,000 picker-visible gain is proven by the actual
-import-and-reopen run and by nothing else** — conditions **1** and **2**, downstream,
-counting distinct native UUIDs through the ordinary picker after a reopen.
+import-and-reopen run and by nothing else** — **condition 1**, downstream, counting
+**13,145 distinct footprints visible in the ordinary picker** after import and reopen.
+*(**Attribution corrected in revision 45:** this entry originally cited "conditions 1 and
+2". **Condition 2 is a separate requirement** — 15,001 active CAPTURED identities in the
+store, which is not a visibility claim.)*
 
 **This separation is stated at THREE sites** — condition 9N, condition 1, and H-18 —
 because the confusion it prevents is structural rather than careless:
@@ -7774,3 +7796,54 @@ picker-visible footprints after reopen, net **+10,001**, and **15,001 active cap
 footprint identities.**
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.46.
+
+### 12.48 Revision 45 — three counts, three conditions, one attribution error
+
+**Owner-directed. Revision 44 separated the benchmark from the delivery and then merged the
+two deliveries into each other.**
+
+**I attributed the picker-visible proof to "conditions 1 and 2".** It belongs to
+**condition 1 alone.** Condition 2 is a **separate requirement with a different count in a
+different state**, and §9.1's own rule — *three states reported separately and never added
+together* — is the rule I broke by citing them as one proof.
+
+| count | condition | state asserted |
+|---|---|---|
+| **13,145** distinct footprints, net **+10,001** | **1** | **visible in the ordinary picker** after import and reopen |
+| **15,001** footprint identities | **2** | **active and CAPTURED in the store** — not a visibility claim |
+| **13,658** selected identities | **9N** | **a benchmark fixture scale** — asserts nothing about either |
+
+**Capture is not visibility.** An asset can be captured and not yet visible — which is
+exactly why §9.1 reports the three states separately — so a proof citing both conditions
+would let a capture surplus cover a visibility shortfall. *That is the same defect shape as
+the through-hole reporting rule condition 1 already carries: a shortfall hiding inside a
+surplus.*
+
+**Corrected at all three sites** — condition 1, condition 9N, and H-18 — plus the §12.47
+history entry marked in place. **Condition 1 now states that it is itself the proof** and
+that it is **not interchangeable with condition 2**; 9N carries the three counts as a table
+attributed per condition.
+
+**And the numeric adjacency is worth stating once, because it is the mechanism:
+13,658 sits BETWEEN 13,145 and 15,001.** A benchmark fixture scale lying between two
+delivery commitments is mistakable for **either** of them, and revision 44 recorded that
+risk while making a version of the error itself. *Separating a benchmark from a delivery is
+not the same as keeping two deliveries apart, and I did the first and assumed it covered the
+second.*
+
+**H-18 stays closed**, and its obligation is unchanged: 9N as a realistic, repeatable
+performance test through the implemented native Rust path, reusing existing footprint data
+in preference to synthesis, with construction and packaging belonging to the implementation
+team.
+
+**Unchanged and still outstanding:** **9N is UNMEASURED**; **H-6** holds the PM051
+threshold derivation, so conditions 8 and 10 return no verdict; **9D** is downstream for the
+converted-catalog comparison; **H-19** is the `workspace_heads` assessment this document
+owes.
+
+**The downstream commitments are preserved, distinct, and their yield remains unverified:**
+**13,145** picker-visible footprints after reopen under condition 1, net **+10,001**; and
+**15,001** active captured footprint identities under condition 2.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.47 **except** §12.47's corrected
+attribution, marked in place.
