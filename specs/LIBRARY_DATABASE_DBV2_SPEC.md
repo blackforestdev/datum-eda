@@ -27,6 +27,8 @@ footprints; deposit extent and all five keepout restrictions specified; the payl
 rebuild rule corrected at source, §12.15).
 **Revision 13:** 2026-11-25 (import-tooling contamination removed from the acceptance bar
 and §10; six unhomed requirements found by cross-check and given homes, §12.16).
+**Revision 14:** 2026-11-25 (the shortfall table withdrawn — it computed a campaign
+status from an anchor this document twice disowns; the measurement is kept, §12.17).
 **Owner:** bfadmin.
 **Design record:** `.datum/scratch/dat-catalog-onboarding-requirements-9lr5/LIBRARY_DATABASE_DBV2_DESIGN.md`
 holds how each decision was reached and the owner's words. Where this file and the
@@ -2246,18 +2248,27 @@ curation, and the two are never summed into one number.
    padless refusal cohort** that fix #1 unlocks. Under §3.3 every one is a **graphic
    asset**.
 
-   | quantity | count |
-   |---|---:|
-   | §12.5 forecast, counted as if all were footprints | 15,034 |
-   | less the 92 padless logos, which become graphic assets | **14,942** |
-   | **shortfall against the 15,001 footprint bar** | **59** |
-   | remainder of the padless cohort whose destination kind is **NOT YET ASSIGNED** — 115 further `Symbol.pretty` files, 19 `Calibration_Scale`, 7 `Heatsink`, 2 `Panelization`, 1 `Battery` | 144 |
-   | footprint forecast if all 236 no-pad files are non-footprint kinds | **14,798** → **203 short** |
+   | measured cohort | count | destination kind |
+   |---|---:|---|
+   | source files with no `(pad` node at all | **236** | — |
+   | of those, named `*Logo*` | **92** | **graphic** (§3.3) — never counts toward the footprint bar |
+   | of those, destination kind **NOT YET ASSIGNED** — 115 further `Symbol.pretty`, 19 `Calibration_Scale`, 7 `Heatsink`, 2 `Panelization`, 1 `Battery` | **144** | **open** |
+   | pads present, all `np_thru_hole` | **87** | **footprint** — real mounting hardware with non-plated holes |
 
-   So **14,942 is an upper bound, not an estimate**, and the true shortfall is between
-   **59 and 203** depending on how the 144 unassigned files are classified. The 87
-   `np_thru_hole`-only files remain footprints — they are real mounting hardware with
-   non-plated holes.
+   **That is the whole of what this condition needs, and it is a measurement rather than
+   a forecast.** At least 92 and at most 236 of the files a padless fix would admit are
+   **not footprints**, so the footprint yield of any such fix is **not** its refusal
+   count. The classification of the 144 is an open item and is the only thing standing
+   between these two bounds.
+
+   **No shortfall figure is stated here, and that is deliberate.** An earlier revision
+   computed one — 14,942, a 59-to-203 range — anchored on §12.5's 15,034, which this same
+   specification marks as a **projection rather than evidence** (§11) and separately
+   identifies as having **miscounted graphic assets as footprints** (§12.15). Arithmetic
+   built on a withdrawn anchor is weaker than no arithmetic. **And a shortfall is campaign
+   status, not an acceptance criterion:** a condition states what must be true, not how
+   far a current forecast falls short. Any shortfall estimate belongs to the import unit
+   with the rest of the yield planning (§12.16).
 
    **The logos stay in the source-capture total.** Capture is graded over all 15,416
    source files; what changes is which destination kind each increments. §9.1 therefore
@@ -3562,12 +3573,16 @@ OSHW 24, six each of FCC, UKCA, CE, ESD, RoHS, WEEE, plus 4 singletons — and *
 sit in the padless cohort fix #1 unlocks.** Deducting them leaves **14,942**, which is
 **59 short** of the bar, before any further refusal.
 
-**And 14,942 is an upper bound, not an estimate.** The destination kind of the remaining
-**144** no-pad files is unassigned — 115 further `Symbol.pretty`, 19
-`Calibration_Scale`, 7 `Heatsink`, 2 `Panelization`, 1 `Battery`. If all 236 are
-non-footprint kinds the footprint forecast is **14,798**, which is **203 short**. So the
-true shortfall is **between 59 and 203**, and §9.1 now carries both bounds with the
-classification gap named.
+**And 14,942 was an upper bound, not an estimate.** The destination kind of the
+remaining **144** no-pad files is unassigned — 115 further `Symbol.pretty`, 19
+`Calibration_Scale`, 7 `Heatsink`, 2 `Panelization`, 1 `Battery`.
+
+**Those shortfall figures were themselves withdrawn in revision 14 (§12.17) and §9.1 no
+longer carries them.** They were anchored on 15,034, which §11 marks as a projection
+rather than evidence and which §12.15 itself identifies as having miscounted graphic
+assets — so the arithmetic rested on a withdrawn anchor. What §9.1 keeps is the
+**measurement**: 236 no-pad files, 92 of them logos, 144 unassigned, 87 `np_thru_hole`
+footprints.
 
 The logos stay in the **source-capture** total — capture is graded over all 15,416
 files — and §9.1 reports **per destination kind** so a graphic asset is never counted
@@ -3728,3 +3743,43 @@ and it holds.
 
 **Unchanged:** §1.1, §1.2, and §12.1–§12.15. §6.1 gains the durability rule; its three
 retention lanes are untouched. **Still uncommitted.**
+
+### 12.17 Revision 14 — a shortfall computed from a withdrawn anchor
+
+Revision 13 removed the candidate-fix arithmetic from the acceptance bar and left a
+**shortfall table** behind it. A re-run of the audit against commit `b56a3d7c` — the
+first measurement in this project made against a committed artifact rather than a
+moving one — found the residual, and it is correct.
+
+**The defect.** The table's first row was *"§12.5 forecast, counted as if all were
+footprints | 15,034"*, and every figure below it derived from that anchor: 14,942, the
+59-to-203 range, the 14,798 lower bound. But this specification **already** marks 15,034
+as a **projection rather than evidence** (§11) and **separately** identifies it as having
+**miscounted graphic assets as footprints** (§12.15). So the acceptance section computed
+a shortfall from a number the document twice disowns. **Arithmetic built on a withdrawn
+anchor is weaker than no arithmetic.**
+
+**And the second half is the structural one:** a shortfall is **campaign status, not an
+acceptance criterion.** A condition states what must be true; *"the shortfall is between
+59 and 203"* states how far a current forecast falls short. That is import-unit reporting
+one step removed from the fix arithmetic revision 13 had just withdrawn — the same
+category error in a milder dress, which is why removing the obvious instance did not
+remove the class.
+
+**The fix keeps the measurement and drops every derived figure.** §9.1 condition 2 now
+carries a cohort table — 236 no-pad files, 92 named `*Logo*` (graphic), 144 unassigned,
+87 `np_thru_hole` (footprint) — and the rule it demonstrates: **at least 92 and at most
+236 of the files a padless fix would admit are not footprints, so the footprint yield of
+any such fix is not its refusal count.** That stands on its own and needs no anchor. The
+92-logo measurement was always the real content; the rows computing a shortfall were not
+demonstrating it.
+
+**Why this instance is worth recording separately.** It is the fourth appearance of
+§11's sixth rule and the first one caught **by a diff rather than by a reader** — the
+auditing session could re-run its findings against exact committed bytes instead of
+predicting whether anything had moved. The previous round of that same exchange produced
+a false-negative retraction precisely because it could not. **The false-negative shape
+was retired by committing the artifact, not by either session becoming more careful**,
+which is the honest account.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.16.
