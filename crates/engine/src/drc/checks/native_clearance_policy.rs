@@ -50,6 +50,14 @@ impl<'a> ClearancePolicies<'a> {
                 .tracks
                 .values()
                 .map(|track| track.layer)
+                .chain(
+                    board
+                        .stackup
+                        .layers
+                        .iter()
+                        .filter(|layer| layer.layer_type == crate::board::StackupLayerType::Copper)
+                        .map(|layer| layer.id),
+                )
                 .collect::<BTreeSet<_>>();
             let mut policies = BTreeMap::new();
             for net in board.nets.values() {
@@ -113,7 +121,7 @@ impl<'a> ClearancePolicies<'a> {
             (Some(value), None) | (None, Some(value)) => value,
             // The legacy checker already uses this only when both classes are
             // absent. An applicable-policy error never reaches this fallback.
-            (None, None) => 100_000,
+            (None, None) => super::DEFAULT_COPPER_CLEARANCE_NM,
         })
     }
 }

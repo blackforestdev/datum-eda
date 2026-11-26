@@ -52,9 +52,9 @@ pub use library_graph::{
 };
 pub use package::{ModelScale, Package, PackageBodyDimensions, PackageTerminal};
 pub use padstack::{
-    PadFunction, PadZoneConnection, Padstack, PadstackAntipad, PadstackAperture, PadstackLayerSpan,
-    PadstackMaskGeometry, PadstackMaskPolicy, PadstackPastePolicy, PadstackProcessFaces,
-    PadstackThermal,
+    PadFunction, PadZoneConnection, Padstack, PadstackAntipad, PadstackAperture,
+    PadstackClearancePolicy, PadstackLayerSpan, PadstackMaskGeometry, PadstackMaskPolicy,
+    PadstackPastePolicy, PadstackProcessFaces, PadstackThermal,
 };
 pub use pin::{AlternateName, LibraryPinElectricalType, Pin, PinDirection, Unit};
 pub use pin_pad_map::PinPadMap;
@@ -578,3 +578,5 @@ fn parse_stored_uuid(value: String, column_index: usize) -> Result<Uuid, rusqlit
 #[cfg(test)]
 #[path = "tests/mod_tests_pool.rs"]
 mod tests;
+
+pub(crate) mod panel_intent;

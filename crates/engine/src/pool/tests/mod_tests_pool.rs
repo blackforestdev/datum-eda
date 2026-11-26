@@ -296,6 +296,7 @@ fn sample_pool() -> Pool {
                 gap_nm: Some(150_000),
             }),
             zone_connection: None,
+            clearance: Default::default(),
             pad_function: None,
             mask_geometry: None,
             routing_anchor_offset_nm: None,

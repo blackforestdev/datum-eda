@@ -124,6 +124,7 @@ fn current(
         routing_anchor_offset_nm: stack.routing_anchor_offset_nm,
         process_faces: stack.process_faces,
         zone_connection: stack.zone_connection,
+        clearance: stack.clearance,
         thermal_bridge_angle_microdegrees: stack
             .thermal
             .as_ref()

@@ -549,29 +549,19 @@ fn set_board_package_uuid_field(
 
 fn clear_board_package_materialization(board_value: &mut serde_json::Value, package_id: Uuid) {
     let key = package_id.to_string();
-    for map_name in [
-        "component_footprint_sources",
-        "component_silkscreen",
-        "component_silkscreen_texts",
-        "component_silkscreen_arcs",
-        "component_silkscreen_circles",
-        "component_silkscreen_polygons",
-        "component_silkscreen_polylines",
-        "component_mechanical_lines",
-        "component_mechanical_texts",
-        "component_mechanical_polygons",
-        "component_mechanical_polylines",
-        "component_mechanical_circles",
-        "component_mechanical_arcs",
-        "component_pads",
-        "component_models_3d",
-    ] {
+    for map_name in component_materialization_map_names() {
         if let Some(map) = board_value
             .get_mut(map_name)
             .and_then(serde_json::Value::as_object_mut)
         {
             let removed = map.remove(&key).is_some();
-            if removed && map_name == "component_footprint_sources" && map.is_empty() {
+            if removed
+                && matches!(
+                    map_name,
+                    "component_footprint_sources" | "component_padless_footprint_pins"
+                )
+                && map.is_empty()
+            {
                 board_value.as_object_mut().unwrap().remove(map_name);
             }
         }
@@ -613,7 +603,11 @@ fn apply_board_package_materialization(
         };
         // Historic board roots acquire this optional map with the first
         // placement that owns independent physical features.
-        if map_name == "component_footprint_sources" && board_value.get(map_name).is_none() {
+        if matches!(
+            map_name,
+            "component_footprint_sources" | "component_padless_footprint_pins"
+        ) && board_value.get(map_name).is_none()
+        {
             board_value[map_name] = serde_json::json!({});
         }
         let map = board_value
@@ -627,9 +621,10 @@ fn apply_board_package_materialization(
     Ok(())
 }
 
-pub(super) fn component_materialization_map_names() -> [&'static str; 15] {
+pub(super) fn component_materialization_map_names() -> [&'static str; 16] {
     [
         "component_footprint_sources",
+        "component_padless_footprint_pins",
         "component_silkscreen",
         "component_silkscreen_texts",
         "component_silkscreen_arcs",

@@ -375,16 +375,33 @@ pub(super) fn verify(
             let fields = value
                 .as_object_mut()
                 .ok_or_else(|| invalid("invalid retained physical materialization"))?;
+            let padless_pin = fields
+                .remove("component_padless_footprint_pins")
+                .map(
+                    serde_json::from_value::<
+                        crate::substrate::component_pad_source::PinnedPadLibrarySource,
+                    >,
+                )
+                .transpose()?;
             if let Some(raw) = fields.get_mut("component_footprint_sources") {
                 let digest = crate::substrate::component_pad_source::hash_value(raw)?;
-                if pads.is_empty()
-                    || !pads.iter().all(|p| {
-                        p.source_binding.as_ref().is_some_and(|b| {
-                            b.land_pattern.owner_value_hash == digest
-                                && b.frozen_geometry.has_footprint_features
-                                && raw["uuid"] == serde_json::json!(b.land_pattern.object_id)
-                        })
-                    })
+                let padless = padless_pin.as_ref().is_some_and(|pin| {
+                    pads.is_empty()
+                        && raw["pads"].as_object().is_none_or(|m| m.is_empty())
+                        && pin.owner_value_hash == digest
+                        && pin.owner_id == pin.object_id
+                        && raw["uuid"] == serde_json::json!(pin.object_id)
+                });
+                if !padless
+                    && (padless_pin.is_some()
+                        || pads.is_empty()
+                        || !pads.iter().all(|p| {
+                            p.source_binding.as_ref().is_some_and(|b| {
+                                b.land_pattern.owner_value_hash == digest
+                                    && b.frozen_geometry.has_footprint_features
+                                    && raw["uuid"] == serde_json::json!(b.land_pattern.object_id)
+                            })
+                        }))
                 {
                     return Err(invalid(
                         "physical receipt has an unauthenticated footprint drawing source",
@@ -394,11 +411,13 @@ pub(super) fn verify(
                     return Err(invalid("physical receipt lacks its footprint features"));
                 }
                 *raw = serde_json::json!({"drawings":raw.get("drawings"),"mounting_holes":raw.get("mounting_holes"),"pour_keepouts":raw.get("pour_keepouts"),"stencil_windows":raw.get("stencil_windows"),"mask_openings":raw.get("mask_openings")});
-            } else if pads.iter().any(|p| {
-                p.source_binding
-                    .as_ref()
-                    .is_some_and(|b| b.frozen_geometry.has_footprint_features)
-            }) {
+            } else if padless_pin.is_some()
+                || pads.iter().any(|p| {
+                    p.source_binding
+                        .as_ref()
+                        .is_some_and(|b| b.frozen_geometry.has_footprint_features)
+                })
+            {
                 return Err(invalid("physical receipt lacks its pinned drawing source"));
             }
             fields.remove("component_pads");

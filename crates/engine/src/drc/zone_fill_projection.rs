@@ -119,6 +119,11 @@ pub fn run_with_current_zone_fills_and_waivers(
     } else {
         None
     };
+    let clearance = if clearance_requested {
+        super::checks::apply_land_clearance(model, board, clearance)
+    } else {
+        clearance
+    };
     let mut projected = board.clone();
     let zones = projected.zones.values().cloned().collect::<Vec<_>>();
     let (zones, _) = zone_fill_copper_projection_zones(&zones, &model.zone_fills);
@@ -140,7 +145,10 @@ pub fn run_with_current_zone_fills_and_waivers(
         },
     )
 }
-fn same<T: PartialEq>(a: &BTreeMap<Uuid, T>, b: &std::collections::HashMap<Uuid, T>) -> bool {
+pub(super) fn same<T: PartialEq>(
+    a: &BTreeMap<Uuid, T>,
+    b: &std::collections::HashMap<Uuid, T>,
+) -> bool {
     a.len() == b.len() && b.iter().all(|(id, value)| a.get(id) == Some(value))
 }
 fn projected_report(

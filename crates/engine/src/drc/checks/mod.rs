@@ -128,7 +128,9 @@ pub(super) use nominal_clearance::run_clearance_checks;
 pub(super) use nominal_clearance::run_clearance_checks_with_zone_copper;
 pub(super) use nominal_clearance::run_native_clearance_checks_with_zone_copper;
 
+mod land_clearance;
 mod native_clearance_policy;
+pub(super) use land_clearance::apply as apply_land_clearance;
 pub(super) use native_clearance_policy::{
     has_native_clearance_policy, native_clearance_unavailable,
 };
@@ -504,6 +506,7 @@ pub(super) fn stable_violation_id(
     Uuid::new_v5(&Uuid::NAMESPACE_OID, material.as_bytes())
 }
 
+const DEFAULT_COPPER_CLEARANCE_NM: i64 = 100_000;
 fn required_clearance_nm(board: &Board, net_a: Uuid, net_b: Uuid) -> i64 {
     let from_class = |net_uuid: Uuid| -> Option<i64> {
         let net = board.nets.get(&net_uuid)?;
@@ -514,7 +517,7 @@ fn required_clearance_nm(board: &Board, net_a: Uuid, net_b: Uuid) -> i64 {
         (Some(a), Some(b)) => a.max(b),
         (Some(a), None) => a,
         (None, Some(b)) => b,
-        (None, None) => 100_000, // 0.1mm fallback
+        (None, None) => DEFAULT_COPPER_CLEARANCE_NM,
     }
 }
 

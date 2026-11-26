@@ -211,9 +211,12 @@ impl ProjectResolver {
             (SourceShardKind::RulesRoot, manifest.rules.as_str()),
         ];
 
+        let mut has_padless_pins = false;
         for (kind, relative_path) in shard_specs {
             match load_source_shard(&self.project_root, kind, relative_path) {
                 Ok((shard, value)) => {
+                    has_padless_pins |= shard.kind == SourceShardKind::BoardRoot
+                        && value.get("component_padless_footprint_pins").is_some();
                     collect_uuid_objects(
                         &value,
                         &shard,
@@ -547,6 +550,9 @@ impl ProjectResolver {
                 &model,
                 snapshot,
             )?;
+        }
+        if has_padless_pins {
+            super::component_pad_source::validate_padless_producers(&model)?;
         }
         validate_run_evidence_links(&mut model);
         if trace {

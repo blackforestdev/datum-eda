@@ -28,6 +28,7 @@ pub(super) fn raw_plan(
         return Err(refusal("new definition exceeds host blob admission"));
     }
     let value: Value = crate::library_assets::reader_view::read(payload_json.as_bytes())?;
+    crate::pool::panel_intent::validate_authoring(&value)?;
     crate::library_assets::payload_edit::validate_raw_payload(payload_json.as_bytes())?;
     let mut roots = Vec::new();
     for slot in payload_reference_slots(kind, &value)? {
@@ -198,6 +199,7 @@ fn create(
     limits: LibraryAssetLimits,
 ) -> Result<AssetRevisionRef, EngineError> {
     let mut raw: Value = crate::library_assets::reader_view::read(payload.as_bytes())?;
+    crate::pool::panel_intent::validate_authoring(&raw)?;
     if kind == AssetKind::Symbol {
         crate::pool::pin_numbers::validate_drawing_edit(None, &raw)?;
     }

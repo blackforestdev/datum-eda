@@ -11,6 +11,9 @@ pub(crate) fn definition(
     mut read: impl FnMut(Uuid, &str) -> Result<Value, EngineError>,
     mut occupied: impl FnMut(Uuid) -> Result<bool, EngineError>,
 ) -> Result<(Value, Vec<(&'static str, Value)>), EngineError> {
+    if let Some(feature) = request.fields.get("declared_feature") {
+        crate::pool::panel_intent::validate_feature(feature)?;
+    }
     let create = previous.is_none();
     let mut auxiliary = Vec::new();
     let object = match request.kind.as_str() {
@@ -143,6 +146,7 @@ pub(crate) fn physical(
             "drill_nm",
             "plated",
             "layer_span",
+            "clearance",
             "mask_policy",
             "paste_policy",
         ],

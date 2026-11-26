@@ -56,6 +56,7 @@ fn rounded_pad() -> ComponentPadSource {
                 layer_span: PadstackLayerSpan::PadLayer,
                 plated: None,
                 zone_connection: None,
+                clearance: Default::default(),
                 thermal_bridge_angle_microdegrees: None,
                 pad_function: None,
                 mask_geometry: None,

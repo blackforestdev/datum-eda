@@ -14,6 +14,7 @@ pub(crate) use native::validate_native;
 pub use native::validated_pour_keepouts;
 fn has_bindings(value: &Value) -> bool {
     if value.get("pad_source_transition").is_some()
+        || value.get("component_padless_footprint_pins").is_some()
         || value.get("component_footprint_sources").is_some()
     {
         return true;
@@ -254,6 +255,7 @@ fn validate_materialization(
     }
     let known = [
         "component_footprint_sources",
+        "component_padless_footprint_pins",
         "component_silkscreen",
         "component_silkscreen_texts",
         "component_silkscreen_arcs",
@@ -277,7 +279,8 @@ fn validate_materialization(
         return Err(invalid("unsupported materialization payload field"));
     }
     if kind == TransactionKind::Normal
-        && next.get("component_footprint_sources").is_some()
+        && (next.get("component_footprint_sources").is_some()
+            || next.get("component_padless_footprint_pins").is_some())
         && next.get("pad_source_transition").is_none()
     {
         return Err(invalid(
@@ -374,6 +377,7 @@ fn validate_materialization(
                 || padstack.routing_anchor_offset_nm != frozen.routing_anchor_offset_nm
                 || padstack.mask_geometry != frozen.mask_geometry
                 || padstack.process_faces != frozen.process_faces
+                || padstack.clearance != frozen.clearance
                 || padstack.zone_connection != frozen.zone_connection
                 || padstack.pad_function != frozen.pad_function
                 || frozen.has_footprint_features
@@ -490,6 +494,14 @@ fn validate_materialization(
         return Err(invalid("target land pattern belongs to another package"));
     }
     let expected_drawings = transition.placement_feature_source(&owner);
+    let expected_pin = expected_drawings
+        .filter(|_| pads.is_empty())
+        .map(|_| serde_json::json!(transition.target_land_pattern));
+    if next.get("component_padless_footprint_pins") != expected_pin.as_ref() {
+        return Err(invalid(
+            "padless footprint requires its exact materialized source",
+        ));
+    }
     if next.get("component_footprint_sources") != expected_drawings {
         return Err(invalid(
             "placed footprint drawings differ from the selected source",

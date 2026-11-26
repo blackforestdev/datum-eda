@@ -318,6 +318,7 @@ impl Builder<'_> {
             self.built.insert(id, (base.clone(), kind));
             return Ok(base.clone());
         }
+        crate::pool::panel_intent::validate_authoring(&value)?;
         let payload = if let Some(base) = &base_ref
             && unchanged
         {

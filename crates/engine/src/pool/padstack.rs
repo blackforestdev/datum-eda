@@ -27,6 +27,8 @@ pub struct Padstack {
     pub process_faces: Option<PadstackProcessFaces>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone_connection: Option<PadZoneConnection>,
+    #[serde(default, skip_serializing_if = "PadstackClearancePolicy::is_inherit")]
+    pub clearance: PadstackClearancePolicy,
     #[serde(default)]
     pub drill_nm: Option<i64>,
     #[serde(default)]
@@ -43,6 +45,29 @@ pub struct Padstack {
     pub thermal: Option<PadstackThermal>,
     #[serde(default)]
     pub antipad: Option<PadstackAntipad>,
+}
+
+/// Authored spacing to copper on another net.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PadstackClearancePolicy {
+    #[default]
+    Inherit,
+    OverrideNm(#[serde(deserialize_with = "nonnegative_clearance")] i64),
+}
+impl PadstackClearancePolicy {
+    pub fn is_inherit(&self) -> bool {
+        matches!(self, Self::Inherit)
+    }
+}
+fn nonnegative_clearance<'de, D: serde::Deserializer<'de>>(de: D) -> Result<i64, D::Error> {
+    let value = i64::deserialize(de)?;
+    if value < 0 {
+        return Err(serde::de::Error::custom(
+            "Electrical clearance must be nonnegative",
+        ));
+    }
+    Ok(value)
 }
 
 /// Optional restriction on which reached package face carries each enabled process.
@@ -83,6 +108,7 @@ impl Padstack {
             annular_ring_nm: None,
             thermal: None,
             zone_connection: None,
+            clearance: Default::default(),
             pad_function: None,
             mask_geometry: None,
             routing_anchor_offset_nm: None,

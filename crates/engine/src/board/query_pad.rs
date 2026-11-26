@@ -120,19 +120,25 @@ impl QueryPadGeometry {
         }
     }
     pub fn contact_track(&self, track: &super::Track) -> Result<bool> {
+        self.track_within(
+            track,
+            0,
+            super::nominal_geometry::DistanceBoundary::Inclusive,
+        )
+    }
+    pub(crate) fn track_within(
+        &self,
+        track: &super::Track,
+        extra: i64,
+        boundary: super::nominal_geometry::DistanceBoundary,
+    ) -> Result<bool> {
         match self {
-            Self::Integer(pad) => super::occupied_copper::track_pad_within(
-                track,
-                pad,
-                0,
-                super::nominal_geometry::DistanceBoundary::Inclusive,
-            ),
-            Self::SourceRelative(pad) => super::occupied_copper::source_relative::track(
-                pad,
-                track,
-                0,
-                super::nominal_geometry::DistanceBoundary::Inclusive,
-            ),
+            Self::Integer(pad) => {
+                super::occupied_copper::track_pad_within(track, pad, extra, boundary)
+            }
+            Self::SourceRelative(pad) => {
+                super::occupied_copper::source_relative::track(pad, track, extra, boundary)
+            }
         }
     }
     pub fn contact_pad(&self, rhs: &Self) -> Result<bool> {

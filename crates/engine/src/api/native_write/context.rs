@@ -75,6 +75,13 @@ pub fn build_batch(
     provenance: WriteProvenance,
     operations: Vec<Operation>,
 ) -> Result<OperationBatch, EngineError> {
+    for operation in &operations {
+        if let Operation::CreatePoolLibraryObject { object, .. }
+        | Operation::SetPoolLibraryObject { object, .. } = operation
+        {
+            crate::pool::panel_intent::validate_authoring(object)?;
+        }
+    }
     guarded_operation_batch(
         model,
         OperationBatch {

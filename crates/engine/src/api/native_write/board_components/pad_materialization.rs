@@ -407,6 +407,7 @@ fn materialize(
             routing_anchor_offset_nm: padstack.routing_anchor_offset_nm,
             process_faces: padstack.process_faces,
             zone_connection: padstack.zone_connection,
+            clearance: padstack.clearance,
             thermal_bridge_angle_microdegrees: padstack
                 .thermal
                 .as_ref()
@@ -551,6 +552,10 @@ pub(crate) fn initial_materialization(
             .ok_or_else(|| invalid("missing initial Pad source"))?
             .component_instance = Some(ci.clone());
     }
+    if pads.is_empty() && payload.get("component_footprint_sources").is_some() {
+        payload["component_padless_footprint_pins"] =
+            serde_json::json!(transition.target_land_pattern);
+    }
     payload["component_pads"] = serde_json::to_value(pads)?;
     payload["pad_source_transition"] = serde_json::to_value(transition)?;
     Ok(payload)
@@ -577,7 +582,14 @@ impl ComponentPadTransition {
         land: &serde_json::Value,
         fields: &mut serde_json::Map<String, serde_json::Value>,
     ) {
+        fields.remove("component_padless_footprint_pins");
         if let Some(drawings) = self.placement_feature_source(land) {
+            if land["pads"].as_object().is_none_or(|pads| pads.is_empty()) {
+                fields.insert(
+                    "component_padless_footprint_pins".into(),
+                    serde_json::json!(self.target_land_pattern),
+                );
+            }
             fields.insert("component_footprint_sources".into(), drawings.clone());
         } else {
             fields.remove("component_footprint_sources");

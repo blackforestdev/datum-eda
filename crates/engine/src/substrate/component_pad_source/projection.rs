@@ -11,6 +11,8 @@ pub struct ComponentPadProjection {
     pub routing_anchors: BTreeMap<Uuid, Point>,
     pub process_pads: BTreeMap<Uuid, super::process::PlacedProcessGeometry>,
     pub pads: BTreeMap<Uuid, PlacedPad>,
+    pub electrical_clearances: BTreeMap<Uuid, crate::pool::PadstackClearancePolicy>,
+    pub intentionally_netless: BTreeSet<Uuid>,
     pub zone_connections: BTreeMap<Uuid, crate::pool::PadZoneConnection>,
     pub query_pads: BTreeMap<Uuid, QueryPadGeometry>,
     pub statuses: BTreeMap<Uuid, ComponentPadMaterializationStatus>,
@@ -287,6 +289,15 @@ pub(super) fn project_with_part_basis(
                             frame,
                             &mut references,
                         );
+                    }
+                    result
+                        .electrical_clearances
+                        .insert(pad.uuid, b.frozen_geometry.clearance);
+                    if pad.name.is_empty()
+                        && b.pin_pad_map.is_none()
+                        && b.component_instance.is_none()
+                    {
+                        result.intentionally_netless.insert(pad.uuid);
                     }
                     if let Some(connection) = b.frozen_geometry.zone_connection {
                         result.zone_connections.insert(pad.uuid, connection);

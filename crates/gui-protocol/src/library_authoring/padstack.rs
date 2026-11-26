@@ -58,6 +58,12 @@ impl LibraryDraft {
             vec![],
         );
         self.field(
+            "clearance",
+            "Electrical clearance (nm; blank inherits the board rule)",
+            raw.pointer("/clearance/override_nm"),
+            vec![],
+        );
+        self.field(
             "drill",
             "Drill diameter (nm; blank = absent)",
             raw.get("drill_nm"),
@@ -177,6 +183,18 @@ impl LibraryDraft {
                 _ => return Err("Choose Circle, Rect or Rounded rectangle copper geometry".into()),
             };
             fields.insert("aperture".into(), aperture);
+        }
+        if self.dirty.contains("clearance") || self.create && !self.value("clearance").is_empty() {
+            let policy = if self.value("clearance").is_empty() {
+                json!("inherit")
+            } else {
+                let clearance = self.length("clearance")?;
+                if clearance < 0 {
+                    return Err("Electrical clearance must be nonnegative".into());
+                }
+                json!({"override_nm":clearance})
+            };
+            fields.insert("clearance".into(), policy);
         }
         for (key, target) in [
             ("drill", "drill_nm"),

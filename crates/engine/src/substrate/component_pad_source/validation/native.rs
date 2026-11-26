@@ -52,6 +52,19 @@ pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepou
             }
         }
     }
+    if let Some(pins) = board.get("component_padless_footprint_pins") {
+        if board["schema_version"].as_u64() != Some(4) {
+            return Err(invalid("padless footprint pins require board profile 4"));
+        }
+        let pins = pins
+            .as_object()
+            .ok_or_else(|| invalid("invalid padless footprint pin map"))?;
+        for key in pins.keys() {
+            if board["component_footprint_sources"].get(key).is_none() {
+                return Err(invalid("orphaned padless footprint source pin"));
+            }
+        }
+    }
     if let Some(raw) = board.get("component_footprint_sources") {
         let drawings = raw
             .as_object()
@@ -63,15 +76,29 @@ pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepou
                     serde_json::from_value(board["packages"][key].clone())?;
                 let local = serde_json::from_value::<crate::pool::Footprint>(values.clone())?;
                 let owner_hash = super::hash_value(values)?;
+                let pin = board["component_padless_footprint_pins"].get(key);
+                let empty_matches = if let Some(raw_pin) = pin {
+                    let pin: PinnedPadLibrarySource = serde_json::from_value(raw_pin.clone())?;
+                    local.pads.is_empty()
+                        && local.package == package.package
+                        && pin.object_id == local.uuid
+                        && pin.owner_id == local.uuid
+                        && pin.owner_value_hash == owner_hash
+                } else {
+                    false
+                };
                 if !local.has_placement_features()
                     || !board["component_pads"][key].as_array().is_some_and(|pads| {
-                        !pads.is_empty()
-                            && pads.iter().all(|pad| {
-                                pad["source_binding"]["land_pattern"]["owner_value_hash"].as_str()
-                                    == Some(&owner_hash)
-                                    && pad["source_binding"]["land_pattern"]["object_id"]
-                                        == values["uuid"]
-                            })
+                        (pads.is_empty() && empty_matches)
+                            || (!pads.is_empty()
+                                && pin.is_none()
+                                && pads.iter().all(|pad| {
+                                    pad["source_binding"]["land_pattern"]["owner_value_hash"]
+                                        .as_str()
+                                        == Some(&owner_hash)
+                                        && pad["source_binding"]["land_pattern"]["object_id"]
+                                            == values["uuid"]
+                                }))
                     })
                 {
                     return Err(invalid("orphaned or altered footprint drawing source"));

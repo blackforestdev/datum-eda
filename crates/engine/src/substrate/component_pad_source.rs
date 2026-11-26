@@ -66,6 +66,11 @@ pub struct FrozenPadGeometry {
     pub process_faces: Option<crate::pool::PadstackProcessFaces>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone_connection: Option<crate::pool::PadZoneConnection>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::pool::PadstackClearancePolicy::is_inherit"
+    )]
+    pub clearance: crate::pool::PadstackClearancePolicy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal_bridge_angle_microdegrees: Option<i32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -300,3 +305,6 @@ impl ComponentPadSource {
         }
     }
 }
+
+mod padless;
+pub(crate) use padless::validate_padless_producers;
