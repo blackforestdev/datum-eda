@@ -11,7 +11,10 @@ from dataclasses import dataclass
 
 
 VISUAL_TRUTH_MARKER = "DATUM_VISUAL_TRUTH_LANE"
-VISUAL_TRUTH_VALUE = "codex"
+# Owner amendment 2026-11-22: prototype exclusivity released. Both lanes may
+# author and commit docs/gui/prototypes/**/*.html; the gate still fails closed
+# for an unassigned session that declares no lane.
+VISUAL_TRUTH_VALUES = ("codex", "claude")
 VISUAL_TRUTH_PREFIX = b"docs/gui/prototypes/"
 
 
@@ -104,20 +107,22 @@ def check_staged(marker: str | None = None) -> int:
 
     active_marker = os.environ.get(VISUAL_TRUTH_MARKER) if marker is None else marker
     rendered_paths = "\n".join(f"  - {display_path(path)}" for path in paths)
-    if active_marker != VISUAL_TRUTH_VALUE:
+    if active_marker not in VISUAL_TRUTH_VALUES:
+        authorized = " or ".join(repr(value) for value in VISUAL_TRUTH_VALUES)
         print(
             "visual-truth file-lane gate refused this commit.\n"
-            "docs/gui/prototypes/**/*.html is the owner-assigned Codex visual-truth lane.\n"
+            "docs/gui/prototypes/**/*.html is a shared visual-truth lane; a committing "
+            f"session must declare {VISUAL_TRUTH_MARKER} as {authorized}.\n"
             f"Protected staged paths:\n{rendered_paths}\n"
-            "Unstage only your own changes and send the assigned visual owner a bounded "
-            "reconciliation list. Unassigned sessions must not set or forward "
+            "Unstage only your own changes, or commit from an authorized visual session. "
+            "Unassigned sessions must not set or forward "
             f"{VISUAL_TRUTH_MARKER}.",
             file=sys.stderr,
         )
         return 1
 
     print(
-        "visual-truth file-lane gate passed for the marked Codex session:\n"
+        f"visual-truth file-lane gate passed for the marked {active_marker} session:\n"
         f"{rendered_paths}"
     )
     return 0

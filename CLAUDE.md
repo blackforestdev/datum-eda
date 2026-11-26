@@ -184,14 +184,20 @@ or a change alters the route-wide meaning. A digest is no substitute for review.
 new mechanisms require a numbered decision. Follow the detailed same-change
 checklist in the operational procedures; no orphan specifications.
 
-Owner transfer (2026-11-16): Codex takes over Claude's responsibilities,
-including every `docs/gui/prototypes/*.html` file, under the existing bounded
-product grants. This supersedes exclusive Claude ownership prospectively;
-historical producer and review evidence retain their actual actors. The normal
-staged lane gate requires `DATUM_VISUAL_TRUTH_LANE=codex` in the authorized
-visual session only. Never impersonate the retired Claude lane, bypass hooks,
-or refresh digests/goldens without reviewing the affected evidence route.
-Independent visual and product review remains required.
+Owner transfer (2026-11-16), AMENDED BY THE OWNER 2026-11-22: the 2026-11-16
+transfer gave Codex every `docs/gui/prototypes/*.html` file and ended exclusive
+Claude ownership. That transfer is recorded history and its producer and review
+evidence retain their actual actors. **The exclusivity is now released: both
+Codex and Claude Code sessions may author and commit `docs/gui/prototypes/*.html`
+under the existing bounded product grants.** Neither lane owns the folder.
+The staged lane gate still applies and still fails closed: a committing session
+declares its lane through `DATUM_VISUAL_TRUTH_LANE`, whose authorized values are
+`codex` and `claude` (`scripts/check_file_lane_ownership.py`). An unassigned
+session must not set or forward that marker, and setting it to pass the gate
+without an authorized assignment is a bypass, not a lane. Never bypass hooks or
+refresh digests/goldens without reviewing the affected evidence route; a
+prototype edit reconciles its ETM consumers in the SAME change. Independent
+visual and product review remains required.
 For native translation inspect
 prototype DOM/CSS as well as screenshots; verify matching relevant states.
 Capture and inspect visual changes before presenting them.

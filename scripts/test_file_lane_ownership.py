@@ -75,7 +75,8 @@ class FileLaneOwnershipTests(unittest.TestCase):
     def assert_refused(self, marker: str | None = None) -> None:
         result = self.repo.run_gate(marker)
         self.assertEqual(result.returncode, 1, result.stderr.decode())
-        self.assertIn(b"owner-assigned Codex visual-truth lane", result.stderr)
+        self.assertIn(b"shared visual-truth lane", result.stderr)
+        self.assertIn(b"'codex' or 'claude'", result.stderr)
 
     def prepare_protected_operation(self, operation: str) -> None:
         protected = "docs/gui/prototypes/study.html"
@@ -127,24 +128,37 @@ class FileLaneOwnershipTests(unittest.TestCase):
                 self.repo.git("mv", source, destination)
                 self.assert_refused()
 
-    def test_only_exact_marker_value_permits_protected_path(self) -> None:
+    def test_only_exact_marker_values_permit_protected_path(self) -> None:
+        """Owner amendment 2026-11-22: codex and claude are both authorized.
+
+        Every other marker - unset, empty, wrong case, padded, unknown lane -
+        still fails closed.
+        """
         self.stage("docs/gui/prototypes/study.html")
-        for marker in (None, "", "Codex", "CODEX", "claude", "codex "):
+        for marker in (None, "", "Codex", "CODEX", "Claude", "CLAUDE",
+                       "codex ", " claude", "codex,claude", "pm", "owner"):
             with self.subTest(marker=marker):
                 self.assert_refused(marker)
-        accepted = self.repo.run_gate("codex")
-        self.assertEqual(accepted.returncode, 0, accepted.stderr.decode())
-        self.assertIn(b"marked Codex session", accepted.stdout)
+        for marker in ("codex", "claude"):
+            with self.subTest(marker=marker):
+                accepted = self.repo.run_gate(marker)
+                self.assertEqual(accepted.returncode, 0, accepted.stderr.decode())
+                self.assertIn(
+                    f"marked {marker} session".encode(), accepted.stdout
+                )
 
-    def test_exact_marker_permits_every_protected_operation(self) -> None:
+    def test_each_authorized_marker_permits_every_protected_operation(self) -> None:
         operations = ("add", "copy", "modify", "mode", "delete")
         for operation in operations:
             with self.subTest(operation=operation):
                 self.repo.close()
                 self.repo = Repository()
                 self.prepare_protected_operation(operation)
-                accepted = self.repo.run_gate("codex")
-                self.assertEqual(accepted.returncode, 0, accepted.stderr.decode())
+                for marker in ("codex", "claude"):
+                    accepted = self.repo.run_gate(marker)
+                    self.assertEqual(
+                        accepted.returncode, 0, accepted.stderr.decode()
+                    )
 
         renames = (
             ("outside.html", "docs/gui/prototypes/inside.html"),
@@ -158,8 +172,11 @@ class FileLaneOwnershipTests(unittest.TestCase):
                 self.repo.commit_all()
                 (self.repo.root / destination).parent.mkdir(parents=True, exist_ok=True)
                 self.repo.git("mv", source, destination)
-                accepted = self.repo.run_gate("codex")
-                self.assertEqual(accepted.returncode, 0, accepted.stderr.decode())
+                for marker in ("codex", "claude"):
+                    accepted = self.repo.run_gate(marker)
+                    self.assertEqual(
+                        accepted.returncode, 0, accepted.stderr.decode()
+                    )
 
     def test_nested_spaces_and_unicode_paths_are_unambiguous(self) -> None:
         first = "docs/gui/prototypes/nested/a study.html"
