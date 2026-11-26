@@ -13,6 +13,7 @@ use uuid::Uuid;
 mod authoring;
 mod backup;
 mod closure;
+mod footprint_metadata;
 mod migration;
 mod query;
 pub(crate) mod reader;
@@ -456,6 +457,7 @@ pub(crate) fn open(path: &Path, id: Uuid, write: bool) -> Result<Connection, Eng
     // Fail-fast locking is cancellable by the caller; never sleep on a viewport.
     conn.busy_timeout(std::time::Duration::ZERO)?;
     schema::verify(&conn, id, write)?;
+    footprint_metadata::register_search(&conn)?;
     Ok(conn)
 }
 

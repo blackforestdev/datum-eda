@@ -29,16 +29,27 @@ pub(super) fn page(
     } else {
         false
     };
-    let terms = serde_json::to_string(&text.split_whitespace().collect::<Vec<_>>())?;
-    let supported = "SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
+    let terms = serde_json::to_string(
+        &text
+            .split_whitespace()
+            .map(str::to_uppercase)
+            .collect::<Vec<_>>(),
+    )?;
+    let footprints = super::super::footprint_metadata::source(conn)?;
+    let mut union = format!("SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
         NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key
         FROM search_documents s JOIN assets a USING(asset_uuid)
         JOIN workspace_heads h USING(asset_uuid,revision_digest)
         WHERE (?1 IS NULL OR a.kind=?1)
-        AND CASE WHEN a.kind='footprint' THEN NOT EXISTS (
-            SELECT 1 FROM json_each(?3) term WHERE instr(lower(s.text),lower(term.value))=0
-        ) ELSE instr(lower(s.text),lower(?2))>0 END";
-    let mut union = supported.to_owned();
+        AND CASE WHEN a.kind='footprint' THEN (SELECT NOT EXISTS (
+            SELECT 1 FROM json_each(?3) term
+            WHERE instr(datum_search_upper(coalesce(f.name,s.name)),term.value)=0
+              AND instr(datum_search_upper(coalesce(f.description,s.description)),term.value)=0
+              AND instr(datum_search_upper(coalesce(f.library_family,'')),term.value)=0
+              AND NOT EXISTS (SELECT 1 FROM json_each(f.tags) tag
+                              WHERE instr(datum_search_upper(tag.value),term.value)>0)
+        ) FROM {footprints} f WHERE f.asset_uuid=h.asset_uuid AND f.revision_digest=h.revision_digest)
+        ELSE instr(lower(s.text),lower(?2))>0 END");
     if completed && include_unavailable {
         // A repair adds a normal library revision and leaves the original
         // migration ledger intact. In the picker, hide the historical refusal

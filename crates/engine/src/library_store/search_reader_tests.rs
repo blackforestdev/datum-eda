@@ -164,6 +164,10 @@ fn reopened_footprint_search_combines_terms_across_name_and_description() {
         payload["uuid"] = json!(Uuid::new_v4());
         payload["name"] = json!(format!("Header P{pitch}"));
         payload["description"] = json!("Latching connector");
+        if pitch == "2.54" {
+            payload["library_family"] = json!("Connector_IDC");
+            payload["tags"] = json!(["étage"]);
+        }
         create("footprint", payload);
     }
     let mut reader = SearchReader::default();
@@ -176,4 +180,34 @@ fn reopened_footprint_search_combines_terms_across_name_and_description() {
     let empty = reader.request(&f.db, query).unwrap();
     assert_eq!(empty["total_matches"], 1);
     assert_eq!(empty["results"], json!([]));
+
+    let db = Connection::open(&f.db).unwrap();
+    let search = json!({"action":"search","store_id":f.store,"query":"ÉTAGE IDC",
+        "kind":"footprint","offset":0,"limit":1,"expected_generation":generation});
+    let original = reader.request(&f.db, search.clone()).unwrap();
+    assert_eq!(original["total_matches"], 1);
+    let refresh = json!({"action":"refresh_search_metadata","store_id":f.store,
+                         "expected_generation":generation});
+    for damage in [
+        "UPDATE footprint_meta SET library_family='Wrong family'",
+        "DELETE FROM footprint_meta",
+        "DROP TRIGGER project_native_footprint",
+    ] {
+        db.execute_batch(damage).unwrap();
+        assert!(reader.request(&f.db, search.clone()).is_err());
+        assert_eq!(
+            request(&f.db, refresh.clone()).unwrap()["generation"],
+            generation
+        );
+        assert_eq!(reader.request(&f.db, search.clone()).unwrap(), original);
+    }
+    // Prior schema-2 stores have engineering records but no footprint projection.
+    db.execute_batch(
+        "DROP TRIGGER project_native_footprint; DROP TABLE footprint_meta;
+                      DROP TABLE footprint_projection_state",
+    )
+    .unwrap();
+    assert_eq!(reader.request(&f.db, search.clone()).unwrap(), original);
+    request(&f.db, refresh).unwrap();
+    assert_eq!(reader.request(&f.db, search).unwrap(), original);
 }
