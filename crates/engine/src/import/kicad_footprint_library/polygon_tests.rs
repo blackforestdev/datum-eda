@@ -551,7 +551,10 @@ fn real_buzzer_retains_unavailable_artwork_with_source_identity() {
         .filter_map(|d| d.range_finding(false))
         .collect();
     assert_eq!(findings.len(), 2);
-    for role in ["F.CrtYd", "F.Fab"] {
+    for role in [
+        crate::board::ArtworkFunction::BoundaryTop,
+        crate::board::ArtworkFunction::AssemblyTop,
+    ] {
         let f = findings.iter().find(|f| f.role == role).unwrap();
         assert!(converted.warnings.contains(&f.message()));
         assert_ne!(f.anchors[0], f.anchors[1]);

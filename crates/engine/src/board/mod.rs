@@ -5,6 +5,8 @@ use crate::schematic::ConnectivityDiagnosticInfo;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub mod artwork_function;
+pub use artwork_function::ArtworkFunction;
 mod board_info;
 mod board_root_exports;
 mod board_types;

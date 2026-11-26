@@ -53,6 +53,8 @@ pub enum StackupLayerType {
     Silkscreen,
     Paste,
     Mechanical,
+    #[serde(untagged)]
+    Artwork(super::ArtworkFunction),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -448,7 +448,7 @@
       "kind": "rust-production",
       "limits": {
         "pre_test_lines": 2665,
-        "inline_test_lines": 1521
+        "inline_test_lines": 1520
       },
       "owner": "project-owner",
       "trigger_commit": "22bec64afe854e5404a6054c6d3f56705ba88698",

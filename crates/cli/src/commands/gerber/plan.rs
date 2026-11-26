@@ -90,12 +90,20 @@ pub(crate) fn plan_native_project_gerber_export(
     let mut mechanical_layers = 0;
 
     for layer in layers {
+        if layer
+            .artwork_function()
+            .is_some_and(|role| role.is_boundary())
+        {
+            continue;
+        }
         let (kind, suffix, count_ref) = match layer.layer_type {
             StackupLayerType::Copper => ("copper", "copper", &mut copper_layers),
             StackupLayerType::SolderMask => ("soldermask", "mask", &mut soldermask_layers),
             StackupLayerType::Silkscreen => ("silkscreen", "silk", &mut silkscreen_layers),
             StackupLayerType::Paste => ("paste", "paste", &mut paste_layers),
-            StackupLayerType::Mechanical => ("mechanical", "mech", &mut mechanical_layers),
+            StackupLayerType::Mechanical | StackupLayerType::Artwork(_) => {
+                ("mechanical", "mech", &mut mechanical_layers)
+            }
             StackupLayerType::Dielectric => continue,
         };
         *count_ref += 1;

@@ -2533,7 +2533,7 @@ fn native_stackup_layer_kind(layer_type: &str) -> &'static str {
         "SolderMask" => "mask",
         "Paste" => "paste",
         "Silkscreen" => "silkscreen",
-        "Mechanical" => "mechanical",
+        s if eda_engine::board::StackupLayerType::is_mechanical_label(s) => "mechanical",
         "Dielectric" => "dielectric",
         _ => "other",
     }

@@ -21,9 +21,7 @@ use crate::{
     render_parsed_flash_geometry, render_region_geometry, render_stroke_geometry,
 };
 use anyhow::{Context, Result, bail};
-use eda_engine::board::{
-    BoardText, Dimension, Keepout, PlacedPackage, StackupLayer, StackupLayerType,
-};
+use eda_engine::board::{BoardText, Dimension, Keepout, PlacedPackage, StackupLayer};
 use eda_engine::export::{MechanicalStroke, render_rs274x_mechanical_layer};
 use eda_engine::ir::geometry::Polygon;
 use serde::{Deserialize, Serialize};
@@ -107,7 +105,13 @@ pub(crate) fn resolve_native_project_mechanical_context(
         .ok_or_else(|| {
             anyhow::anyhow!("board stackup layer not found in native project: {layer}")
         })?;
-    if !matches!(mechanical_layer.layer_type, StackupLayerType::Mechanical) {
+    if mechanical_layer
+        .artwork_function()
+        .is_some_and(|role| role.is_boundary())
+    {
+        bail!("placement boundary has no fabrication output: {layer}");
+    }
+    if !mechanical_layer.layer_type.is_mechanical() {
         bail!("board stackup layer is not a mechanical layer: {layer}");
     }
 

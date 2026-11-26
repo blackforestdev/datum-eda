@@ -217,14 +217,10 @@ pub fn placed_footprint_drawings(
                         .any(|name| name.eq_ignore_ascii_case(&l.name))
             }
             FootprintDrawingLayer::FrontCourtyard | FootprintDrawingLayer::BackCourtyard => {
-                l.layer_type == T::Mechanical
-                    && l.name.eq_ignore_ascii_case(
-                        if back ^ (drawing.layer == FootprintDrawingLayer::BackCourtyard) {
-                            "B.CrtYd"
-                        } else {
-                            "F.CrtYd"
-                        },
-                    )
+                l.artwork_function()
+                    == Some(crate::board::ArtworkFunction::boundary(
+                        back ^ (drawing.layer == FootprintDrawingLayer::BackCourtyard),
+                    ))
             }
             FootprintDrawingLayer::FrontAdhesive | FootprintDrawingLayer::BackAdhesive => {
                 let names = if back ^ (drawing.layer == FootprintDrawingLayer::BackAdhesive) {
@@ -245,14 +241,10 @@ pub fn placed_footprint_drawings(
                     && names.iter().any(|name| l.name.eq_ignore_ascii_case(name))
             }
             FootprintDrawingLayer::FrontFabrication | FootprintDrawingLayer::BackFabrication => {
-                l.layer_type == T::Mechanical
-                    && l.name.eq_ignore_ascii_case(
-                        if back ^ (drawing.layer == FootprintDrawingLayer::BackFabrication) {
-                            "B.Fab"
-                        } else {
-                            "F.Fab"
-                        },
-                    )
+                l.artwork_function()
+                    == Some(crate::board::ArtworkFunction::assembly(
+                        back ^ (drawing.layer == FootprintDrawingLayer::BackFabrication),
+                    ))
             }
         });
         let layer = match (candidates.next(), candidates.next()) {

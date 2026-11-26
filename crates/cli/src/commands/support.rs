@@ -121,7 +121,9 @@ fn parse_stackup_layer_type(value: &str) -> Result<StackupLayerType> {
         "Silkscreen" | "silkscreen" => Ok(StackupLayerType::Silkscreen),
         "Paste" | "paste" => Ok(StackupLayerType::Paste),
         "Mechanical" | "mechanical" => Ok(StackupLayerType::Mechanical),
-        _ => bail!("unknown stackup layer type `{value}`"),
+        _ => eda_engine::board::ArtworkFunction::from_label(value)
+            .map(StackupLayerType::Artwork)
+            .ok_or_else(|| anyhow::anyhow!("unknown stackup layer type `{value}`")),
     }
 }
 

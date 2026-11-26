@@ -369,7 +369,8 @@ pub(super) fn load_scene_from_kicad_import(
                 eda_engine::board::StackupLayerType::Silkscreen => "silkscreen",
                 eda_engine::board::StackupLayerType::SolderMask => "mask",
                 eda_engine::board::StackupLayerType::Paste => "paste",
-                eda_engine::board::StackupLayerType::Mechanical => "mechanical",
+                eda_engine::board::StackupLayerType::Mechanical
+                | eda_engine::board::StackupLayerType::Artwork(_) => "mechanical",
                 eda_engine::board::StackupLayerType::Dielectric => "dielectric",
             }
             .to_string(),

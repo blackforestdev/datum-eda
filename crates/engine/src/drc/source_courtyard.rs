@@ -37,18 +37,24 @@ pub(super) fn checks(model: &DesignModel, board_id: Uuid) -> Vec<DrcViolation> {
                         .unavailable
                 {
                     let p = unavailable.anchors[0];
-                    let mut layers = stackup.layers.iter().filter(|l| {
-                        l.layer_type == crate::board::StackupLayerType::Mechanical
-                            && l.name.eq_ignore_ascii_case(unavailable.role)
-                    });
-                    let layer = layers
-                        .next()
-                        .map(|l| l.id)
-                        .filter(|_| layers.next().is_none());
+                    let mut layers = stackup
+                        .layers
+                        .iter()
+                        .filter(|l| l.artwork_function() == Some(unavailable.role));
+                    let selected = layers.next().filter(|_| layers.next().is_none());
+                    let layer = selected.map(|layer| layer.id);
+                    let role = crate::import::legacy_artwork_layer::diagnostic_label(
+                        unavailable.role,
+                        selected,
+                    );
                     let mut report = finding(
                         "source-artwork-range",
                         vec![package.uuid, fp.uuid, unavailable.source],
-                        format!("{}: {}", package.reference, unavailable.message()),
+                        format!(
+                            "{}: {}",
+                            package.reference,
+                            unavailable.message_with_role(role)
+                        ),
                         Some(DrcLocation {
                             x_nm: p.x,
                             y_nm: p.y,
@@ -56,7 +62,7 @@ pub(super) fn checks(model: &DesignModel, board_id: Uuid) -> Vec<DrcViolation> {
                         }),
                     );
                     report.rule_revision = Some("source-artwork.v1".into());
-                    if !unavailable.role.ends_with("CrtYd") {
+                    if !unavailable.role.is_boundary() {
                         report.rule_type = RuleType::SourceArtwork;
                     }
                     findings.push(report);
@@ -74,22 +80,16 @@ pub(super) fn checks(model: &DesignModel, board_id: Uuid) -> Vec<DrcViolation> {
                             continue;
                         }
                     };
-                    let face = if placed.layer == crate::pool::FootprintDrawingLayer::FrontCourtyard
-                    {
-                        "F.CrtYd"
-                    } else {
-                        "B.CrtYd"
-                    };
+                    let function = crate::board::ArtworkFunction::boundary(
+                        placed.layer == crate::pool::FootprintDrawingLayer::BackCourtyard,
+                    );
                     let location = Some(DrcLocation {
                         x_nm: placed.ends[0].x,
                         y_nm: placed.ends[0].y,
                         layer: stackup
                             .layers
                             .iter()
-                            .find(|l| {
-                                l.layer_type == crate::board::StackupLayerType::Mechanical
-                                    && l.name.eq_ignore_ascii_case(face)
-                            })
+                            .find(|l| l.artwork_function() == Some(function))
                             .map(|l| l.id),
                     });
                     let objects = vec![

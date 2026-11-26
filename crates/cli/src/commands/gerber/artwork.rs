@@ -24,11 +24,10 @@ pub(super) fn board_artwork(
                 eda_engine::pool::placed_footprint_drawings(drawings, &package, &stackup)?;
             for finding in projection.unavailable {
                 if selected_layer.is_some_and(|id| {
-                    !stackup.layers.iter().any(|l| {
-                        l.id == id
-                            && l.layer_type == eda_engine::board::StackupLayerType::Mechanical
-                            && l.name.eq_ignore_ascii_case(finding.role)
-                    })
+                    !stackup
+                        .layers
+                        .iter()
+                        .any(|l| l.id == id && l.artwork_function() == Some(finding.role))
                 }) {
                     continue;
                 }

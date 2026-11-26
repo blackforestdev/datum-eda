@@ -48,10 +48,10 @@ fn validate_payload(value: &Value, id: Uuid, board: &Value) -> Result<(), Engine
         .filter(|v| v["id"].as_i64() == Some(graphic.layer.into()))
         .collect();
     if matching.len() != 1
-        || !matches!(
-            matching[0]["layer_type"].as_str(),
-            Some("Silkscreen" | "Mechanical")
+        || !serde_json::from_value::<crate::board::StackupLayerType>(
+            matching[0]["layer_type"].clone(),
         )
+        .is_ok_and(|ty| ty == crate::board::StackupLayerType::Silkscreen || ty.is_mechanical())
     {
         return Err(refusal(
             "layer must be a uniquely declared nonconductive documentation layer",
