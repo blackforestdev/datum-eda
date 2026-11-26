@@ -3336,7 +3336,10 @@ curation, and the two are never summed into one number.
    measurements **have never been run and are owed.**
 10. **[NATIVE]** **DBV2-R6.** Measured bytes per asset for the whole projection against the stated
    budget. Anchors: 4.6 kB per asset measured in v1; 1.2 kB per object in Horizon.
-11. **[NATIVE]** **An authored 3D model reference round-trips with independent X, Y and Z scale.**
+11. **An authored 3D model reference round-trips with independent X, Y and Z scale — two
+    identifiers.**
+
+    **11N — [NATIVE].**
     Author a `Package` carrying a model reference with offset, rotation and a
     **non-uniform** scale — required fixture value **(0.95, 1.08, 1.0)**, because a
     uniform triple cannot distinguish a correct implementation from one storing a single
@@ -3534,18 +3537,28 @@ curation, and the two are never summed into one number.
 an empty store with no converter in existence**, and **a DBV2 candidate is accepted or
 rejected on this list alone** (§9 preamble).
 
-| | native conditions |
+**36 NATIVE identifiers.** Extracted from the numbered conditions, not maintained by hand
+(§12.36):
+
+| | native identifiers |
 |---|---|
 | **§9.1 population** | **3N** authored fiducial places · **4N** authored zero-copper and hole-only assets place |
 | **§9.2 workflows** | **5** BOM projection incl. eligibility-then-preference and the conditional Part · **6** purchasing identity on evidence · **7** simulation node order |
-| **§9.3 performance, integrity** | **8** R2's two derived numbers · **9** query measurements with plans · **10** R6 index budget · **11** authored 3D model, nine values · **12** element identity incl. edited, removed and twin elements · **13** instance deltas · **14** plasticity · **15** rebuild proof incl. a graded verdict and a qualification basis · **16N** revision, pinning and retirement · **17** shipment per revision |
+| **§9.3 performance, integrity** | **8** R2's two derived numbers · **9** query measurements with plans · **10** R6 index budget · **11N** authored 3D model, nine values · **12** element identity incl. edited, removed and twin elements · **13** instance deltas · **14** plasticity · **15** rebuild proof incl. a graded verdict and a qualification basis · **16N** revision, pinning and retirement · **17** shipment per revision |
 | **§9.4 contents** | **18N** authored keepouts, all kinds and spans · **19** courtyard modelled once · **20** non-component assets · **21** branding not emitted · **22** footprint annotation · **23N** each supported constraint type · **24** triage record · **25** retention per asset group |
-| **§9.5 shape** | **27N** per-primitive finding on an admitted asset · **28N** net-tie group stored and DRC-distinguished · **29** padstack shape incl. the chamfer pair · **30** DRC lifecycle · **31N** four authored courtyard states · **32** shared drawing preserves electrical identity · **33** withholding observable · **34N** authored adhesive deposit · **36** search, description, tags · **37** resolved pin numbering · **38** symbol and unit axes · **39** outline unchanged |
+| **§9.5 shape** | **27N** per-primitive finding on an admitted asset · **28N** net-tie group stored and DRC-distinguished · **29** padstack shape incl. the chamfer pair and the authored unnamed land · **30** DRC lifecycle · **31N** four authored courtyard states · **32N** shared drawing preserves electrical identity · **33** withholding observable · **34N** authored adhesive deposit · **35N** an authored panel feature is REFUSED · **36N** search, description, tags · **37** resolved pin numbering · **38N** symbol and unit axes · **39** outline unchanged |
 
-**Not on this list, and not blocking sign-off:** **1**, **2** (population targets),
-**3D**, **4D**, **16D**, **18D**, **23D**, **26**, **27D**, **28D**, **31D**, **34D**,
-**35** — all **DOWNSTREAM**, all graded against the catalog-onboarding unit, and **none of
-them reopens DBV2's verdict.**
+**17 DOWNSTREAM identifiers — not on the native list and not blocking sign-off:**
+**1**, **2** (population targets), **3D**, **4D**, **11D**, **16D**, **18D**, **23D**,
+**26**, **27D**, **28D**, **31D**, **32D**, **34D**, **35D**, **36D**, **38D** — all
+graded against the catalog-onboarding unit, and **none of them reopens DBV2's verdict.**
+
+> **This index is DERIVED, and a stale index is a defect of its own.** An earlier version
+> listed `11`, `32` and `35` as native and omitted `32N`, `35N`, `11D`, `32D` and `35D` —
+> it had been written by hand and not re-extracted after the conditions were split. **Any
+> change to a condition's identifier requires re-extracting this table and the §9.4A
+> register**, and the comparison is mechanical: pull every `NN` / `NND` carrying a
+> bracketed verdict from the numbered conditions and diff against these two lists.
 
 ### 9.4A Delegated checks — HANDOFF PENDING, and the population targets preserved
 
@@ -3576,7 +3589,7 @@ is not DBV2's and is not yet anybody's.**
 | the `Fiducial.pretty` family importing, all ten, cross included | cond. 3 | **unreceived** |
 | padless import results with remaining refusal causes, over the 236 and 87 | cond. 4 | **unreceived** |
 | the 473 zone declarations in 228 files, and the `SPEC_110-xxx` span specimen | cond. 18 | **unreceived** |
-| full-corpus bulk replay, no duplicates on repeat, both jumpers' disposition named | cond. 16 | **unreceived** |
+| full-corpus bulk replay, no duplicates on repeat, both jumpers' disposition named, **plus the importer's own preservation replay — an upstream change against an asset with a local refinement and a pinned board, verifying the new revision, the retained refinement and its triage record, and the board's original geometry** | cond. **16D** | **unreceived** |
 | R26's corpus cohort arithmetic reconciled against R33's 29 overlapping refusals | §3.3 | **unreceived** |
 | the 31-refusal accounting and the 60–202 classification range | §9.1 | **unreceived** |
 | **conversion of the 181 dimensioned source annotations into typed constraints** — partial, bounded by H-11's destination split | cond. **23D** | **unreceived** |
@@ -3585,15 +3598,28 @@ is not DBV2's and is not yet anybody's.**
 | the adhesive 56 / 25 / 1 conversion, all three classes | cond. **34D** | **unreceived** |
 | the 31 panelization sources refusing with a recorded reason | cond. **35** | **unreceived** |
 
-| **repeat condition 36's search on the IMPORTED catalog** — the named must-appear and must-exclude results, over the converted library rather than authored fixtures | cond. **36** | **unreceived** |
-| **symbol and pin fidelity on admitted symbols** — keywords, datasheet, footprint binding, swap groups, decorations, alternates | cond. **38** | **unreceived** |
-| **recorded losses for the 12 unsupported `group` assets** — each importing with an `unsupported_source_feature` finding naming the feature | cond. **27D** | **unreceived** |
+| **repeat the search on the IMPORTED catalog** — the named must-appear and must-exclude results, over the converted library rather than authored fixtures | cond. **36D** | **unreceived** |
+| **symbol and pin fidelity on admitted symbols** — keywords, datasheet, footprint binding, swap groups, decorations, alternates, with the denominator per field | cond. **38D** | **unreceived** |
+| **recorded losses for every GROUP-BEARING source — 44 files, not 12** | cond. **27D** | **unreceived** |
 | the 434 signature groups / 4,260 symbols collapse regression | cond. **32D** | **unreceived** |
 
 **Three of these are a REVISED DENOMINATOR rather than a new subject** — conditions **26**,
 **11D** and **4D** restate fidelity the draft already owns, over the corrected population
 (admitted ∩ right-kind ∩ source-declares-the-field). **The rest are named fixtures or
 population commitments the draft has never held.**
+
+> **One register row carried a FIRST-REFUSAL COUNT as if it were a population.** It called
+> for findings on *"the 12 unsupported `group` assets"*. **12 is the census's first-refusal
+> count for that cause** — the number of files whose *first* refusal was `group` — and
+> measured over all 15,416 sources, **44 files carry a top-level `(group …)`**, of which
+> **10 are `Panelization.pretty` and therefore refused under R33** on a different ground.
+>
+> **So 27D's downstream test accounts for all 44 group-bearing sources**, requires a
+> **recorded finding wherever an ADMITTED asset loses group semantics**, and **reports
+> refused sources separately** — the 10 panelization files refusing under R33 are not
+> group-semantics losses and must not be counted as either. **A test written against 12
+> would miss 32 group-bearing sources**, and this is the same first-refusal limitation
+> that makes every yield figure here a projection (§11).
 
 **Short references are sufficient in this register: the conversion PROCEDURES belong in
 onboarding**, and reproducing them here would be the §12.24 contamination in a new place.
@@ -3920,11 +3946,36 @@ shape requirement with no acceptance condition is prose.
 35. **Panelization is outside the native asset model — two identifiers, and the native
     one is the load-bearing half** (§3.11, R33).
 
-    **35N — [NATIVE].** **Attempt to AUTHOR a panel feature as a library footprint — a
-    mouse-bite break tab, a drill-and-rout pattern on a board-edge tab — and the library
-    REFUSES it**, with a reason naming the absent panel scope. The refusal is the
-    capability under test: **R33 says a panel is a separate design scope, and a library
-    that merely declines to merge geometry has not implemented that.**
+    **35N — [NATIVE], and the refusal keys on DECLARED INTENT rather than on geometry.**
+
+    **The ambiguity this resolves:** a mouse-bite break tab and a legitimate hole-only
+    mounting footprint can be **geometrically indistinguishable** — both are non-plated
+    holes in a row — and **R26 requires the second to be accepted** (§3.3). A refusal keyed
+    on hole patterns would reject lawful mounting hardware.
+
+    **So what is refused is the DESIGNER'S EXPLICIT REQUEST for panel scope**: authoring an
+    asset that **declares a panel-scoped feature kind** — a break tab, a mouse-bite, a
+    v-score line — i.e. a feature whose declared purpose is **separating one board from
+    another**. That declaration is what R33 places outside the library's asset model, and
+    it is a **named intent the designer supplies**, not a shape the library infers.
+
+    **Three assertions, and the second is what makes the first meaningful:**
+    1. **Authoring an asset with a declared panel-scoped feature kind is REFUSED**, with a
+       reason naming the absent panel scope.
+    2. **An ordinary hole-only mounting footprint with a similar hole pattern is
+       ACCEPTED** — R26's asset class is untouched, and an implementation that refuses it
+       **fails**, having implemented a geometry filter rather than a scope boundary.
+    3. **Query active library assets after the refusal: the refused asset is absent.** A
+       refusal that reports an error and still stores the asset has not refused it.
+
+    **Separately, and not as part of the refusal test:** a board **already pinned** to a
+    retired panelization revision **still reopens and resolves it** (§9.3 condition 16N).
+    R33 removes the class from the authoring surface, not from a design that already used
+    it. *These are two different checks and must not be collapsed: the first is about what
+    the library accepts, the second about what an existing design keeps.*
+
+    **DBV2 designs no panel tooling.** It states only that a declared panel feature is not
+    a library asset; where such a feature does live is a roadmap question (§3.11 item 5).
 
     > **Why this is required and why condition 39 does not cover it.** A library could
     > **admit** a mouse-bite panel feature as an ordinary footprint, leave the authored
@@ -3942,19 +3993,16 @@ shape requirement with no acceptance condition is prose.
     names the absent panel scope**, not as footprints and not as silent drops (§4.11), and
     the disposition of the **two installed baseline jumpers** is named (§9.1).
 
-    - **Negative control, and it is the point:** an implementation that admits a panel
-      feature as a footprint **fails** — in 35N when authored, in 35D when imported —
-      because that is the modelling error R33 exists to refuse, and the corpus exhibits it
-      while the corpus is not authority (§11, rule 8).
-    - **Zero native assets carry mouse-bite or v-score geometry.** Query the store for
-      panel features and find nothing — which is checkable on an empty store after 35N's
-      refusal, with no import involved.
-    - **No panel scope is specified or implemented by either identifier.** Whether Datum
-      builds one is a roadmap question; these grade only that the library refuses to hold
-      it.
+    - **Negative control shared by both identifiers:** an implementation that admits a
+      declared panel feature as a footprint **fails** — in 35N when authored, in 35D when
+      imported — because that is the modelling error R33 exists to refuse, and the corpus
+      exhibits it while the corpus is not authority (§11, rule 8).
 
-36. **[NATIVE]** **A designer finds a part by what it IS, not by its filename** (§3.9, R1). The
-    search vocabulary is carried, not overwritten.
+36. **A designer finds a part by what it IS, not by its filename** (§3.9, R1) — **two
+    identifiers.**
+
+    **36N — [NATIVE].** The search vocabulary is carried, not overwritten, on authored
+    records.
 
     - **Graded on AUTHORED FIXTURES, with zero imported assets.** Author a footprint
       directly in the store with a description and a non-empty tag set; it round-trips,
@@ -3997,11 +4045,17 @@ shape requirement with no acceptance condition is prose.
       the `2.54` term must exclude it. A matcher that drops unmatched terms, or ORs them,
       returns this and fails.
 
-      **Both are AUTHORED as fixtures for stage one** — two records carrying those
+      **Both are AUTHORED as fixtures for 36N** — two records carrying those
       `library_family`, `name`, `description` and `tags` values, written directly into an
       empty store. The corpus is where the pair was *found*; it is not where the test gets
-      them. Stage two re-runs the same query against the imported library and expects the
-      same two outcomes.
+      them.
+
+    **36D — [DOWNSTREAM].** **Re-run the same query against the IMPORTED catalog** and
+    expect the same two outcomes — `IDC-Header_2x08-1MP_P2.54mm_Latch_Vertical` present,
+    `PinHeader_2x08_P1.27mm_Vertical` absent — plus the corpus-wide field coverage
+    (`descr` on 15,415 of 15,416, `tags` on 15,279) over **admitted** assets whose sources
+    declare the field. **36N proves the index works; 36D proves the conversion filled
+    it.**
 
       **That gives the designer workflow, the index design and §9.3's performance test the
       same observable behavior**, which none of them had while the query returned nothing.
@@ -4045,8 +4099,11 @@ shape requirement with no acceptance condition is prose.
       defaults. A resolver treating a partial binding as a complete replacement silently
       renumbers the pins it was not told about.
 
-38. **[NATIVE]** **The symbol and unit axes carry what the source models** (§3.9). Graded as
-    additions, with two constants as negative controls:
+38. **The symbol and unit axes carry what the source models** (§3.9) — **two
+    identifiers.**
+
+    **38N — [NATIVE].** Graded on authored fixtures, with two constants as negative
+    controls:
 
     - **`swap_group` is not 0 on every row — proven on an EXPLICITLY AUTHORED nonzero
       group.** Author a unit with two pins in swap group **1** and one pin in group **0**;
@@ -4077,6 +4134,13 @@ shape requirement with no acceptance condition is prose.
       `source_footprint_ref` are queryable on `symbol_meta`** — authored directly, each
       with a non-empty value, each reachable by search after a reopen. This grades
       **reachability**, which is the native capability.
+
+    **38D — [DOWNSTREAM].** **Symbol and pin fidelity on ADMITTED symbols**: keywords,
+    datasheet, footprint binding, swap groups, decorations and alternates are carried from
+    each admitted source that declares them, with the denominator stated per field
+    (non-empty on 98.5%, 98.4%, 96.6%, 95.0% and 79.2% of 22,583 source symbols), and the
+    876,081 alternate declarations and 1,842 non-line pin graphics either imported or
+    refused with a finding naming them.
 
       *Sufficiency evidence for the columns' existence, and import-stage grading uses it:
       non-empty on 98.5%, 98.4%, 96.6%, 95.0% and **79.2%** of 22,583 source symbols. All
@@ -6372,7 +6436,7 @@ demonstrated by a DBV2 import, reopen and count.**
 16, 18 **and 25**. A verdict rule that exists only in a preamble is not a verdict.
 
 Every condition now carries an explicit **`[NATIVE]`** or **`[DOWNSTREAM]`** marker, and
-**ten conditions that contained both assertions are split into separate identifiers** —
+**the conditions containing both assertions are split into separate identifiers** —
 `3N/3D`, `4N/4D`, `16N/16D`, `18N/18D`, `23N/23D`, `27N/27D`, `28N/28D`, `31N/31D`,
 `34N/34D`. New **§9.4B** enumerates the complete native set in one table, so **the DBV2
 sign-off list is readable at a glance and runnable from an empty store.**
@@ -6509,3 +6573,85 @@ the *"recovers all 87 outright"* claim stands. **Actual yield still requires a m
 import, reopen and count.**
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.34.
+
+### 12.36 Revision 33 — the index was stale, and a first-refusal count had become a population
+
+**Owner-directed, with the instruction to re-run the comparison against the finished draft
+before reporting it closed. Done, and the result is at the end of this entry.**
+
+**1. §9.4B was written by hand and not re-extracted after the splits.** The owner's
+independent extraction and mine agree:
+
+| | missing from index | stale in index |
+|---|---|---|
+| **native** | `32N`, `35N` | `32`, **and `11`** |
+| **downstream** | `11D`, `32D`, `35D` | `35` |
+
+My extraction found **one more stale entry than the owner's** — `11` as well as `32`,
+because condition 11 had been split without the plain identifier being retired.
+
+**And two handoff rows pointed at NATIVE identifiers** — the imported-catalog search at
+`36` and symbol fidelity at `38` — which is a downstream obligation addressed to a native
+test. Conditions **36 and 38 are now split**, so those rows point at **36D** and **38D**,
+and the replay row points **directly at 16D** rather than at the condition number, so the
+receiving session gets the full test rather than a pointer to its native half.
+
+**The index now states that it is DERIVED, and that a stale index is a defect of its own**
+— any change to a condition's identifier requires re-extracting it, and the comparison is
+mechanical: pull every identifier carrying a bracketed verdict from the numbered
+conditions and diff against the two lists. The header's stale *"ten split"* count is
+removed; the manifest's promotion rule already points at §9.4B rather than a count
+(§12.35).
+
+**2. The panelization refusal could not tell intent from geometry.** 35N described *"a
+drill-and-rout pattern"*, while **R26 requires a legitimate hole-only mounting footprint to
+be accepted** — and the two are **geometrically indistinguishable**, both being non-plated
+holes in a row. A refusal keyed on hole patterns would reject lawful mounting hardware.
+
+**What is refused is now the designer's explicit request for panel scope**: an asset
+**declaring a panel-scoped feature kind** — break tab, mouse-bite, v-score — a feature
+whose declared purpose is **separating one board from another**. That is **a named intent
+the designer supplies, not a shape the library infers.** Three assertions, and the second
+is what makes the first meaningful: the declared feature is **refused**; **an ordinary
+hole-only mounting footprint with a similar pattern is ACCEPTED**, and an implementation
+that refuses it **fails for having built a geometry filter instead of a scope boundary**;
+and **querying active assets after the refusal shows it absent**, since a refusal that
+reports an error and still stores the asset has not refused.
+
+**The pinned-retired check is separated out** rather than folded in: *what the library
+accepts* and *what an existing design keeps* are two different questions. **DBV2 designs no
+panel tooling** — only that a declared panel feature is not a library asset.
+
+**3. A register row carried a first-refusal count as a population.** It called for findings
+on *"the 12 unsupported `group` assets."* **12 is the census's first-refusal count** — files
+whose *first* refusal was `group`. Measured over all 15,416 sources: **44 files carry a
+top-level `(group …)`**, of which **10 are `Panelization.pretty`** and refuse under R33 on
+a different ground.
+
+**A test written against 12 would miss 32 group-bearing sources.** 27D now accounts for
+**all 44**, requires a **recorded finding wherever an ADMITTED asset loses group
+semantics**, and **reports refused sources separately** — the 10 panelization refusals are
+not group-semantics losses and must not be counted as either. Same first-refusal
+limitation that makes every yield figure here a projection (§11).
+
+**Closed by this review:** condition 16D's replay, which applies an upstream change to the
+same asset carrying a local refinement and a pinned board, then verifies the new revision,
+the retained content and triage record, and the board's original geometry.
+
+**RE-RUN AGAINST THE FINISHED DRAFT, as instructed:**
+
+```
+operative NATIVE 36 | indexed 36 | missing none | stale none
+operative DOWN   17 | indexed 17 | missing none | stale none
+```
+
+**The index header counts are corrected to 36 and 17** — my first draft of this revision
+wrote 37 native, which the re-run caught. **That is the instruction earning its keep: the
+check found an error introduced by the fix for the error it was checking.**
+
+**The population commitments are intact and undemonstrated:** **13,145** picker-visible
+after reopen, net **+10,001**, and the separate objective of **15,001 active captured
+footprint identities.** Actual yield remains unverified pending a measured import, reopen
+and count.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.35.
