@@ -69,10 +69,17 @@ preference rank, §12.30).
 **Governance status — CLASSIFIED `pending`, owner-decided 2026-11-25.** This document is
 **no longer an orphan.** `specs/spec_governance_manifest.json` carries an entry for it
 with `class: pending` — the manifest's value for a known orphan awaiting disposition —
-and a `remediation` field naming what promotion to `governed` requires. Verified:
-`scripts/check_spec_governance.py` exits **1** naming **only**
-`specs/LAYER_IDENTITY_REMAP_SPEC.md`, which is another session's untracked file and not
-this one's to clear.
+and a `remediation` field naming what promotion to `governed` requires.
+
+**The gate PASSES as of 2026-11-27.** Verified standalone with its exit code read:
+`scripts/check_spec_governance.py` exits **0** — *596 specs classified: 499 governed, 63
+doctrine, 5 pending, 29 historical.* **There is no orphan line.** An earlier version of
+this header recorded the gate exiting **1** and naming
+`specs/LAYER_IDENTITY_REMAP_SPEC.md`; that draft was classified in commit `f5729ce2` by the
+session that owns it, which was **not this session's to clear and is not claimed here.**
+
+**A passing gate does not promote this document.** DBV2 remains **`pending`** — the gate
+checks that every spec is *classified*, not that any classification is `governed`.
 
 **`pending` agrees with what this document asserts about itself** — DRAFT, unratified,
 authorizing no implementation — and it grants nothing. Promotion to `governed` is an owner
@@ -3586,7 +3593,7 @@ is not DBV2's and is not yet anybody's.**
 
 | delegated check | from | status |
 |---|---|---|
-| 3D model fidelity across admitted sources — 10,361 of 10,514, the 7 non-unit-scale files, 7,354 dangling refs, 496 multi-`attr` | cond. 11 | **unreceived** |
+| 3D model fidelity across admitted sources — 10,361 of 10,514, the 7 non-unit-scale files, 7,354 dangling refs, 496 multi-`attr` | cond. **11D** | **unreceived** |
 | field fidelity on admitted assets of the relevant kind whose sources declare the field | cond. 26 | **unreceived** |
 | **primitive-level drop findings** — the 51 files with 96 zero-length `fp_line` nodes, the 3 degenerate arcs | cond. **27D** | **unreceived** |
 | **`tags` versus provenance on imported assets** — that moving `source-format:kicad` out of `tags` loses nothing | cond. **36D** | **unreceived** |
@@ -6714,3 +6721,40 @@ footprints after reopen, net **+10,001**, and **15,001 active captured footprint
 identities.** Actual yield remains unverified pending the import and reopen run.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.36.
+
+### 12.38 Revision 35 — two stale statements the previous pass left behind
+
+**Owner-directed, bounded. Both items are statements that were true when written and
+stopped being true before this revision.**
+
+**1. The last bare condition reference in the handoff register.** The 3D-model-fidelity row
+pointed at `cond. 11` when the operative downstream test has carried the **11D**
+identifier since §12.36. **Corrected.** Re-checked across the whole register: every row now
+carries either an exact N/D identifier or a bare number that is correct because the
+condition is not split — `26` is wholly downstream and `§3.3` / `§9.1` are section
+references, not conditions. **35D was already correct**, as the review notes.
+
+**2. The header reported the governance gate failing.** It recorded
+`check_spec_governance.py` exiting **1** and naming `specs/LAYER_IDENTITY_REMAP_SPEC.md`.
+**Verified standalone, exit code read: the gate exits 0** — *596 specs classified: 499
+governed, 63 doctrine, 5 pending, 29 historical.* That draft was classified in `f5729ce2`
+by the session that owns it; **not this session's to clear and not claimed here.**
+
+**And the header now states what a passing gate does NOT mean**, because the two are easy
+to conflate: **DBV2 remains `pending`.** The gate checks that every specification is
+*classified*, not that any classification is `governed`. A reader seeing a green gate
+should not infer a promotion.
+
+**Both of these are the §12.37 pattern once more — a status cached in prose that a later
+change invalidated** — and in both cases the later change was made by **another session**,
+which is the harder variant: §11's state-claim rule says to verify a claim about an
+artifact's current content, and a status that was accurate when written goes stale with no
+edit to the sentence that carries it. **Three revisions running have found at least one of
+these.** The durable fix is the one §9.4B already applies to identifiers: state a status
+where it is measured, or reference the thing that measures it, rather than restating it.
+
+**The commitments are unchanged and undemonstrated:** **13,145** picker-visible footprints
+after reopen, net **+10,001**, and **15,001 active captured footprint identities.** Actual
+yield still awaits the import and reopen run.
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.37.
