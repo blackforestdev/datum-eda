@@ -85,3 +85,8 @@ CLAUDE.md
 
 # Owner-local launcher (machine-specific paths)
 scripts/run_gui_doa2526.sh
+
+# Standards source documents: paid/licensed third-party texts.
+# The register and Datum conformance notes in docs/standards/ ARE tracked.
+# Only the source documents are withheld, because this repo is public.
+docs/standards/source/
