@@ -78,8 +78,28 @@ this one's to clear.
 authorizing no implementation — and it grants nothing. Promotion to `governed` is an owner
 decision requiring the items in the manifest's `remediation` field: DBV2-R2's two budgets
 derived under PM051, a review of §4.3's tier assignments (H-17), a producibility check for
-every NATIVE condition, a numbered decision for any new mechanism, and an
-evidence-traceability route with roadmap placement.
+every NATIVE condition in §9.4B, and an evidence-traceability route with roadmap
+placement.
+
+> **TWO PROMOTION-RULE DISCREPANCIES, FLAGGED FOR THE DECISION OWNER so implementers have
+> one rule rather than two.**
+>
+> 1. **The manifest previously required *"a numbered decision for
+>    BoardProfileContribution."* §4.13 now records that question as RESERVED** and H-14 as
+>    a reserved product question rather than a pending new-mechanism gate — **no mechanism
+>    is specified, so there may be nothing to decide.** Whether the promotion rule still
+>    carries that requirement is the owner's call; the manifest now states the conflict
+>    instead of asserting one side.
+> 2. **The manifest named *"all 34 acceptance conditions."*** There are **39** numbered
+>    conditions, **ten split into N/D identifiers**, and promotion should reference
+>    **§9.4B's NATIVE set** rather than a count that no longer matches. Corrected in the
+>    manifest, recorded here.
+>
+> **And one gap that is arithmetic rather than process: conditions 8 and 10 cannot produce
+> a pass/fail verdict today.** Both grade against **H-6's** undefined thresholds — R2's
+> latency ceiling and throughput floor, and R6's per-asset index budget. **Until those are
+> derived, the NATIVE sign-off list is incomplete by arithmetic, not by omission**, and no
+> candidate can be fully signed off however well it performs.
 
 **Two earlier statements in this header are superseded and recorded as such.** The first
 said the no-orphan rule *"had no enforcement"*, reading
@@ -3324,7 +3344,8 @@ curation, and the two are never summed into one number.
     that **does not resolve** is retained as a recorded fact rather than dropped. Every
     §4.3 column populated or explicitly null on the authored record.
 
-    > **The corpus half of this condition is NOT graded here.** Whether the importer
+    > **11D — [DOWNSTREAM]. The corpus half of this condition is NOT graded here.**
+    > Whether the importer
     > *carried* those values from each admitted source declaring one — 10,361 of 10,514
     > candidates, the 7 non-unit-scale footprints, 7,354 of 14,817 dangling references, the
     > 496 multi-`attr` candidates — is **catalog-onboarding field fidelity** and belongs to
@@ -3397,10 +3418,25 @@ curation, and the two are never summed into one number.
     **That is R4's lifecycle claim, R12, R13 and retirement, all demonstrable from an empty
     store with authored fixtures and no converter.** 16N is part of DBV2 sign-off.
 
-    **16D — [DOWNSTREAM].** A **full-corpus re-import into a populated store**: succeeds
-    without a per-asset repair path, **creates no duplicates on repeat** — no second
-    identity for one source locator, each asset shown once in the picker — and **names the
-    disposition of the two baseline jumpers** (§9.1).
+    **16D — [DOWNSTREAM], and bulk success is not enough.** A **full-corpus re-import
+    into a populated store**: succeeds without a per-asset repair path, **creates no
+    duplicates on repeat** — no second identity for one source locator, each asset shown
+    once in the picker — and **names the disposition of the two baseline jumpers** (§9.1).
+
+    **Plus the importer's own preservation test, because all three of the above can pass
+    while a designer's work is overwritten.** Before the replay, the populated store must
+    contain **an asset with a local refinement** and **a board pinned to that asset's
+    earlier revision**, and the replay must carry an **upstream change to that same
+    asset**. After the replay, verify:
+    1. the **new upstream revision is available** for explicit selection;
+    2. the **local refinement survives** — its revision, its content **and its
+       `asset_triage` record** — and is **not** overwritten by the upstream asset;
+    3. the **pinned board reopens with its original geometry** (R12).
+
+    **This is 16N's assertion re-run against the importer rather than against authored
+    fixtures**, and it is required because an importer that satisfies bulk success,
+    deduplication and both jumper dispositions can still silently replace a refined
+    revision. **16N proves the store's semantics; 16D proves the importer respects them.**
 
     > **16D's result does not affect 16N's verdict, and 16N does not require 16D to have
     > run.** An earlier version of this condition assigned bulk replay to onboarding and
@@ -3549,10 +3585,18 @@ is not DBV2's and is not yet anybody's.**
 | the adhesive 56 / 25 / 1 conversion, all three classes | cond. **34D** | **unreceived** |
 | the 31 panelization sources refusing with a recorded reason | cond. **35** | **unreceived** |
 
-**Three of these are a REVISED DENOMINATOR rather than a new subject** — conditions 26,
-11D and 4D restate fidelity the draft already owns, over the corrected population
+| **repeat condition 36's search on the IMPORTED catalog** — the named must-appear and must-exclude results, over the converted library rather than authored fixtures | cond. **36** | **unreceived** |
+| **symbol and pin fidelity on admitted symbols** — keywords, datasheet, footprint binding, swap groups, decorations, alternates | cond. **38** | **unreceived** |
+| **recorded losses for the 12 unsupported `group` assets** — each importing with an `unsupported_source_feature` finding naming the feature | cond. **27D** | **unreceived** |
+| the 434 signature groups / 4,260 symbols collapse regression | cond. **32D** | **unreceived** |
+
+**Three of these are a REVISED DENOMINATOR rather than a new subject** — conditions **26**,
+**11D** and **4D** restate fidelity the draft already owns, over the corrected population
 (admitted ∩ right-kind ∩ source-declares-the-field). **The rest are named fixtures or
 population commitments the draft has never held.**
+
+**Short references are sufficient in this register: the conversion PROCEDURES belong in
+onboarding**, and reproducing them here would be the §12.24 contamination in a new place.
 
 **THE TWO POPULATION TARGETS ARE PRESERVED HERE VERBATIM, because delegation is where a
 target goes missing.** Both are **DOWNSTREAM**, neither is relaxed, and neither has been
@@ -3676,7 +3720,10 @@ shape requirement with no acceptance condition is prose.
 29. **[NATIVE]** **Padstack shape** (§4.12). A pad with an authored clearance round-trips and is
     distinguishable from an inherited one; an oval bore and an offset bore round-trip;
     a polygon land with a rect anchor, an authored stroke width and a through bore
-    round-trips; an unnamed copper land imports and contributes no package terminal.
+    round-trips; and an **authored** unnamed copper land — created in Datum, not
+    imported — **survives a reopen of the footprint with its copper intact and creates no
+    `PackageTerminal`.** *That an unnamed land arrives from a KiCad `custom` pad is
+    conversion and is downstream (§9.4A).*
 
     **Pad corner chamfer — two specimens, because ratio and corner are independent
     (§4.12e):**
@@ -3739,7 +3786,9 @@ shape requirement with no acceptance condition is prose.
     imported footprint has a courtyard"* would have forced a fabricated clearance onto
     205 assets whose authors explicitly declared none applies.
 
-32. **[NATIVE]** **Shared drawing preserves electrical identity (R11, §3.2).** Required case: two
+32. **Shared drawing preserves electrical identity (R11, §3.2) — two identifiers.**
+
+    **32N — [NATIVE].** Required case: two
     Parts bound to **one shared symbol drawing** whose pin numbering differs — the
     verified pair is **2N7000** (pin 1 = S, pin 3 = D) and **BS107** (pin 1 = D,
     pin 3 = S) from `Transistor_FET.kicad_sym`. Place both from the schematic and carry
@@ -3749,10 +3798,15 @@ shape requirement with no acceptance condition is prose.
 
     **Negative control, and it is the point of the case:** an implementation that
     collapses a signature group to one asset and shares the pin mapping with the drawing
-    passes every geometric check and **fails this condition**. Run it as a standing
-    regression over the measured **434 signature groups / 4,260 symbols** that differ in
-    pin assignment or anchor tuple: no group may be collapsed without a per-member
-    electrical comparison.
+    passes every geometric check and **fails this condition.** **Two authored Parts on one
+    authored drawing are sufficient** — no corpus is required to demonstrate that a shared
+    drawing must not carry numbering.
+
+    **32D — [DOWNSTREAM].** The standing regression over the measured **434 signature
+    groups / 4,260 symbols** differing in pin assignment or anchor tuple — *no group
+    collapsed without a per-member electrical comparison* — is a **catalog-onboarding**
+    obligation (§9.4A), since it grades a corpus-wide decision rather than a native
+    capability.
 
 33. **[NATIVE]** **An incomplete mechanical export FAILS rather than completing** (§3.6, R29). A
     vocabulary test is not sufficient, because the **escalation** is keyed on a KiCad
@@ -3863,20 +3917,41 @@ shape requirement with no acceptance condition is prose.
       vocabulary, and zero source adhesive nodes are lost without either a native
       representation or a recorded finding naming them.
 
-35. **[DOWNSTREAM]** **Panelization refuses with a reason, and no native asset carries panel geometry**
-    (§3.11, R33). The **31** `Panelization.pretty` files — 9 `BreakLine_*`, 22
-    `MouseBite-*` — import as **refusals carrying a recorded reason that names the absent
-    panel scope**, not as footprints and not as silent drops (§4.11).
+35. **Panelization is outside the native asset model — two identifiers, and the native
+    one is the load-bearing half** (§3.11, R33).
 
-    - **Negative control, and it is the point:** an implementation that admits them as
-      footprints with board-profile geometry **fails**, because that is the modelling
-      error R33 exists to refuse — the corpus exhibits it and the corpus is not authority
-      (§11, rule 8).
-    - **Zero native assets carry mouse-bite or v-score geometry.** Grep the store for
-      panel features and find nothing.
-    - **No panel scope is specified or implemented by this condition.** Whether Datum
-      builds one is a roadmap question; this condition grades only that the library
-      refuses to hold it.
+    **35N — [NATIVE].** **Attempt to AUTHOR a panel feature as a library footprint — a
+    mouse-bite break tab, a drill-and-rout pattern on a board-edge tab — and the library
+    REFUSES it**, with a reason naming the absent panel scope. The refusal is the
+    capability under test: **R33 says a panel is a separate design scope, and a library
+    that merely declines to merge geometry has not implemented that.**
+
+    > **Why this is required and why condition 39 does not cover it.** A library could
+    > **admit** a mouse-bite panel feature as an ordinary footprint, leave the authored
+    > board outline untouched, and **pass condition 39** — because 39 grades only that the
+    > outline is unchanged. The asset would then exist in the native model, which is
+    > exactly what R33 forbids. **Condition 39 tests the outline; 35N tests the asset
+    > model.**
+
+    **A board already pinned to a retired panelization revision still resolves it**
+    (§9.3 condition 16N) — R33 removes the class from the library's authoring surface, not
+    from a design that already used it.
+
+    **35D — [DOWNSTREAM].** The **31** `Panelization.pretty` source files — 9
+    `BreakLine_*`, 22 `MouseBite-*` — import as **refusals carrying a recorded reason that
+    names the absent panel scope**, not as footprints and not as silent drops (§4.11), and
+    the disposition of the **two installed baseline jumpers** is named (§9.1).
+
+    - **Negative control, and it is the point:** an implementation that admits a panel
+      feature as a footprint **fails** — in 35N when authored, in 35D when imported —
+      because that is the modelling error R33 exists to refuse, and the corpus exhibits it
+      while the corpus is not authority (§11, rule 8).
+    - **Zero native assets carry mouse-bite or v-score geometry.** Query the store for
+      panel features and find nothing — which is checkable on an empty store after 35N's
+      refusal, with no import involved.
+    - **No panel scope is specified or implemented by either identifier.** Whether Datum
+      builds one is a roadmap question; these grade only that the library refuses to hold
+      it.
 
 36. **[NATIVE]** **A designer finds a part by what it IS, not by its filename** (§3.9, R1). The
     search vocabulary is carried, not overwritten.
@@ -6362,3 +6437,75 @@ separate objective of **15,001 active captured footprint identities.** Actual yi
 unverified pending a DBV2 import, reopen and count.
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.33.
+
+### 12.35 Revision 32 — the last four native/corpus leaks, and a native test for R33
+
+**Owner-directed. Four findings, three of them conditions still reaching for a corpus and
+one a governance rule that had drifted from the document it governs.**
+
+**1. Two native conditions still required conversion.** Condition **29** said an unnamed
+copper land *"imports"* — now **authored** in Datum, with the footprint reopened and the
+copper surviving without creating a `PackageTerminal`; that such a land *arrives from a
+KiCad `custom` pad* is conversion and is downstream. Condition **32** already had a
+sufficient native test — two Parts on one drawing, each net reaching the correct board pad
+— and carried a **434-group / 4,260-symbol regression** besides; that regression grades a
+corpus-wide decision and is now **32D**.
+
+**The register also referenced an undefined `11D`** and omitted three obligations the
+split had created. `11D` is now an identifier on condition 11's downstream half, and four
+rows are added: **repeat condition 36's search on the imported catalog**, **symbol and pin
+fidelity on admitted symbols**, **recorded losses for the 12 unsupported `group` assets**,
+and the 32D regression. Short references only — **the conversion procedures belong in
+onboarding**, and reproducing them here would be §12.24's contamination in a new place.
+
+**2. R33 had no native coverage at all, and condition 39 cannot substitute.** All of
+condition 35 was downstream, which left a real hole: **a library could admit a mouse-bite
+panel feature as an ordinary footprint, leave the authored board outline untouched, and
+pass condition 39** — because 39 grades only that the outline is unchanged. The asset
+would then exist in the native model, which is precisely what R33 forbids.
+
+**35N** now requires that **authoring a panel feature as a library footprint is REFUSED**,
+with a reason naming the absent panel scope. **The refusal is the capability under test:**
+R33 says a panel is a separate design scope, and a library that merely declines to merge
+geometry has not implemented that. **Condition 39 tests the outline; 35N tests the asset
+model.** The 31 source dispositions stay in **35D**, and a board already pinned to a
+retired panelization revision **still resolves it** — R33 removes the class from the
+authoring surface, not from a design that already used it.
+
+**3. An importer could pass 16D while overwriting a designer's work.** 16N verifies
+refinement survival **before** the importer runs; 16D checked bulk success, deduplication
+and both jumper dispositions — **all three of which can hold while a refined revision is
+silently replaced.** 16D now carries **the importer's own preservation test**: the
+populated store must hold an asset with a local refinement and a board pinned to its
+earlier revision, the replay must carry an upstream change **to that same asset**, and
+after the replay the new revision is available, the refinement survives **including its
+`asset_triage` record**, and the pinned board reopens with its original geometry.
+
+**That is 16N's assertion re-run against the importer rather than against authored
+fixtures. 16N proves the store's semantics; 16D proves the importer respects them**, and
+native sign-off stays independent of both.
+
+**4. The promotion rule had drifted from the document it governs.** The manifest's
+`remediation` field required *"a producibility check for all 34 acceptance conditions"* —
+there are **39**, ten split into N/D identifiers — and *"a numbered decision for
+BoardProfileContribution"*, while **§4.13 now records that question as RESERVED** and H-14
+as a reserved product question rather than a pending gate. **No mechanism is specified, so
+there may be nothing to decide.**
+
+Both are corrected in the manifest and **flagged there and in the header as owner
+decisions**, so implementers read one promotion rule rather than two. Promotion now
+references **§9.4B's NATIVE set** rather than a count.
+
+**And one gap recorded as arithmetic rather than process: conditions 8 and 10 cannot
+produce a pass/fail verdict today.** Both grade against **H-6's** undefined thresholds.
+**Until R2's ceiling and floor and R6's index budget are derived, the NATIVE sign-off list
+is incomplete by arithmetic, not by omission** — no candidate can be fully signed off
+however well it performs.
+
+**The footprint commitment is intact and undemonstrated:** 3,142 retained + 10,003 newly
+visible = **13,145 picker-visible after reopen**, net **+10,001**, plus the separate
+objective of **15,001 active captured footprint identities.** Revision 31's withdrawal of
+the *"recovers all 87 outright"* claim stands. **Actual yield still requires a measured
+import, reopen and count.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.34.
