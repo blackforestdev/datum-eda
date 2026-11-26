@@ -203,3 +203,17 @@ pub(super) fn history(
     tx.commit()?;
     Ok(result)
 }
+
+/// SQLite LIKE treats a NUL as the end of its pattern.
+pub(super) fn prefix_pattern(prefix: &str, limit: usize) -> Result<String, EngineError> {
+    if prefix.len() > limit || prefix.contains('\0') {
+        return Err(refusal(
+            "library prefix is too long or contains a NUL character",
+        ));
+    }
+    let escaped = prefix
+        .replace('!', "!!")
+        .replace('%', "!%")
+        .replace('_', "!_");
+    Ok(format!("{escaped}%"))
+}

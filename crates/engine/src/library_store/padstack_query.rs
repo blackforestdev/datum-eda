@@ -113,11 +113,10 @@ pub(super) fn run(
             return Err(refusal("padstack prefix exceeds host metadata limit"));
         }
         sql.push_str(" AND m.name LIKE ? ESCAPE '!'");
-        let escaped = prefix
-            .replace('!', "!!")
-            .replace('%', "!%")
-            .replace('_', "!_");
-        values.push(Bind::Text(format!("{escaped}%")));
+        values.push(Bind::Text(super::query::prefix_pattern(
+            &prefix,
+            limits.metadata_bytes,
+        )?));
     }
     sql.push_str(" ORDER BY asset_uuid LIMIT ? OFFSET ?");
     values.push(Bind::Integer(query.limit as i64));

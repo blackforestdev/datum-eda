@@ -125,13 +125,12 @@ pub(super) fn run(
         }
     }
     if let Some(prefix) = query.name_prefix {
-        // Escape LIKE wildcards so a literal library name stays a literal prefix.
-        let escaped = prefix
-            .replace('!', "!!")
-            .replace('%', "!%")
-            .replace('_', "!_");
         terms.push("f.name LIKE ? ESCAPE '!'".to_owned());
-        values.push(Bind::Text(format!("{escaped}%")));
+        // Escape LIKE wildcards so a literal library name stays a literal prefix.
+        values.push(Bind::Text(super::query::prefix_pattern(
+            &prefix,
+            limits.metadata_bytes,
+        )?));
     }
     if !terms.is_empty() {
         sql.push_str(" WHERE ");
