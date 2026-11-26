@@ -2945,20 +2945,38 @@ it.
   A second selector introduced alongside it would be a redundant tool, which the Lean rule
   makes a defect.
 
-  **The covering-index concern revision 39 raised is answered, and the measurement is the
-  owner's, not this document's:** *in a reference SQLite query, joining on `asset_uuid` and
-  `revision_digest` **preserved the covering-index lookup on `footprint_meta`** and added a
-  **separate lookup on `workspace_heads`.*** So the index-only workload stays covering and
-  the join cost appears as its own lookup — **9N's plan assertion is satisfiable as written,
-  and §4.4 does not need to change for it.**
+  **The covering-index concern revision 39 raised is answered as to FEASIBILITY, and the
+  evidence is the independent review's, not this document's.** In **the independent review's
+  SQLite fixture**, joining on `asset_uuid` and `revision_digest` **preserved the
+  covering-index lookup on `footprint_meta`** and added a **separate lookup on
+  `workspace_heads`.** So 9N's plan assertion is **satisfiable as written and §4.4 does not
+  need to change for it.**
 
-  **Two things the assessment must still resolve, both narrower than revision 39 implied:**
-  1. **The declared relation diverges from the governed description.** The governed row
-     specifies *workspace/branch identity* and a *generation guard*; the Rust table declares
-     **neither** — `asset_uuid` is the sole primary key, so **it holds one head per asset,
-     i.e. a single workspace.** Whether DBV2 needs the branch dimension is part of this
-     assessment, and 9N is measurable either way.
-  2. **`resolved_snapshots` is also in §7.2's unassessed list** and the governed spec gives
+  > **That is a query plan, and a query plan establishes FEASIBILITY — not performance.**
+  > **Rust-path cost remains UNMEASURED**, which is exactly the debt §5.2 records and
+  > condition 9N exists to discharge. *A plan showing a covering lookup does not tell you
+  > what the lookup costs through the Rust path, and treating it as if it did would be the
+  > presence-versus-content confusion §11 names.*
+
+  **Three things the assessment must still resolve. The first two were conflated in
+  revisions 39–40 and are separate questions with different answers:**
+  1. **Workspace/branch identity is genuinely ABSENT.** `asset_uuid` is the sole primary
+     key (`schema.rs:34`), so there is **no explicit workspace or branch key** and the
+     table holds **one head per asset — a single workspace.** Whether DBV2 needs the branch
+     dimension is an open question for this assessment, and **9N is measurable either way.**
+  2. **Generation tracking is PRESENT, and revision 40 was wrong to say the table declares
+     "neither".** Version-2 installation adds the column —
+     `ALTER TABLE workspace_heads ADD COLUMN generation INTEGER NOT NULL DEFAULT 0`,
+     backfilled from `store_metadata` (`schema_v2.rs:161-162`) — and the write transaction
+     implements guard semantics: it **rejects a stale expected store generation**
+     (`v2/write.rs:64`) and **records the new generation on each changed head**
+     (`v2/write.rs:549`, inserting `next` with the asset and revision). `library_transactions`
+     carries `expected_generation` and `new_generation` (`schema_v2.rs:168`).
+     **The open question is narrower than "is there a guard": whether THESE semantics
+     satisfy the governed requirement** — a store-wide generation compared on entry and
+     stamped per changed head, versus whatever the governed row's *"generation guard"*
+     intends. That is an assessment, not a gap.
+  3. **`resolved_snapshots` is also in §7.2's unassessed list** and the governed spec gives
      it *"digest PK; format/resolver version; closure digest; exact content refs"* — so it
      may already be the *already-resolved projection* 9N's timing clause contemplates. **The
      assessment says whether it is**, rather than 9N presuming one exists or does not.
@@ -3437,11 +3455,16 @@ curation, and the two are never summed into one number.
    > "the caller's workspace head" is withdrawn as undefined — the relation's actual name
    > is used instead.*
    >
-   > **The join does not cost the covering lookup**, per the owner's reference measurement:
-   > joining on both columns **preserved the covering-index lookup on `footprint_meta`** and
-   > added a **separate lookup on `workspace_heads`.** So the index-only workload's plan
-   > assertion holds as written, and the join appears in the plan as its own lookup rather
-   > than degrading the first.
+   > **The join does not cost the covering lookup — established by the INDEPENDENT
+   > REVIEW's SQLite fixture.** Joining on both columns **preserved the covering-index
+   > lookup on `footprint_meta`** and added a **separate lookup on `workspace_heads`.** So
+   > the index-only workload's plan assertion holds as written, and the join appears in the
+   > plan as its own lookup rather than degrading the first.
+   >
+   > **That fixture establishes FEASIBILITY, not performance.** It is a query plan, and
+   > **the Rust-path cost of all three workloads remains UNMEASURED** — which is the whole
+   > debt 9N exists to discharge. *The plan tells you the index can be used; only 9N tells
+   > you what using it costs.*
    >
    > **What remains open is a redesign question, not a missing mechanism: §8 H-19 — how
    > DBV2 uses or replaces `workspace_heads`**, to be assessed **before** any new selector
@@ -7336,19 +7359,23 @@ list would have met it.
 alongside the governed one would be a **redundant tool, which Lean makes a defect**, and
 revision 39 was one step from proposing exactly that.
 
-**The covering-index concern is answered, and the measurement is the owner's:** joining on
-`asset_uuid` and `revision_digest` **preserved the covering-index lookup on
-`footprint_meta`** and added a **separate lookup on `workspace_heads`.** So 9N's plan
-assertion holds as written and **§4.4 does not need to change** — revision 39 speculated
-that it might, which was speculation presented beside measurements.
+**The covering-index concern is answered as to FEASIBILITY, and the evidence is the
+INDEPENDENT REVIEW's SQLite fixture** — *attribution corrected in §12.44; this entry
+originally credited it to the owner.* Joining on `asset_uuid` and `revision_digest`
+**preserved the covering-index lookup on `footprint_meta`** and added a **separate lookup
+on `workspace_heads`.** So 9N's plan assertion holds as written and **§4.4 does not need to
+change** — revision 39 speculated that it might, which was speculation presented beside
+measurements. **A query plan establishes feasibility; Rust-path performance remains
+unmeasured** (§12.44).
 
 **Two narrower questions the §7.2 assessment still owes:**
 
-1. **The declared relation diverges from its governed description.** The governed row
-   specifies *workspace/branch identity* and a *generation guard*; the Rust table declares
-   **neither**, with `asset_uuid` as sole primary key — so it holds **one head per asset, a
-   single workspace.** Whether DBV2 needs the branch dimension belongs to the assessment.
-   **9N is measurable either way.**
+1. **Workspace/branch identity is absent; generation tracking is NOT. CORRECTED in
+   §12.44 — this entry originally said the table declares "neither", conflating two
+   separate questions with different answers.** Workspace/branch identity *is* genuinely
+   absent (`asset_uuid` sole primary key, one head per asset), but **version-2 installation
+   adds `workspace_heads.generation`** and the write transaction implements guard
+   semantics. See §12.44 and H-19 for the corrected split. **9N is measurable either way.**
 2. **`resolved_snapshots` is also unassessed in §7.2**, and the governed spec gives it
    *"digest PK; format/resolver version; closure digest; exact content refs"* — so it may
    already **be** the already-resolved projection 9N's timing clause contemplates. The
@@ -7377,3 +7404,63 @@ is used in its place now, which is what the phrase should have been.
 after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
 
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.42.
+
+### 12.44 Revision 41 — two questions I had merged into one, with different answers
+
+**Owner-corrected, on a correction. Revision 40 fixed H-19's premise and introduced a
+smaller error of the same kind.**
+
+**1. "The Rust table declares neither" merged workspace identity with generation tracking.
+They are separate, and only one is absent.**
+
+| governed element | actual state |
+|---|---|
+| **workspace/branch identity** | **ABSENT.** `asset_uuid` is the sole primary key (`schema.rs:34`) — no explicit workspace or branch key, so the table holds **one head per asset, a single workspace** |
+| **generation guard** | **PRESENT.** Version-2 installation adds it: `ALTER TABLE workspace_heads ADD COLUMN generation INTEGER NOT NULL DEFAULT 0`, backfilled from `store_metadata` (`schema_v2.rs:161-162`) |
+
+**And the guard has working semantics, not just a column.** The write transaction **rejects
+a stale expected store generation** (`v2/write.rs:64`) and **records the new generation on
+each changed head** — `INSERT INTO workspace_heads VALUES(?1,?2,?3)` with `next` alongside
+the asset and revision (`v2/write.rs:549`). `library_transactions` carries
+`expected_generation` and `new_generation` (`schema_v2.rs:168`).
+
+**So the open question is narrower than "is there a guard": whether THESE semantics satisfy
+the governed requirement** — a store-wide generation compared on entry and stamped per
+changed head, against whatever the governed row's *"generation guard"* intends. **That is an
+assessment with evidence on both sides, not a gap.** The workspace/branch question stays
+open **separately**, because it has a different answer and could resolve the other way.
+
+**How the error happened, since it is the same shape as revision 39's.** I read
+`schema.rs:34` — the **version-1** table — saw two columns, and concluded the governed row's
+two elements were both missing. **One read of one schema file, generalized to a claim about
+the store.** The v2 installation path adds the column by `ALTER TABLE`, so **it is not
+visible in the v1 `CREATE TABLE` at all.** Revision 39 searched for the wrong name;
+revision 40 searched the wrong **version** — and both times a true observation supported a
+false conclusion because the enumeration stopped early. *§11's stopping condition is the
+rule I keep satisfying at the first plausible answer.*
+
+**2. The covering-index result is the INDEPENDENT REVIEW's SQLite fixture, not the
+owner's**, and §12.43's attribution is corrected along with H-19's and 9N's.
+
+**More importantly: that fixture establishes FEASIBILITY, not performance.** It is a query
+plan. **The Rust-path cost of all three workloads remains UNMEASURED** — the debt §5.2
+records and condition 9N exists to discharge. *A plan showing a covering lookup tells you
+the index CAN be used; it says nothing about what using it costs through the Rust path.
+Reading it as a performance result would be the presence-versus-content confusion §11
+names — the artifact is there, so the property is assumed.*
+
+**What stands after three corrections to the same hole:** H-19 is an **assessment of a
+relation that already governs**, with three enumerated questions — workspace/branch
+identity (absent, open), generation semantics (present, assess sufficiency),
+`resolved_snapshots` (may already be the resolved projection). **No new mechanism, no §4.4
+change, and 9N measurable against the relation as it stands.**
+
+**The control and the pinned assertions are untouched** — exactly **13,658** selected
+identities, exactly **1,099** selected matches, the control asset one of the 13,658 with
+only its historical revision adding a row.
+
+**The commitments are unchanged and undemonstrated:** **13,145** picker-visible footprints
+after reopen, net **+10,001**, and **15,001 active captured footprint identities.**
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.43 **except** §12.43's two corrected
+statements, which are marked in place.
