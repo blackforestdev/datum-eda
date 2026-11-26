@@ -194,7 +194,7 @@ as satisfied by prose that mentions it.
 | R23 | What a revision records | A designer sees a linear revision list with author and note | §4.7 | Record shape; one lane per asset; no DAG, no delta compression | **DEFINED** |
 | R24 | Datum ships its own asset library | Assets reach a user reworked, never in imported form | §6 | Shipped inventory declared separately from the development inventory | **DEFINED** |
 | R25 | Origin status is a per-asset pass/fail criterion | Each asset carries a graded origin verdict with its basis | §4.11, §6.1 | Mechanical predicate over retained source while source is retained; the predicate itself is **unratified** (§8 H-10) | **DEFINED**, bar unratified |
-| R26 | A footprint with no copper pads is a valid asset class | A logo, sheet frame, fiducial or mounting hole is a first-class asset | §3.3 | `pad_count` 0 accepted; 322 measured corpus candidates install | **DEFINED** |
+| R26 | A footprint with no copper pads is a valid asset class | A designer authors, stores, finds and places an asset with **zero copper pads** | §3.3 | §9.4 cond. 20 — authored zero-copper graphic and hole-only assets. **The corpus cohort count is NOT R26's bar** (§3.3) | **DEFINED** |
 | R27 | The rework campaign is one agent, not a swarm | — (process, not library data) | §10 | Not a library requirement | **DEFERRED**, process scope |
 | R28 | Visual refinement guides are a dependency of the import refactor | Imported assets take a uniform vintage shaped by the rendering studies | §10, coupling at §4.10 | The coupling is structural, not aesthetic: a footprint cannot express silk minimum feature width because `Primitive::Text` has no stroke width (§4.10) | **DEFERRED to the import unit**, coupling now proven by construction |
 | R29 | Inherited layer identity is remapped | Layers carry Datum's own function vocabulary **and no geometry is silently withheld** | §3.6, §4.10 | Zero KiCad layer literals in native assets (vocabulary) **and §9.4 cond. 33 — withholding is observable on every output path** | **DEFINED**, vocabulary source OPEN (§8 H-3) |
@@ -253,7 +253,7 @@ nothing; this specification therefore states the field inventory itself.
 
 | kind | authored fields this specification requires |
 |---|---|
-| **Footprint** | identity (id, name, provenance source hash + corpus version, **not** source text) · copper: pads (position, rotation, name/number, layer, → padstack ref) and standalone copper shapes (net ties §9.5 cond. 29, thermal spreaders) · process: mask openings and paste/stencil windows independent of pads · mechanical: non-plated mounting holes, board cutouts / milled slots (§4.13) · keepouts: copper-pour, route, placement with layer span (§3.4) · graphics: silkscreen, fabrication body outline, assembly marks, user documentation · adhesive as process data (§3.5) · courtyard **state** (§3.4) · text anchors: refdes and value position · engineering metadata: package family, package code, body L×W×H, terminal count, pitch, mounting technology, standards basis + IPC density class, 3D model reference + offset/rotation/XYZ scale (§3.8), rights/licence |
+| **Footprint** | identity (id, name, provenance source hash + corpus version, **not** source text) · copper: pads (position, rotation, name/number, layer, → padstack ref) and standalone copper shapes (net ties §9.5 cond. 29, thermal spreaders) · process: mask openings and paste/stencil windows independent of pads · mechanical: non-plated mounting holes. **Board cutouts and milled slots are RESERVED, not required** — §4.13 reserves whether a footprint may carry any board-profile representation at all, so this inventory does not assign them to `Footprint` · keepouts: copper-pour, route, placement with layer span (§3.4) · graphics: silkscreen, fabrication body outline, assembly marks, user documentation · adhesive as process data (§3.5) · courtyard **state** (§3.4) · text anchors: refdes and value position · engineering metadata: package family, package code, body L×W×H, terminal count, pitch, mounting technology, standards basis + IPC density class, 3D model reference + offset/rotation/XYZ scale (§3.8), rights/licence |
 | **Padstack** | aperture shape + dimensions (rect, circle, roundrect, obround, polygon §4.12c) · **bore**: `Round { diameter }` or `Slot { diameter, half_span }`, plated flag, `bore_offset` (§4.12b) · layer span (surface, through, blind, front+back) · mask rule · paste rule · thermal relief · antipad · **electrical clearance policy** (§4.12a, distinct from the antipad clearance) |
 | **Package** | family · code · body dimensions · height · terminal count · pitch · mounting technology · 3D model + nine-value transform (§3.8) · → footprint(s) |
 | **Unit** | pins: number · name(s) + primary name · electrical type (input, output, bidirectional, passive, power in/out, tristate, open-collector, unconnected) · **swap group** · alternate functions |
@@ -438,6 +438,18 @@ geometry exists in memory at the moment of refusal.
 Removing the guard recovers the **87** outright. The **236** require this section's
 product decision on what a graphics-only asset IS — which is their real coupling,
 not a converter bug.
+
+> **R26's bar is the ASSET CLASS, not the cohort count — and taking the cohort as the bar
+> contradicts R33.** An earlier accounting row verified R26 by *"322 measured corpus
+> candidates install."* **R33 refuses 29 members of that same cohort** — 27
+> `np_thru_hole`-only and 2 padless panelization files (§9.1) — so **at most 293 of the
+> 322 can install under both rules**, and a bar requiring all 322 is unsatisfiable by
+> construction.
+>
+> **So R26 is graded natively** (§9.4 condition 20): a designer **authors, stores, finds
+> and places** an asset with zero copper pads, and a hole-only asset keeps its mounting
+> holes. **How many corpus files land in that class is catalog-onboarding arithmetic**,
+> reconciled there against R33's refusal, and is not a DBV2 acceptance figure.
 
 ### 3.4 Keepouts are DRC-informing geometry; courtyard is DERIVED — OWNER DEFINED
 
@@ -1540,8 +1552,17 @@ definitions being:
 > receive them without silently discarding a distinction.
 >
 > **`preference_rank`** — `INTEGER`, nullable, **1 = first choice**, ascending, no implied
-> maximum, **and no default.** Null means *unranked*, which is distinct from *last*. Rank
-> is **meaningless on an ineligible Part** and is never read before eligibility (§4.6).
+> maximum, **and no default.** Null means *unranked*, and **unranked sorts AFTER every
+> explicit rank**, not before. Rank is **meaningless on an ineligible Part** and is never
+> read before eligibility (§4.6). **Authored only: an import populates it solely where it
+> is null.**
+>
+> **`deprecated_preference`** — `INTEGER CHECK in (0,1)`, default 0. Set by
+> `Nonpreferred`. **Tiebreak and last-resort sort key, never a rank value** (§4.6).
+>
+> **`qualification_condition`** — TEXT, **required when `qualification_state` is
+> `conditional`** and null otherwise. States what must hold, in design-resolvable terms
+> (§4.6).
 >
 > **Mapping from IPC-2578 `globalManufacturerPartStatusCode`, all ten values accounted
 > for:**
@@ -1555,7 +1576,8 @@ definitions being:
 > | **`QualityHold`** | **`unqualified`**, with the external literal retained in the basis | **not eligible.** A hold is a *temporary* ineligibility, and the distinction between temporary and permanent is preserved in `qualification_state_basis` rather than in the state — a Part on hold must never appear as an alternate while the hold stands |
 > | `Disqualified` | `disqualified` | not eligible, permanently |
 > | `Obsolete` | `obsolete` | not eligible for new designs; the standard's own note records that *"Obsolete is an enumeration value in a standard, not a Datum concept"* |
-> | `Nonpreferred` | `approved` + a **high `preference_rank`** | eligible but deprecated — **this is the one value that maps to a rank rather than to a state**, and conflating it with ineligibility would wrongly exclude a usable part |
+> | `Nonpreferred` | `approved` + **`deprecated_preference = true`** | eligible but deprecated. **It sets a FLAG, not a rank** — "a high rank" is unspecifiable on an unbounded scale, and an import must never overwrite an authored `preference_rank` (§4.6). Conflating this with ineligibility would wrongly exclude a usable part |
+> | `Conditional` → `conditional` | **requires `qualification_condition`** | see §4.6: eligible in a qualifying design, excluded-with-reason in a non-qualifying one, not eligible when the condition cannot be evaluated |
 > | `Reference` | `unqualified` | not an orderable choice |
 > | `Other` | **`unrecognized`** | see below |
 >
@@ -1653,7 +1675,10 @@ not opaque:**
 
 - footprint process features: `pour_keepouts` (with restriction kinds and layer span,
   §3.4), `mask_openings`, `stencil_windows`, `mounting_holes`, adhesive deposits
-  (§3.5), board-profile contributions (§4.13);
+  (§3.5). **Board-profile contributions are NOT listed as required payload** — §4.13
+  reserves whether a footprint may carry such a representation, and an inventory that
+  requires one pre-empts that reservation. If the reserved decision ever authorizes one,
+  it enters here;
 - footprint annotation: text with its full field set and dimension objects (§4.10), and
   refdes/value text anchors;
 - courtyard contour when `courtyard_state` is `inherited` (§3.4);
@@ -1775,6 +1800,46 @@ rank must never promote a disqualified Part** — rank is meaningless on an inel
 and an implementation that sorts by rank and takes the top entry is how a banned part
 reaches a purchase order. A disqualified Part remains in the library and never appears as
 an alternate.
+
+#### `conditional` — what the BOM does, in both directions
+
+**A `conditional` Part is eligible only against a recorded condition, and the BOM must
+decide per design rather than per Part.** Saying *"only `approved` may appear"* would
+discard the state; saying `conditional` is simply eligible would hide the condition.
+
+- **`qualification_condition`** (TEXT, required when `qualification_state` is
+  `conditional`) records **what must hold**, expressed against design-resolvable facts —
+  a layer count, a temperature class, a process basis, an operating voltage.
+- **In a QUALIFYING design** the Part appears **as an approved alternate**, ranked among
+  the eligible by `preference_rank`, and the BOM line **carries the satisfied condition**
+  so a reader can see why it is admissible.
+- **In a NON-QUALIFYING design** the Part is **absent from the alternates** and appears in
+  the BOM's **excluded set with the unmet condition named.** Silent omission is not
+  acceptable: a designer must be able to tell *"no such part"* from *"that part needs a
+  4-layer board and yours has 2."*
+- **When the condition cannot be EVALUATED** against the design — unresolvable, or
+  recorded in terms the model cannot interpret — the Part is **not eligible** and the BOM
+  records *"condition not evaluable"*. **Fail-closed**, consistent with `unrecognized`: an
+  unevaluated condition is never treated as satisfied.
+- **A satisfied condition confers eligibility, never preference.** It does not promote the
+  Part above an unconditionally approved one; rank alone orders the eligible set.
+
+#### `Nonpreferred` — how an external value populates rank without overwriting one
+
+**An external status must never silently overwrite an authored preference, and "a high
+rank" is not a specifiable value on an unbounded scale.** So:
+
+- `preference_rank` is **authored**. An import **populates it only where it is null.**
+- `Nonpreferred` with **no** authored rank maps to `qualification_state = approved` plus
+  **`deprecated_preference = true`**, a boolean flag — **not** a magic rank number.
+- `Nonpreferred` with an **authored rank present** leaves the rank **untouched** and sets
+  the same flag. **The explicit rank wins; the external value is additive.**
+- **Ordering among the eligible is: authored `preference_rank` ascending, with
+  `deprecated_preference` as the tiebreak and as a last-resort sort key for unranked
+  Parts.** A deprecated Part never outranks a non-deprecated one at the same rank, and a
+  null rank sorts after every explicit rank rather than before it.
+- The external literal is retained in `qualification_state_basis` either way, so the
+  mapping stays auditable (§4.3).
 
 **And R17 governs EVIDENCE, not string shape.** A rejection rule keyed on *"the MPN
 equals a symbol name"* is the wrong test in both directions: it refuses a legitimate
@@ -2979,11 +3044,23 @@ curation, and the two are never summed into one number.
 
    **That is the whole of what this condition needs, and it is a measurement rather than
    a forecast.** Of the files a padless fix would otherwise admit, **31 are refused
-   outright**, at least 92 more are **graphic**, and at most **60** are footprints — so the
-   footprint yield of such a fix is **not** its refusal count, and the error compounds in
-   both directions if the refusal is applied after the assignment instead of before. The
-   classification of the 142 is an open item and is the only thing standing between the
-   bounds.
+   outright** (R33) and at least **92** more are **graphic**, so the footprint yield of
+   such a fix is **not** its refusal count, and the error compounds in both directions if
+   the refusal is applied after the assignment instead of before.
+
+   **The 60 is a measured count, not an upper bound** — an earlier sentence called it
+   *"at most 60"*, which was wrong in the direction that understates the footprint yield.
+   **60 `np_thru_hole`-only non-panelization files are footprints**, definitely and not at
+   most. The **open** quantity is the **142** unclassified padless sources, every one of
+   which can only *add* to the footprint count or to the graphic count — so **60 is the
+   floor for this cohort and 60 + 142 = 202 is the ceiling**, with 92 of the 142 already
+   known graphic leaving at most 50 of them capable of becoming footprints.
+
+   **Active and retired identities are counted separately.** A retired revision retained
+   so a pinned board still resolves (§9.3 condition 16) is **not** an active admitted
+   footprint identity and must never be counted toward an availability floor. Every count
+   in this condition is **active admitted identities**; retained-for-pinning revisions are
+   reported in their own column.
 
    #### The 13,145 floor, with its arithmetic shown
 
@@ -3102,6 +3179,25 @@ curation, and the two are never summed into one number.
    - An implementation that treats every Entity sibling as an alternate also fails, on A,
      B **and** C.
 
+   **And the same `conditional` Part is graded in BOTH directions, on two designs**
+   (§4.6). Add Part D, `qualification_state = conditional`, with a
+   `qualification_condition` the design can resolve — a minimum layer count is the
+   cheapest to construct:
+
+   | design | expected |
+   |---|---|
+   | **qualifying** (satisfies D's condition) | D appears **as an approved alternate**, ordered among the eligible by rank, and the BOM line **carries the satisfied condition** |
+   | **non-qualifying** | D is **absent from the alternates** and present in the **excluded set with the unmet condition named** |
+   | condition **not evaluable** | D is **not eligible**, and the BOM records *"condition not evaluable"* — fail-closed, never treated as satisfied |
+
+   **Negative controls, and both are failures a one-design test would pass:** an
+   implementation that admits D in the non-qualifying design, **and** one that silently
+   omits D rather than reporting it excluded — because *"no such part"* and *"that part
+   needs a 4-layer board and yours has 2"* are different answers to a designer.
+
+   **A satisfied condition confers eligibility, never preference:** D does not outrank
+   unconditionally-approved B on the strength of its condition being met.
+
 6. **Purchasing identity is graded on EVIDENCE, and the same string must both pass and
    fail.** R17 forbids *inference*, not a particular spelling, so a rule keyed on the
    string is wrong in both directions.
@@ -3141,15 +3237,20 @@ curation, and the two are never summed into one number.
    measurements **have never been run and are owed.**
 10. **DBV2-R6.** Measured bytes per asset for the whole projection against the stated
    budget. Anchors: 4.6 kB per asset measured in v1; 1.2 kB per object in Horizon.
-11. **Field fidelity across the whole corpus, as counted checks and not samples:**
-    3D model reference present wherever the source declares one (**10,361 of 10,514**
-    candidates), **each with its offset, rotation and XYZ scale compared value-by-value
-    after a round-trip** — including the 7 measured non-unit-scale footprints, of which
-    `Oscillator_SMD_TCXO_G158` at (0.95, 1.08, 1.0) is the one that detects a
-    single-factor scale implementation, and including references that do not resolve
-    (**7,354 of 14,817** are dangling and must survive as recorded facts). All `attr`
-    tokens read, not the first only (**496** candidates; the net-tie specimen in
-    condition 28 carries three). Every §4.3 column populated or explicitly null.
+11. **An authored 3D model reference round-trips with independent X, Y and Z scale.**
+    Author a `Package` carrying a model reference with offset, rotation and a
+    **non-uniform** scale — required fixture value **(0.95, 1.08, 1.0)**, because a
+    uniform triple cannot distinguish a correct implementation from one storing a single
+    factor. All nine authored values compare equal after store-and-reopen, and a reference
+    that **does not resolve** is retained as a recorded fact rather than dropped. Every
+    §4.3 column populated or explicitly null on the authored record.
+
+    > **The corpus half of this condition is NOT graded here.** Whether the importer
+    > *carried* those values from each admitted source declaring one — 10,361 of 10,514
+    > candidates, the 7 non-unit-scale footprints, 7,354 of 14,817 dangling references, the
+    > 496 multi-`attr` candidates — is **catalog-onboarding field fidelity** and belongs to
+    > that unit's Phase A acceptance (§12.32). **DBV2 is responsible for the field existing
+    > and round-tripping; the importer is responsible for filling it.**
 12. **Element identity (R9) — repeatability is necessary and NOT sufficient.** Rebuild
     the library twice from source; element ids are identical and a board carrying
     overrides resolves every one. **Then exercise the cases same-input repeatability
@@ -3328,16 +3429,29 @@ shape requirement with no acceptance condition is prose.
 > corpus figures are *sufficiency evidence that the field is worth having*, never the
 > test's input.
 
-26. **Field fidelity on ACCEPTED assets, not only on the yield** (§3.9). Body
-    dimensions, body height, IPC/standards/process basis, `models_3d` and the full
-    `attr` token set are populated wherever the source declares them, or carry an
-    explicit recorded finding. Counted over the whole corpus. **A catalog that meets
-    condition 1's count with these fields empty fails this specification.**
-27. **Refusal granularity** (§4.11). A degenerate primitive is dropped with a recorded
-    `asset_triage` finding and the asset imports. Negative control: the 51 files
-    carrying 96 zero-length `fp_line` nodes and the 3 with degenerate arcs import, each
-    carrying a finding that names the dropped primitive. An asset is refused only when
-    it is unrepresentable as a whole.
+26. **Field fidelity on ADMITTED assets, not only on the yield** (§3.9) — **a
+    CATALOG-ONBOARDING condition, not a DBV2 one.** Body dimensions, body height,
+    IPC/standards/process basis, `models_3d` and the full `attr` token set are populated
+    wherever the **admitted source of the relevant kind declares them**, or carry an
+    explicit recorded finding, with the denominator stated per figure (§9.5 stage two).
+
+    > **An earlier version said a catalog meeting the count with these fields empty
+    > *"fails this specification."* WITHDRAWN** — that made a DBV2 acceptance decision
+    > contingent on a corpus-conversion result, which is the dependency §9.5's two stages
+    > exist to break. Empty fields fail the **catalog's own** Phase A field-fidelity
+    > acceptance; **DBV2's verdict does not move.** DBV2 is accepted on whether the fields
+    > exist, are typed, round-trip and are queryable (condition 11).
+27. **Refusal granularity** (§4.11) — **the SCHEMA half here, the corpus half in catalog
+    onboarding.** DBV2 must be able to express *"admitted, with a named primitive
+    dropped"*: author an asset, record a per-primitive `asset_triage` finding against it,
+    and both the asset and the finding survive a reopen and a projection rebuild. DBV2
+    states that an asset is refused only when **unrepresentable as a whole.**
+
+    > **Which primitives a converter drops, and the instruction to drop rather than refuse,
+    > are catalog-onboarding decisions** — the 51 files carrying 96 zero-length `fp_line`
+    > nodes and the 3 with degenerate arcs are that unit's negative control, not DBV2's
+    > (§12.32). This specification does not instruct an importer on which primitives
+    > qualify.
 28. **A net tie's declared pad group is CARRIED, not just noted** (§4.11, §4.12).
     Recording a finding while dropping the tie group loses the one piece of data that
     makes the asset electrically correct, so this condition has two levels and they are
@@ -3607,8 +3721,14 @@ shape requirement with no acceptance condition is prose.
 
       **That gives the designer workflow, the index design and §9.3's performance test the
       same observable behavior**, which none of them had while the query returned nothing.
-    - **Provenance keeps its marker.** `source-format:kicad` is present in the asset's
-      provenance record, so moving it out of `tags` loses nothing.
+    - **A provenance marker belongs in provenance, not in `tags`** — a native schema rule,
+      graded on an authored record: a marker written to the asset's provenance is readable
+      there and **absent from `tags`**, so `tags` carries only authored vocabulary.
+
+      *The specific `source-format:kicad` marker, and the proof that moving it out of
+      `tags` loses nothing on imported assets, is **catalog-onboarding** work. A
+      `source-format:kicad` fixture has no place in a test that must pass on an empty store
+      with zero imports (§12.32).*
     - **`datasheet` is unwritable without a basis.** Negative control: an attempt to
       write a `datasheet` value with no `datasheet_basis` is **refused by the schema**,
       and a value whose basis is `derived` does not satisfy R17's authored-or-corroborated
@@ -3687,9 +3807,15 @@ shape requirement with no acceptance condition is prose.
       and the **authored board outline is byte-identical before and after each operation**,
       as is the **fabrication profile** emitted from it. Three operations, not one: a merge
       that happens on placement may also happen on move.
-    - **An applicable DRC warning remains visible** throughout. The footprint's copper
-      crossing the board edge is a **reportable violation a designer may knowingly
-      accept**, not geometry the library imposes and not an error that blocks the design.
+    - **The DRC warning follows condition 30's LIFECYCLE, not a "visible throughout"
+      rule.** An earlier wording required an applicable warning to remain visible across
+      all three operations, which would demand a **stale warning after the connector is
+      removed** — the opposite of condition 30's requirement that the warning clear when
+      the cause does. The warning is raised while the connector crosses the edge, **clears
+      when it is moved clear, and is absent after removal.**
+    - The footprint's copper crossing the board edge is a **reportable violation a designer
+      may knowingly accept** — not geometry the library imposes, and not an error that
+      blocks the design.
     - **Negative control:** an implementation whose placement resolver merges
       footprint-contributed geometry into the outline **fails**, even if the resulting
       outline looks correct — the defect is that the library wrote to the board's
@@ -5774,3 +5900,91 @@ to the rule's own text and not to the numbered items beneath it.
 **Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.30. The 10,001 net additions and 15,001
 captured identities remain **acceptance targets**; demonstrating either requires an actual
 DBV2 import, reopen and count.
+
+### 12.32 Revision 29 — the native/catalog boundary drawn through the conditions themselves
+
+**Owner-directed, with the instruction that another revision-history explanation would
+leave the issues open.** Every change below is in an operative requirement or a numbered
+condition.
+
+**1. Four conditions made DBV2's verdict depend on a corpus conversion.** The §9.5
+two-stage rule existed; these four sat outside it.
+
+| was | now |
+|---|---|
+| **11** graded 3D fidelity *"across the whole corpus"* | **authored** `Package` with a **non-uniform (0.95, 1.08, 1.0)** scale round-tripping all nine values. The corpus half — 10,361 of 10,514, the 7 non-unit-scale files, 7,354 dangling refs, 496 multi-`attr` — is catalog Phase A |
+| **26** said empty fields *"fails this specification"* | **WITHDRAWN.** Empty fields fail the **catalog's** Phase A acceptance; **DBV2's verdict does not move** |
+| **36** required a `source-format:kicad` marker on an authored-fixture test | a **provenance marker** belongs in provenance and is absent from `tags`; the KiCad-specific literal is catalog work. *A `source-format:kicad` fixture has no place in a test that must pass on an empty store* |
+| **27** instructed which primitives a converter drops | DBV2 must be able to **express** *"admitted, with a named primitive dropped"*; which primitives qualify is catalog work |
+
+**The dividing line, stated once: DBV2 is responsible for a field existing, being typed,
+round-tripping and being queryable. The importer is responsible for filling it.**
+
+**2. R26 and R33 could not both be satisfied.** R26's accounting row verified it by *"322
+measured corpus candidates install"* while **R33 refuses 29 members of that same cohort** —
+27 `np_thru_hole`-only and 2 padless panelization files — so **at most 293 of 322 can
+install under both**, and a bar requiring all 322 was unsatisfiable by construction. **R26
+is now graded natively**: a designer authors, stores, finds and places an asset with zero
+copper pads. How many corpus files land in that class is catalog arithmetic, reconciled
+there against the refusal.
+
+**And the cohort sentence was wrong in the direction that understates the yield.** It said
+*"at most 60"* footprints. **60 is a measured count and a floor, not a ceiling** — the open
+quantity is the **142** unclassified padless sources, which can only add. With 92 already
+known graphic, the cohort's range is **60 to 110**, not *"at most 60"*.
+
+**Active and retired identities are now counted separately.** A revision retained so a
+pinned board still resolves is **not** an active admitted identity and never counts toward
+an availability floor.
+
+**3. Two inventories required what §4.13 reserves.** The `Footprint` field inventory
+assigned **board cutouts and milled slots** to footprints, and the structured-payload list
+**required board-profile contributions** — while §4.13 reserves whether a footprint may
+carry any board-profile representation at all. **An inventory that requires one pre-empts
+the reservation.** Both aligned: cutouts and slots are **reserved, not required**, and the
+payload list says a board-profile entry enters only if the reserved decision ever
+authorizes one.
+
+**And condition 39 required a stale warning.** Its *"an applicable DRC warning remains
+visible throughout"* spanned place, move **and remove** — which would demand a warning
+after the connector is gone, contradicting condition 30's requirement that it **clear when
+the cause does.** Condition 39 now defers to condition 30's lifecycle: raised while
+crossing, **cleared when moved clear**, absent after removal.
+
+**4. The purchasing model specified a state it gave the BOM no rule for.** `conditional`
+permitted an alternate against a recorded condition, and nothing said how a BOM decides
+whether the current design satisfies it; the acceptance summary still said only `approved`
+may appear.
+
+`qualification_condition` is now a required column when the state is `conditional`, stated
+in **design-resolvable terms**, and the BOM behaviour is specified in **three** directions:
+**qualifying** — appears as an approved alternate carrying the satisfied condition;
+**non-qualifying** — absent from alternates, present in the **excluded set with the unmet
+condition named**; **not evaluable** — not eligible, recorded as such, **fail-closed**.
+Condition 5 grades all three on two designs, with the negative control that **silent
+omission fails**: *"no such part"* and *"that part needs a 4-layer board and yours has 2"*
+are different answers. **A satisfied condition confers eligibility, never preference.**
+
+**And `Nonpreferred` invented a value it could not specify.** *"`approved` + a high
+`preference_rank`"* is unspecifiable on an unbounded scale and left precedence undefined
+against an authored rank. It now sets **`deprecated_preference`, a boolean flag, never a
+rank.** `preference_rank` is **authored only** — an import populates it **solely where it
+is null** — so **an explicit rank always wins and the external value is additive.**
+Ordering among the eligible: authored rank ascending, `deprecated_preference` as tiebreak,
+**null sorting after every explicit rank** rather than before.
+
+**Kept unchanged, per the review:** the pin-resolution test following both Parts through a
+shared drawing to the actual board pads including a partial override, and the chamfer test
+distinguishing a ratio-only pad from a rotated pad with a selected corner. Both are the
+shape DBV2 acceptance should take — **an authored native record, a designer action, and an
+observable engineering result.**
+
+**Three of these four were contradictions between operative clauses**, and all three sat
+across a section boundary: a condition against the rule governing it, an accounting row
+against a requirement, and two inventories against a reservation. **The third consecutive
+revision where the acceptance and inventory sections carried the unswept supersession**
+(§12.31).
+
+**Unchanged:** §1.1, §1.2, §6.1, and §12.1–§12.31. The **10,001 net additions** and
+**15,001 captured identities** remain acceptance targets; demonstrating either requires a
+measured import, reopen and count.
