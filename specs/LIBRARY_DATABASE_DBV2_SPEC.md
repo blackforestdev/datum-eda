@@ -30,6 +30,39 @@ and §10; six unhomed requirements found by cross-check and given homes, §12.16
 **Revision 14:** 2026-11-25 (the shortfall table withdrawn — it computed a campaign
 status from an anchor this document twice disowns; the measurement is kept, §12.17).
 **Owner:** bfadmin.
+**Governance status — CORRECTED 2026-11-25, and currently FAILING.** This document is
+**unclassified**, and that is an **enforced** requirement in breach, not an unenforced
+one. `scripts/check_spec_governance.py` globs the filesystem under `enforced_globs`
+(which includes `specs/*.md`), finds no entry for this file in
+`specs/spec_governance_manifest.json` (594 entries), and exits **1**:
+
+```
+- unclassified spec (orphan): specs/LIBRARY_DATABASE_DBV2_SPEC.md — add an entry to
+  specs/spec_governance_manifest.json (governed/doctrine/pending/historical)
+```
+
+**An earlier report of mine said the opposite** — that CLAUDE.md's "no orphan
+specifications" rule had no enforcement because
+`scripts/check_evidence_traceability.py` registers only `research/` and prototype
+sources. That is true *of that script* and it is **the wrong script**; it is not the gate
+for this requirement. The claim appears in the commit bodies of `b56a3d7c` and
+`d71fc38b` and is corrected here. **The position is better than I reported**: the remedy
+is one manifest entry with a stated four-value vocabulary, not a governance negotiation.
+
+**The classification itself is an owner or verified-PM decision and is not taken here.**
+`governed` versus `pending` is the difference between a specification that binds
+implementation and one that does not, and CLAUDE.md states that classification is not
+automatic approval. What this document asserts about itself is the status line above:
+DRAFT, unratified, authorizing no implementation.
+
+**Note on why the commits landed red:** this gate is **not wired into any git hook**
+(`scripts/git-hooks/pre-commit` runs lane ownership, temporary artifacts, delivery
+transitions and rustfmt only), so nothing blocked them. The gate was **already red before
+the first DBV2 commit** — `specs/LAYER_IDENTITY_REMAP_SPEC.md` is also unclassified and
+also on disk — so this file added a second line to an existing failure rather than
+causing one. That is an explanation, not an excuse; the standing rule is to leave no gate
+red at HEAD.
+
 **Design record:** `.datum/scratch/dat-catalog-onboarding-requirements-9lr5/LIBRARY_DATABASE_DBV2_DESIGN.md`
 holds how each decision was reached and the owner's words. Where this file and the
 design record disagree, this file is wrong until corrected.
