@@ -16,6 +16,8 @@ struct PinMetadata {
     alternate_additions: Vec<crate::pool::AlternateName>,
     #[serde(default)]
     swap_group: Option<u32>,
+    #[serde(default)]
+    number: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +51,15 @@ fn check_row(
 }
 
 fn apply_pin(intent: PinMetadata, pin: &mut Value) -> Result<(), EngineError> {
+    if let Some(number) = intent.number {
+        if number.trim().is_empty() {
+            pin.as_object_mut()
+                .ok_or_else(|| refusal("Invalid Unit pin"))?
+                .remove("number");
+        } else {
+            pin["number"] = json!(number);
+        }
+    }
     if let Some(group) = intent.swap_group {
         pin["swap_group"] = json!(group);
     }

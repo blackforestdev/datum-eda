@@ -7,6 +7,9 @@ use uuid::Uuid;
 pub struct Pin {
     pub uuid: Uuid,
     pub name: String,
+    /// Printed package designator when the Part binding has no override.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
     pub direction: PinDirection,
     pub swap_group: u32,
     pub alternates: Vec<AlternateName>,

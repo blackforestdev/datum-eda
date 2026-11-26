@@ -2,6 +2,7 @@
 use super::*;
 use crate::library_browser::LibraryControl as C;
 
+const NUMBER: &str = "pin_number";
 const GROUP: &str = "pin_swap_group";
 const NAME: &str = "pin_alternate_name";
 const KIND: &str = "pin_alternate_kind";
@@ -11,6 +12,7 @@ pub struct PinMetadataDraft {
     pub rows: BTreeMap<usize, Value>,
     pub selected: Option<usize>,
     group: u32,
+    number: String,
     next: usize,
 }
 
@@ -23,6 +25,7 @@ impl PinMetadataDraft {
         let rows = raw["alternates"].as_array()?;
         Some(Self {
             group: pin.swap_group,
+            number: pin.number.unwrap_or_default(),
             next: rows.len(),
             rows: rows.iter().cloned().enumerate().collect(),
             selected: None,
@@ -62,6 +65,9 @@ impl PinMetadataDraft {
         if !remaining.is_empty() {
             request["alternate_additions"] = Value::Array(remaining.into_values().collect());
         }
+        if original["number"].as_str().unwrap_or_default() != self.number {
+            request["number"] = json!(self.number);
+        }
         if original["swap_group"].as_u64() != Some(self.group.into()) {
             request["swap_group"] = json!(self.group);
         }
@@ -81,6 +87,9 @@ impl LibraryDraft {
         &self,
         mut draft: PinMetadataDraft,
     ) -> Result<PinMetadataDraft, String> {
+        if self.dirty.contains(NUMBER) {
+            draft.number = self.value(NUMBER).to_owned();
+        }
         if self.dirty.contains(GROUP) {
             draft.group = self
                 .value(GROUP)
@@ -121,13 +130,19 @@ impl LibraryDraft {
         {
             entry.insert(draft);
         }
-        self.fields.retain(|field| field.key != GROUP);
+        self.fields
+            .retain(|field| field.key != GROUP && field.key != NUMBER);
         self.dirty.remove(GROUP);
-        if let Some(draft) = self.selected_pin_metadata() {
+        self.dirty.remove(NUMBER);
+        if let Some((group, number)) = self
+            .selected_pin_metadata()
+            .map(|draft| (draft.group, draft.number.clone()))
+        {
+            self.field(NUMBER, "Default pin number", Some(&json!(number)), vec![]);
             self.field(
                 GROUP,
                 "Swap group (0 means none)",
-                Some(&json!(draft.group)),
+                Some(&json!(group)),
                 vec![],
             );
         }

@@ -46,6 +46,7 @@ fn saved_unit_pin_metadata_composes_duplicate_rows_and_other_pin_selection() {
     d.switch_pin(Some(index), false).unwrap();
     assert!(d.request().unwrap().fields.is_empty());
     set(&mut d, "pin_swap_group", "0");
+    set(&mut d, "pin_number", "A7");
     activate(&mut d, C::PinAlternate(1)).unwrap();
     set(&mut d, "pin_alternate_name", " Ω ");
     activate(&mut d, C::PinAlternate(0)).unwrap();
@@ -59,6 +60,8 @@ fn saved_unit_pin_metadata_composes_duplicate_rows_and_other_pin_selection() {
     let edits = &fields["pin_metadata"][&key];
     assert_eq!(edits["previous"], raw["pins"][&key]);
     assert_eq!(edits["swap_group"], 0);
+    assert_eq!(edits["number"], "A7");
+    assert!(!fields.contains_key("pin_number"));
     assert_eq!(
         edits["alternate_edits"],
         json!([{"index":1,"previous":raw["pins"][&key]["alternates"][1],"name":" Ω ","kind":"alias"}])

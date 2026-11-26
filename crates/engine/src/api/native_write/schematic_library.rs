@@ -75,7 +75,13 @@ pub fn materialize_pool_symbol_pins(
         pins.push(SymbolPin {
             library_pin: Some(pin_id),
             uuid: Uuid::new_v4(),
-            number: anchor.number.clone().unwrap_or_else(|| name.clone()),
+            number: unit_pin
+                .get("number")
+                .and_then(serde_json::Value::as_str)
+                .filter(|v| !v.trim().is_empty())
+                .or(anchor.number.as_deref())
+                .unwrap_or(&name)
+                .to_owned(),
             name,
             electrical_type: pool_pin_electrical_type_to_schematic(electrical_type),
             position: anchor.position,

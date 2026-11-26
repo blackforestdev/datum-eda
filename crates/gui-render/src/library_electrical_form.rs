@@ -188,6 +188,7 @@ pub(super) fn review(p: &mut Painter<'_>, d: &LibraryDraft) {
                     .is_some_and(|id| key.parse().ok() == Some(id));
                 if selected
                     || before.get("alternates") != pin.get("alternates")
+                    || before.get("number") != pin.get("number")
                     || before.get("swap_group") != pin.get("swap_group")
                 {
                     pin_metadata::review(p, pin);

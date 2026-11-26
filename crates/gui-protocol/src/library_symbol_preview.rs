@@ -29,7 +29,13 @@ fn preview_basis(raw: &Value, unit: Option<&Value>) -> Result<(Symbol, PlacedSym
         placed_pins.push(SymbolPin {
             uuid: anchor.pin,
             library_pin: Some(anchor.pin),
-            number: anchor.number.clone().unwrap_or_default(),
+            number: pin
+                .and_then(|p| p.get("number"))
+                .and_then(Value::as_str)
+                .filter(|v| !v.trim().is_empty())
+                .or(anchor.number.as_deref())
+                .unwrap_or_default()
+                .to_owned(),
             name,
             electrical_type: eda_engine::schematic::PinElectricalType::Passive,
             position: anchor.position,

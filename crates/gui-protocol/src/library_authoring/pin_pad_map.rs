@@ -189,30 +189,36 @@ impl LibraryDraft {
                             .and_then(Value::as_array)
                             .map(Vec::as_slice)
                             .unwrap_or(&[]);
-                        let pins = names(&unit.raw, "pins")
-                            .into_iter()
-                            .map(|mut pin| {
-                                let numbers: Vec<_> = anchors
-                                    .iter()
-                                    .filter(|a| uuid(a, "pin") == pin.id)
-                                    .filter_map(|a| a.get("number").and_then(Value::as_str))
-                                    .filter(|number| !number.trim().is_empty())
-                                    .collect();
-                                if let [number] = numbers.as_slice() {
-                                    if anchors
-                                        .iter()
-                                        .filter(|a| {
-                                            a.get("number").and_then(Value::as_str) == Some(*number)
-                                        })
-                                        .count()
-                                        == 1
-                                    {
-                                        pin.label = format!("Pin {number}");
-                                    }
-                                }
-                                pin
-                            })
-                            .collect();
+                        let mut pins = names(&unit.raw, "pins");
+                        let number_for = |id: Uuid| {
+                            let row = unit.raw["pins"]
+                                .as_object()?
+                                .iter()
+                                .find(|(key, _)| key.parse::<Uuid>().ok() == Some(id))?
+                                .1;
+                            if let Some(n) = row["number"].as_str().filter(|n| !n.trim().is_empty())
+                            {
+                                return Some(n);
+                            }
+                            let mut matches = anchors
+                                .iter()
+                                .filter(|a| uuid(a, "pin") == Some(id))
+                                .filter_map(|a| a["number"].as_str())
+                                .filter(|n| !n.trim().is_empty());
+                            let first = matches.next()?;
+                            matches.next().is_none().then_some(first)
+                        };
+                        let mut counts = std::collections::BTreeMap::new();
+                        for n in pins.iter().filter_map(|pin| pin.id.and_then(number_for)) {
+                            *counts.entry(n).or_insert(0usize) += 1;
+                        }
+                        for pin in &mut pins {
+                            if let Some(number) = pin.id.and_then(number_for)
+                                && counts.get(number) == Some(&1)
+                            {
+                                pin.label = format!("Pin {number}");
+                            }
+                        }
                         Some(MappingGate {
                             id,
                             label: format!("{} · {}", g.label, unit.name),

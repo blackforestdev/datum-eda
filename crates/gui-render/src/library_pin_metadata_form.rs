@@ -36,6 +36,9 @@ pub(super) fn review(p: &mut Painter<'_>, raw: &Value) {
         return;
     };
     let pin = raw["name"].as_str().unwrap_or("");
+    if let Some(number) = raw["number"].as_str() {
+        p.line(&format!("{pin} · Default pin number {number}"));
+    }
     if group == 0 {
         p.line(&format!("{pin} · No swap group"));
     } else {

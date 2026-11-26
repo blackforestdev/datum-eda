@@ -13,6 +13,7 @@ fn sample_pin() -> (Uuid, Pin) {
     (
         id,
         Pin {
+            number: None,
             uuid: id,
             name: "1".into(),
             direction: PinDirection::Input,
@@ -324,6 +325,7 @@ fn unit_round_trip() {
 #[test]
 fn library_pin_electrical_type_preserves_legacy_direction_json() {
     let pin = Pin {
+        number: None,
         uuid: Uuid::from_u128(30),
         name: "OC".into(),
         direction: PinDirection::OpenCollector,

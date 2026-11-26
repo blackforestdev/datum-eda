@@ -36,6 +36,7 @@ pub(super) fn build_pool(
             pins.insert(
                 pin_uuid,
                 Pin {
+                    number: None,
                     uuid: pin_uuid,
                     name: pin.name,
                     direction: pin.direction,

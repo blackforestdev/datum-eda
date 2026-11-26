@@ -369,6 +369,7 @@ fn unit() -> Unit {
 
 fn pin(uuid: uuid::Uuid, name: &str) -> Pin {
     Pin {
+        number: None,
         uuid,
         name: name.to_string(),
         direction: LibraryPinElectricalType::Passive,

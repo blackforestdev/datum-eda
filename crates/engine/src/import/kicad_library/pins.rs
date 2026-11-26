@@ -75,6 +75,7 @@ pub(super) fn pin(
     }
     Ok((
         Pin {
+            number: None,
             uuid,
             name,
             direction,
