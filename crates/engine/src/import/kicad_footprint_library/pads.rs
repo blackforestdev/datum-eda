@@ -257,10 +257,19 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
                 "pad {name}: unsupported copper/process layer membership"
             )));
         }
-        let process_faces = if through
-            && layers
-                .iter()
-                .any(|l| matches!(*l, "F.Mask" | "B.Mask" | "*.Paste" | "F.Paste" | "B.Paste"))
+        let process_faces = if !through {
+            let face = if layer == 31 {
+                crate::pool::FootprintFace::Back
+            } else {
+                crate::pool::FootprintFace::Front
+            };
+            Some(crate::pool::PadstackProcessFaces {
+                mask: layers.iter().any(|l| l.ends_with(".Mask")).then_some(face),
+                paste: layers.iter().any(|l| l.ends_with(".Paste")).then_some(face),
+            })
+        } else if layers
+            .iter()
+            .any(|l| matches!(*l, "F.Mask" | "B.Mask" | "*.Paste" | "F.Paste" | "B.Paste"))
         {
             let side = |front: &str,
                         back: &str,
