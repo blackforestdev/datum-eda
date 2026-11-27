@@ -537,6 +537,12 @@ fn project_scene(request: &LiveReviewRequest, model: &DesignModel) -> Result<Nat
     let mut board_graphics =
         outline_board_graphics_from_outline(&outline, &inspect.board_uuid, &edge_cuts_layer_key);
     let (native_graphics, mut notices) = native_board_graphics::project(&board_value)?;
+    let courtyard_states = crate::native_board_graphics::courtyards::append(
+        model,
+        &board_value,
+        &mut board_graphics,
+        &mut notices,
+    )?;
     board_graphics.extend(native_graphics);
     let unrouted = eda_engine::substrate::ElectricalSelectionSnapshot::capture(model)
         .and_then(|snapshot| snapshot.unrouted_display(&model.model_revision));
@@ -573,6 +579,9 @@ fn project_scene(request: &LiveReviewRequest, model: &DesignModel) -> Result<Nat
         net_display,
         edge_cuts_layer_key,
     );
+    for component in &mut scene.components {
+        component.courtyard_state = courtyard_states.get(&component.component_uuid).copied();
+    }
     placed_pad_projection::append_exact(&mut scene, &exact_projection)?;
     placed_pad_projection::attach_native_pad_details(
         &mut scene,

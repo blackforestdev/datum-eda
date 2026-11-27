@@ -15,6 +15,11 @@ pub enum ArtworkFunction {
     BoundaryBottom,
 }
 impl ArtworkFunction {
+    /// Read either a native role name or the name on a historical stackup.
+    pub fn from_stackup_name(name: &str) -> Option<Self> {
+        Self::from_label(name).or_else(|| crate::import::legacy_artwork_layer::decode(name))
+    }
+
     pub fn is_boundary(self) -> bool {
         matches!(self, Self::BoundaryTop | Self::BoundaryBottom)
     }
@@ -60,8 +65,7 @@ impl StackupLayer {
     pub fn artwork_function(&self) -> Option<ArtworkFunction> {
         match self.layer_type {
             StackupLayerType::Artwork(role) => Some(role),
-            StackupLayerType::Mechanical => ArtworkFunction::from_label(&self.name)
-                .or_else(|| crate::import::legacy_artwork_layer::decode(&self.name)),
+            StackupLayerType::Mechanical => ArtworkFunction::from_stackup_name(&self.name),
             _ => None,
         }
     }

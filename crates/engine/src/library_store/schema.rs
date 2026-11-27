@@ -136,6 +136,7 @@ pub(super) fn initialize(
     drop(file);
     let result = (|| {
         let mut conn = Connection::open_with_flags(&stage, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        super::footprint_metadata::register_search(&conn)?;
         conn.pragma_update(None, "journal_mode", "DELETE")?;
         conn.pragma_update(None, "synchronous", "FULL")?;
         conn.pragma_update(None, "foreign_keys", true)?;

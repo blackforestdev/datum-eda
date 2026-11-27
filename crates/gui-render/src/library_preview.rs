@@ -309,13 +309,27 @@ fn render_geometry(
         }
     }
     use datum_gui_protocol::library_browser::acquisition::FootprintAcquisitionPreview;
-    let outlines = FootprintAcquisitionPreview::outline_paths(raw);
+    let package = raw
+        .get("package")
+        .and_then(Value::as_str)
+        .and_then(|v| uuid::Uuid::parse_str(v).ok())
+        .and_then(|id| {
+            library
+                .entries
+                .iter()
+                .find(|e| e.kind == "packages" && e.id == id && e.warning.is_none())
+        })
+        .map(|e| &e.raw)
+        .unwrap_or(&Value::Null);
+    let outlines = FootprintAcquisitionPreview::outline_paths(raw, package);
     let mut messages = if inspect {
         Vec::new()
     } else {
         process_messages(library, kind, raw)
     };
-    messages.extend(FootprintAcquisitionPreview::courtyard_findings(raw));
+    messages.extend(FootprintAcquisitionPreview::courtyard_findings(
+        raw, package,
+    ));
     let windows = FootprintAcquisitionPreview::process_outlines(raw, true);
     let masks = FootprintAcquisitionPreview::process_outlines(raw, false);
     if kind == "footprints" && !(outlines.is_empty() && windows.is_empty() && masks.is_empty()) {
@@ -324,8 +338,8 @@ fn render_geometry(
             .chain(&windows)
             .chain(&masks)
             .map(|p| match p.layer {
-                "F.CrtYd" => "F.CrtYd (dashed)",
-                "B.CrtYd" => "B.CrtYd (dashed)",
+                "PlacementBoundary,Top" => "Front courtyard (dashed)",
+                "PlacementBoundary,Bot" => "Back courtyard (dashed)",
                 other => other,
             })
             .collect();

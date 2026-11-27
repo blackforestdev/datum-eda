@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::ir::geometry::{Arc, LayerId, Point, Polygon};
 
+pub mod courtyard;
 pub mod fabrication_constraint;
 mod footprint;
 pub mod footprint_annotation;

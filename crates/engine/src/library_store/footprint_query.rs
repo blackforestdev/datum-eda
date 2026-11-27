@@ -14,6 +14,7 @@ pub(super) enum Field {
     PackageFamily,
     PackageCode,
     MountingTechnology,
+    CourtyardState,
     PadCount,
     AdhesiveDeposits,
     BodyFeatures,
@@ -43,6 +44,7 @@ impl Field {
             Self::AdhesiveDeposits => "adhesive_deposits",
             Self::BodyFeatures => "body_features",
             Self::Keepouts => "keepouts",
+            Self::CourtyardState => "courtyard_state",
             Self::PadCount => "pad_count",
         }
     }
@@ -54,6 +56,7 @@ pub(super) struct Query {
     fields: Vec<Field>,
     name_prefix: Option<String>,
     mounting_technology: Option<String>,
+    courtyard_state: Option<crate::pool::courtyard::CourtyardState>,
     pad_count: Option<u32>,
     package_family: Option<String>,
     package_code: Option<String>,
@@ -136,6 +139,10 @@ pub(super) fn run(
         (
             Field::PadCount,
             query.pad_count.map(|v| Bind::Integer(i64::from(v))),
+        ),
+        (
+            Field::CourtyardState,
+            query.courtyard_state.map(|v| Bind::Text(v.as_str().into())),
         ),
         (Field::PackageFamily, query.package_family.map(Bind::Text)),
         (Field::PackageCode, query.package_code.map(Bind::Text)),

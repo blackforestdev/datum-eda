@@ -12,11 +12,14 @@ pub(super) fn render(paths: &[FootprintOutline], projection: &Projection, quads:
         let color = match path.layer {
             "F.SilkS" => content::SILK_TOP,
             "B.SilkS" => content::SILK_BOTTOM,
-            "F.CrtYd" | "B.CrtYd" => content::LOCK_ANCHOR,
+            "PlacementBoundary,Top" | "PlacementBoundary,Bot" => content::LOCK_ANCHOR,
             "F.Fab" | "B.Fab" => design_tokens::chrome::TEXT_SECONDARY,
             _ => TEXT_MUTED,
         };
-        if matches!(path.layer, "F.CrtYd" | "B.CrtYd") {
+        if matches!(
+            path.layer,
+            "PlacementBoundary,Top" | "PlacementBoundary,Bot"
+        ) {
             push_dashed_polyline_segments(quads, &path.points, projection, color, 1., 4., 3.);
         } else {
             if path.filled {

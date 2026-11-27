@@ -143,10 +143,15 @@ impl Serialize for Footprint {
 
 impl Footprint {
     pub fn open_source_courtyards(&self) -> impl Iterator<Item = super::OpenCourtyard> + '_ {
-        use super::FootprintDrawingLayer::{BackCourtyard, FrontCourtyard};
-        [FrontCourtyard, BackCourtyard]
-            .into_iter()
-            .filter_map(|face| super::open_source_courtyard(&self.drawings, face))
+        self.fabrication
+            .courtyard
+            .courtyard_boundaries
+            .iter()
+            .filter(|_| {
+                self.fabrication.courtyard.courtyard_state
+                    != Some(super::courtyard::CourtyardState::Waived)
+            })
+            .filter_map(|boundary| super::open_source_courtyard(&boundary.outer, boundary.face))
     }
 
     pub fn silkscreen_primitives(&self) -> impl Iterator<Item = &Primitive> {
@@ -184,13 +189,16 @@ impl Footprint {
     }
 
     pub fn source_has_placement_features(raw: &serde_json::Value) -> bool {
-        raw.get("process_definition").is_some_and(|v| {
-            v.get("adhesive_deposits")
-                .is_some_and(|rows| rows.as_array().is_none_or(|rows| !rows.is_empty()))
-        }) || raw
-            .get("board_edge_reference")
-            .is_some_and(|v| !v.is_null())
+        raw.get("courtyard_state").is_some()
+            || raw.get("process_definition").is_some_and(|v| {
+                v.get("adhesive_deposits")
+                    .is_some_and(|rows| rows.as_array().is_none_or(|rows| !rows.is_empty()))
+            })
+            || raw
+                .get("board_edge_reference")
+                .is_some_and(|v| !v.is_null())
             || [
+                "courtyard_boundaries",
                 "keepouts",
                 "body_features",
                 "drawings",

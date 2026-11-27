@@ -396,9 +396,12 @@ impl Builder<'_> {
         provenance.changed_at = self.changed_at.clone();
         provenance.change_summary = Some(self.provenance.reason.clone());
         let provenance_ref = provenance.fingerprint()?;
-        let extensions = base_ref
+        let mut extensions = base_ref
             .as_ref()
             .and_then(|base| self.assets[base].revision().extensions.clone());
+        if kind == AssetKind::Footprint {
+            crate::pool::courtyard::legacy::mark_revision(&value, &mut extensions);
+        }
         let revision = AssetRevision {
             schema_version: 1,
             asset_id: id,

@@ -409,6 +409,25 @@ pub fn build_selection_view_for_documents(
         .collect();
     result.unprojected = result.members.difference(&represented).cloned().collect();
     placed_pad_inspection::append(&mut result, model, board_source);
+    if board.project_uuid == result.project.to_string()
+        && board.source_revision == result.revision.0
+    {
+        for component in &board.components {
+            if let Some(state) = component.courtyard_state
+                && let Ok(uuid) = component.component_uuid.parse::<uuid::Uuid>()
+                && let Some(id) = result
+                    .members
+                    .iter()
+                    .find(|id| id.class == Class::Footprint && id.id == uuid)
+            {
+                result
+                    .values
+                    .entry(id.clone())
+                    .or_default()
+                    .insert("Courtyard".into(), serde_json::json!(state.display_label()));
+            }
+        }
+    }
     result.inspection = inspection::compile(&result);
     component_relations::append(&mut result, &projection.component_context);
     if let Some(scope) = result

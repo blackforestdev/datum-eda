@@ -9,8 +9,6 @@ pub enum FootprintDrawingLayer {
     FrontSilkscreen,
     FrontFabrication,
     BackSilkscreen,
-    FrontCourtyard,
-    BackCourtyard,
     BackFabrication,
     UserDrawings,
     UserComments,
@@ -216,8 +214,6 @@ pub fn placed_footprint_drawings(
                     drawing.layer,
                     FootprintDrawingLayer::FrontFabrication
                         | FootprintDrawingLayer::BackFabrication
-                        | FootprintDrawingLayer::FrontCourtyard
-                        | FootprintDrawingLayer::BackCourtyard
                         | FootprintDrawingLayer::UserDrawings
                         | FootprintDrawingLayer::UserComments
                 ) =>
@@ -272,12 +268,6 @@ impl FootprintDrawingLayer {
                     && silk_names
                         .iter()
                         .any(|name| name.eq_ignore_ascii_case(&l.name))
-            }
-            FootprintDrawingLayer::FrontCourtyard | FootprintDrawingLayer::BackCourtyard => {
-                l.artwork_function()
-                    == Some(crate::board::ArtworkFunction::boundary(
-                        back ^ (self == FootprintDrawingLayer::BackCourtyard),
-                    ))
             }
             FootprintDrawingLayer::UserComments | FootprintDrawingLayer::UserDrawings => {
                 let names = if self == FootprintDrawingLayer::UserComments {

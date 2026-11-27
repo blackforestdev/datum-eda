@@ -18,6 +18,50 @@ pub(super) fn checks(model: &DesignModel, board_id: Uuid) -> Vec<DrcViolation> {
                 ));
             }
             validate_native(&board)?;
+            for view in crate::pool::courtyard::placements(model, &board)? {
+                for boundary in &view.boundaries {
+                    for range in boundary
+                        .outer
+                        .iter()
+                        .chain(boundary.holes.iter().flatten())
+                        .filter_map(|stroke| stroke.range_finding(boundary.face))
+                    {
+                        let anchor = range.anchors[0];
+                        findings.push(finding(
+                            "source-artwork-range",
+                            vec![view.component, range.source],
+                            range.message(),
+                            Some(DrcLocation {
+                                x_nm: anchor.x,
+                                y_nm: anchor.y,
+                                layer: None,
+                            }),
+                        ));
+                    }
+                }
+                if view.courtyard_state == crate::pool::courtyard::CourtyardState::Unresolved
+                    || view
+                        .boundaries
+                        .iter()
+                        .any(|b| super::courtyard_contact::certified(b).is_err())
+                {
+                    let part: crate::board::PlacedPackage = serde_json::from_value(
+                        board["packages"][view.component.to_string()].clone(),
+                    )?;
+                    let mut unknown = finding(
+                        "source-courtyard-unresolved",
+                        vec![part.uuid],
+                        format!("{}: placement clearance unknown", part.reference),
+                        Some(DrcLocation {
+                            x_nm: part.position.x,
+                            y_nm: part.position.y,
+                            layer: Some(part.layer),
+                        }),
+                    );
+                    unknown.severity = DrcSeverity::Warning;
+                    findings.push(unknown);
+                }
+            }
             let Some(sources) = board.get("component_footprint_sources") else {
                 return Ok(findings);
             };
@@ -81,7 +125,7 @@ pub(super) fn checks(model: &DesignModel, board_id: Uuid) -> Vec<DrcViolation> {
                         }
                     };
                     let function = crate::board::ArtworkFunction::boundary(
-                        placed.layer == crate::pool::FootprintDrawingLayer::BackCourtyard,
+                        placed.face == crate::pool::FootprintFace::Back,
                     );
                     let location = Some(DrcLocation {
                         x_nm: placed.ends[0].x,

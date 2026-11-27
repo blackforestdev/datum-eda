@@ -3,6 +3,7 @@ use crate::rules::ast::RuleType;
 use crate::schematic::{CheckDomain, CheckWaiver, WaiverTarget};
 
 mod board_edge;
+mod courtyard_contact;
 mod footprint_rule_area;
 pub use board_edge::check_pads as component_edge_warnings;
 mod checks;

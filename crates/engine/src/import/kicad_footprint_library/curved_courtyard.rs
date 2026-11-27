@@ -2,7 +2,7 @@
 //! or by two outward-facing caps connected across a strip.
 use crate::{
     ir::geometry::Point,
-    pool::{FootprintCurve, FootprintDrawing, FootprintDrawingLayer},
+    pool::{FootprintCurve, courtyard::BoundaryStroke},
 };
 
 type ArcAnchors = (Point, Point, Point);
@@ -11,13 +11,9 @@ fn connects(edge: (Point, Point), a: Point, b: Point) -> bool {
     edge == (a, b) || edge == (b, a)
 }
 
-pub(super) fn closed_caps(
-    drawings: &[FootprintDrawing],
-    side: FootprintDrawingLayer,
-    edges: &[(Point, Point)],
-) -> bool {
+pub(super) fn closed_caps(drawings: &[BoundaryStroke], edges: &[(Point, Point)]) -> bool {
     let mut arcs = Vec::new();
-    for drawing in drawings.iter().filter(|d| d.layer == side) {
+    for drawing in drawings {
         match drawing.curve {
             FootprintCurve::Arc { from, midpoint, to } => arcs.push((from, midpoint, to)),
             FootprintCurve::Line { .. } => (),
@@ -69,13 +65,12 @@ fn capped_strip(
 /// Bound the authored centreline rather than its pen. For a diagonal rim use
 /// an outward integer bound for separation only; the drawing keeps its exact rim.
 pub(super) fn validate_separate_circles(
-    drawings: &[FootprintDrawing],
-    side: FootprintDrawingLayer,
+    drawings: &[BoundaryStroke],
     polygons: &[crate::ir::geometry::Polygon],
 ) -> super::Result<()> {
     use crate::ir::geometry::Rect;
     let mut bounds: Vec<Rect> = polygons.iter().filter_map(|p| p.bounding_box()).collect();
-    for drawing in drawings.iter().filter(|d| d.layer == side) {
+    for drawing in drawings {
         let (center, radius) = match drawing.curve {
             FootprintCurve::Circle { center, radius } => (center, radius),
             FootprintCurve::CircleThrough { center, rim } => {
@@ -127,7 +122,7 @@ mod tests {
         let convert =
             |s: &str| drawings::convert(&sexpr::parse(s).unwrap(), "fixture", &mut Vec::new());
         let graphics = convert(fixture).unwrap();
-        assert_eq!(graphics.drawings.len(), 3);
+        assert_eq!(graphics.fabrication.courtyard.courtyard_boundaries.len(), 3);
         assert_eq!(graphics.courtyard.vertices.len(), 4);
         let touching = fixture
             .replace("18.3 0.9", "0.9 0.9")
@@ -147,7 +142,12 @@ mod tests {
             drawings::convert(&sexpr::parse(input).unwrap(), "fixture", &mut Vec::new())
         };
         let out = convert(valve).unwrap();
-        assert_eq!(out.drawings.len(), 4);
+        assert_eq!(
+            out.fabrication.courtyard.courtyard_boundaries[0]
+                .outer
+                .len(),
+            4
+        );
         assert!(out.courtyard.vertices.is_empty());
         assert!(
             convert(&valve.replacen("end 5.02 2.75) (stroke", "end 5.03 2.75) (stroke", 1))
@@ -161,6 +161,15 @@ mod tests {
         let cap = r#"(footprint "M2"
           (fp_line (start -3 -38) (end 3 -38) (stroke (width 0.05)) (layer "B.CrtYd"))
           (fp_arc (start 3 -38) (mid 0 -35) (end -3 -38) (stroke (width 0.05)) (layer "B.CrtYd")))"#;
-        assert_eq!(convert(cap).unwrap().drawings.len(), 2);
+        assert_eq!(
+            convert(cap)
+                .unwrap()
+                .fabrication
+                .courtyard
+                .courtyard_boundaries[0]
+                .outer
+                .len(),
+            2
+        );
     }
 }

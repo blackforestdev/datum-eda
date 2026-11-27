@@ -30,7 +30,13 @@ pub(super) fn render_stage_for_layer(
         // separately by `schematic_layer_world_color`.
         name if name.starts_with("Schematic.") => RenderStage::TopSilk,
         "Edge.Cuts" => RenderStage::Edge,
-        name if name.ends_with(".CrtYd") || name.ends_with(".Fab") => RenderStage::Mechanical,
+        name if eda_engine::board::ArtworkFunction::from_stackup_name(name).is_some()
+            || scene_layers
+                .iter()
+                .any(|layer| layer.layer_id == layer_id && layer.kind == "mechanical") =>
+        {
+            RenderStage::Mechanical
+        }
         _ if scene_layers
             .iter()
             .any(|layer| layer.layer_id == layer_id && layer.kind == "copper") =>

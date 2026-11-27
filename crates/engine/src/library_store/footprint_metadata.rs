@@ -12,7 +12,18 @@ const SOURCE: &str = "SELECT r.asset_uuid,r.revision_digest,
     json_extract(CAST(pc.bytes AS TEXT),'$.package_code') AS package_code,
     CASE WHEN json_extract(CAST(pc.bytes AS TEXT),'$.mounting_type') IN
       ('smd','through_hole','mixed','non_component')
-      THEN json_extract(CAST(pc.bytes AS TEXT),'$.mounting_type') END AS mounting_technology
+      THEN json_extract(CAST(pc.bytes AS TEXT),'$.mounting_type') END AS mounting_technology,
+    datum_courtyard_state(json_extract(CAST(c.bytes AS TEXT),'$.courtyard_state'),
+        (coalesce(json_extract(CAST(c.bytes AS TEXT),'$.courtyard.closed') AND json_array_length(CAST(c.bytes AS TEXT),'$.courtyard.vertices')>=3,0)
+         OR coalesce(json_array_length(CAST(c.bytes AS TEXT),'$.courtyard_boundaries')>0,0)
+         OR EXISTS(SELECT 1 FROM json_each(CAST(c.bytes AS TEXT),'$.additional_courtyards') WHERE json_extract(value,'$.closed') AND json_array_length(value,'$.vertices')>=3)
+         OR CASE WHEN json_type(CAST(c.bytes AS TEXT),'$.courtyard_boundaries') IS NULL
+             AND coalesce((SELECT json_extract(CAST(env.bytes AS TEXT),'$.extensions.\"datum.courtyard_schema\"') FROM records rec JOIN content env ON env.digest=rec.raw_content_digest WHERE rec.digest=r.revision_digest),1)<2
+             THEN datum_legacy_boundary_present(json_extract(CAST(c.bytes AS TEXT),'$.drawings')) ELSE 0 END),
+        json_object('body_dimensions_basis',json_extract(CAST(pc.bytes AS TEXT),'$.body_dimensions_basis'),
+            'density_class_basis',json_extract(CAST(pc.bytes AS TEXT),'$.density_class_basis'),
+            'density_class',json_extract(CAST(pc.bytes AS TEXT),'$.density_class'),
+            'body_dimensions',json_extract(CAST(pc.bytes AS TEXT),'$.body_dimensions'))) AS courtyard_state
     FROM revisions r JOIN assets a USING(asset_uuid)
     JOIN content c ON c.digest=r.payload_digest
     LEFT JOIN dependencies d ON d.owner_revision=r.revision_digest AND d.slot=json_array('package') AND d.role='package'
@@ -45,6 +56,44 @@ pub(super) fn register_search(conn: &Connection) -> Result<(), EngineError> {
             Ok(ctx
                 .get::<Option<String>>(0)?
                 .map(|text| text.to_uppercase()))
+        },
+    )?;
+    conn.create_scalar_function(
+        "datum_legacy_boundary_present",
+        1,
+        FunctionFlags::SQLITE_UTF8
+            | FunctionFlags::SQLITE_DETERMINISTIC
+            | FunctionFlags::SQLITE_INNOCUOUS,
+        |ctx| {
+            let value = ctx.get::<Option<String>>(0)?;
+            Ok(value
+                .as_deref()
+                .is_some_and(crate::pool::courtyard::legacy::legacy_boundary_present))
+        },
+    )?;
+    conn.create_scalar_function(
+        "datum_courtyard_state",
+        3,
+        FunctionFlags::SQLITE_UTF8
+            | FunctionFlags::SQLITE_DETERMINISTIC
+            | FunctionFlags::SQLITE_INNOCUOUS,
+        |ctx| {
+            let declared = ctx
+                .get::<Option<String>>(0)?
+                .map(|v| {
+                    serde_json::from_value::<crate::pool::courtyard::CourtyardState>(Value::String(
+                        v,
+                    ))
+                })
+                .transpose()
+                .map_err(|e| rusqlite::Error::UserFunctionError(Box::new(e)))?;
+            let definition = crate::pool::courtyard::CourtyardDefinition {
+                courtyard_state: declared,
+                ..Default::default()
+            };
+            let package = serde_json::from_str(ctx.get_raw(2).as_str()?)
+                .map_err(|e| rusqlite::Error::UserFunctionError(Box::new(e)))?;
+            Ok(definition.state(ctx.get(1)?, &package).as_str())
         },
     )?;
     Ok(())
@@ -86,7 +135,7 @@ pub(super) fn source(conn: &Connection) -> Result<String, EngineError> {
 /// installs the physical fields and their indexes.
 pub(super) fn physical_source(conn: &Connection) -> Result<String, EngineError> {
     let source = source(conn)?;
-    if source != "footprint_meta" || !has_origin_columns(conn)? {
+    if source != "footprint_meta" || !has_origin_columns(conn)? || !conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('footprint_meta') WHERE name='courtyard_state')",[],|r|r.get::<_,bool>(0))? {
         return Ok(format!(
             "({})",
             with_origin(SOURCE, super::triage::exists(conn)?)
@@ -120,7 +169,7 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
     let update_origin = "UPDATE footprint_meta SET origin_status=NEW.state,origin_basis=NEW.basis
                     WHERE asset_uuid=NEW.asset_uuid AND revision_digest=NEW.revision_digest;";
     let new_row = "SELECT NEW.asset_uuid,NEW.revision_digest,NEW.name,NEW.library_family,
-            NEW.description,NEW.tags,NEW.pad_count,NEW.package_family,NEW.package_code,NEW.mounting_technology,NEW.origin_status,NEW.origin_basis";
+            NEW.description,NEW.tags,NEW.pad_count,NEW.package_family,NEW.package_code,NEW.mounting_technology,NEW.courtyard_state,NEW.origin_status,NEW.origin_basis";
     let differs = format!("EXISTS({new_row} EXCEPT {one})");
     conn.execute_batch(&format!(
         "
@@ -136,6 +185,7 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
             pad_count INTEGER NOT NULL CHECK(pad_count>=0),
             package_family TEXT, package_code TEXT,
             mounting_technology TEXT CHECK(mounting_technology IN ('smd','through_hole','mixed','non_component')),
+            courtyard_state TEXT NOT NULL CHECK(courtyard_state IN ('waived','unresolved','derived_verified','inherited')),
             origin_status TEXT NOT NULL,origin_basis TEXT,
             PRIMARY KEY(asset_uuid,revision_digest),
             FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest)
@@ -158,8 +208,8 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
         END;
         CREATE TRIGGER project_footprint_package AFTER INSERT ON dependencies
         WHEN NEW.role='package' AND NEW.slot=json_array('package') BEGIN
-            UPDATE footprint_meta SET (package_family,package_code,mounting_technology)=
-                (SELECT package_family,package_code,mounting_technology FROM ({SOURCE}
+            UPDATE footprint_meta SET (package_family,package_code,mounting_technology,courtyard_state)=
+                (SELECT package_family,package_code,mounting_technology,courtyard_state FROM ({SOURCE}
                   AND r.revision_digest=NEW.owner_revision))
             WHERE revision_digest=NEW.owner_revision AND asset_uuid=
                 (SELECT asset_uuid FROM revisions WHERE revision_digest=NEW.owner_revision);

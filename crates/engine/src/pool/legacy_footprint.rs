@@ -55,6 +55,7 @@ fn retired_role(drawing: &Value) -> Option<FootprintFace> {
 
 // Preserve unchanged records in an edit. Newly authored geometry uses process or body fields.
 pub(crate) fn validate_edit(previous: Option<&Value>, next: &Value) -> Result<(), EngineError> {
+    super::courtyard::legacy::validate_edit(previous, next)?;
     for key in ["material", "cure"] {
         if next["process_definition"].get(key).is_some()
             && previous.and_then(|p| p["process_definition"].get(key))
@@ -82,6 +83,7 @@ pub(crate) fn validate_edit(previous: Option<&Value>, next: &Value) -> Result<()
 }
 
 pub fn decode(raw: &mut Value) -> Result<(), EngineError> {
+    super::courtyard::legacy::decode(raw)?;
     // Older native payloads carried fabrication-layer drawings as body features.
     // Some retained a second, byte-identical copy in the ordinary drawing array.
     let mut mirrors = Vec::new();

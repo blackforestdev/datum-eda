@@ -148,6 +148,7 @@ mod known_good_demo;
 pub use board_review_scene::{BoardReviewSceneV1, ScenePadExpansionSetup};
 pub use known_good_demo::ensure_known_good_demo_request;
 mod scene_primitives;
+use scene_primitives::standard_layer_name;
 pub use scene_primitives::{
     BoardGraphicPrimitive, ComponentBounds, ComponentGraphicPrimitive, ComponentTextPrimitive,
     NetDisplayEntry, OutlinePolyline, SceneBounds, SceneLayer, TrackPrimitive, UnroutedPrimitive,
@@ -1762,6 +1763,7 @@ fn build_board_review_scene(
                     .unwrap_or(&[]),
             );
             ComponentBounds {
+                courtyard_state: None,
                 locked: component.locked,
                 object_id: format!("component:{}", component.uuid),
                 object_kind: "component".to_string(),
@@ -2438,30 +2440,6 @@ fn parse_layer_key(layer_key: &str) -> Option<i32> {
     layer_key.strip_prefix('L')?.parse::<i32>().ok()
 }
 
-fn standard_layer_name(id: i32) -> Option<&'static str> {
-    match id {
-        0 => Some("F.Cu"),
-        31 => Some("B.Cu"),
-        34 => Some("B.Paste"),
-        35 => Some("F.Paste"),
-        36 => Some("B.SilkS"),
-        37 => Some("F.SilkS"),
-        38 => Some("B.Mask"),
-        39 => Some("F.Mask"),
-        40 => Some("Dwgs.User"),
-        41 => Some("Cmts.User"),
-        42 => Some("Eco1.User"),
-        43 => Some("Eco2.User"),
-        44 => Some("Edge.Cuts"),
-        45 => Some("Margin"),
-        46 => Some("B.CrtYd"),
-        47 => Some("F.CrtYd"),
-        48 => Some("B.Fab"),
-        49 => Some("F.Fab"),
-        _ => None,
-    }
-}
-
 fn inferred_scene_layer_name(layer_key: &str) -> String {
     parse_layer_key(layer_key)
         .and_then(standard_layer_name)
@@ -2479,7 +2457,7 @@ fn inferred_scene_layer_kind(layer_name: &str) -> &'static str {
     } else if layer_name.ends_with(".SilkS") {
         "silkscreen"
     } else if layer_name == "Edge.Cuts"
-        || layer_name.ends_with(".CrtYd")
+        || eda_engine::board::ArtworkFunction::from_label(layer_name).is_some()
         || layer_name.ends_with(".Fab")
     {
         "mechanical"

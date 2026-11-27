@@ -38,29 +38,27 @@ impl FootprintAcquisitionPreview {
         .filter_map(|window| serde_json::from_value(window.clone()).ok())
     }
 
-    pub fn courtyard_findings(raw: &Value) -> Vec<String> {
-        let Some(drawings) = raw.get("drawings") else {
+    pub fn courtyard_findings(raw: &Value, package: &Value) -> Vec<String> {
+        let Ok(fp) = serde_json::from_value::<eda_engine::pool::Footprint>(raw.clone()) else {
             return Vec::new();
         };
-        let Ok(drawings) =
-            serde_json::from_value::<Vec<eda_engine::pool::FootprintDrawing>>(drawings.clone())
-        else {
-            return Vec::new();
-        };
-        use eda_engine::pool::FootprintDrawingLayer::{BackCourtyard, FrontCourtyard};
-        [FrontCourtyard, BackCourtyard]
-            .into_iter()
-            .filter_map(|side| {
-                eda_engine::pool::open_source_courtyard(&drawings, side)
-                    .map(|boundary| boundary.message())
-            })
-            .chain(
-                drawings
-                    .iter()
-                    .filter_map(|d| d.range_finding(false))
+        let (state, boundaries) = fp.resolved_courtyard(package);
+        let mut result = vec![format!("Courtyard: {}", state.as_str())];
+        result.extend(fp.open_source_courtyards().map(|b| b.message()));
+        result.extend(
+            fp.drawings
+                .iter()
+                .filter_map(|d| d.range_finding(false))
+                .map(|f| f.message()),
+        );
+        for b in boundaries {
+            result.extend(
+                b.strokes()
+                    .filter_map(|s| s.range_finding(b.face))
                     .map(|f| f.message()),
-            )
-            .collect()
+            );
+        }
+        result
     }
 
     pub fn process_outlines(raw: &Value, paste: bool) -> Vec<FootprintOutline> {
@@ -107,11 +105,9 @@ impl FootprintAcquisitionPreview {
                 let layer = match drawing.layer {
                     L::FrontSilkscreen => "F.SilkS",
                     L::BackSilkscreen => "B.SilkS",
-                    L::BackCourtyard => "B.CrtYd",
                     L::BackFabrication => "B.Fab",
                     L::UserDrawings => "Dwgs.User",
                     L::UserComments => "Cmts.User",
-                    L::FrontCourtyard => "F.CrtYd",
                     L::FrontFabrication => "F.Fab",
                 };
                 let width = drawing.width;
@@ -135,32 +131,33 @@ impl FootprintAcquisitionPreview {
     }
 
     /// Shared native outlines for authored and source-library footprint previews.
-    pub fn outline_paths(raw: &Value) -> Vec<FootprintOutline> {
+    pub fn outline_paths(raw: &Value, package: &Value) -> Vec<FootprintOutline> {
         use eda_engine::pool::Primitive;
         let point = |p: eda_engine::ir::geometry::Point| crate::PointNm { x: p.x, y: p.y };
         let mut paths = Self::drawing_paths(raw);
-        if !paths.iter().any(|path| path.layer == "F.CrtYd") {
-            for raw in raw.get("courtyard").into_iter().chain(
-                raw["additional_courtyards"]
-                    .as_array()
-                    .into_iter()
-                    .flatten(),
-            ) {
-                if let Ok(poly) =
-                    serde_json::from_value::<eda_engine::ir::geometry::Polygon>(raw.clone())
-                    && poly.closed
-                    && poly.vertices.len() >= 3
-                {
-                    let mut points: Vec<_> = poly.vertices.into_iter().map(point).collect();
-                    if points.first() != points.last() {
-                        points.push(points[0]);
+        if let Ok(fp) = serde_json::from_value::<eda_engine::pool::Footprint>(raw.clone()) {
+            let (_, boundaries) = fp.resolved_courtyard(package);
+            for b in boundaries {
+                let layer = eda_engine::board::ArtworkFunction::boundary(
+                    b.face == eda_engine::pool::FootprintFace::Back,
+                )
+                .label();
+                for stroke in b.strokes() {
+                    if stroke.range_finding(b.face).is_some() {
+                        continue;
                     }
-                    paths.push(FootprintOutline {
-                        layer: "F.CrtYd",
-                        points,
-                        width: 0,
-                        filled: false,
-                    });
+                    for g in stroke.curve.projected_geometry(Ok).into_iter().flatten() {
+                        if let Ok((_, points, _)) =
+                            crate::native_board_graphics::display_geometry(&g)
+                        {
+                            paths.push(FootprintOutline {
+                                layer,
+                                points,
+                                width: stroke.width_nm,
+                                filled: false,
+                            });
+                        }
+                    }
                 }
             }
         }

@@ -70,10 +70,12 @@ pub fn materialize(
     }
     // Current imports own their exact courtyard artwork. Older native records
     // retain the original materialization of their polygon.
-    let authored_courtyard = footprint
-        .drawings
-        .iter()
-        .any(|d| d.layer == crate::pool::FootprintDrawingLayer::FrontCourtyard);
+    let authored_courtyard = footprint.fabrication.courtyard.courtyard_state.is_some()
+        || !footprint
+            .fabrication
+            .courtyard
+            .courtyard_boundaries
+            .is_empty();
     let courtyard: Vec<_> = std::iter::once(footprint.courtyard)
         .chain(footprint.additional_courtyards)
         .filter(|p| !authored_courtyard && p.closed && p.vertices.len() >= 3)

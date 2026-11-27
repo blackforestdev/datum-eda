@@ -23,7 +23,7 @@ fn render_stack_policy_follows_declared_contract() {
         "F.Paste",
         "B.SilkS",
         "F.SilkS",
-        "F.CrtYd",
+        "PlacementBoundary,Top",
         "Edge.Cuts",
     ];
     for pair in declared_ladder.windows(2) {
@@ -34,6 +34,8 @@ fn render_stack_policy_follows_declared_contract() {
             pair[1]
         );
     }
+
+    assert_eq!(priority("PlacementBoundary,Top"), priority("F.CrtYd"));
 
     // Memo-named relations, asserted independently of the ladder above.
     assert!(priority("F.Paste") > priority("B.Paste"));

@@ -41,6 +41,17 @@ pub(super) fn render_inspector_panel(
                     text_runs,
                 );
                 y += text_row_height_for_size(15.0);
+                if let Some(state) = comp.courtyard_state {
+                    push_key_value(
+                        inspector_rect.x + 12.0,
+                        y,
+                        "Courtyard",
+                        state.display_label(),
+                        text_runs,
+                        TextFace::Ui,
+                    );
+                    y += key_value_row_height();
+                }
                 if let Some(value) = &comp.value {
                     push_key_value(
                         inspector_rect.x + 12.0,

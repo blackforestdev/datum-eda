@@ -5,6 +5,7 @@ use crate::{BoardGraphicPrimitive, PointNm, layer_id};
 use eda_engine::board::graphics::{BoardGraphic, GraphicGeometry as G};
 use eda_engine::ir::geometry::Point;
 use serde_json::Value;
+pub(crate) mod courtyards;
 mod openings;
 pub(crate) use openings::{aperture_path, opening_path};
 

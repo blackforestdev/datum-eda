@@ -33,33 +33,39 @@ impl ArtworkRangeFinding {
 
 impl FootprintDrawing {
     pub fn range_finding(&self, flipped: bool) -> Option<ArtworkRangeFinding> {
-        let FootprintCurve::Arc { from, midpoint, to } = self.curve else {
-            return None;
-        };
         let role = match self.layer {
-            L::FrontCourtyard | L::BackCourtyard => {
-                ArtworkFunction::boundary(flipped ^ (self.layer == L::BackCourtyard))
-            }
             L::FrontFabrication | L::BackFabrication => {
                 ArtworkFunction::assembly(flipped ^ (self.layer == L::BackFabrication))
             }
             _ => return None,
         };
-        if self.width <= 0
-            || self.uuid.is_nil()
-            || CertifiedArc::new(from, midpoint, to) != Err(GeometryError::ArithmeticRange)
-        {
-            return None;
-        }
-        let dx = |p: Point| i128::from(p.x) - i128::from(from.x);
-        let dy = |p: Point| i128::from(p.y) - i128::from(from.y);
-        let determinant = dx(midpoint)
-            .checked_mul(dy(to))?
-            .checked_sub(dy(midpoint).checked_mul(dx(to))?)?;
-        (determinant != 0).then_some(ArtworkRangeFinding {
-            source: self.uuid,
-            role,
-            anchors: [from, midpoint, to],
-        })
+        curve_range(&self.curve, self.uuid, self.width, role)
     }
+}
+
+pub(crate) fn curve_range(
+    curve: &FootprintCurve,
+    uuid: Uuid,
+    width: i64,
+    role: ArtworkFunction,
+) -> Option<ArtworkRangeFinding> {
+    let FootprintCurve::Arc { from, midpoint, to } = *curve else {
+        return None;
+    };
+    if width <= 0
+        || uuid.is_nil()
+        || CertifiedArc::new(from, midpoint, to) != Err(GeometryError::ArithmeticRange)
+    {
+        return None;
+    }
+    let dx = |p: Point| i128::from(p.x) - i128::from(from.x);
+    let dy = |p: Point| i128::from(p.y) - i128::from(from.y);
+    let determinant = dx(midpoint)
+        .checked_mul(dy(to))?
+        .checked_sub(dy(midpoint).checked_mul(dx(to))?)?;
+    (determinant != 0).then_some(ArtworkRangeFinding {
+        source: uuid,
+        role,
+        anchors: [from, midpoint, to],
+    })
 }

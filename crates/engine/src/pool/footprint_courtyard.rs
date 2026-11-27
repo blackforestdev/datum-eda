@@ -1,6 +1,6 @@
 //! Source courtyard artwork may have two unjoined ends. Keep these coordinates
 //! available for selection and placed-board checks without creating an area.
-use super::{FootprintCurve, FootprintDrawing, FootprintDrawingLayer};
+use super::{FootprintCurve, FootprintFace, courtyard::BoundaryStroke};
 use crate::{
     board::{
         nominal_geometry::{DistanceBoundary, Rational},
@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct OpenCourtyard {
-    pub layer: FootprintDrawingLayer,
+    pub face: FootprintFace,
     pub ends: [Point; 2],
     pub end_strokes: [Uuid; 2],
 }
@@ -26,7 +26,7 @@ impl OpenCourtyard {
         stackup: &crate::board::Stackup,
     ) -> Result<Self, crate::error::EngineError> {
         use crate::error::EngineError::Validation;
-        use FootprintDrawingLayer::{BackCourtyard, FrontCourtyard};
+        use FootprintFace::{Back, Front};
         let mut copper = stackup
             .layers
             .iter()
@@ -43,10 +43,10 @@ impl OpenCourtyard {
         let place =
             |p| crate::substrate::component_pad_source::place_cardinal_point(p, package, back);
         Ok(Self {
-            layer: if back ^ (self.layer == BackCourtyard) {
-                BackCourtyard
+            face: if back ^ (self.face == Back) {
+                Back
             } else {
-                FrontCourtyard
+                Front
             },
             ends: [place(self.ends[0])?, place(self.ends[1])?],
             end_strokes: self.end_strokes,
@@ -54,10 +54,10 @@ impl OpenCourtyard {
     }
 
     pub fn message(&self) -> String {
-        let face = if self.layer == FootprintDrawingLayer::FrontCourtyard {
-            "F.CrtYd"
+        let face = if self.face == FootprintFace::Front {
+            "front placement boundary"
         } else {
-            "B.CrtYd"
+            "back placement boundary"
         };
         let [a, b] = self.ends;
         format!(
@@ -71,19 +71,13 @@ impl OpenCourtyard {
 /// disconnected ring can have no degree-one vertices of its own, so the walk
 /// must consume every edge as well as ending at the second endpoint.
 pub fn open_source_courtyard(
-    drawings: &[FootprintDrawing],
-    layer: FootprintDrawingLayer,
+    drawings: &[BoundaryStroke],
+    face: FootprintFace,
 ) -> Option<OpenCourtyard> {
-    if !matches!(
-        layer,
-        FootprintDrawingLayer::FrontCourtyard | FootprintDrawingLayer::BackCourtyard
-    ) {
-        return None;
-    }
     let mut neighbors = BTreeMap::new();
     let mut strokes = Vec::new();
     let mut cap = None;
-    for drawing in drawings.iter().filter(|d| d.layer == layer) {
+    for drawing in drawings {
         let (from, to) = match drawing.curve {
             FootprintCurve::Line { from, to } => (from, to),
             FootprintCurve::Arc { from, midpoint, to } if cap.is_none() => {
@@ -163,7 +157,7 @@ pub fn open_source_courtyard(
         }
     }
     Some(OpenCourtyard {
-        layer,
+        face,
         ends: [start, end],
         end_strokes: [strokes[first[0].0].uuid, strokes[last[0].0].uuid],
     })
@@ -195,17 +189,14 @@ fn line_outside_cap(from: Point, midpoint: Point, to: Point, a: Point, b: Point)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use FootprintDrawingLayer::FrontCourtyard;
+    use FootprintFace::Front;
 
-    fn strokes(coords: &[(i64, i64)]) -> Vec<FootprintDrawing> {
+    fn strokes(coords: &[(i64, i64)]) -> Vec<BoundaryStroke> {
         coords
             .windows(2)
-            .map(|v| FootprintDrawing {
-                render_intent: None,
-                emit_to_fabrication: None,
+            .map(|v| BoundaryStroke {
                 uuid: Uuid::new_v4(),
-                layer: FrontCourtyard,
-                width: 50_000,
+                width_nm: 50_000,
                 curve: FootprintCurve::Line {
                     from: Point::new(v[0].0, v[0].1),
                     to: Point::new(v[1].0, v[1].1),
@@ -218,19 +209,24 @@ mod tests {
     fn open_source_retains_two_original_ends_and_rejects_ambiguous_paths() {
         let mut drawing = strokes(&[(0, 0), (10, 0), (10, 10), (0, 10), (0, 1)]);
         drawing.swap(0, 2);
-        let result = open_source_courtyard(&drawing, FrontCourtyard).unwrap();
+        let result = open_source_courtyard(&drawing, Front).unwrap();
         assert_eq!(result.ends, [Point::new(0, 0), Point::new(0, 1)]);
         assert_eq!(result.end_strokes, [drawing[2].uuid, drawing[3].uuid]);
-        assert!(open_source_courtyard(&drawing, FootprintDrawingLayer::BackCourtyard).is_none());
+        assert_eq!(
+            open_source_courtyard(&drawing, FootprintFace::Back)
+                .unwrap()
+                .face,
+            FootprintFace::Back
+        );
         for path in [
             vec![(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)],
             vec![(0, 0), (10, 0), (5, 0)],
             vec![(0, 0), (10, 0), (10, 10), (3, 0)],
             vec![(0, 0), (10, 10), (0, 10), (10, 0)],
         ] {
-            assert!(open_source_courtyard(&strokes(&path), FrontCourtyard).is_none());
+            assert!(open_source_courtyard(&strokes(&path), Front).is_none());
         }
         drawing.extend(strokes(&[(50, 50), (60, 50), (50, 60), (50, 50)]));
-        assert!(open_source_courtyard(&drawing, FrontCourtyard).is_none());
+        assert!(open_source_courtyard(&drawing, Front).is_none());
     }
 }

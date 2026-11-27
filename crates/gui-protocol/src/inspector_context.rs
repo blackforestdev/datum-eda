@@ -235,7 +235,10 @@ impl<'a> InspectorContext<'a> {
                     || field == "Component bindings"
                 {
                     InspectorSectionId::LibraryInfo
-                } else if matches!(field, "reference" | "value" | "locked" | "board_layer") {
+                } else if matches!(
+                    field,
+                    "Courtyard" | "reference" | "value" | "locked" | "board_layer"
+                ) {
                     InspectorSectionId::Component
                 } else {
                     InspectorSectionId::Properties

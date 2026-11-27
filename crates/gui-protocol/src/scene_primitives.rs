@@ -107,6 +107,8 @@ fn default_outline_layer_id() -> String {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ComponentBounds {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub courtyard_state: Option<eda_engine::pool::courtyard::CourtyardState>,
     /// Existing authored Package lock; schematic symbols have no lock in S5A.
     #[serde(default)]
     pub locked: bool,
@@ -146,4 +148,28 @@ pub struct ViaPrimitive {
     pub diameter_nm: i64,
     pub start_layer_id: String,
     pub end_layer_id: String,
+}
+
+pub(crate) fn standard_layer_name(id: i32) -> Option<&'static str> {
+    match id {
+        0 => Some("F.Cu"),
+        31 => Some("B.Cu"),
+        34 => Some("B.Paste"),
+        35 => Some("F.Paste"),
+        36 => Some("B.SilkS"),
+        37 => Some("F.SilkS"),
+        38 => Some("B.Mask"),
+        39 => Some("F.Mask"),
+        40 => Some("Dwgs.User"),
+        41 => Some("Cmts.User"),
+        42 => Some("Eco1.User"),
+        43 => Some("Eco2.User"),
+        44 => Some("Edge.Cuts"),
+        45 => Some("Margin"),
+        46 => Some("PlacementBoundary,Bot"),
+        47 => Some("PlacementBoundary,Top"),
+        48 => Some("B.Fab"),
+        49 => Some("F.Fab"),
+        _ => None,
+    }
 }

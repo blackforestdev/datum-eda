@@ -271,7 +271,7 @@ fn create(
         evidence: vec![],
         extensions: None,
     };
-    let revision = AssetRevision {
+    let mut revision = AssetRevision {
         schema_version: 1,
         asset_id,
         kind,
@@ -282,6 +282,9 @@ fn create(
         provenance_ref: provenance.fingerprint()?,
         extensions: None,
     };
+    if kind == AssetKind::Footprint {
+        crate::pool::courtyard::legacy::mark_revision(&raw, &mut revision.extensions);
+    }
     let reference = revision.reference()?;
     append_content(
         snapshot,

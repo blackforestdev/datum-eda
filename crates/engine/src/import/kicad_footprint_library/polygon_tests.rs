@@ -112,7 +112,14 @@ fn real_sot23_preserves_all_three_pads_and_both_polygon_forms() {
         Primitive::Polygon { polygon, width: 120_000 } if polygon.closed && polygon.vertices.len() == 3)));
     assert!(result.footprint.fab.iter().any(|p| matches!(p,
         Primitive::Polygon { polygon, width: 100_000 } if !polygon.closed && polygon.vertices.first() == polygon.vertices.last())));
-    assert!(!result.footprint.courtyard.vertices.is_empty());
+    assert!(
+        !result
+            .footprint
+            .fabrication
+            .courtyard
+            .courtyard_boundaries
+            .is_empty()
+    );
 }
 
 #[test]
@@ -299,17 +306,42 @@ fn placed_courtyards_and_rear_silk_have_opposite_faces_and_courtyard_stays_strok
         let projection =
             crate::pool::placed_footprint_drawings(&graphics.drawings, &package, &stackup).unwrap();
         assert!(projection.unassigned_mechanical.is_empty());
-        let [first, second, line, user_line, comment_circle] = projection.graphics.as_slice()
-        else {
+        let [line, user_line, comment_circle] = projection.graphics.as_slice() else {
             panic!("expected both courtyards and rear artwork")
         };
         assert_eq!((user_line.layer, user_line.width), (52, 100_000));
         assert_eq!((comment_circle.layer, comment_circle.width), (53, 50_000));
         assert_eq!(user_line.geometry, line.geometry);
-        for (item, x) in [(first, 1), (second, 6)] {
-            assert_eq!((item.layer, item.width), (courtyard, 50_000));
+        let selected: Vec<_> = graphics
+            .fabrication
+            .courtyard
+            .courtyard_boundaries
+            .iter()
+            .flat_map(|b| b.strokes())
+            .collect();
+        assert_eq!(selected.len(), 2);
+        for (item, x) in selected.into_iter().zip([1, 6]) {
+            let back = layer == 8;
+            assert_eq!(
+                stackup
+                    .layers
+                    .iter()
+                    .find(|l| l.artwork_function()
+                        == Some(crate::board::ArtworkFunction::boundary(back)))
+                    .unwrap()
+                    .id,
+                courtyard
+            );
+            assert_eq!(item.width_nm, 50000);
+            let geometry = item
+                .curve
+                .projected_geometry(|p| {
+                    crate::substrate::component_pad_source::place_cardinal_point(p, &package, back)
+                })
+                .unwrap()
+                .remove(0);
             assert!(
-                matches!(item.geometry,GraphicGeometry::Rectangle{from,filled:false,..}
+                matches!(geometry,GraphicGeometry::Rectangle{from,filled:false,..}
                 if from==Point::new(8_000_000,20_000_000+sign*x*1_000_000))
             );
         }
@@ -327,10 +359,16 @@ fn circular_courtyard_preserves_the_buzzer_boundary_and_pen_independently() {
     let graphics =
         drawings::convert(&sexpr::parse(source).unwrap(), "buzzer", &mut vec![]).unwrap();
     assert!(graphics.courtyard.vertices.is_empty());
-    let [d] = graphics.drawings.as_slice() else {
+    let [boundary] = graphics
+        .fabrication
+        .courtyard
+        .courtyard_boundaries
+        .as_slice()
+    else {
         panic!("expected a single exact courtyard");
     };
-    assert_eq!(d.layer, crate::pool::FootprintDrawingLayer::FrontCourtyard);
+    assert_eq!(boundary.face, crate::pool::FootprintFace::Front);
+    let d = &boundary.outer[0];
     assert_eq!(
         d.curve,
         crate::pool::FootprintCurve::Circle {
@@ -338,7 +376,7 @@ fn circular_courtyard_preserves_the_buzzer_boundary_and_pen_independently() {
             radius: 6_250_000
         }
     );
-    assert_eq!(d.width, 50_000);
+    assert_eq!(d.width_nm, 50_000);
 }
 
 #[test]
@@ -438,12 +476,12 @@ fn source_comment_fills_retain_layer_stroke_and_region_on_placement() {
 #[test]
 #[ignore = "installed source files; run explicitly for catalog qualification"]
 fn original_open_courtyards_retain_authored_strokes_and_clearance_finding() {
-    use crate::{ir::geometry::Point, pool::FootprintDrawingLayer};
+    use crate::{ir::geometry::Point, pool::FootprintFace};
     let path = "Converter_DCDC.pretty/Converter_DCDC_Cincon_EC5BExx_Single_THT.kicad_mod";
     let file = Path::new("/usr/share/kicad/footprints").join(path);
     let converted = convert(&file).unwrap();
     let boundary = converted.footprint.open_source_courtyards().next().unwrap();
-    assert_eq!(boundary.layer, FootprintDrawingLayer::FrontCourtyard);
+    assert_eq!(boundary.face, FootprintFace::Front);
     assert_eq!(
         boundary.ends,
         [
@@ -486,7 +524,7 @@ fn open_courtyard_arc_rejects_a_crossing_and_tracks_back_face_placement() {
     use crate::{
         board::{PlacedPackage, Stackup, StackupLayer, StackupLayerType},
         ir::geometry::Point,
-        pool::{FootprintDrawingLayer, open_source_courtyard},
+        pool::{FootprintFace, open_source_courtyard},
     };
     let source = r#"(footprint "OpenCap"
         (fp_arc (start -1 0) (mid 0 1) (end 1 0)
@@ -497,8 +535,11 @@ fn open_courtyard_arc_rejects_a_crossing_and_tracks_back_face_placement() {
           (stroke (width 0.05)) (layer "F.CrtYd")))"#;
     let convert = |s: &str| drawings::convert(&sexpr::parse(s).unwrap(), "OpenCap", &mut vec![]);
     let graphics = convert(source).unwrap();
-    let open =
-        open_source_courtyard(&graphics.drawings, FootprintDrawingLayer::FrontCourtyard).unwrap();
+    let open = open_source_courtyard(
+        &graphics.fabrication.courtyard.courtyard_boundaries[0].outer,
+        FootprintFace::Front,
+    )
+    .unwrap();
     let package = PlacedPackage {
         uuid: uuid::Uuid::new_v4(),
         part: uuid::Uuid::new_v4(),
@@ -516,7 +557,7 @@ fn open_courtyard_arc_rejects_a_crossing_and_tracks_back_face_placement() {
             .to_vec(),
     };
     let back = open.placed(&package, &stackup).unwrap();
-    assert_eq!(back.layer, FootprintDrawingLayer::BackCourtyard);
+    assert_eq!(back.face, FootprintFace::Back);
     assert_eq!(back.end_strokes, open.end_strokes);
     assert_eq!(
         back.ends,

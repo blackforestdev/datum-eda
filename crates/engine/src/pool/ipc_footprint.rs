@@ -72,7 +72,7 @@ impl IpcDensityLevel {
         }
     }
 
-    fn courtyard_excess_nm(self) -> i64 {
+    pub(super) fn courtyard_excess_nm(self) -> i64 {
         match self {
             Self::Most => 500_000,
             Self::Nominal => 250_000,

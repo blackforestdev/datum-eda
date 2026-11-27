@@ -16,6 +16,8 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct FootprintConstraints {
+    #[serde(flatten)]
+    pub courtyard: super::courtyard::CourtyardDefinition,
     #[serde(default, skip_serializing_if = "ProcessDefinition::is_empty")]
     pub process_definition: ProcessDefinition,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -46,7 +48,9 @@ pub struct ConstraintView {
 }
 impl FootprintConstraints {
     pub fn is_empty(&self) -> bool {
-        self.process_definition.is_empty()
+        self.courtyard.courtyard_state.is_none()
+            && self.courtyard.courtyard_boundaries.is_empty()
+            && self.process_definition.is_empty()
             && self.body_features.is_empty()
             && self.rule_areas.is_empty()
             && self.board_edge_reference.is_none()
@@ -55,6 +59,9 @@ impl FootprintConstraints {
         &self,
         mut reserve: impl FnMut(Uuid) -> Result<(), EngineError>,
     ) -> Result<(), EngineError> {
+        for boundary in &self.courtyard.courtyard_boundaries {
+            boundary.validate(&mut reserve)?;
+        }
         for d in &self.process_definition.adhesive_deposits {
             reserve(d.uuid)?;
             if d.diameter_nm <= 0 {

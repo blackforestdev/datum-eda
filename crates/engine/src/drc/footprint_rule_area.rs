@@ -134,6 +134,9 @@ fn evaluate(
     let mut report = |id, where_, result: Result<bool, GeometryError>| {
         let code = match (kind, result) {
             (_, Ok(false)) => return,
+            (_, Err(GeometryError::WaivedPlacementEnvelope)) => {
+                "footprint_restriction_courtyard_waived"
+            }
             (_, Err(_)) => "footprint_restriction_unresolved",
             (Restriction::Tracks, _) => "footprint_keepout_track",
             (Restriction::Vias, _) => "footprint_keepout_via",
@@ -143,6 +146,9 @@ fn evaluate(
         };
         let name = area.name.as_deref().unwrap_or("Footprint keepout");
         let message = match result {
+            Err(GeometryError::WaivedPlacementEnvelope) => {
+                format!("{name}: component courtyard waived, clearance envelope unavailable")
+            }
             Err(e) => format!("{name}: {kind:?} comparison unavailable ({e:?})"),
             _ => format!("{name}: {kind:?} restriction crossed"),
         };
@@ -204,12 +210,8 @@ fn evaluate(
             }
         }
         Restriction::Footprints => {
-            for part in board
-                .packages
-                .values()
-                .filter(|p| p.uuid != area.owner && area.component_faces.contains(&p.layer))
-            {
-                let hit = placement_intersects(profile, part, board, model);
+            for part in board.packages.values().filter(|p| p.uuid != area.owner) {
+                let hit = placement_intersects(profile, part, board, model, &area.component_faces);
                 report(part.uuid, location(part.position, part.layer), hit);
             }
         }
@@ -220,6 +222,7 @@ fn placement_intersects(
     part: &crate::board::PlacedPackage,
     board: &Board,
     model: &DesignModel,
+    faces: &std::collections::BTreeSet<i32>,
 ) -> Result<bool, GeometryError> {
     use crate::substrate::component_pad_source;
     let unresolved = GeometryError::UnresolvedPredicate;
@@ -235,40 +238,43 @@ fn placement_intersects(
     .map_err(|_| unresolved)?;
     let raw = component_pad_source::source_value(model, &pin).map_err(|_| unresolved)?;
     let fp: crate::pool::Footprint = serde_json::from_value(raw).map_err(|_| unresolved)?;
-    let front = board
-        .stackup
-        .layers
-        .iter()
-        .find(|l| l.layer_type == crate::board::StackupLayerType::Copper)
-        .ok_or(GeometryError::UnknownConductiveLayer)?
-        .id;
-    if fp.drawings.iter().any(|d| {
-        matches!(
-            d.layer,
-            crate::pool::FootprintDrawingLayer::FrontCourtyard
-                | crate::pool::FootprintDrawingLayer::BackCourtyard
-        )
-    }) {
-        return Err(unresolved);
+    let package =
+        crate::pool::courtyard::selected_package(model, part.uuid).map_err(|_| unresolved)?;
+    let placed = fp
+        .placed_courtyard(&package, part, &board.stackup)
+        .map_err(|_| unresolved)?;
+    if !faces.contains(&part.layer) && placed.boundaries.is_empty() {
+        return Ok(false);
     }
-    let mut bounded = false;
-    for contour in std::iter::once(fp.courtyard).chain(fp.additional_courtyards) {
-        if !contour.closed || contour.vertices.len() < 3 {
+    match placed.courtyard_state {
+        crate::pool::courtyard::CourtyardState::Unresolved => return Err(unresolved),
+        crate::pool::courtyard::CourtyardState::Waived => {
+            return if profile.contains(part.position)? {
+                Ok(true)
+            } else {
+                Err(GeometryError::WaivedPlacementEnvelope)
+            };
+        }
+        _ => (),
+    }
+    for boundary in placed.boundaries {
+        let mut copper = board
+            .stackup
+            .layers
+            .iter()
+            .filter(|l| l.layer_type == crate::board::StackupLayerType::Copper);
+        let physical = if boundary.face == crate::pool::FootprintFace::Front {
+            copper.next()
+        } else {
+            copper.next_back()
+        }
+        .ok_or(GeometryError::UnknownConductiveLayer)?;
+        if !faces.contains(&physical.id) {
             continue;
         }
-        let world = contour
-            .vertices
-            .into_iter()
-            .map(|p| {
-                component_pad_source::place_cardinal_point(p, part, part.layer != front)
-                    .map_err(|_| unresolved)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let boundary = CertifiedPolygon::new(&crate::ir::geometry::Polygon::new(world))?;
-        if profile.within(&boundary, 0, DistanceBoundary::Inclusive)? {
+        if super::courtyard_contact::intersects(profile, &boundary)? {
             return Ok(true);
         }
-        bounded = true;
     }
-    if bounded { Ok(false) } else { Err(unresolved) }
+    Ok(false)
 }
