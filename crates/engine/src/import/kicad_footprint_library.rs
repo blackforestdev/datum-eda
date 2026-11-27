@@ -37,6 +37,7 @@ pub struct FootprintSummary {
 
 #[derive(Debug, Clone)]
 pub struct ConvertedFootprint {
+    pub description: Option<String>,
     pub package: Package,
     pub footprint: Footprint,
     pub padstacks: Vec<Padstack>,

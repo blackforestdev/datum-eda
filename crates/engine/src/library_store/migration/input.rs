@@ -74,6 +74,27 @@ pub(super) fn read_group(item: &Item) -> Result<Group, EngineError> {
                 serde_json::to_value(converted.footprint)?,
             ),
         ];
+        let family = item
+            .locator
+            .parent()
+            .and_then(|dir| dir.file_name())
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".pretty"))
+            .filter(|name| !name.is_empty());
+        for (kind, object) in &mut values {
+            if *kind == AssetKind::Footprint
+                && let Some(name) = family
+            {
+                object["library_family"] = Value::String(name.into());
+            }
+            if let Some(description) = &converted.description {
+                object["description"] = Value::String(description.clone());
+            }
+            // Native tag sets have no order, but a sealed payload does.
+            if let Some(tags) = object["tags"].as_array_mut() {
+                tags.sort_by(|left, right| left.as_str().cmp(&right.as_str()));
+            }
+        }
         values.extend(
             converted
                 .padstacks

@@ -72,16 +72,32 @@ pub(super) fn convert(
             )
         })
         .collect();
-    let tags = HashSet::from(["source-format:kicad".into()]);
+    let mut tags = HashSet::new();
+    if let Some(keywords) = node.child("tags") {
+        for field in 1..keywords.items().len() {
+            tags.extend(
+                keywords
+                    .required_atom(field)?
+                    .split(|c: char| c.is_whitespace() || c == ',')
+                    .filter(|word| !word.is_empty())
+                    .map(str::to_owned),
+            );
+        }
+    }
     let package = Package {
         uuid: package_id,
         name: name.clone(),
         package_family: None,
         package_code: None,
-        mounting_type: node
-            .child("attr")
-            .and_then(|n| n.atom(1))
-            .map(str::to_owned),
+        mounting_type: node.child("attr").and_then(|attr| {
+            match (attr.flag("smd"), attr.flag("through_hole"), attr.flag("board_only")) {
+                (true, true, _) => Some("mixed".into()),
+                (true, false, _) => Some("smd".into()),
+                (false, true, _) => Some("through_hole".into()),
+                (false, false, true) => Some("non_component".into()),
+                _ => None,
+            }
+        }),
         stackup_requirement: None,
         body_dimensions: None,
         terminals,
@@ -122,6 +138,10 @@ pub(super) fn convert(
         tags,
     };
     Ok(ConvertedFootprint {
+        description: node
+            .child("descr")
+            .map(|n| n.required_atom(1).map(str::to_owned))
+            .transpose()?,
         package,
         footprint,
         padstacks,
