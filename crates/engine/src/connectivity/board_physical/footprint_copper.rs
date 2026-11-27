@@ -24,7 +24,10 @@ impl FootprintConductors {
             {
                 continue;
             }
-            let fp = Footprint::from_persisted(raw.clone())?;
+            let fp = Footprint::from_frozen_source(
+                raw,
+                board["component_courtyard_projections"].get(key),
+            )?;
             let package: crate::board::PlacedPackage =
                 serde_json::from_value(board["packages"][key].clone())?;
             let copper = &fp.fabrication.copper;

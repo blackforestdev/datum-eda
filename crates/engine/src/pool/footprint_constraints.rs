@@ -251,7 +251,7 @@ pub fn project(board: &serde_json::Value) -> Result<Vec<ConstraintView>, EngineE
     let stack: Stackup = serde_json::from_value(board["stackup"].clone())?;
     let process = crate::substrate::process_operations::capability_from_board(board)?;
     for (owner, raw) in rows {
-        let fp = super::Footprint::from_persisted(raw.clone())?;
+        let fp = crate::substrate::component_pad_source::frozen_footprint(board, owner, raw)?;
         if !fp.fabrication.has_placement_geometry() && fp.dimensions.is_empty() {
             continue;
         }

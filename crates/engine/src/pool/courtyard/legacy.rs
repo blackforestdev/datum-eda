@@ -1,5 +1,11 @@
 //! Compatibility for native placement boundaries saved in the retired drawing collection.
 use super::*;
+pub(crate) fn needs_upgrade(raw: &Value) -> bool {
+    raw.get("drawings")
+        .and_then(Value::as_array)
+        .is_some_and(|drawings| drawings.iter().any(|d| retired_face(d).is_some()))
+}
+
 // Read historical native payloads into the current definition without editing the source revision.
 pub(crate) fn decode(raw: &mut Value) -> Result<(), EngineError> {
     let Some(drawings) = raw.get_mut("drawings").and_then(Value::as_array_mut) else {

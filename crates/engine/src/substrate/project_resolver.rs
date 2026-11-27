@@ -1,3 +1,4 @@
+mod journal_integrity;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -118,31 +119,12 @@ impl ProjectResolver {
         let mut phase = std::time::Instant::now();
         let initial: NativeProjectManifestShape =
             serde_json::from_value(read_json_value(&self.project_root.join("project.json"))?)?;
-        let (records, journal_diagnostics) = read_transaction_journal(&self.project_root);
-        let integrity = if journal_diagnostics.is_empty() {
-            RevisionAuthorityStore::new(&self.project_root).inspect_and_recover_with_lease(
-                initial.uuid,
-                &records,
-                lease,
-            )
-        } else {
-            Err(EngineError::Operation(format!(
-                "existing journal parse error or invalid journal; recovery refused: {}",
-                journal_diagnostics
-                    .iter()
-                    .map(|d| d.message.as_str())
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            )))
-        }
-        .unwrap_or_else(|error| RevisionStoreState::ReadOnlyDiagnostic {
-            last_complete: None,
-            diagnostics: vec![crate::revision::IntegrityDiagnostic {
-                code: "revision_integrity_unavailable".into(),
-                message: error.to_string(),
-                path: Some(self.project_root.join(".datum/revision/v1")),
-            }],
-        });
+        let journal_integrity::Inspected {
+            state: integrity,
+            records: journal_records,
+            diagnostics: journal_diagnostics,
+            authenticated_projections,
+        } = journal_integrity::inspect(&self.project_root, initial.uuid, lease);
         if trace {
             eprintln!(
                 "[datum-resolver] integrity {}ms",
@@ -178,18 +160,6 @@ impl ProjectResolver {
             &manifest_value,
             &mut shards,
         )?;
-        // The current lease excludes canonical writers. Complete/empty integrity
-        // inspection did not recover anything, so replay can consume the same
-        // freshly parsed journal that the integrity check qualified. Retain a
-        // fresh read after recovery or a diagnostic refusal.
-        let (journal_records, journal_diagnostics) = if matches!(
-            &integrity,
-            RevisionStoreState::Empty | RevisionStoreState::Complete { .. }
-        ) {
-            (records, journal_diagnostics)
-        } else {
-            read_transaction_journal(&self.project_root)
-        };
         diagnostics.extend(journal_diagnostics);
         // Integrity recovery has already restored every genuine published
         // transition. A technical journal alone cannot upgrade a raw v1 header
@@ -212,9 +182,12 @@ impl ProjectResolver {
         ];
 
         let mut has_padless_pins = false;
+        let mut has_courtyard_projections = false;
         for (kind, relative_path) in shard_specs {
             match load_source_shard(&self.project_root, kind, relative_path) {
                 Ok((shard, value)) => {
+                    has_courtyard_projections |= shard.kind == SourceShardKind::BoardRoot
+                        && value.get("component_courtyard_projections").is_some();
                     has_padless_pins |= shard.kind == SourceShardKind::BoardRoot
                         && value.get("component_padless_footprint_pins").is_some();
                     collect_uuid_objects(
@@ -377,6 +350,7 @@ impl ProjectResolver {
         )?;
         // Replay returned its own accepted journal. Release the parsed preimage
         // before component joins and derived validation materialize more sources.
+        journal_integrity::check_projection_replay(&journal_records, &journal)?;
         drop(journal_records);
         match integrity {
             RevisionStoreState::Empty if !journal.is_empty() => {
@@ -549,6 +523,19 @@ impl ProjectResolver {
                 lease,
                 &model,
                 snapshot,
+            )?;
+        }
+        if has_courtyard_projections
+            || !authenticated_projections.is_empty()
+            || model
+                .journal
+                .iter()
+                .flat_map(|tx| &tx.operations)
+                .any(super::component_pad_source::records_courtyard_projection)
+        {
+            super::component_pad_source::validate_courtyard_projections(
+                &model,
+                &authenticated_projections,
             )?;
         }
         if has_padless_pins {

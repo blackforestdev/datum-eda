@@ -447,7 +447,7 @@ pub fn source(
 ) -> Result<Footprint, EngineError> {
     let key = placement.to_string();
     if let Some(raw) = board["component_footprint_sources"].get(&key) {
-        return Footprint::from_persisted(raw.clone());
+        return crate::substrate::component_pad_source::frozen_footprint(board, &key, raw);
     }
     use crate::substrate::component_pad_source::{
         PinnedPadLibrarySource, placement_producer, source_value,

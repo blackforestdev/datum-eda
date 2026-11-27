@@ -308,5 +308,9 @@ impl ComponentPadSource {
     }
 }
 
+pub(crate) mod courtyard_projection;
 mod padless;
+pub(crate) use courtyard_projection::{
+    frozen_footprint, records_courtyard_projection, validate_courtyard_projections,
+};
 pub(crate) use padless::{placement_producer, validate_padless_producers};

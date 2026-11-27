@@ -35,6 +35,8 @@ pub struct ComponentPadMaterializationRequest {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComponentPadTransition {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) courtyard_projection_hash: Option<String>,
     pub target_part: PinnedPadLibrarySource,
     pub target_package: PinnedPadLibrarySource,
     pub target_land_pattern: PinnedPadLibrarySource,
@@ -80,7 +82,7 @@ fn build_with_sources(
             "request differs from the guarded placement/Part preimage",
         ));
     }
-    let (mut pads, transition) = materialize(model, request, &board, None, target)?;
+    let (mut pads, mut transition) = materialize(model, request, &board, None, target)?;
     let binding_updates =
         component_binding::refresh_with_sources(model, request, &board, &mut pads, target)?;
     let previous = source::stored_materialization(&board, request.placement.uuid)?;
@@ -124,7 +126,7 @@ fn build_with_sources(
         Some(target) => target.source_value(&transition.target_land_pattern)?,
         None => source::source_value(model, &transition.target_land_pattern)?,
     };
-    transition.set_placement_feature_source(&land, &mut next);
+    transition.set_placement_feature_source(&land, &mut next)?;
     next.insert("component_pads".into(), serde_json::to_value(pads)?);
     next.insert(
         "pad_source_transition".into(),
@@ -186,13 +188,13 @@ pub fn prepare_component_pad_materialization(
     materialized: &serde_json::Value,
 ) -> Result<serde_json::Value, EngineError> {
     let board = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
-    let (pads, transition) = materialize(model, request, &board, None, None)?;
+    let (pads, mut transition) = materialize(model, request, &board, None, None)?;
     let mut value = materialized
         .as_object()
         .cloned()
         .ok_or_else(|| invalid("materialization must be an object"))?;
     let land = source::source_value(model, &transition.target_land_pattern)?;
-    transition.set_placement_feature_source(&land, &mut value);
+    transition.set_placement_feature_source(&land, &mut value)?;
     value.insert("component_pads".into(), serde_json::to_value(pads)?);
     value.insert(
         "pad_source_transition".into(),
@@ -345,7 +347,12 @@ fn materialize(
             "adoption requires legacy unbound geometry and fresh allocations",
         ));
     }
+    let land = read(&owner)?;
+    let footprint = owner.object_id != package_pin.object_id;
+    let has_footprint_features =
+        footprint && crate::pool::Footprint::source_has_placement_features(&land);
     let mut transition = ComponentPadTransition {
+        courtyard_projection_hash: None,
         target_part: part_pin.clone(),
         target_package: package_pin.clone(),
         target_land_pattern: owner.clone(),
@@ -366,8 +373,6 @@ fn materialize(
             .map(|p| p.uuid)
             .collect(),
     };
-    let has_footprint_features = owner.object_id != package_pin.object_id
-        && crate::pool::Footprint::source_has_placement_features(&read(&owner)?);
     let mut result = Vec::new();
     let mut library_ids = BTreeSet::new();
     for pad in pads {
@@ -547,17 +552,20 @@ pub(crate) fn initial_materialization(
         adopt_existing: false,
     };
     let board = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
-    let (mut pads, transition) = materialize(model, &request, &board, Some(allocations), None)?;
+    let (mut pads, mut transition) = materialize(model, &request, &board, Some(allocations), None)?;
     for pad in &mut pads {
         pad.source_binding
             .as_mut()
             .ok_or_else(|| invalid("missing initial Pad source"))?
             .component_instance = Some(ci.clone());
     }
-    if pads.is_empty() && payload.get("component_footprint_sources").is_some() {
-        payload["component_padless_footprint_pins"] =
-            serde_json::json!(transition.target_land_pattern);
-    }
+    let land = source::source_value(model, &transition.target_land_pattern)?;
+    transition.set_placement_feature_source(
+        &land,
+        payload
+            .as_object_mut()
+            .ok_or_else(|| invalid("invalid placement payload"))?,
+    )?;
     payload["component_pads"] = serde_json::to_value(pads)?;
     payload["pad_source_transition"] = serde_json::to_value(transition)?;
     Ok(payload)
@@ -580,10 +588,12 @@ impl ComponentPadTransition {
     }
 
     fn set_placement_feature_source(
-        &self,
+        &mut self,
         land: &serde_json::Value,
         fields: &mut serde_json::Map<String, serde_json::Value>,
-    ) {
+    ) -> Result<(), EngineError> {
+        fields.remove("component_courtyard_projections");
+        self.courtyard_projection_hash = None;
         fields.remove("component_padless_footprint_pins");
         if let Some(drawings) = self.placement_feature_source(land) {
             if land["pads"].as_object().is_none_or(|pads| pads.is_empty()) {
@@ -592,9 +602,16 @@ impl ComponentPadTransition {
                     serde_json::json!(self.target_land_pattern),
                 );
             }
+            if let Some(upgrade) = crate::library_assets::CourtyardUpgrade::for_placement(drawings)?
+            {
+                let projection = serde_json::json!({"version":1,"source_hash":self.target_land_pattern.owner_value_hash,"upgrade":upgrade});
+                self.courtyard_projection_hash = Some(source::hash_value(&projection)?);
+                fields.insert("component_courtyard_projections".into(), projection);
+            }
             fields.insert("component_footprint_sources".into(), drawings.clone());
         } else {
             fields.remove("component_footprint_sources");
         }
+        Ok(())
     }
 }

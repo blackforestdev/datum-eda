@@ -26,7 +26,7 @@ impl RevisionAuthorityStore {
         journal: &[TransactionRecord],
         generation: &IntegrityGeneration,
         stage_root: Option<&Path>,
-    ) -> Result<(), EngineError> {
+    ) -> Result<usize, EngineError> {
         if let Some(root) = stage_root {
             self.verify_staged(root, generation)?;
         } else {
@@ -45,7 +45,7 @@ impl RevisionAuthorityStore {
             // Only an absent parent root ends coverage; a missing referenced parent
             // is an error, never a legacy boundary.
             let Some(parent_root) = &current.parent_integrity_root else {
-                return Ok(());
+                return Ok(index);
             };
             let parent_index = index.checked_sub(1).ok_or_else(|| {
                 EngineError::Validation("revision covered parent missing from journal".into())
@@ -67,7 +67,7 @@ impl RevisionAuthorityStore {
         project_id: Uuid,
         journal: &[TransactionRecord],
         head: &IntegrityHead,
-    ) -> Result<IntegrityGeneration, EngineError> {
+    ) -> Result<usize, EngineError> {
         if head.schema_version != REVISION_STORE_SCHEMA_VERSION || head.project_id != project_id {
             return Err(EngineError::Validation(
                 "revision integrity head schema/project mismatch".to_string(),
@@ -81,7 +81,7 @@ impl RevisionAuthorityStore {
         }
         let generation =
             read_json::<IntegrityGeneration>(&self.generation_path(&head.integrity_root))?;
-        self.verify_accepted_generation(project_id, journal, &generation, None)?;
+        let first = self.verify_accepted_generation(project_id, journal, &generation, None)?;
         if generation.transaction_id != head.transaction_id
             || generation.integrity_root != head.integrity_root
         {
@@ -89,7 +89,7 @@ impl RevisionAuthorityStore {
                 "revision integrity head does not name its generation".to_string(),
             ));
         }
-        Ok(generation)
+        Ok(first)
     }
 
     fn find_last_complete(

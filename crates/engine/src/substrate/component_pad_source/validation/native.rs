@@ -75,7 +75,7 @@ pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepou
             for (key, values) in drawings {
                 let package: crate::board::PlacedPackage =
                     serde_json::from_value(board["packages"][key].clone())?;
-                let local = crate::pool::Footprint::from_persisted(values.clone())?;
+                let local = super::super::frozen_footprint(board, key, values)?;
                 let owner_hash = super::hash_value(values)?;
                 let pin = board["component_padless_footprint_pins"].get(key);
                 let empty_matches = if let Some(raw_pin) = pin {

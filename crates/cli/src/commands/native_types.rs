@@ -60,6 +60,8 @@ pub(crate) struct NativeBoardRoot {
     pub(crate) component_mechanical_arcs: BTreeMap<String, Vec<NativeComponentMechanicalArc>>,
     #[serde(default)]
     pub(crate) component_footprint_sources: BTreeMap<String, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) component_courtyard_projections: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     pub(crate) component_pads: BTreeMap<String, Vec<NativeComponentPad>>,
     #[serde(default)]

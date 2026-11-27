@@ -32,6 +32,10 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
     initialize_component_graphic_maps(project, component.uuid.to_string());
     project
         .board
+        .component_courtyard_projections
+        .remove(&component.uuid.to_string());
+    project
+        .board
         .component_footprint_sources
         .remove(&component.uuid.to_string());
     let model = ProjectResolver::new(&project.root)

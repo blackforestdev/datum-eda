@@ -245,6 +245,7 @@ pub(crate) fn board_package_materialization_payload_for_component(
 
 fn clear_loaded_component_materialization(project: &mut super::LoadedNativeProject, key: &str) {
     project.board.component_footprint_sources.remove(key);
+    project.board.component_courtyard_projections.remove(key);
     project.board.component_silkscreen.remove(key);
     project.board.component_silkscreen_texts.remove(key);
     project.board.component_silkscreen_arcs.remove(key);

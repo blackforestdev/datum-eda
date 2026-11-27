@@ -190,7 +190,7 @@ pub fn occurrences(board: &Value) -> Result<Vec<CopperOccurrence>, EngineError> 
         let Some(raw_fp) = board["component_footprint_sources"].get(key) else {
             continue;
         };
-        let fp = Footprint::from_persisted(raw_fp.clone())?;
+        let fp = crate::substrate::component_pad_source::frozen_footprint(board, key, raw_fp)?;
         let placed = serde_json::from_value(raw.clone())?;
         for (element, delta) in changes {
             let ElementEdit::ReassignLayer { layer } = delta.edit else {

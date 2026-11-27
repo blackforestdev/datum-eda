@@ -51,7 +51,10 @@ pub(crate) fn query_native_project_board_dimensions(root: &Path) -> Result<Vec<D
         let stack: eda_engine::board::Stackup =
             serde_json::from_value(serde_json::to_value(&project.board.stackup)?)?;
         for (id, raw) in &project.board.component_footprint_sources {
-            let footprint = eda_engine::pool::Footprint::from_persisted(raw.clone())?;
+            let footprint = eda_engine::pool::Footprint::from_frozen_source(
+                raw,
+                project.board.component_courtyard_projections.get(id),
+            )?;
             if footprint.dimensions.is_empty() {
                 continue;
             }

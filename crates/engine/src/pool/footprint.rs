@@ -171,6 +171,22 @@ impl Footprint {
         }
     }
 
+    /// Read an exact frozen owner with its resolver-authenticated placement projection.
+    /// Historic placements can predate the projection.
+    pub fn from_frozen_source(
+        raw: &serde_json::Value,
+        projection: Option<&serde_json::Value>,
+    ) -> Result<Self, crate::error::EngineError> {
+        let Some(projection) = projection else {
+            return Self::from_persisted(raw.clone());
+        };
+        let upgrade: crate::library_assets::CourtyardUpgrade =
+            serde_json::from_value(projection["upgrade"].clone())?;
+        let mut typed = raw.clone();
+        upgrade.apply(&mut typed);
+        Ok(serde_json::from_value(typed)?)
+    }
+
     pub fn open_source_courtyards(&self) -> impl Iterator<Item = super::OpenCourtyard> + '_ {
         self.fabrication
             .courtyard

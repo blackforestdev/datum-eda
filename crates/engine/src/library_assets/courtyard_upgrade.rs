@@ -4,7 +4,7 @@ use crate::{error::EngineError, pool};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CourtyardUpgrade {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -40,17 +40,30 @@ impl CourtyardUpgrade {
         let mut view = original.clone();
         pool::courtyard::legacy::decode(&mut view)?;
         projection::validate_shape(AssetKind::Footprint, &view, probes, true, None)?;
+        let patch = Self::difference(&original, &view);
+        Ok((patch, view))
+    }
+
+    fn difference(original: &Value, view: &Value) -> Self {
         let changed = |key: &str| (original.get(key) != view.get(key)).then(|| view[key].clone());
-        let patch = Self {
+        Self {
             courtyard: changed("courtyard"),
             additional_courtyards: changed("additional_courtyards"),
             courtyard_boundaries: changed("courtyard_boundaries"),
             drawings: changed("drawings"),
-        };
-        Ok((patch, view))
+        }
     }
 
-    pub(super) fn apply(&self, target: &mut Value) {
+    pub(crate) fn for_placement(raw: &Value) -> Result<Option<Self>, EngineError> {
+        if !pool::courtyard::legacy::needs_upgrade(raw) {
+            return Ok(None);
+        }
+        let mut view = raw.clone();
+        pool::courtyard::legacy::decode(&mut view)?;
+        Ok(Some(Self::difference(raw, &view)))
+    }
+
+    pub(crate) fn apply(&self, target: &mut Value) {
         for (field, value) in [
             ("courtyard", &self.courtyard),
             ("additional_courtyards", &self.additional_courtyards),

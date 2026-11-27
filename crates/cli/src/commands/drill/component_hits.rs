@@ -120,7 +120,10 @@ pub(super) fn mounting_hole_hits(project: &LoadedNativeProject) -> Result<Vec<Na
     )?)?;
     let copper = native_project_copper_layers(project)?;
     for (key, raw) in &project.board.component_footprint_sources {
-        let footprint = eda_engine::pool::Footprint::from_persisted(raw.clone())?;
+        let footprint = eda_engine::pool::Footprint::from_frozen_source(
+            raw,
+            project.board.component_courtyard_projections.get(key),
+        )?;
         if footprint.mounting_holes.is_empty() {
             continue;
         }

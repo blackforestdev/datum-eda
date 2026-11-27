@@ -12,7 +12,10 @@ pub(super) fn board_artwork(
         let stackup: eda_engine::board::Stackup =
             serde_json::from_value(serde_json::to_value(&project.board.stackup)?)?;
         for (id, raw) in &project.board.component_footprint_sources {
-            let mut footprint = eda_engine::pool::Footprint::from_persisted(raw.clone())?;
+            let mut footprint = eda_engine::pool::Footprint::from_frozen_source(
+                raw,
+                project.board.component_courtyard_projections.get(id),
+            )?;
             footprint.drawings.retain(|d| {
                 eda_engine::pool::footprint_annotation::emits(
                     d.render_intent,
@@ -101,7 +104,10 @@ pub(crate) fn load_output_board_and_model(
     if !project.board.component_footprint_sources.is_empty() {
         let stackup = serde_json::from_value(serde_json::to_value(&project.board.stackup)?)?;
         for (id, raw) in &project.board.component_footprint_sources {
-            let footprint = eda_engine::pool::Footprint::from_persisted(raw.clone())?;
+            let footprint = eda_engine::pool::Footprint::from_frozen_source(
+                raw,
+                project.board.component_courtyard_projections.get(id),
+            )?;
             if !footprint
                 .drawings
                 .iter()

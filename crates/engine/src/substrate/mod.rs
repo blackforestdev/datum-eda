@@ -496,7 +496,11 @@ fn collect_uuid_objects_at(
                 // Frozen footprint and pad sources retain library-owned UUIDs.
                 // Register the placed objects without claiming their source identities.
                 if shard.kind == SourceShardKind::BoardRoot
-                    && ((pointer == "$" && key == "component_footprint_sources")
+                    && ((pointer == "$"
+                        && matches!(
+                            key.as_str(),
+                            "component_footprint_sources" | "component_courtyard_projections"
+                        ))
                         || (key == "source_binding" && pointer.starts_with("$/component_pads/"))
                         || (key == "source_style"
                             && (pointer.starts_with("$/component_silkscreen_texts/")

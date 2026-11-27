@@ -16,6 +16,7 @@ fn has_bindings(value: &Value) -> bool {
     if value.get("pad_source_transition").is_some()
         || value.get("component_padless_footprint_pins").is_some()
         || value.get("component_footprint_sources").is_some()
+        || value.get("component_courtyard_projections").is_some()
     {
         return true;
     }
@@ -281,6 +282,7 @@ fn validate_materialization(
     }
     let known = [
         "component_footprint_sources",
+        "component_courtyard_projections",
         "component_padless_footprint_pins",
         "component_silkscreen",
         "component_silkscreen_texts",
@@ -306,7 +308,8 @@ fn validate_materialization(
     }
     if kind == TransactionKind::Normal
         && (next.get("component_footprint_sources").is_some()
-            || next.get("component_padless_footprint_pins").is_some())
+            || next.get("component_padless_footprint_pins").is_some()
+            || next.get("component_courtyard_projections").is_some())
         && next.get("pad_source_transition").is_none()
     {
         return Err(invalid(
@@ -521,6 +524,7 @@ fn validate_materialization(
         return Err(invalid("target land pattern belongs to another package"));
     }
     let expected_drawings = transition.placement_feature_source(&owner);
+    super::courtyard_projection::verify_payload(next, expected_drawings, true)?;
     let expected_pin = expected_drawings
         .filter(|_| pads.is_empty())
         .map(|_| serde_json::json!(transition.target_land_pattern));

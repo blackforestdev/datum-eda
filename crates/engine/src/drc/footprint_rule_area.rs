@@ -75,7 +75,7 @@ fn collect(model: &DesignModel, board: &Board) -> Result<Vec<DrcViolation>, Engi
             match check() {
                 Ok((area, profile)) => {
                     for kind in &area.restriction_kinds {
-                        evaluate(*kind, &area, &profile, board, model, &mut results);
+                        evaluate(*kind, &area, &profile, board, &source, model, &mut results);
                     }
                 }
                 Err(e) => results.push(finding(
@@ -119,6 +119,7 @@ fn evaluate(
     area: &PlacedRuleArea,
     profile: &CertifiedPolygon,
     board: &Board,
+    board_source: &serde_json::Value,
     model: &DesignModel,
     out: &mut Vec<DrcViolation>,
 ) {
@@ -211,7 +212,14 @@ fn evaluate(
         }
         Restriction::Footprints => {
             for part in board.packages.values().filter(|p| p.uuid != area.owner) {
-                let hit = placement_intersects(profile, part, board, model, &area.component_faces);
+                let hit = placement_intersects(
+                    profile,
+                    part,
+                    board,
+                    board_source,
+                    model,
+                    &area.component_faces,
+                );
                 report(part.uuid, location(part.position, part.layer), hit);
             }
         }
@@ -221,23 +229,13 @@ fn placement_intersects(
     profile: &CertifiedPolygon,
     part: &crate::board::PlacedPackage,
     board: &Board,
+    board_source: &serde_json::Value,
     model: &DesignModel,
     faces: &std::collections::BTreeSet<i32>,
 ) -> Result<bool, GeometryError> {
-    use crate::substrate::component_pad_source;
     let unresolved = GeometryError::UnresolvedPredicate;
-    let source = component_pad_source::placement_producer(model, part.uuid)
-        .map_err(|_| unresolved)?
-        .ok_or(unresolved)?;
-    let pin = serde_json::from_value(
-        source
-            .pointer("/pad_source_transition/target_land_pattern")
-            .cloned()
-            .ok_or(unresolved)?,
-    )
-    .map_err(|_| unresolved)?;
-    let raw = component_pad_source::source_value(model, &pin).map_err(|_| unresolved)?;
-    let fp = crate::pool::Footprint::from_persisted(raw).map_err(|_| unresolved)?;
+    let fp = crate::pool::instance_delta::source(model, board_source, part.uuid)
+        .map_err(|_| unresolved)?;
     let package =
         crate::pool::courtyard::selected_package(model, part.uuid).map_err(|_| unresolved)?;
     let placed = fp

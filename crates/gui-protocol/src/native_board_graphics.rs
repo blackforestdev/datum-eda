@@ -75,7 +75,10 @@ pub(super) fn project(board: &Value) -> anyhow::Result<(Vec<BoardGraphicPrimitiv
         for (id, raw) in drawings {
             let package: eda_engine::board::PlacedPackage =
                 serde_json::from_value(board["packages"][id].clone())?;
-            let local = eda_engine::pool::Footprint::from_persisted(raw.clone())?;
+            let local = eda_engine::pool::Footprint::from_frozen_source(
+                raw,
+                board["component_courtyard_projections"].get(id),
+            )?;
             let projection = eda_engine::pool::instance_delta::placed_drawings(
                 &local,
                 &board["packages"][id],

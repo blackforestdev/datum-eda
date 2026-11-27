@@ -242,6 +242,18 @@ impl RevisionAuthorityStore {
         journal: &[TransactionRecord],
         lease: &ProjectWriteLease,
     ) -> Result<RevisionStoreState, EngineError> {
+        self.inspect_with_journal_coverage(project_id, journal, lease)
+            .map(|(state, _)| state)
+    }
+
+    /// The returned index begins the suffix authenticated by generation roots.
+    /// Earlier journal entries can legitimately predate the integrity store.
+    pub(crate) fn inspect_with_journal_coverage(
+        &self,
+        project_id: Uuid,
+        journal: &[TransactionRecord],
+        lease: &ProjectWriteLease,
+    ) -> Result<(RevisionStoreState, Option<usize>), EngineError> {
         lease.validate(self.project_root()?)?;
         // A complete line can be visible after append fsync failed. Establish
         // the journal commit point before adopting/promoting any linked stage.
@@ -257,9 +269,9 @@ impl RevisionAuthorityStore {
         &self,
         project_id: Uuid,
         journal: &[TransactionRecord],
-    ) -> Result<RevisionStoreState, EngineError> {
+    ) -> Result<(RevisionStoreState, Option<usize>), EngineError> {
         if !self.root.exists() {
-            return Ok(RevisionStoreState::Empty);
+            return Ok((RevisionStoreState::Empty, None));
         }
         let current_head = self.read_head().transpose()?;
         let current_index = current_head.as_ref().and_then(|head| {
@@ -308,16 +320,19 @@ impl RevisionAuthorityStore {
         }
 
         let Some(head) = self.read_head().transpose()? else {
-            return Ok(RevisionStoreState::Empty);
+            return Ok((RevisionStoreState::Empty, None));
         };
-        self.verify_head(project_id, journal, &head)?;
+        let first = self.verify_head(project_id, journal, &head)?;
         if recovered_stages == 0 {
-            Ok(RevisionStoreState::Complete { head })
+            Ok((RevisionStoreState::Complete { head }, Some(first)))
         } else {
-            Ok(RevisionStoreState::Recovered {
-                head,
-                recovered_stages,
-            })
+            Ok((
+                RevisionStoreState::Recovered {
+                    head,
+                    recovered_stages,
+                },
+                Some(first),
+            ))
         }
     }
 

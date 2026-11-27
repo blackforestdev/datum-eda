@@ -375,6 +375,39 @@ pub(super) fn verify(
             let fields = value
                 .as_object_mut()
                 .ok_or_else(|| invalid("invalid retained physical materialization"))?;
+            if let Some(projection) = fields.remove("component_courtyard_projections") {
+                let raw = fields
+                    .get("component_footprint_sources")
+                    .ok_or_else(|| invalid("missing courtyard footprint in physical receipt"))?;
+                if projection["version"] != 1
+                    || projection["source_hash"].as_str()
+                        != Some(&crate::substrate::component_pad_source::hash_value(raw)?)
+                    || crate::library_assets::CourtyardUpgrade::for_placement(raw)?
+                        != Some(serde_json::from_value(projection["upgrade"].clone())?)
+                {
+                    return Err(invalid(
+                        "physical receipt courtyard projection differs from footprint",
+                    ));
+                }
+                if let Some(transition) = fields.get("pad_source_transition")
+                    && transition["courtyard_projection_hash"].as_str()
+                        != Some(&crate::substrate::component_pad_source::hash_value(
+                            &projection,
+                        )?)
+                {
+                    return Err(invalid(
+                        "physical receipt courtyard projection commitment mismatch",
+                    ));
+                }
+            } else if fields
+                .get("pad_source_transition")
+                .and_then(|t| t.get("courtyard_projection_hash"))
+                .is_some()
+            {
+                return Err(invalid(
+                    "physical receipt lacks committed courtyard projection",
+                ));
+            }
             let padless_pin = fields
                 .remove("component_padless_footprint_pins")
                 .map(

@@ -14,7 +14,9 @@ pub(super) fn clear_board_package_materialization(
             if removed
                 && matches!(
                     map_name,
-                    "component_footprint_sources" | "component_padless_footprint_pins"
+                    "component_footprint_sources"
+                        | "component_padless_footprint_pins"
+                        | "component_courtyard_projections"
                 )
                 && map.is_empty()
             {
@@ -61,7 +63,9 @@ pub(super) fn apply_board_package_materialization(
         // placement that owns independent physical features.
         if matches!(
             map_name,
-            "component_footprint_sources" | "component_padless_footprint_pins"
+            "component_footprint_sources"
+                | "component_padless_footprint_pins"
+                | "component_courtyard_projections"
         ) && board_value.get(map_name).is_none()
         {
             board_value[map_name] = serde_json::json!({});
@@ -77,9 +81,10 @@ pub(super) fn apply_board_package_materialization(
     Ok(())
 }
 
-pub(crate) fn component_materialization_map_names() -> [&'static str; 16] {
+pub(crate) fn component_materialization_map_names() -> [&'static str; 17] {
     [
         "component_footprint_sources",
+        "component_courtyard_projections",
         "component_padless_footprint_pins",
         "component_silkscreen",
         "component_silkscreen_texts",

@@ -382,8 +382,10 @@ pub fn placements(
     let stack = serde_json::from_value(board["stackup"].clone())?;
     for (owner, raw_part) in packages {
         let part: crate::board::PlacedPackage = serde_json::from_value(raw_part.clone())?;
-        let raw = match board["component_footprint_sources"].get(owner) {
-            Some(raw) => raw.clone(),
+        let fp = match board["component_footprint_sources"].get(owner) {
+            Some(raw) => {
+                crate::substrate::component_pad_source::frozen_footprint(board, owner, raw)?
+            }
             None => {
                 let Some(transition) = placement_producer(model, part.uuid)?
                     .and_then(|v| v.get("pad_source_transition"))
@@ -397,10 +399,9 @@ pub fn placements(
                 if pattern.object_id == package.object_id {
                     continue;
                 }
-                source_value(model, &pattern)?
+                super::Footprint::from_persisted(source_value(model, &pattern)?)?
             }
         };
-        let fp = super::Footprint::from_persisted(raw)?;
         result.push(fp.placed_courtyard(&selected_package(model, part.uuid)?, &part, &stack)?);
     }
     Ok(result)
