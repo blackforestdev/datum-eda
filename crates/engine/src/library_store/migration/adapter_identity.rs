@@ -30,6 +30,7 @@ pub(super) fn fingerprint() -> String {
         include_str!("../../import/library_bundle.rs"),
         include_str!("../../import/kicad_footprint_library.rs"),
         include_str!("../../import/kicad_footprint_library/convert.rs"),
+        include_str!("../../import/kicad_footprint_library/models.rs"),
         include_str!("../../import/kicad_footprint_library/catalog_defaults.rs"),
         include_str!("../../import/kicad_footprint_library/copper.rs"),
         include_str!("../../import/kicad_footprint_library/text.rs"),

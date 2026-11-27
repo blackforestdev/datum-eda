@@ -110,13 +110,13 @@ pub(super) fn convert(
         pads: HashMap::new(),
         courtyard: Polygon::new(vec![]),
         silkscreen: vec![],
-        models_3d: vec![],
+        models_3d: super::models::convert(&node)?,
         body_height_nm: None,
         body_height_mounted_nm: None,
         tags: tags.clone(),
     };
     if node.child("model").is_some() {
-        warnings.push("3D model paths/transforms are retained in source provenance; external models are not loaded or attached.".into());
+        warnings.push("Package model references and transforms retained; external models are not loaded.".into());
     }
     let (pour_keepouts, rule_areas) = super::keepouts::convert(&node, &source)?;
     graphics.fabrication.rule_areas = rule_areas;

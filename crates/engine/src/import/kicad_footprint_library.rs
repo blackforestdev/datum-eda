@@ -13,6 +13,7 @@ use crate::{
 mod text;
 mod copper;
 mod catalog_defaults;
+mod models;
 mod convert;
 mod curved_courtyard;
 mod custom_pads;
