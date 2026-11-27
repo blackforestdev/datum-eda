@@ -27,6 +27,8 @@ pub(crate) struct PhysicalPlacementIntent {
     pub(crate) placed_package: Uuid,
     pub(crate) target_assets: Vec<AssetRevisionRef>,
     pub(crate) pads: Vec<PhysicalPadContinuity>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) element_overrides: BTreeMap<Uuid, bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

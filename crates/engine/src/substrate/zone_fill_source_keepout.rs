@@ -134,6 +134,18 @@ pub(super) fn fill(
             .filter(|n| *n > 0)
             .ok_or("foreign copper clearance unavailable")
     };
+    for (_, region) in context
+        .mark_regions
+        .iter()
+        .filter(|(layer, _)| *layer == zone.layer)
+    {
+        intersects(copper::polygons_within(
+            &zone.polygon,
+            region,
+            clearance()?,
+            Inclusive,
+        ))?;
+    }
     let thermal = zone.thermal_relief || zone.thermal_gap != 0 || zone.thermal_spoke_width != 0;
     for pad in context
         .pads

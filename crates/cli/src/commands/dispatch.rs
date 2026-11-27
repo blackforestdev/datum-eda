@@ -19,22 +19,8 @@ pub(crate) fn execute_project_command(
     match command {
         ProjectCommands::New(args) => args.run(format),
         ProjectCommands::Process(args) => args.run(format),
-        ProjectCommands::Inspect(ProjectInspectArgs { path }) => {
-            let report = inspect_native_project(&path)?;
-            let output = match format {
-                OutputFormat::Text => render_native_project_inspect_report_text(&report),
-                OutputFormat::Json => render_output(format, &report),
-            };
-            Ok((output, 0))
-        }
-        ProjectCommands::Validate(ProjectValidateArgs { path }) => {
-            let report = validate_native_project(&path)?;
-            let output = match format {
-                OutputFormat::Text => render_native_project_validation_text(&report),
-                OutputFormat::Json => render_output(format, &report),
-            };
-            Ok((output, if report.valid { 0 } else { 1 }))
-        }
+        ProjectCommands::Inspect(args) => args.run(format),
+        ProjectCommands::Validate(args) => args.run(format),
         ProjectCommands::Query(args) => args.run(format),
         ProjectCommands::ExportDrill(args) => args.run(format),
         ProjectCommands::ValidateDrill(args) => args.run(format),
@@ -1232,6 +1218,7 @@ pub(crate) fn execute_project_command(
         ProjectCommands::PlaceBoardNetClass(args) => args.run(format),
         ProjectCommands::EditBoardNetClass(args) => args.run(format),
         ProjectCommands::EditBoardNet(args) => args.run(format),
+        ProjectCommands::EditFootprintElement(args) => args.run(format),
         ProjectCommands::MoveBoardComponent(args) => args.run(format),
         ProjectCommands::AlignBoardComponents(args) => args.run(format),
         ProjectCommands::SetBoardComponentPart(args) => args.run(format),

@@ -36,6 +36,11 @@ pub(super) fn validate(
     let mut actual = Vec::new();
     for op in &batch.operations {
         match op {
+            Operation::SetFootprintElementOverride { .. } => {
+                return Err(invalid(
+                    "A library update cannot author design-owned element edits",
+                ));
+            }
             Operation::SetBoardPackagePackage { .. } | Operation::SetElectricalIdentity { .. } => {
                 actual.push(op.clone())
             }

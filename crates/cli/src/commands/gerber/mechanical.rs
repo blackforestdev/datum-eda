@@ -21,7 +21,9 @@ use crate::{
     render_parsed_flash_geometry, render_region_geometry, render_stroke_geometry,
 };
 use anyhow::{Context, Result, bail};
-use eda_engine::board::{BoardText, Dimension, Keepout, PlacedPackage, StackupLayer};
+use eda_engine::board::{
+    BoardText, Dimension, Keepout, PlacedPackage, StackupLayer, StackupLayerType,
+};
 use eda_engine::export::{MechanicalStroke, render_rs274x_mechanical_layer};
 use eda_engine::ir::geometry::Polygon;
 use serde::{Deserialize, Serialize};
@@ -65,15 +67,7 @@ pub(crate) struct NativeComponentMechanicalArc {
     pub(crate) layer: i32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct NativeComponentMechanicalText {
-    pub(crate) text: String,
-    pub(crate) position: NativePoint,
-    pub(crate) rotation: i32,
-    pub(crate) height_nm: i64,
-    pub(crate) stroke_width_nm: i64,
-    pub(crate) layer: i32,
-}
+pub(crate) type NativeComponentMechanicalText = super::NativeComponentSilkscreenText;
 
 // Established multi-value signature; a tuple type alias would not improve clarity.
 #[allow(clippy::type_complexity)]
@@ -92,14 +86,19 @@ pub(crate) fn resolve_native_project_mechanical_context(
     Vec<MechanicalStroke>,
     Vec<MechanicalStroke>,
 )> {
-    let mechanical_layer = project
+    let layers = project
         .board
         .stackup
         .layers
         .iter()
         .cloned()
         .map(|entry| serde_json::from_value(entry).context("failed to parse board stackup layer"))
-        .collect::<Result<Vec<StackupLayer>>>()?
+        .collect::<Result<Vec<StackupLayer>>>()?;
+    let front = layers
+        .iter()
+        .find(|l| l.layer_type == StackupLayerType::Copper)
+        .map(|l| l.id);
+    let mechanical_layer = layers
         .into_iter()
         .find(|entry| entry.id == layer)
         .ok_or_else(|| {
@@ -161,8 +160,10 @@ pub(crate) fn resolve_native_project_mechanical_context(
             Some(
                 entries
                     .iter()
-                    .filter(|entry| entry.layer == layer)
-                    .map(|entry| native_component_mechanical_text_to_strokes(&component, entry))
+                    .filter(|entry| entry.layer == layer && entry.source_style.emits())
+                    .map(|entry| {
+                        native_component_mechanical_text_to_strokes(&component, entry, front)
+                    })
                     .collect::<Result<Vec<_>>>(),
             )
         })
@@ -292,7 +293,12 @@ pub(crate) fn export_native_project_gerber_mechanical_layer(
         .board
         .component_mechanical_texts
         .values()
-        .map(|entries| entries.iter().filter(|entry| entry.layer == layer).count())
+        .map(|entries| {
+            entries
+                .iter()
+                .filter(|entry| entry.layer == layer && entry.source_style.emits())
+                .count()
+        })
         .sum::<usize>();
     let component_polygon_count = count_native_component_mechanical_polygons(&project.board, layer);
     let component_stroke_count = count_native_component_mechanical_lines(&project.board, layer);
@@ -370,7 +376,12 @@ pub(crate) fn validate_native_project_gerber_mechanical_layer(
         .board
         .component_mechanical_texts
         .values()
-        .map(|entries| entries.iter().filter(|entry| entry.layer == layer).count())
+        .map(|entries| {
+            entries
+                .iter()
+                .filter(|entry| entry.layer == layer && entry.source_style.emits())
+                .count()
+        })
         .sum::<usize>();
     let component_polygon_count = count_native_component_mechanical_polygons(&project.board, layer);
     let component_stroke_count = count_native_component_mechanical_lines(&project.board, layer);

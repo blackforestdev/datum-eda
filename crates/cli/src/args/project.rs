@@ -552,6 +552,8 @@ pub(crate) enum ProjectCommands {
     GenerateBoardComponents(ProjectGenerateBoardComponentsArgs),
     /// Move one native board component/package
     MoveBoardComponent(ProjectMoveBoardComponentArgs),
+    /// Change one identified occurrence on a placed footprint.
+    EditFootprintElement(ProjectEditFootprintElementArgs),
     /// Align or distribute native board components as one journaled batch
     AlignBoardComponents(ProjectAlignBoardComponentsArgs),
     /// Rotate one native board component/package

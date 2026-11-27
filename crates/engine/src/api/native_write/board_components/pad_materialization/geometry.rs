@@ -77,6 +77,18 @@ pub(crate) fn plan_geometry(
             .ok_or_else(|| invalid("geometry update needs its exact PinPadMap"))?
             .object_id;
         let root = target.capture_root(footprint, T::PoolFootprint)?;
+        let mut element_overrides = BTreeMap::new();
+        let changes =
+            crate::pool::instance_delta::selected(&board["packages"][package.to_string()])?;
+        if !changes.is_empty() {
+            let fp: crate::pool::Footprint = serde_json::from_value(target.source_value(&root)?)?;
+            for (id, delta) in changes {
+                element_overrides.insert(
+                    id,
+                    delta.footprint == fp.uuid && delta.edit.matches(&fp, id),
+                );
+            }
+        }
         let mut correspondences = Vec::new();
         let mut pads = Vec::new();
         let mut refs = BTreeSet::new();
@@ -203,11 +215,12 @@ pub(crate) fn plan_geometry(
             return Err(invalid("geometry producer omitted the affected placement"));
         }
         review.sort_by_key(|row| row["placed_pad"].as_str().unwrap().to_owned());
-        updates.push(json!({"reference":reference,"placed_package":package,"component_instance":ci,"pads":review}));
+        updates.push(json!({"reference":reference,"placed_package":package,"component_instance":ci,"pads":review,"element_overrides":element_overrides.iter().map(|(id,resolved)| json!({"element":id,"status":if *resolved {"resolved"} else {"orphaned"}})).collect::<Vec<_>>()}));
         placements.push(PhysicalPlacementIntent {
             component_instance: ci,
             placed_package: package,
             target_assets: refs.into_iter().collect(),
+            element_overrides,
             pads,
         });
     }

@@ -24,6 +24,9 @@ pub(crate) struct NativeBoardRoot {
     pub(crate) stackup: NativeStackup,
     #[serde(default)]
     pub(crate) pad_expansion_setup: PadExpansionSetup,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) process_source_capability:
+        Option<eda_engine::pool::process::ProcessSourceCapability>,
     pub(crate) outline: NativeOutline,
     #[serde(default)]
     pub(crate) packages: BTreeMap<String, serde_json::Value>,

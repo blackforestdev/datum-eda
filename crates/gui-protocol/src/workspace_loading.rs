@@ -507,6 +507,7 @@ fn project_scene(request: &LiveReviewRequest, model: &DesignModel) -> Result<Nat
         extract_native_board_texts(&board_value)?;
 
     // --- Component graphics (silkscreen + mechanical) ---
+    eda_engine::pool::instance_delta::project_text(model, &mut board_value)?;
     let (component_graphics, component_texts) =
         extract_component_graphics(&board_value, &components)?;
 

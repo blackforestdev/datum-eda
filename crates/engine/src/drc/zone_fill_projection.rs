@@ -120,7 +120,14 @@ pub fn run_with_current_zone_fills_and_waivers(
         None
     };
     let clearance = if clearance_requested {
-        super::checks::apply_land_clearance(model, board, clearance)
+        let mut clearance = super::checks::apply_land_clearance(model, board, clearance);
+        let marks = super::checks::mark_clearance::checks(board, model);
+        if !marks.is_empty() {
+            clearance
+                .get_or_insert_with(|| super::checks::run_clearance_checks(board))
+                .extend(marks);
+        }
+        clearance
     } else {
         clearance
     };

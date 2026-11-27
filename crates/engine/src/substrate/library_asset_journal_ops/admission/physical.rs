@@ -289,6 +289,7 @@ pub(in crate::substrate) fn geometry_only(
         raw.remove("name");
         if kind == "footprints" {
             raw.remove("tags");
+            crate::pool::instance_delta::retain_non_element_changes(raw)?;
             let pads = raw
                 .get_mut("pads")
                 .and_then(Value::as_object_mut)

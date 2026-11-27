@@ -29,6 +29,12 @@ fn has_bindings(value: &Value) -> bool {
 }
 pub(crate) fn touches(operation: &Operation) -> bool {
     match operation {
+        Operation::SetFootprintElementOverride { .. } => true,
+        Operation::CreateBoardPackage { package, .. }
+            if package.get("footprint_overrides").is_some() =>
+        {
+            true
+        }
         Operation::CreateBoardPackage { materialized, .. }
         | Operation::DeleteBoardPackage { materialized, .. } => has_bindings(materialized),
         Operation::SetBoardPackagePackage {
@@ -52,6 +58,7 @@ pub(crate) fn touches_batch(
         .filter_map(|op| match op {
             Operation::SetBoardPackagePosition { package_id, .. }
             | Operation::SetBoardPackageRotation { package_id, .. }
+            | Operation::SetFootprintElementOverride { package_id, .. }
             | Operation::SetBoardPackageLocked { package_id, .. }
             | Operation::SetBoardPackagePart { package_id, .. }
             | Operation::SetBoardPackagePackage { package_id, .. }
@@ -117,11 +124,30 @@ pub(crate) fn validate_batch(
     let mut pass = crate::substrate::board_list_journal_ops::BoardPass::new(&mut current);
     for operation in &batch.operations {
         match operation {
+            Operation::SetFootprintElementOverride {
+                package_id,
+                element_id,
+                value: Some(value),
+                ..
+            } if kind == TransactionKind::Normal => {
+                crate::pool::instance_delta::validate_target(
+                    model,
+                    pass.board(),
+                    *package_id,
+                    *element_id,
+                    value,
+                )?;
+            }
             Operation::CreateBoardPackage {
                 package_id,
                 package,
                 materialized,
             } => {
+                if kind == TransactionKind::Normal && package.get("footprint_overrides").is_some() {
+                    return Err(invalid(
+                        "Place the footprint before overriding its elements",
+                    ));
+                }
                 if kind == TransactionKind::Normal
                     && model.journal.iter().any(|t| {
                         t.diff.created.contains(package_id) || t.diff.deleted.contains(package_id)

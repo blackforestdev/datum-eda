@@ -12,7 +12,12 @@ pub(crate) fn compare_native_project_gerber_mechanical_layer(
         .board
         .component_mechanical_texts
         .values()
-        .map(|entries| entries.iter().filter(|entry| entry.layer == layer).count())
+        .map(|entries| {
+            entries
+                .iter()
+                .filter(|entry| entry.layer == layer && entry.source_style.emits())
+                .count()
+        })
         .sum::<usize>();
     let component_polygon_count = count_native_component_mechanical_polygons(&project.board, layer);
     let component_stroke_count = count_native_component_mechanical_lines(&project.board, layer);

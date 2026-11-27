@@ -96,7 +96,12 @@ pub(crate) fn load_native_project_with_resolved_board_and_model(
 
     let model = ProjectResolver::new(&root).resolve()?;
     let project = native_project_from_reader(&root, |kind| {
-        Ok(model.materialized_source_shard_value(kind)?)
+        let is_board = kind == SourceShardKind::BoardRoot;
+        let mut value = model.materialized_source_shard_value(kind)?;
+        if is_board {
+            eda_engine::pool::instance_delta::project_text(&model, &mut value)?;
+        }
+        Ok(value)
     })?;
     Ok((project, model))
 }
@@ -593,5 +598,27 @@ pub(crate) fn summarize_native_board_checks(
         infos,
         waived: 0,
         by_code,
+    }
+}
+
+impl ProjectInspectArgs {
+    pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
+        let report = inspect_native_project(&self.path)?;
+        let output = match format {
+            OutputFormat::Text => render_native_project_inspect_report_text(&report),
+            OutputFormat::Json => render_output(format, &report),
+        };
+        Ok((output, 0))
+    }
+}
+
+impl ProjectValidateArgs {
+    pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
+        let report = validate_native_project(&self.path)?;
+        let output = match format {
+            OutputFormat::Text => render_native_project_validation_text(&report),
+            OutputFormat::Json => render_output(format, &report),
+        };
+        Ok((output, if report.valid { 0 } else { 1 }))
     }
 }

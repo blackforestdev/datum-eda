@@ -40,7 +40,11 @@ pub fn materialize(
     let mut lines = vec![];
     let mut arcs = vec![];
     let mut circles = vec![];
-    let mut texts = vec![];
+    let texts = crate::pool::footprint_annotation::silkscreen_text_entries(
+        &footprint,
+        &layers,
+        placement.layer,
+    )?;
     let mut polygons = vec![];
     let mut polylines = vec![];
     for primitive in footprint.silkscreen_primitives().cloned() {
@@ -53,19 +57,7 @@ pub fn materialize(
                 if polygon.closed { polygons.push(payload); } else { polylines.push(payload); }
             }
             Primitive::Arc { arc, width } => arcs.push(json!({"center":arc.center,"radius_nm":arc.radius,"start_angle":arc.start_angle,"end_angle":arc.end_angle,"width_nm":width,"layer":layer})),
-            Primitive::Text { text, position, rotation, options } => {
-                let target = options.resolve_layer(&layers, placement.layer, layer)?;
-                let mut entry = json!({
-                    "text": text,
-                    "position": position,
-                    "rotation": rotation,
-                    "height_nm": options.height_nm.unwrap_or(1_000_000),
-                    "stroke_width_nm": options.stroke_width_nm.unwrap_or(150_000),
-                    "layer": target
-                });
-                if !options.is_empty() { entry["source_style"] = serde_json::to_value(options)?; }
-                texts.push(entry);
-            }
+            Primitive::Text {..} => {}
         }
     }
     // Current imports own their exact courtyard artwork. Older native records

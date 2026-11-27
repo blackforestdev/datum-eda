@@ -95,8 +95,25 @@ pub(super) fn collect_foreign_track_obstacles<'a>(
         if track.layer != zone.layer || track.net == zone.net {
             continue;
         }
+        let clearance = context
+            .net_clearance_nm
+            .get(&zone.net)
+            .copied()
+            .unwrap_or_default();
+        if track.midpoint.is_some() {
+            match crate::board::occupied_copper::track_polygon_within(
+                track,
+                &zone.polygon,
+                clearance,
+                crate::board::nominal_geometry::DistanceBoundary::Inclusive,
+            ) {
+                Ok(false) => continue,
+                Ok(true) => return Err("Zone needs a clearance cutout for curved copper"),
+                Err(_) => return Err("Cannot verify curved copper against zone"),
+            }
+        }
         let bounds = track_bounds(track);
-        if !rect_intersects_polygon(&bounds, &zone.polygon) {
+        if !rect_intersects_polygon(&inflate_rect(bounds, clearance), &zone.polygon) {
             continue;
         }
         if track.width <= 0 {
@@ -120,7 +137,12 @@ pub(super) fn collect_foreign_via_obstacles(
     for via in &context.vias {
         if via_applies_to_layer(via, zone.layer) && via.net != zone.net {
             let bounds = via_bounds(via);
-            if rect_intersects_polygon(&bounds, &zone.polygon) {
+            let clearance = context
+                .net_clearance_nm
+                .get(&zone.net)
+                .copied()
+                .unwrap_or_default();
+            if rect_intersects_polygon(&inflate_rect(bounds, clearance), &zone.polygon) {
                 obstacles.push(bounds);
             }
         }
@@ -415,8 +437,14 @@ fn rectangular_polygon_bounds(polygon: &Polygon) -> Option<Rect> {
 
 fn inflate_rect(rect: Rect, amount: i64) -> Rect {
     Rect::new(
-        Point::new(rect.min.x - amount, rect.min.y - amount),
-        Point::new(rect.max.x + amount, rect.max.y + amount),
+        Point::new(
+            rect.min.x.saturating_sub(amount),
+            rect.min.y.saturating_sub(amount),
+        ),
+        Point::new(
+            rect.max.x.saturating_add(amount),
+            rect.max.y.saturating_add(amount),
+        ),
     )
 }
 

@@ -410,7 +410,10 @@ pub(super) fn verify(
                 if !crate::pool::Footprint::source_has_placement_features(raw) {
                     return Err(invalid("physical receipt lacks its footprint features"));
                 }
-                *raw = serde_json::json!({"drawings":raw.get("drawings"),"dimensions":raw.get("dimensions"),"mounting_holes":raw.get("mounting_holes"),"pour_keepouts":raw.get("pour_keepouts"),"stencil_windows":raw.get("stencil_windows"),"mask_openings":raw.get("mask_openings")});
+                // Each source was authenticated against the pad pin above. Pool operations
+                // independently qualify the complete old/new definition via geometry_only.
+                // Remove its projection before comparing other placement materialization.
+                fields.remove("component_footprint_sources");
             } else if padless_pin.is_some()
                 || pads.iter().any(|p| {
                     p.source_binding

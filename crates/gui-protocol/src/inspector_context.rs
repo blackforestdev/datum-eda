@@ -237,7 +237,12 @@ impl<'a> InspectorContext<'a> {
                     InspectorSectionId::LibraryInfo
                 } else if matches!(
                     field,
-                    "Courtyard" | "reference" | "value" | "locked" | "board_layer"
+                    "Courtyard"
+                        | "Footprint overrides"
+                        | "reference"
+                        | "value"
+                        | "locked"
+                        | "board_layer"
                 ) {
                     InspectorSectionId::Component
                 } else {

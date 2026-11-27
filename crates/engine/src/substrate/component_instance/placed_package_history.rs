@@ -1,4 +1,4 @@
-//! Read-only package-reference continuity across recorded position/rotation edits.
+//! Read-only package-reference continuity across recorded pose and element edits.
 //! This does not repin component sources or manufacture a history epoch.
 use super::pool_history::PoolHistory;
 use super::{DomainObject, EngineError, ObjectRevision, RevisionedRef, SourceShardKind};
@@ -13,11 +13,12 @@ fn invalid(message: &str) -> EngineError {
     EngineError::Validation(format!("Placed package history: {message}"))
 }
 
-/// Some(true) is a pose edit; Some(false) is another mutation of this package.
+/// True marks edits that preserve the selected library Part and footprint binding.
 fn target(operation: &Operation, id: Uuid) -> Option<bool> {
-    let (target, pose) = match operation {
+    let (target, preserves_binding) = match operation {
         Operation::SetBoardPackagePosition { package_id, .. }
-        | Operation::SetBoardPackageRotation { package_id, .. } => (*package_id, true),
+        | Operation::SetBoardPackageRotation { package_id, .. }
+        | Operation::SetFootprintElementOverride { package_id, .. } => (*package_id, true),
         Operation::CreateBoardPackage { package_id, .. }
         | Operation::DeleteBoardPackage { package_id, .. }
         | Operation::SetBoardPackagePart { package_id, .. }
@@ -30,13 +31,13 @@ fn target(operation: &Operation, id: Uuid) -> Option<bool> {
         Operation::BumpObjectRevision { object_id } => (*object_id, false),
         _ => return None,
     };
-    (target == id).then_some(pose)
+    (target == id).then_some(preserves_binding)
 }
 
 fn compensation(
     tx: &TransactionRecord,
     prior: &[TransactionRecord],
-    pose_only: bool,
+    preserves_binding: bool,
     package: Uuid,
     proof: &mut Proof<'_>,
 ) -> bool {
@@ -53,11 +54,11 @@ fn compensation(
             crate::substrate::journal_history::selected_target(prior, selected, tx.transaction_kind)
                 && ((tx.operations == selected.inverse_operations
                     && tx.inverse_operations == selected.operations)
-                    || (!pose_only
+                    || (!preserves_binding
                         && crate::substrate::schematic_assignment_history::matches(
                             tx, selected, prior,
                         ))
-                    || (!pose_only
+                    || (!preserves_binding
                         && qualified_package_transaction_with_proof(tx, prior, package, proof)
                             .unwrap_or(false)))
         })
@@ -65,7 +66,7 @@ fn compensation(
 
 /// Fold only this package's real source operations using the canonical board
 /// owner. The declared epoch is an anchor: earlier authored metadata is retained,
-/// but every subsequent package mutation must be a proved pose edit.
+/// but every subsequent package mutation must be a proved binding-preserving edit.
 fn qualifies(
     current: &Value,
     journal: &[TransactionRecord],
@@ -173,7 +174,9 @@ pub(in crate::substrate) fn recorded_package_with_proof(
                         epoch.ok_or_else(|| invalid("package has no recorded creation"))?;
                     if before >= reference.object_revision.0 {
                         if target(op, id) != Some(true) {
-                            return Err(invalid("non-pose mutation follows the declared anchor"));
+                            return Err(invalid(
+                                "binding-changing mutation follows the declared anchor",
+                            ));
                         }
                         bridged = true;
                         crate::substrate::board_journal_ops::inverse_board_operation(
@@ -245,7 +248,7 @@ pub(in crate::substrate) fn recorded_package_with_proof(
                 .collect();
             if actual != expected {
                 return Err(invalid(
-                    "recorded pose inverse differs from the source preimage",
+                    "recorded edit inverse differs from the source preimage",
                 ));
             }
         }

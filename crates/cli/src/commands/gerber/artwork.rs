@@ -19,15 +19,17 @@ pub(super) fn board_artwork(
                     d.emit_to_fabrication,
                 )
             });
-            let drawings = footprint.fabrication_drawings();
             let source = project
                 .board
                 .packages
                 .get(id)
                 .context("footprint artwork has no placement")?;
-            let package = serde_json::from_value(source.clone())?;
-            let projection =
-                eda_engine::pool::placed_footprint_drawings(&drawings, &package, &stackup)?;
+            let projection = eda_engine::pool::instance_delta::placed_drawings(
+                &footprint,
+                source,
+                &stackup,
+                project.board.process_source_capability.as_ref(),
+            )?;
             for finding in projection.unavailable {
                 if selected_layer.is_some_and(|id| {
                     !stackup
@@ -126,14 +128,17 @@ pub(crate) fn load_output_board_and_model(
     Ok((project, model))
 }
 
-pub(super) fn fabrication_graphics(project: &LoadedNativeProject, layer: i32) -> Vec<BoardGraphic> {
-    project
-        .board
-        .graphics
-        .values()
-        .filter(|g| g.layer == layer && g.artwork_origin.is_some())
-        .cloned()
-        .collect()
+pub(super) fn fabrication_graphics(
+    project: &LoadedNativeProject,
+    layer: i32,
+) -> Result<Vec<BoardGraphic>> {
+    Ok(board_artwork(project, false, Some(layer))?
+        .into_iter()
+        .filter(|g| {
+            g.layer == layer
+                && (g.artwork_origin.is_some() || !project.board.graphics.contains_key(&g.uuid))
+        })
+        .collect())
 }
 
 /// Remove each physically matched artwork primitive once, so ordinary conductors

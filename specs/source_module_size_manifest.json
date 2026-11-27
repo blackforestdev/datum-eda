@@ -18,7 +18,7 @@
     "crates/cli/src/args/project_command_args_board.rs": {
       "kind": "rust-production",
       "limits": {
-        "pre_test_lines": 763
+        "pre_test_lines": 725
       },
       "owner": "project-owner",
       "trigger_commit": "22bec64afe854e5404a6054c6d3f56705ba88698",
@@ -84,7 +84,7 @@
     "crates/cli/src/commands/dispatch.rs": {
       "kind": "rust-production",
       "limits": {
-        "pre_test_lines": 1265
+        "pre_test_lines": 1252
       },
       "owner": "project-owner",
       "trigger_commit": "22bec64afe854e5404a6054c6d3f56705ba88698",

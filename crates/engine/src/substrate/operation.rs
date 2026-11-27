@@ -116,6 +116,14 @@ pub enum Operation {
         package_id: ObjectId,
         rotation: i32,
     },
+    SetFootprintElementOverride {
+        package_id: ObjectId,
+        element_id: ObjectId,
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        previous: Option<crate::pool::instance_delta::ElementDelta>,
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        value: Option<crate::pool::instance_delta::ElementDelta>,
+    },
     SetBoardPackageLocked {
         package_id: ObjectId,
         locked: bool,

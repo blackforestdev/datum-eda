@@ -5,12 +5,23 @@ use crate::{
     text::{TextFamilyId, TextFamilySource, TextHAlign, TextRenderIntent, TextVAlign},
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
+
+/// Select the text of this occurrence from its placed component.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlacementTextField {
+    Reference,
+    Value,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uuid: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement_field: Option<PlacementTextField>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<FootprintDrawingLayer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -44,6 +55,11 @@ impl TextOptions {
         if self.height_nm.is_some_and(|v| v <= 0) || self.stroke_width_nm.is_some_and(|v| v <= 0) {
             return Err(EngineError::Validation(
                 "Footprint text height and stroke width must be positive".into(),
+            ));
+        }
+        if self.placement_field.is_some() && self.uuid.is_none() {
+            return Err(EngineError::Validation(
+                "Placed reference and value text require an element UUID".into(),
             ));
         }
         if self.render_intent == Some(TextRenderIntent::Branding) && self.uuid.is_none() {
@@ -255,6 +271,92 @@ pub fn placed_text_position(
     ))
 }
 
+/// Local text rows for the current footprint revision, prior to any design override.
+pub(crate) fn silkscreen_text_entries(
+    footprint: &super::Footprint,
+    layers: &[crate::board::StackupLayer],
+    placed_layer: i32,
+) -> Result<Vec<Value>, EngineError> {
+    let mut texts = Vec::new();
+    for primitive in footprint.silkscreen_primitives() {
+        let super::Primitive::Text {
+            text,
+            position,
+            rotation,
+            options,
+        } = primitive
+        else {
+            continue;
+        };
+        let fallback = layers
+            .iter()
+            .filter(|l| l.layer_type == crate::board::StackupLayerType::Silkscreen)
+            .min_by_key(|l| ((i64::from(l.id) - i64::from(placed_layer)).abs(), l.id))
+            .ok_or_else(|| {
+                EngineError::Validation("Footprint text requires a board silkscreen layer".into())
+            })?;
+        let layer = options.resolve_layer(layers, placed_layer, fallback.id)?;
+        let row = text_row(text, position, *rotation, options, layer)?;
+        texts.push(row);
+    }
+    Ok(texts)
+}
+
+fn text_row(
+    text: &str,
+    position: &crate::ir::geometry::Point,
+    rotation: i32,
+    options: &TextOptions,
+    layer: i32,
+) -> Result<Value, EngineError> {
+    let mut row = serde_json::json!({"text":text,"position":position,"rotation":rotation,
+            "height_nm":options.height_nm.unwrap_or(1_000_000),"stroke_width_nm":options.stroke_width_nm.unwrap_or(150_000),"layer":layer});
+    if !options.is_empty() {
+        row["source_style"] = serde_json::to_value(options)?;
+    }
+    Ok(row)
+}
+
+/// Recreate identified fabrication and documentation text from the exact
+/// selected source. Historical unbound board text is retained by the caller.
+pub(crate) fn mechanical_text_entries(
+    footprint: &super::Footprint,
+    layers: &[crate::board::StackupLayer],
+    placed_layer: i32,
+) -> Result<Vec<Value>, EngineError> {
+    use FootprintDrawingLayer::*;
+    let mut result = Vec::new();
+    for (items, default_role) in [
+        (&footprint.fab, FrontFabrication),
+        (&footprint.assembly, FrontFabrication),
+        (&footprint.mechanical, UserDrawings),
+    ] {
+        for item in items {
+            let super::Primitive::Text {
+                text,
+                position,
+                rotation,
+                options,
+            } = item
+            else {
+                continue;
+            };
+            if options.uuid.is_none()
+                || matches!(options.layer, Some(FrontSilkscreen | BackSilkscreen))
+            {
+                continue;
+            }
+            let role = options.layer.unwrap_or(default_role);
+            let binding = TextOptions {
+                layer: Some(role),
+                ..Default::default()
+            };
+            let layer = binding.resolve_layer(layers, placed_layer, placed_layer)?;
+            result.push(text_row(text, position, *rotation, options, layer)?);
+        }
+    }
+    Ok(result)
+}
 pub(super) fn read_primitives<'de, D: serde::Deserializer<'de>>(
     input: D,
 ) -> Result<Vec<super::Primitive>, D::Error> {

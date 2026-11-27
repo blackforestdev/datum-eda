@@ -100,23 +100,33 @@ pub(in crate::substrate) fn apply_promoted_journal_object_diffs(
                         kind: "schematic_definition".to_string(),
                     });
             }
-            if let Operation::CreatePoolLibraryObject {
-                object_id,
-                relative_path,
-                object_kind,
-                ..
-            } = operation
-            {
-                objects.entry(*object_id).or_insert_with(|| DomainObject {
-                    object_id: *object_id,
-                    object_revision: ObjectRevision(0),
-                    source_shard_id: Uuid::new_v5(
-                        &Uuid::NAMESPACE_URL,
-                        format!("datum-eda:source-shard:{relative_path}").as_bytes(),
-                    ),
-                    domain: "pool".to_string(),
-                    kind: object_kind.clone(),
-                });
+            // Pool sources created by the journal can be absent from initial
+            // shard discovery. Install their authored children at creation so
+            // subsequent modifications advance the same counters as live edits.
+            match operation {
+                Operation::CreatePoolLibraryObject {
+                    object_id,
+                    relative_path,
+                    object_kind,
+                    object,
+                }
+                | Operation::SetPoolLibraryObject {
+                    object_id,
+                    relative_path,
+                    object_kind,
+                    object,
+                    ..
+                } => {
+                    super::super::operation_application_pool_objects::restore_created(
+                        objects,
+                        &transaction.diff,
+                        *object_id,
+                        relative_path,
+                        object,
+                        object_kind,
+                    );
+                }
+                _ => {}
             }
         }
         for id in &transaction.diff.created {

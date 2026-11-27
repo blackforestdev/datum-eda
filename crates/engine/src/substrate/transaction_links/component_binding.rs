@@ -122,6 +122,7 @@ pub(in crate::substrate) fn package_epoch(prior: &[TransactionRecord], id: Uuid)
                 | Operation::SetBoardPackageLayer { package_id, .. }
                 | Operation::SetComponentSide { package_id, .. }
                 | Operation::SetBoardPackageRotation { package_id, .. }
+                | Operation::SetFootprintElementOverride { package_id, .. }
                 | Operation::SetBoardPackageLocked { package_id, .. }
                     if *package_id == id =>
                 {

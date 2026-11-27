@@ -99,6 +99,21 @@ pub(super) fn apply_board_operation(
             set_board_package_i32_field(board_value, *package_id, "rotation", *rotation)?;
             Ok(true)
         }
+        Operation::SetFootprintElementOverride {
+            package_id,
+            element_id,
+            previous,
+            value,
+        } => {
+            crate::pool::instance_delta::apply(
+                board_value,
+                *package_id,
+                *element_id,
+                previous,
+                value,
+            )?;
+            Ok(true)
+        }
         Operation::SetBoardPackageLocked { package_id, locked } => {
             set_board_package_bool_field(board_value, *package_id, "locked", *locked)?;
             Ok(true)
@@ -289,6 +304,26 @@ pub(super) fn inverse_board_operation(
                 rotation: previous,
             });
             set_board_package_i32_field(board_value, *package_id, "rotation", *rotation)?;
+        }
+        Operation::SetFootprintElementOverride {
+            package_id,
+            element_id,
+            previous,
+            value,
+        } => {
+            inverse_operations.push(Operation::SetFootprintElementOverride {
+                package_id: *package_id,
+                element_id: *element_id,
+                previous: value.clone(),
+                value: previous.clone(),
+            });
+            crate::pool::instance_delta::apply(
+                board_value,
+                *package_id,
+                *element_id,
+                previous,
+                value,
+            )?;
         }
         Operation::SetBoardPackageLocked { package_id, locked } => {
             let previous = board_package_bool_field(board_value, *package_id, "locked")?;
@@ -547,100 +582,13 @@ fn set_board_package_uuid_field(
     set_board_package_string_field(board_value, package_id, field, &value.to_string())
 }
 
-fn clear_board_package_materialization(board_value: &mut serde_json::Value, package_id: Uuid) {
-    let key = package_id.to_string();
-    for map_name in component_materialization_map_names() {
-        if let Some(map) = board_value
-            .get_mut(map_name)
-            .and_then(serde_json::Value::as_object_mut)
-        {
-            let removed = map.remove(&key).is_some();
-            if removed
-                && matches!(
-                    map_name,
-                    "component_footprint_sources" | "component_padless_footprint_pins"
-                )
-                && map.is_empty()
-            {
-                board_value.as_object_mut().unwrap().remove(map_name);
-            }
-        }
-    }
-}
-
-fn board_package_materialization_payload(
-    board_value: &serde_json::Value,
-    package_id: Uuid,
-) -> serde_json::Value {
-    let key = package_id.to_string();
-    let mut payload = serde_json::Map::new();
-    for map_name in component_materialization_map_names() {
-        if let Some(value) = board_value
-            .get(map_name)
-            .and_then(serde_json::Value::as_object)
-            .and_then(|map| map.get(&key))
-        {
-            payload.insert(map_name.to_string(), value.clone());
-        }
-    }
-    serde_json::Value::Object(payload)
-}
-
-fn apply_board_package_materialization(
-    board_value: &mut serde_json::Value,
-    package_id: Uuid,
-    materialized: &serde_json::Value,
-) -> Result<(), EngineError> {
-    let key = package_id.to_string();
-    let payload = materialized.as_object().ok_or_else(|| {
-        EngineError::Validation(
-            "board package materialization payload is not an object".to_string(),
-        )
-    })?;
-    for map_name in component_materialization_map_names() {
-        let Some(value) = payload.get(map_name) else {
-            continue;
-        };
-        // Historic board roots acquire this optional map with the first
-        // placement that owns independent physical features.
-        if matches!(
-            map_name,
-            "component_footprint_sources" | "component_padless_footprint_pins"
-        ) && board_value.get(map_name).is_none()
-        {
-            board_value[map_name] = serde_json::json!({});
-        }
-        let map = board_value
-            .get_mut(map_name)
-            .and_then(serde_json::Value::as_object_mut)
-            .ok_or_else(|| {
-                EngineError::Validation(format!("board shard missing {map_name} map"))
-            })?;
-        map.insert(key.clone(), value.clone());
-    }
-    Ok(())
-}
-
-pub(super) fn component_materialization_map_names() -> [&'static str; 16] {
-    [
-        "component_footprint_sources",
-        "component_padless_footprint_pins",
-        "component_silkscreen",
-        "component_silkscreen_texts",
-        "component_silkscreen_arcs",
-        "component_silkscreen_circles",
-        "component_silkscreen_polygons",
-        "component_silkscreen_polylines",
-        "component_mechanical_lines",
-        "component_mechanical_texts",
-        "component_mechanical_polygons",
-        "component_mechanical_polylines",
-        "component_mechanical_circles",
-        "component_mechanical_arcs",
-        "component_pads",
-        "component_models_3d",
-    ]
-}
+#[path = "board_journal_materialization.rs"]
+mod materialization;
+pub(super) use materialization::component_materialization_map_names;
+use materialization::{
+    apply_board_package_materialization, board_package_materialization_payload,
+    clear_board_package_materialization,
+};
 
 fn move_board_package_position(
     board_value: &mut serde_json::Value,

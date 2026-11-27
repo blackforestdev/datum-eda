@@ -71,13 +71,16 @@ pub(super) fn project(board: &Value) -> anyhow::Result<(Vec<BoardGraphicPrimitiv
         .and_then(Value::as_object)
     {
         let stackup = serde_json::from_value(board["stackup"].clone())?;
+        let process = eda_engine::substrate::process_operations::capability_from_board(board)?;
         for (id, raw) in drawings {
-            let package = serde_json::from_value(board["packages"][id].clone())?;
+            let package: eda_engine::board::PlacedPackage =
+                serde_json::from_value(board["packages"][id].clone())?;
             let local = serde_json::from_value::<eda_engine::pool::Footprint>(raw.clone())?;
-            let projection = eda_engine::pool::placed_footprint_drawings(
-                &local.fabrication_drawings(),
-                &package,
+            let projection = eda_engine::pool::instance_delta::placed_drawings(
+                &local,
+                &board["packages"][id],
                 &stackup,
+                process.as_ref(),
             )?;
             for finding in &projection.unavailable {
                 notices.push(format!("{}: {}", package.reference, finding.message()));

@@ -2,7 +2,6 @@ use anyhow::{Context, Result};
 use eda_engine::board::{BoardText, Dimension, PlacedPackage};
 use eda_engine::export::{MechanicalStroke, render_silkscreen_text_strokes};
 use eda_engine::ir::geometry::{Point, Polygon};
-use uuid::Uuid;
 
 use super::{
     NativeBoardRoot, NativeComponentMechanicalArc, NativeComponentMechanicalCircle,
@@ -117,28 +116,11 @@ pub(crate) fn native_component_mechanical_line_to_stroke(
 pub(crate) fn native_component_mechanical_text_to_strokes(
     component: &PlacedPackage,
     text: &NativeComponentMechanicalText,
+    front: Option<i32>,
 ) -> Result<Vec<MechanicalStroke>> {
-    let text = BoardText {
-        uuid: Uuid::new_v4(),
-        text: text.text.clone(),
-        position: transform_component_local_point(component, &text.position),
-        rotation: component.rotation + text.rotation,
-        layer: text.layer,
-        render_intent: eda_engine::text::TextRenderIntent::Manufacturing,
-        family: eda_engine::text::TextFamilyId::default(),
-        family_source: eda_engine::text::TextFamilySource::ImplicitDefault,
-        style: eda_engine::text::TextStyleId::default(),
-        height_nm: text.height_nm,
-        stroke_width_nm: text.stroke_width_nm,
-        h_align: eda_engine::text::TextHAlign::Left,
-        v_align: eda_engine::text::TextVAlign::Bottom,
-        mirrored: false,
-        keep_upright: false,
-        line_spacing_ratio_ppm: 1_000_000,
-        italic: false,
-        bold: false,
-        style_class: None,
-    };
+    let text = super::super::silkscreen::native_component_silkscreen_text_to_board_text(
+        component, text, front,
+    )?;
     native_board_text_to_strokes(&text)
 }
 

@@ -39,6 +39,20 @@ pub(super) fn append(view: &mut SelectionView, model: &DesignModel, board: Optio
             continue;
         }
         let key = id.id.to_string();
+        if board["packages"][&key].get("footprint_overrides").is_some() {
+            let summary = eda_engine::pool::instance_delta::placement_statuses(model, board, id.id)
+                .map(|rows| {
+                    rows.into_iter()
+                        .map(|row| format!("{} {}", row.element, row.status))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .unwrap_or_else(|error| format!("Unavailable: {error}"));
+            view.values
+                .entry(id.clone())
+                .or_default()
+                .insert("Footprint overrides".into(), Value::String(summary));
+        }
         let mut status = Status::Current;
         let pads = board["component_pads"][&key].as_array();
         let mut land_patterns = BTreeMap::new();

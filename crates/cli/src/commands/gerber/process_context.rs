@@ -231,7 +231,7 @@ pub(super) fn render(
     } else {
         eda_engine::export::render_legacy_process_layer(layer, pads, paste)?
     };
-    let graphics = super::super::artwork::fabrication_graphics(project, layer);
+    let graphics = super::super::artwork::fabrication_graphics(project, layer)?;
     Ok(eda_engine::export::append_rs274x_board_graphics(
         &base, layer, &graphics,
     )?)

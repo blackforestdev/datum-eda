@@ -13,6 +13,7 @@ pub mod footprint_annotation;
 mod footprint_artwork_limit;
 pub mod footprint_constraints;
 pub mod footprint_process;
+pub mod instance_delta;
 pub mod layer_span;
 pub mod legacy_footprint;
 pub mod package_constraints;

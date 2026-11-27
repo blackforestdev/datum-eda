@@ -657,3 +657,25 @@ impl ProjectClearBoardComponentLockedArgs {
         Ok((output, 0))
     }
 }
+
+impl ProjectEditFootprintElementArgs {
+    pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
+        let edit = serde_json::from_str(&self.edit)?;
+        commit_board_component_edit(
+            &self.path,
+            "edit placed footprint element",
+            self.component,
+            BoardPackageEdit::FootprintElement {
+                element_id: self.element,
+                edit,
+            },
+        )?;
+        Ok((
+            render_output(
+                format,
+                &serde_json::json!({"component":self.component,"element":self.element}),
+            ),
+            0,
+        ))
+    }
+}

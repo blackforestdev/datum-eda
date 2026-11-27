@@ -497,7 +497,10 @@ fn collect_uuid_objects_at(
                 // Register the placed objects without claiming their source identities.
                 if shard.kind == SourceShardKind::BoardRoot
                     && ((pointer == "$" && key == "component_footprint_sources")
-                        || (key == "source_binding" && pointer.starts_with("$/component_pads/")))
+                        || (key == "source_binding" && pointer.starts_with("$/component_pads/"))
+                        || (key == "source_style"
+                            && (pointer.starts_with("$/component_silkscreen_texts/")
+                                || pointer.starts_with("$/component_mechanical_texts/"))))
                 {
                     continue;
                 }

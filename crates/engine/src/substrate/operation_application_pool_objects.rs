@@ -58,6 +58,23 @@ fn payload(
     root.kind = kind.into();
     Ok(objects)
 }
+pub(in crate::substrate) fn restore_created(
+    objects: &mut BTreeMap<ObjectId, DomainObject>,
+    diff: &CommitDiff,
+    id: Uuid,
+    path: &str,
+    value: &Value,
+    kind: &str,
+) {
+    if let Ok(additions) = payload(id, path, value, kind) {
+        for (key, object) in additions {
+            if diff.created.contains(&key) {
+                objects.insert(key, object);
+            }
+        }
+    }
+}
+
 /// Preserve canonical source admission before a caller's additional link checks.
 /// Unknown extension records use the same UUID collector as actual creation.
 pub(crate) fn pool_creation_has_source_blocker(

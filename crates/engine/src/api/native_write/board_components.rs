@@ -56,6 +56,10 @@ pub enum BoardPackageEdit {
     Rotation {
         rotation: i32,
     },
+    FootprintElement {
+        element_id: Uuid,
+        edit: Option<crate::pool::instance_delta::ElementEdit>,
+    },
     Locked {
         locked: bool,
     },
@@ -192,6 +196,36 @@ pub fn build_edit_board_package(
             package_id,
             rotation,
         },
+        BoardPackageEdit::FootprintElement { element_id, edit } => {
+            use crate::pool::instance_delta::{ElementDelta, selected};
+            let raw = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
+            let key = package_id.to_string();
+            let previous = selected(&raw["packages"][&key])?.remove(&element_id);
+            let value = if let Some(edit) = edit {
+                let footprint = crate::pool::instance_delta::source(model, &raw, package_id)?;
+                if !edit.matches(&footprint, element_id) {
+                    return Err(EngineError::Validation(
+                        "The selected footprint element does not support this override".into(),
+                    ));
+                }
+                let stack = serde_json::from_value(raw["stackup"].clone())?;
+                edit.validate(&stack)?;
+                let edit =
+                    edit.overlay(previous.as_ref().filter(|p| p.footprint == footprint.uuid));
+                Some(ElementDelta {
+                    footprint: footprint.uuid,
+                    edit,
+                })
+            } else {
+                None
+            };
+            Operation::SetFootprintElementOverride {
+                package_id,
+                element_id,
+                previous,
+                value,
+            }
+        }
         BoardPackageEdit::Locked { locked } => {
             Operation::SetBoardPackageLocked { package_id, locked }
         }

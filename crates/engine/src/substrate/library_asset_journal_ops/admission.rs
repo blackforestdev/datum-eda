@@ -34,6 +34,7 @@ use crate::{
 };
 
 mod bindings;
+mod legacy_text_basis;
 mod physical;
 mod projection;
 use bindings::{coherent_component_records, validate_frame};
@@ -433,13 +434,14 @@ pub(in crate::substrate) fn validate_resolved(
 ) -> Result<LibraryAdmissionProof, EngineError> {
     lease.validate(root)?;
     coherent_component_records(snapshot.lock())?;
+    let canonical = crate::substrate::compute_model_revision(
+        &model.project.project_id,
+        &model.source_shards,
+        &model.objects,
+    );
     if model.journal_cursor.applied_transaction_count != model.journal.len()
-        || model.model_revision
-            != crate::substrate::compute_model_revision(
-                &model.project.project_id,
-                &model.source_shards,
-                &model.objects,
-            )
+        || (model.model_revision != canonical
+            && !sources.is_some_and(|s| legacy_text_basis::matches(model, s)))
     {
         return Err(refusal(
             "cold managed model differs from its complete canonical revision",

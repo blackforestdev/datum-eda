@@ -343,6 +343,8 @@ fn fill_context(
                 .map_err(|e| e.to_string())?,
         );
     }
+    crate::pool::instance_delta::copper::add_fill_obstacles(value, &mut context)
+        .map_err(|e| e.to_string())?;
     for keepout in &context.keepouts {
         occupied_copper::validate_polygon(&keepout.polygon)
             .map_err(|e| format!("Keepout geometry unavailable: {e:?}"))?;

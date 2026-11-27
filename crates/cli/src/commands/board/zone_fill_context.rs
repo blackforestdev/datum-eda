@@ -103,6 +103,7 @@ pub(crate) fn zone_fill_copper_context(
             .collect::<Result<Vec<Keepout>>>()?,
         net_clearance_nm,
         footprint_polygon_keepouts: Vec::new(),
+        mark_regions: Vec::new(),
         pad_zone_connections,
     };
     if board
@@ -115,6 +116,15 @@ pub(crate) fn zone_fill_copper_context(
         context.add_footprint_pour_keepouts(
             eda_engine::substrate::component_pad_source::validated_pour_keepouts(&raw)?,
         );
+    }
+    if board
+        .packages
+        .values()
+        .any(|p| p.get("footprint_overrides").is_some())
+    {
+        let raw = model
+            .materialized_source_shard_value(eda_engine::substrate::SourceShardKind::BoardRoot)?;
+        eda_engine::pool::instance_delta::copper::add_fill_obstacles(&raw, &mut context)?;
     }
     for pad in qualified {
         context

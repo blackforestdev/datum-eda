@@ -10,6 +10,7 @@ fn append(board: &mut Value, journal: &mut Vec<TransactionRecord>, op: Operation
     let id = match &op {
         Operation::CreateBoardPackage { package_id, .. }
         | Operation::SetBoardPackagePosition { package_id, .. }
+        | Operation::SetFootprintElementOverride { package_id, .. }
         | Operation::SetBoardPackageRotation { package_id, .. }
         | Operation::SetBoardPackageValue { package_id, .. } => *package_id,
         _ => panic!("test operation"),
@@ -277,4 +278,27 @@ fn canonical_package_field_advances_survive_deduplicated_cold_diff() {
             "actual per-operation kernel advances must not collapse to one diff UUID"
         );
     }
+}
+
+#[test]
+fn artwork_edits_preserve_the_binding_only_with_exact_replay() {
+    use crate::pool::instance_delta::{ElementDelta, ElementEdit};
+    let (mut board, mut journal, reference) = fixture();
+    let delta = Operation::SetFootprintElementOverride {
+        package_id: reference.object_id,
+        element_id: Uuid::new_v4(),
+        previous: None,
+        value: Some(ElementDelta {
+            footprint: Uuid::new_v4(),
+            edit: ElementEdit::ReassignLayer { layer: 1 },
+        }),
+    };
+    append(&mut board, &mut journal, delta);
+    assert!(qualifies(&board, &journal, &reference, ObjectRevision(3)).unwrap());
+    if let Operation::SetFootprintElementOverride { element_id, .. } =
+        &mut journal.last_mut().unwrap().inverse_operations[0]
+    {
+        *element_id = Uuid::new_v4();
+    }
+    assert!(qualifies(&board, &journal, &reference, ObjectRevision(3)).is_err());
 }

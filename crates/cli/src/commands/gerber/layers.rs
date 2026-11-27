@@ -452,7 +452,7 @@ pub(crate) fn compare_native_project_gerber_soldermask_layer(
     let (art_expected, art_actual) = super::artwork::separate_graphics(
         &mut parsed,
         layer,
-        &super::artwork::fabrication_graphics(&project, layer),
+        &super::artwork::fabrication_graphics(&project, layer)?,
     )?;
 
     let pads = if windows.is_some() {
@@ -579,7 +579,7 @@ pub(crate) fn compare_native_project_gerber_paste_layer(
     let (art_expected, art_actual) = super::artwork::separate_graphics(
         &mut parsed,
         layer,
-        &super::artwork::fabrication_graphics(&project, layer),
+        &super::artwork::fabrication_graphics(&project, layer)?,
     )?;
 
     let pads = if windows.is_some() {

@@ -15,8 +15,11 @@ fn board_registers_placement_without_claiming_frozen_footprint_ids() {
     let placement = Uuid::new_v4();
     let footprint = Uuid::new_v4();
     let source_pad = Uuid::new_v4();
+    let source_text = Uuid::new_v4();
     let value = serde_json::json!({
         "packages": {placement.to_string(): {"uuid": placement}},
+        "component_silkscreen_texts": {placement.to_string(): [{"source_style":{"uuid":source_text,"import_key":"borrowed-text"}}]},
+        "component_mechanical_texts": {placement.to_string(): [{"source_style":{"uuid":source_text}}]},
         "component_footprint_sources": {placement.to_string(): {
             "uuid": footprint,
             "pads": [{"uuid": source_pad, "import_key": "borrowed-pad"}]
@@ -29,6 +32,7 @@ fn board_registers_placement_without_claiming_frozen_footprint_ids() {
     assert_eq!(objects[&placement].domain, "board");
     assert!(!objects.contains_key(&footprint));
     assert!(!objects.contains_key(&source_pad));
+    assert!(!objects.contains_key(&source_text));
     assert!(imports.is_empty());
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -69,6 +69,7 @@ pub struct ZoneFillCopperContext {
     pub tracks: Vec<Track>,
     pub vias: Vec<Via>,
     pub keepouts: Vec<Keepout>,
+    pub mark_regions: Vec<(i32, Polygon)>,
     pub footprint_polygon_keepouts: Vec<Keepout>,
     pub net_clearance_nm: BTreeMap<Uuid, i64>,
 }
@@ -177,6 +178,30 @@ pub fn compute_bounded_zone_fill(
     }
     let mut foreign_obstacles = Vec::new();
     let keepout_obstacle_count = collect_keepout_obstacles(context, zone, &mut foreign_obstacles);
+    for (_, region) in context
+        .mark_regions
+        .iter()
+        .filter(|(layer, _)| *layer == zone.layer)
+    {
+        let Some(clearance) = context.net_clearance_nm.get(&zone.net).copied() else {
+            return unsupported("Copper mark clearance unavailable");
+        };
+        match crate::board::occupied_copper::polygons_within(
+            region,
+            &zone.polygon,
+            clearance,
+            crate::board::nominal_geometry::DistanceBoundary::Inclusive,
+        ) {
+            Ok(false) => continue,
+            Ok(true) if is_axis_aligned_rectangle(region) => {
+                foreign_obstacles.push(region.bounding_box().unwrap())
+            }
+            Ok(true) => {
+                return unsupported("Zone requires a clearance cutout for a polygon copper mark");
+            }
+            Err(_) => return unsupported("Copper mark intersection unavailable"),
+        }
+    }
     if let Some(reason) = collect_foreign_pad_obstacles(context, zone, &mut foreign_obstacles) {
         return unsupported(reason);
     }

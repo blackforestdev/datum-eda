@@ -7,6 +7,7 @@ use crate::ir::geometry::{LayerId, Point};
 use crate::rules::ast::RuleType;
 
 use super::{DrcLocation, DrcSeverity, DrcViolation};
+pub(in crate::drc) mod mark_clearance;
 mod paste_reduction;
 
 pub(super) fn run_connectivity_checks(board: &Board) -> Vec<DrcViolation> {

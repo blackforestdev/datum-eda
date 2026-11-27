@@ -270,6 +270,7 @@ pub(super) fn package_edit_target(operation: &Operation) -> Option<ObjectId> {
         | Operation::SetBoardPackageLayer { package_id, .. }
         | Operation::SetComponentSide { package_id, .. }
         | Operation::SetBoardPackageRotation { package_id, .. }
+        | Operation::SetFootprintElementOverride { package_id, .. }
         | Operation::SetBoardPackageLocked { package_id, .. } => Some(*package_id),
         _ => None,
     }

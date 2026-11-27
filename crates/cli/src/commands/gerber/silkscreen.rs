@@ -289,7 +289,7 @@ fn native_component_silkscreen_line_to_stroke(
     }
 }
 
-fn native_component_silkscreen_text_to_board_text(
+pub(super) fn native_component_silkscreen_text_to_board_text(
     component: &PlacedPackage,
     text: &NativeComponentSilkscreenText,
     front: Option<i32>,
