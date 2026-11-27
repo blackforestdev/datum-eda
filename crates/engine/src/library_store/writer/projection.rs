@@ -80,6 +80,7 @@ pub(crate) fn retain_identities(
             "INSERT OR IGNORE INTO assets VALUES(?1,?2)",
             params![reference.asset_id.to_string(), kind],
         )?;
+        super::super::revision_sequence::check_retained(conn, reference, revision)?;
         super::super::courtyard_migration::retain(conn, asset)?;
         conn.execute(
             "INSERT OR IGNORE INTO revisions VALUES(?1,?2,?3,?4,?5)",

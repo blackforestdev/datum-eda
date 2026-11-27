@@ -221,6 +221,7 @@ pub(super) fn revise(
     let (catalog, snapshot) = reader::snapshot(&tx, limits)?;
     let source: CommitSource = serde_json::from_value(value["commit_source"].clone())?;
     let provenance = WriteProvenance::new(actor, source, purpose);
+    let changed_at = super::revision_sequence::save_time(&tx, changed_at)?;
     let request = CandidateRequest {
         expected_catalog: catalog.manifest_ref.clone(),
         change: CandidateChange::revision(base, Some(payload), false, limits.blob_bytes)?,
@@ -228,6 +229,7 @@ pub(super) fn revise(
         provenance_override: None,
     };
     let draft = library_asset_adoption::capture::revise_inventory(
+        &|id| super::revision_sequence::next(&tx, id, value),
         &snapshot.manifest.roots,
         &snapshot.assets,
         &provenance,

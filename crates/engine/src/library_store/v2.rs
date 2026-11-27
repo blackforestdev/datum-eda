@@ -5,7 +5,7 @@ use crate::substrate::library_asset_resolver::LibraryAssetLimits;
 pub(crate) mod context;
 mod definitions;
 pub(crate) mod history;
-mod history_metadata;
+pub(super) mod history_metadata;
 pub(crate) mod identities;
 mod legacy;
 mod prospective;

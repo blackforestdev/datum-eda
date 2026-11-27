@@ -34,6 +34,7 @@ mod query;
 pub(crate) mod reader;
 mod retirement;
 mod revision_metadata;
+mod revision_sequence;
 mod schema;
 mod schema_v2;
 mod search_metadata;
@@ -76,6 +77,8 @@ enum Request {
         actor: String,
         purpose: String,
         changed_at: Option<String>,
+        #[serde(rename = "revision_note")]
+        _revision_note: Option<String>,
     },
     Create {
         request_id: Uuid,
@@ -86,6 +89,8 @@ enum Request {
         actor: String,
         purpose: String,
         changed_at: Option<String>,
+        #[serde(rename = "revision_note")]
+        _revision_note: Option<String>,
     },
     MigrationBegin {
         store_id: Uuid,
@@ -218,6 +223,8 @@ enum Request {
         actor: String,
         purpose: String,
         changed_at: Option<String>,
+        #[serde(rename = "revision_note")]
+        _revision_note: Option<String>,
     },
     Undo {
         request_id: Uuid,

@@ -206,6 +206,7 @@ pub(super) fn request(
             }
             let source = serde_json::from_value(value["commit_source"].clone())?;
             let provenance = WriteProvenance::new(actor, source, purpose);
+            let changed_at = super::super::revision_sequence::save_time(&read, changed_at)?;
             let change = CandidateRequest {
                 expected_catalog: snapshot.manifest.fingerprint()?,
                 change: CandidateChange::native_edit(base, payload_json, limits.blob_bytes)?,
@@ -213,6 +214,7 @@ pub(super) fn request(
                 provenance_override: None,
             };
             let draft = library_asset_adoption::capture::revise_inventory(
+                &|id| super::super::revision_sequence::next(&read, id, value),
                 &snapshot.manifest.roots,
                 &snapshot.assets,
                 &provenance,

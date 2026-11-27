@@ -182,26 +182,11 @@ pub(super) fn history(
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     let tx = conn.transaction()?;
-    let mut stmt=tx.prepare("SELECT revision_digest,payload_digest,provenance_digest FROM revisions WHERE asset_uuid=?1 ORDER BY revision_digest LIMIT ?2")?;
-    let rows = stmt.query_map(
-        rusqlite::params![asset.to_string(), limits.files as i64 + 1],
-        |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-            ))
-        },
-    )?;
-    let mut revisions = Vec::new();
-    for row in rows {
-        let (revision, payload, provenance) = row?;
-        if revisions.len() >= limits.files {
-            return Err(refusal("history exceeds host policy; narrow the query"));
-        }
-        revisions.push(json!({"asset_id":asset,"revision_id":revision,"payload_ref":payload,"provenance_ref":provenance}));
+    let revisions =
+        super::revision_sequence::page(&tx, asset, 0, limits.files.saturating_add(1), limits)?;
+    if revisions.len() > limits.files {
+        return Err(refusal("history exceeds host policy; narrow the query"));
     }
-    drop(stmt);
     let result = json!({"generation":generation(&tx)?,"revisions":revisions});
     tx.commit()?;
     Ok(result)

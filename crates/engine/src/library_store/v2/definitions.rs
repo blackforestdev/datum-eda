@@ -87,6 +87,7 @@ pub(super) fn commit(
     if generation(&read)? != expected {
         return Err(refusal("library changed before definition preparation"));
     }
+    let changed_at = super::super::revision_sequence::save_time(&read, changed_at)?;
     validate_definition_plan(&read, &plan, limits)?;
     let mut snapshot = if plan.dependencies.is_empty() {
         write::empty_snapshot(&read)?
@@ -115,6 +116,7 @@ pub(super) fn commit(
         };
         let roots: Vec<_> = snapshot.assets.keys().cloned().collect();
         let draft = library_asset_adoption::capture::revise_inventory(
+            &|id| super::super::revision_sequence::next(&read, id, value),
             &roots,
             &snapshot.assets,
             &provenance,
@@ -143,6 +145,7 @@ pub(super) fn commit(
                 provenance_override: None,
             };
             let draft = library_asset_adoption::capture::revise_inventory(
+                &|id| super::super::revision_sequence::next(&read, id, value),
                 &roots,
                 &snapshot.assets,
                 &provenance,
@@ -156,6 +159,8 @@ pub(super) fn commit(
             }
         } else {
             let reference = create(
+                &read,
+                value,
                 &mut snapshot,
                 change.kind,
                 &change.payload_json,
@@ -191,6 +196,8 @@ pub(super) fn commit(
 }
 
 fn create(
+    conn: &Connection,
+    request: &Value,
     snapshot: &mut LibraryReleaseSnapshot,
     kind: AssetKind,
     payload: &str,
@@ -285,6 +292,10 @@ fn create(
     if kind == AssetKind::Footprint {
         crate::pool::courtyard::legacy::mark_revision(&raw, &mut revision.extensions);
     }
+    AssetRevision::set_ordinal(
+        &mut revision.extensions,
+        super::super::revision_sequence::next(conn, asset_id, request)?,
+    );
     let reference = revision.reference()?;
     append_content(
         snapshot,

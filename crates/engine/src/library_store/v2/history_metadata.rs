@@ -2,7 +2,7 @@
 use super::*;
 use crate::library_assets::{AssetProvenance, AssetRevision, decode_metadata};
 
-pub(super) fn entry(
+pub(in crate::library_store) fn entry(
     conn: &Connection,
     id: Uuid,
     revision: &str,
@@ -51,6 +51,7 @@ pub(super) fn entry(
     Ok(
         json!({"asset_id":id,"revision_id":revision,"payload_ref":payload,"provenance_ref":provenance,
         "purpose":metadata.change_summary,"changed_at":metadata.changed_at,"actor":actor,
+        "revision_note":record.extensions.as_ref().and_then(|fields| fields.get(AssetRevision::NOTE_KEY)),
         "parents":record.parents,"origin_kind":metadata.origin_kind}),
     )
 }

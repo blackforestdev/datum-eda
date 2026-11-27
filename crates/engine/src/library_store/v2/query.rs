@@ -187,31 +187,7 @@ pub(super) fn history(
     if expected.is_some_and(|g| g != generation) {
         return Err(refusal("history generation changed"));
     }
-    let mut stmt=tx.prepare("SELECT revision_digest,payload_digest,provenance_digest FROM revisions WHERE asset_uuid=?1 ORDER BY revision_digest LIMIT ?2 OFFSET ?3")?;
-    let mut entries = Vec::new();
-    let mut used = 0;
-    for row in stmt.query_map(
-        rusqlite::params![id.to_string(), limit as i64, offset as i64],
-        |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-            ))
-        },
-    )? {
-        let (revision, payload, provenance) = row?;
-        entries.push(super::history_metadata::entry(
-            &tx,
-            id,
-            &revision,
-            &payload,
-            &provenance,
-            limits,
-            &mut used,
-        )?);
-    }
-    drop(stmt);
+    let entries = super::super::revision_sequence::page(&tx, id, offset, limit, limits)?;
     let mut result = response(&tx)?;
     result["next_offset"] = if entries.len() == limit {
         json!(

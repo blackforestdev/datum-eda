@@ -10,7 +10,10 @@ pub(crate) struct Draft {
     pub(crate) changed: Vec<AssetRevisionRef>,
 }
 
+type OrdinalSource<'a> = &'a dyn Fn(Uuid) -> Result<(Option<u64>, Option<String>), EngineError>;
+
 struct Builder<'a> {
+    ordinal_source: Option<OrdinalSource<'a>>,
     context: Option<&'a NativeWriteContext<'a>>,
     assets: &'a BTreeMap<AssetRevisionRef, VerifiedAsset>,
     provenance: &'a WriteProvenance,
@@ -55,6 +58,7 @@ pub(crate) fn capture_inventory(
 ) -> Result<Draft, EngineError> {
     build_inventory(
         Some(context),
+        None,
         catalog_roots,
         assets,
         provenance,
@@ -65,17 +69,27 @@ pub(crate) fn capture_inventory(
 
 /// SQL authoring revises only retained definitions; it has no hidden project source.
 pub(crate) fn revise_inventory(
+    ordinal_source: OrdinalSource<'_>,
     catalog_roots: &[AssetRevisionRef],
     assets: &BTreeMap<AssetRevisionRef, VerifiedAsset>,
     provenance: &WriteProvenance,
     request: CandidateRequest,
     limits: LibraryAssetLimits,
 ) -> Result<Draft, EngineError> {
-    build_inventory(None, catalog_roots, assets, provenance, request, limits)
+    build_inventory(
+        None,
+        Some(ordinal_source),
+        catalog_roots,
+        assets,
+        provenance,
+        request,
+        limits,
+    )
 }
 
 fn build_inventory(
     context: Option<&NativeWriteContext<'_>>,
+    ordinal_source: Option<OrdinalSource<'_>>,
     catalog_roots: &[AssetRevisionRef],
     assets: &BTreeMap<AssetRevisionRef, VerifiedAsset>,
     provenance: &WriteProvenance,
@@ -145,6 +159,7 @@ fn build_inventory(
             .map_err(|_| refusal("value-based editing requires a lossless acquired base; original bytes retained"))?;
     }
     let mut builder = Builder {
+        ordinal_source,
         context,
         assets,
         provenance,
@@ -401,6 +416,15 @@ impl Builder<'_> {
             .and_then(|base| self.assets[base].revision().extensions.clone());
         if kind == AssetKind::Footprint {
             crate::pool::courtyard::legacy::mark_revision(&value, &mut extensions);
+        }
+        if let Some(allocate) = self.ordinal_source {
+            AssetRevision::set_ordinal(&mut extensions, allocate(id)?);
+        } else if let Some(fields) = extensions.as_mut() {
+            fields.remove(AssetRevision::ORDINAL_KEY);
+            fields.remove(AssetRevision::NOTE_KEY);
+            if fields.is_empty() {
+                extensions = None;
+            }
         }
         let revision = AssetRevision {
             schema_version: 1,

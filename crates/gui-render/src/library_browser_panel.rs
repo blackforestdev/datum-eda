@@ -166,10 +166,12 @@ pub(super) fn render(p: &mut Painter<'_>) {
                     if let Some(changed_at) = revision["changed_at"].as_str() {
                         p.line(changed_at);
                     }
-                    p.line(&format!(
-                        "Revision {}",
-                        revision["revision_id"].as_str().unwrap_or("Unavailable")
-                    ));
+                    if let Some(note) = revision["revision_note"].as_str() {
+                        p.line(note);
+                    }
+                    let label = revision["revision_label"].as_str().unwrap_or("Revision");
+                    let digest = revision["revision_id"].as_str().unwrap_or("Unavailable");
+                    p.line(&format!("{label} {digest}"));
                 }
             }
             if database.history_offset > 0 {
