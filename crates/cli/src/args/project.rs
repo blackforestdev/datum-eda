@@ -6,6 +6,8 @@ pub(crate) enum ProjectCommands {
     Process(super::project_process::ProjectProcessArgs),
     /// Create a deterministic native project scaffold
     New(ProjectNewArgs),
+    /// Persist typed courtyard geometry for existing historical placements
+    MigratePlacedCourtyards(ProjectMigratePlacedCourtyardsArgs),
     /// Inspect a native project scaffold and report resolved file layout
     Inspect(ProjectInspectArgs),
     /// Validate persisted native-project structure, UUID consistency, and non-dangling references

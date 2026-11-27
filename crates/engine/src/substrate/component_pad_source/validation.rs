@@ -30,7 +30,8 @@ fn has_bindings(value: &Value) -> bool {
 }
 pub(crate) fn touches(operation: &Operation) -> bool {
     match operation {
-        Operation::SetFootprintElementOverride { .. } => true,
+        Operation::MigratePlacedCourtyard { .. }
+        | Operation::SetFootprintElementOverride { .. } => true,
         Operation::CreateBoardPackage { package, .. }
             if package.get("footprint_overrides").is_some() =>
         {
@@ -97,6 +98,7 @@ pub(crate) fn validate_batch(
     if !touches_batch(model, batch)? {
         return Ok(());
     }
+    super::courtyard_projection::check_migration_batch(batch, kind)?;
     if kind==TransactionKind::Normal && batch.operations.iter().any(|op|matches!(op,
         Operation::LibraryAssets {operation:crate::substrate::library_asset_operations::LibraryAssetOperation::SetState {..}}))
         && batch.operations.iter().any(|op|matches!(op,Operation::SetBoardPackagePackage {..})) {
@@ -125,6 +127,22 @@ pub(crate) fn validate_batch(
     let mut pass = crate::substrate::board_list_journal_ops::BoardPass::new(&mut current);
     for operation in &batch.operations {
         match operation {
+            Operation::MigratePlacedCourtyard {
+                package_id,
+                projection,
+                ..
+            } if kind == TransactionKind::Normal => {
+                if super::courtyard_projection::migration_projection(
+                    model,
+                    pass.board(),
+                    *package_id,
+                )?
+                .as_ref()
+                    != Some(projection)
+                {
+                    return Err(invalid("migration differs from the frozen courtyard"));
+                }
+            }
             Operation::SetFootprintElementOverride {
                 package_id,
                 element_id,

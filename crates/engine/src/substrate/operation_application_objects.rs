@@ -270,6 +270,7 @@ pub(super) fn package_edit_target(operation: &Operation) -> Option<ObjectId> {
         | Operation::SetBoardPackageLayer { package_id, .. }
         | Operation::SetComponentSide { package_id, .. }
         | Operation::SetBoardPackageRotation { package_id, .. }
+        | Operation::MigratePlacedCourtyard { package_id, .. }
         | Operation::SetFootprintElementOverride { package_id, .. }
         | Operation::SetBoardPackageLocked { package_id, .. } => Some(*package_id),
         _ => None,
@@ -291,5 +292,14 @@ fn delete_object(
             object_type: "domain_object",
             uuid: object_id,
         })
+    }
+}
+
+impl Operation {
+    pub fn writes_project_shard(&self) -> bool {
+        !matches!(
+            self,
+            Operation::GuardObjectRevision { .. } | Operation::BumpObjectRevision { .. }
+        )
     }
 }

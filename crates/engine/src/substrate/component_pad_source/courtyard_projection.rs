@@ -55,7 +55,8 @@ pub(super) fn verify_payload(
 }
 
 pub(crate) fn records_courtyard_projection(op: &Operation) -> bool {
-    matches!(op, Operation::CreateBoardPackage{materialized,..} | Operation::SetBoardPackagePackage{materialized,..}
+    matches!(op, Operation::MigratePlacedCourtyard { .. })
+        || matches!(op, Operation::CreateBoardPackage{materialized,..} | Operation::SetBoardPackagePackage{materialized,..}
         if materialized.get(FIELD).is_some() || materialized["pad_source_transition"].get(COMMITMENT).is_some())
 }
 
@@ -81,6 +82,7 @@ pub(crate) fn validate_courtyard_projections(
         .map(|(i, t)| (t.transaction_id, i))
         .collect();
     let mut seen = BTreeSet::new();
+    let mut migrations = BTreeMap::new();
     let mut verified = 0;
     let mut end = history.len();
     // Undo/redo returns to the target transaction's preimage. Walk that same
@@ -97,6 +99,23 @@ pub(crate) fn validate_courtyard_projections(
         }
         for op in tx.operations.iter().rev() {
             let (id, payload) = match op {
+                Operation::MigratePlacedCourtyard {
+                    package_id,
+                    projection,
+                    install: true,
+                    ..
+                } if !seen.contains(package_id) => {
+                    if migrations
+                        .insert(
+                            *package_id,
+                            (projection, authenticated.contains(&tx.transaction_id)),
+                        )
+                        .is_some()
+                    {
+                        return Err(invalid("duplicate courtyard migration"));
+                    }
+                    continue;
+                }
                 Operation::CreateBoardPackage {
                     package_id,
                     materialized,
@@ -118,7 +137,22 @@ pub(crate) fn validate_courtyard_projections(
             }
             let key = id.to_string();
             let projection = rows.and_then(|r| r.get(&key));
-            if projection != payload.get(FIELD) {
+            let migrated = migrations.remove(&id);
+            if let Some((row, trusted)) = migrated {
+                let raw = &payload["component_footprint_sources"];
+                if payload.get(FIELD).is_some()
+                    || row["version"] != 1
+                    || row["source_hash"]
+                        != payload["pad_source_transition"]["target_land_pattern"]["owner_value_hash"]
+                    || row["source_hash"].as_str() != Some(&hash_value(raw)?)
+                    || (!trusted
+                        && CourtyardUpgrade::for_placement(raw)?
+                            != Some(serde_json::from_value(row["upgrade"].clone())?))
+                {
+                    return Err(invalid("invalid historical courtyard migration"));
+                }
+            }
+            if projection != migrated.map(|(row, _)| row).or(payload.get(FIELD)) {
                 return Err(invalid(
                     "frozen courtyard projection differs from its journal producer",
                 ));
@@ -140,8 +174,103 @@ pub(crate) fn validate_courtyard_projections(
             )?;
         }
     }
-    if verified != rows.map_or(0, |r| r.len()) {
+    if !migrations.is_empty() || verified != rows.map_or(0, |r| r.len()) {
         return Err(invalid("orphaned frozen courtyard projection"));
+    }
+    Ok(())
+}
+
+/// Materialize against the historical placement pin, even when the library head has moved.
+pub(crate) fn migration_projection(
+    model: &DesignModel,
+    board: &Value,
+    id: Uuid,
+) -> Result<Option<Value>, EngineError> {
+    let key = id.to_string();
+    if board[FIELD].get(&key).is_some() {
+        return Ok(None);
+    }
+    let Some(raw) = board["component_footprint_sources"].get(&key) else {
+        return Ok(None);
+    };
+    let Some(upgrade) = CourtyardUpgrade::for_placement(raw)? else {
+        return Ok(None);
+    };
+    let hash = hash_value(raw)?;
+    let producer = super::placement_producer(model, id)?
+        .ok_or_else(|| invalid("missing frozen footprint producer"))?;
+    if producer.get("component_footprint_sources") != Some(raw)
+        || producer["pad_source_transition"]["target_land_pattern"]["owner_value_hash"].as_str()
+            != Some(&hash)
+    {
+        return Err(invalid("frozen footprint differs from the placement pin"));
+    }
+    Ok(Some(
+        serde_json::json!({"version":1,"source_hash":hash,"upgrade":upgrade}),
+    ))
+}
+
+pub(crate) fn apply_migration(
+    board: &mut Value,
+    id: Uuid,
+    projection: &Value,
+    install: bool,
+    creates_map: bool,
+) -> Result<(), EngineError> {
+    let key = id.to_string();
+    if board["packages"].get(&key).is_none()
+        || board["component_footprint_sources"].get(&key).is_none()
+    {
+        return Err(invalid("courtyard migration requires a frozen placement"));
+    }
+    if install {
+        if creates_map != board.get(FIELD).is_none()
+            || board.get(FIELD).is_some_and(|v| !v.is_object())
+        {
+            return Err(invalid("changed courtyard map preimage"));
+        }
+        if board[FIELD].get(&key).is_some() {
+            return Err(invalid("courtyard projection already exists"));
+        }
+        board[FIELD][key] = projection.clone();
+    } else {
+        let rows = board[FIELD]
+            .as_object_mut()
+            .ok_or_else(|| invalid("missing courtyard migration preimage"))?;
+        if rows.get(&key) != Some(projection) {
+            return Err(invalid("changed courtyard migration preimage"));
+        }
+        rows.remove(&key);
+        if creates_map {
+            if !rows.is_empty() {
+                return Err(invalid("courtyard map retains other placements"));
+            }
+            board.as_object_mut().unwrap().remove(FIELD);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check_migration_batch(
+    batch: &crate::substrate::OperationBatch,
+    kind: crate::substrate::TransactionKind,
+) -> Result<(), EngineError> {
+    if kind == crate::substrate::TransactionKind::Normal
+        && batch
+            .operations
+            .iter()
+            .any(|op| matches!(op, Operation::MigratePlacedCourtyard { .. }))
+        && !batch.operations.iter().all(|op| {
+            matches!(
+                op,
+                Operation::GuardObjectRevision { .. }
+                    | Operation::MigratePlacedCourtyard { install: true, .. }
+            )
+        })
+    {
+        return Err(invalid(
+            "courtyard migration requires a dedicated install batch",
+        ));
     }
     Ok(())
 }

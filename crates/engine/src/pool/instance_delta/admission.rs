@@ -48,6 +48,13 @@ pub(crate) fn retain_non_element_changes(raw: &mut Map<String, Value>) -> Result
         let mut retained = Vec::new();
         for row in rows.drain(..) {
             let (id, projection) = if key == "drawings" {
+                // A historical courtyard stroke is part of the frozen source.
+                // Comparing its complete JSON keeps geometry-only review from
+                // granting any change to that boundary as an element edit.
+                if crate::pool::courtyard::legacy::retired_face(&row).is_some() {
+                    retained.push(row);
+                    continue;
+                }
                 let drawing: FootprintDrawing = serde_json::from_value(row.clone())?;
                 (drawing.uuid, serde_json::to_value(drawing)?)
             } else if let Some(text) = row.get("Text").filter(|v| v.get("uuid").is_some()) {

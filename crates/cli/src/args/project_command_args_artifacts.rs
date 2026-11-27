@@ -777,3 +777,9 @@ pub(crate) struct ProjectClearForwardAnnotationActionReviewArgs {
     #[arg(long = "action-id")]
     pub(crate) action_id: String,
 }
+
+#[derive(clap::Args)]
+pub(crate) struct ProjectMigratePlacedCourtyardsArgs {
+    /// Native project root directory
+    pub(crate) path: PathBuf,
+}

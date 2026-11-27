@@ -53,37 +53,9 @@ fn source_payload(value: &Value) -> Option<Value> {
     value.as_object_mut()?.remove("pad_source_transition");
     Some(value)
 }
-pub(in crate::substrate) fn latest_package(
-    prior: &[TransactionRecord],
-    id: Uuid,
-) -> Option<(Uuid, Value)> {
-    let mut result = None;
-    for op in prior.iter().flat_map(|t| &t.operations) {
-        match op {
-            Operation::CreateBoardPackage {
-                package_id,
-                package,
-                materialized,
-            } if *package_id == id => {
-                result = Some((
-                    serde_json::from_value(package["package"].clone()).ok()?,
-                    source_payload(materialized)?,
-                ))
-            }
-            Operation::SetBoardPackagePackage {
-                package_id,
-                package_ref_id,
-                materialized,
-                ..
-            } if *package_id == id => {
-                result = Some((*package_ref_id, source_payload(materialized)?))
-            }
-            Operation::DeleteBoardPackage { package_id, .. } if *package_id == id => result = None,
-            _ => {}
-        }
-    }
-    result
-}
+#[path = "package_materialization_history.rs"]
+mod package_history;
+pub(in crate::substrate) use package_history::latest_package;
 fn ci_semantics(value: &Value) -> Value {
     let mut value = value.clone();
     value["object_revision"] = Value::Null;
@@ -122,6 +94,7 @@ pub(in crate::substrate) fn package_epoch(prior: &[TransactionRecord], id: Uuid)
                 | Operation::SetBoardPackageLayer { package_id, .. }
                 | Operation::SetComponentSide { package_id, .. }
                 | Operation::SetBoardPackageRotation { package_id, .. }
+                | Operation::MigratePlacedCourtyard { package_id, .. }
                 | Operation::SetFootprintElementOverride { package_id, .. }
                 | Operation::SetBoardPackageLocked { package_id, .. }
                     if *package_id == id =>

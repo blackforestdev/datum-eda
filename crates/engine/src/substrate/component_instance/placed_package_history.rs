@@ -18,6 +18,7 @@ fn target(operation: &Operation, id: Uuid) -> Option<bool> {
     let (target, preserves_binding) = match operation {
         Operation::SetBoardPackagePosition { package_id, .. }
         | Operation::SetBoardPackageRotation { package_id, .. }
+        | Operation::MigratePlacedCourtyard { package_id, .. }
         | Operation::SetFootprintElementOverride { package_id, .. } => (*package_id, true),
         Operation::CreateBoardPackage { package_id, .. }
         | Operation::DeleteBoardPackage { package_id, .. }
@@ -155,6 +156,21 @@ pub(in crate::substrate) fn recorded_package_with_proof(
         let mut bridged = false;
         let mut metadata_checked = false;
         for op in relevant {
+            // This witness contains one placement. Other placements may have
+            // created or removed the shared map since its previous operation.
+            if let Operation::MigratePlacedCourtyard {
+                install: true,
+                creates_map,
+                ..
+            } = op
+            {
+                let field = "component_courtyard_projections";
+                if *creates_map && board[field].as_object().is_some_and(|rows| rows.is_empty()) {
+                    board.as_object_mut().unwrap().remove(field);
+                } else if !creates_map && board.get(field).is_none() {
+                    board[field] = serde_json::json!({});
+                }
+            }
             match op {
                 Operation::CreateBoardPackage { .. }
                     if epoch.is_none() && tx.transaction_kind == TransactionKind::Normal =>

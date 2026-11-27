@@ -99,6 +99,21 @@ pub(super) fn apply_board_operation(
             set_board_package_i32_field(board_value, *package_id, "rotation", *rotation)?;
             Ok(true)
         }
+        Operation::MigratePlacedCourtyard {
+            package_id,
+            projection,
+            install,
+            creates_map,
+        } => {
+            super::component_pad_source::courtyard_projection::apply_migration(
+                board_value,
+                *package_id,
+                projection,
+                *install,
+                *creates_map,
+            )?;
+            Ok(true)
+        }
         Operation::SetFootprintElementOverride {
             package_id,
             element_id,
@@ -304,6 +319,26 @@ pub(super) fn inverse_board_operation(
                 rotation: previous,
             });
             set_board_package_i32_field(board_value, *package_id, "rotation", *rotation)?;
+        }
+        Operation::MigratePlacedCourtyard {
+            package_id,
+            projection,
+            install,
+            creates_map,
+        } => {
+            super::component_pad_source::courtyard_projection::apply_migration(
+                board_value,
+                *package_id,
+                projection,
+                *install,
+                *creates_map,
+            )?;
+            inverse_operations.push(Operation::MigratePlacedCourtyard {
+                package_id: *package_id,
+                projection: projection.clone(),
+                install: !install,
+                creates_map: *creates_map,
+            });
         }
         Operation::SetFootprintElementOverride {
             package_id,

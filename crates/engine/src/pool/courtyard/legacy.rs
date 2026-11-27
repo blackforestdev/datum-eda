@@ -136,7 +136,7 @@ pub(crate) fn mark_revision(
             .insert("datum.courtyard_schema".into(), Value::from(2));
     }
 }
-fn retired_face(d: &Value) -> Option<FootprintFace> {
+pub(crate) fn retired_face(d: &Value) -> Option<FootprintFace> {
     match d.get("layer")?.as_str()? {
         "front_courtyard" => Some(FootprintFace::Front),
         "back_courtyard" => Some(FootprintFace::Back),

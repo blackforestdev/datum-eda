@@ -116,6 +116,13 @@ pub enum Operation {
         package_id: ObjectId,
         rotation: i32,
     },
+    /// Install a typed courtyard derived from this placement's frozen footprint.
+    MigratePlacedCourtyard {
+        package_id: ObjectId,
+        projection: serde_json::Value,
+        install: bool,
+        creates_map: bool,
+    },
     SetFootprintElementOverride {
         package_id: ObjectId,
         element_id: ObjectId,
@@ -688,13 +695,4 @@ pub enum Operation {
         symbol_id: ObjectId,
         symbol: serde_json::Value,
     },
-}
-
-impl Operation {
-    pub fn writes_project_shard(&self) -> bool {
-        !matches!(
-            self,
-            Operation::GuardObjectRevision { .. } | Operation::BumpObjectRevision { .. }
-        )
-    }
 }

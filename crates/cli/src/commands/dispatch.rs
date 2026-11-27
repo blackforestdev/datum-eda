@@ -19,6 +19,7 @@ pub(crate) fn execute_project_command(
     match command {
         ProjectCommands::New(args) => args.run(format),
         ProjectCommands::Process(args) => args.run(format),
+        ProjectCommands::MigratePlacedCourtyards(args) => args.run(format),
         ProjectCommands::Inspect(args) => args.run(format),
         ProjectCommands::Validate(args) => args.run(format),
         ProjectCommands::Query(args) => args.run(format),
@@ -849,17 +850,7 @@ pub(crate) fn execute_project_command(
         ProjectCommands::SetBoardName(args) => args.run(format),
         ProjectCommands::PlaceBoardComponent(args) => args.run(format),
         ProjectCommands::GenerateBoardComponents(args) => args.run(format),
-        ProjectCommands::DeleteBoardComponent(ProjectDeleteBoardComponentArgs {
-            path,
-            component_uuid,
-        }) => {
-            let report = delete_native_project_board_component(&path, component_uuid)?;
-            let output = match format {
-                OutputFormat::Text => render_native_project_board_component_mutation_text(&report),
-                OutputFormat::Json => render_output(format, &report),
-            };
-            Ok((output, 0))
-        }
+        ProjectCommands::DeleteBoardComponent(args) => args.run(format),
         ProjectCommands::DrawBoardTrack(ProjectDrawBoardTrackArgs {
             path,
             net_uuid,

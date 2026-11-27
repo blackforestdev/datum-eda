@@ -480,3 +480,42 @@ fn distribute_targets(
 #[cfg(test)]
 #[path = "board_components/tests.rs"]
 mod tests;
+
+/// Upgrade frozen legacy courtyard geometry without replacing any placed pad.
+pub fn build_migrate_placed_courtyards(
+    model: &DesignModel,
+    provenance: WriteProvenance,
+) -> Result<Option<(PreparedWrite, usize)>, EngineError> {
+    let board = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
+    let mut ops = Vec::new();
+    if let Some(rows) = board["component_footprint_sources"].as_object() {
+        for key in rows.keys() {
+            let id = Uuid::parse_str(key).map_err(|_| {
+                EngineError::Validation("invalid frozen footprint package UUID".into())
+            })?;
+            if let Some(projection) =
+                crate::substrate::component_pad_source::courtyard_projection::migration_projection(
+                    model, &board, id,
+                )?
+            {
+                ops.push(Operation::MigratePlacedCourtyard {
+                    package_id: id,
+                    projection,
+                    install: true,
+                    creates_map: ops.is_empty()
+                        && board.get("component_courtyard_projections").is_none(),
+                });
+            }
+        }
+    }
+    let count = ops.len();
+    if count == 0 {
+        return Ok(None);
+    }
+    Ok(Some((
+        BatchComposer::compose(model, provenance)
+            .push_ops(ops)
+            .finish()?,
+        count,
+    )))
+}

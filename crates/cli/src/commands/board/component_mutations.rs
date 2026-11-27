@@ -1,3 +1,4 @@
+mod courtyard_migration;
 mod mapped_materialization;
 mod source_materialization;
 use crate::*;
@@ -675,6 +676,20 @@ impl ProjectEditFootprintElementArgs {
             render_output(
                 format,
                 &serde_json::json!({"component":self.component,"element":self.element}),
+            ),
+            0,
+        ))
+    }
+}
+
+impl ProjectDeleteBoardComponentArgs {
+    pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
+        let report = delete_native_project_board_component(&self.path, self.component_uuid)?;
+        Ok((
+            render_report(
+                format,
+                &report,
+                render_native_project_board_component_mutation_text,
             ),
             0,
         ))

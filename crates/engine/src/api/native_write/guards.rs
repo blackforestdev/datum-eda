@@ -120,6 +120,7 @@ fn existing_object_guard_target(operation: &Operation) -> Option<ObjectId> {
         | Operation::SetBoardPackageLayer { package_id, .. }
         | Operation::SetComponentSide { package_id, .. }
         | Operation::SetBoardPackageRotation { package_id, .. }
+        | Operation::MigratePlacedCourtyard { package_id, .. }
         | Operation::SetFootprintElementOverride { package_id, .. }
         | Operation::SetBoardPackageLocked { package_id, .. } => Some(*package_id),
         Operation::SetBoardPad { pad_id, .. } | Operation::DeleteBoardPad { pad_id, .. } => {
