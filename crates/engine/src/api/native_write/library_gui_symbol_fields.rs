@@ -7,6 +7,7 @@ pub(super) const KEYS: &[&str] = &[
     "symbol_field_removals",
     "symbol_field_additions",
     "default_refdes_prefix",
+    "grid_pitch_nm",
 ];
 
 #[derive(Deserialize)]
@@ -52,6 +53,17 @@ pub(super) fn apply(
     previous: &Value,
     object: &mut Value,
 ) -> Result<(), EngineError> {
+    if let Some(pitch) = request.fields.get("grid_pitch_nm") {
+        if pitch.is_null() {
+            object.as_object_mut().unwrap().remove("grid_pitch_nm");
+        } else {
+            let pitch = pitch
+                .as_i64()
+                .filter(|n| *n > 0)
+                .ok_or_else(|| refusal("Symbol grid pitch must be a positive integer in nm"))?;
+            object["grid_pitch_nm"] = json!(pitch);
+        }
+    }
     if let Some(prefix) = request.fields.get("default_refdes_prefix") {
         match prefix {
             Value::String(_) => object["default_refdes_prefix"] = prefix.clone(),
@@ -65,10 +77,10 @@ pub(super) fn apply(
         }
     }
 
-    if !KEYS
-        .iter()
-        .any(|key| *key != "default_refdes_prefix" && request.fields.contains_key(*key))
-    {
+    if !KEYS.iter().any(|key| {
+        !matches!(*key, "default_refdes_prefix" | "grid_pitch_nm")
+            && request.fields.contains_key(*key)
+    }) {
         return Ok(());
     }
     let original = match previous.get("fields") {

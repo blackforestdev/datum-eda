@@ -10,6 +10,12 @@ pub struct Symbol {
     pub uuid: Uuid,
     pub name: String,
     pub unit: Uuid,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "positive_grid_pitch"
+    )]
+    pub grid_pitch_nm: Option<i64>,
     #[serde(default)]
     pub fields: Vec<LibrarySymbolField>,
     #[serde(default)]
@@ -142,4 +148,15 @@ pub enum SymbolPinDecoration {
     ActiveLow,
     EdgeTriggered,
     Differential,
+}
+
+fn positive_grid_pitch<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+    let pitch = Option::<i64>::deserialize(d)?;
+    if pitch.is_some_and(|value| value <= 0) {
+        Err(serde::de::Error::custom(
+            "Symbol grid pitch must be a positive integer in nm",
+        ))
+    } else {
+        Ok(pitch)
+    }
 }

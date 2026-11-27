@@ -260,6 +260,7 @@ fn sample_pool() -> Pool {
                 position: Some(Point::new(10, 20)),
                 visible: true,
             }],
+            grid_pitch_nm: None,
             default_refdes_prefix: Some("U".into()),
             style_profile_assertions: vec!["datum.symbol.style.default".into()],
             standards_basis: Some("Decision 008A".into()),

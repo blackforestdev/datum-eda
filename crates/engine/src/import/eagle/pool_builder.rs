@@ -63,6 +63,7 @@ pub(super) fn build_pool(
                 name: raw.name.clone(),
                 unit: unit_uuid,
                 fields: Vec::new(),
+                grid_pitch_nm: None,
                 default_refdes_prefix: None,
                 style_profile_assertions: Vec::new(),
                 standards_basis: None,

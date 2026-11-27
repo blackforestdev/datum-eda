@@ -244,6 +244,9 @@ pub(crate) fn symbol_create(
         .and_then(Value::as_object)
         .ok_or_else(|| refusal("Selected Unit has no valid logical pin map"))?;
     let mut object = library::pool_symbol_payload(request.object_id, unit, name);
+    if let Some(pitch) = request.fields.get("grid_pitch_nm").filter(|v| !v.is_null()) {
+        object["grid_pitch_nm"] = pitch.clone();
+    }
     for field in ["drawings", "pin_anchors"] {
         object[field] = request
             .fields

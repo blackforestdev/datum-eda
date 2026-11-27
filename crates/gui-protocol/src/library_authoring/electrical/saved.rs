@@ -76,6 +76,12 @@ impl LibraryDraft {
             }
         }
         if self.kind == "symbols" {
+            self.field(
+                "grid_pitch_nm",
+                "Symbol grid pitch (nm)",
+                raw.get("grid_pitch_nm"),
+                vec![],
+            );
             self.hydrate_graphics();
             self.hydrate_symbol_fields(raw)?;
         }

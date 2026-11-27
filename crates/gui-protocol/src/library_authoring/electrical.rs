@@ -129,6 +129,9 @@ impl LibraryDraft {
                 (e.id.to_string(), pins)
             })
             .collect();
+        if self.create {
+            self.field("grid_pitch_nm", "Symbol grid pitch (nm)", None, vec![]);
+        }
         self.field("unit", "Named Unit", None, named(browser, "units"));
         for (key, label) in [
             ("rect_min_x", "Body minimum X (nm)"),
@@ -282,6 +285,27 @@ impl LibraryDraft {
     }
 
     pub(super) fn electrical_request(&self, fields: &mut Map<String, Value>) -> Result<(), String> {
+        if self.kind == "symbols" && (self.create || self.dirty.contains("grid_pitch_nm")) {
+            let value = self.value("grid_pitch_nm").trim();
+            let pitch = if value.is_empty() {
+                Value::Null
+            } else {
+                let pitch = self.length("grid_pitch_nm")?;
+                if pitch <= 0 {
+                    return Err("Symbol grid pitch must be positive".into());
+                }
+                json!(pitch)
+            };
+            let old = self
+                .electrical
+                .original
+                .as_ref()
+                .and_then(|o| o.get("grid_pitch_nm"))
+                .unwrap_or(&Value::Null);
+            if &pitch != old {
+                fields.insert("grid_pitch_nm".into(), pitch);
+            }
+        }
         if !self.create {
             return self.saved_request(fields);
         }

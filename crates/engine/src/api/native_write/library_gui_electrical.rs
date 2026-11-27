@@ -81,7 +81,7 @@ pub(crate) fn creation(
 ) -> Result<Value, EngineError> {
     let allowed: &[&str] = match request.kind.as_str() {
         "units" => &["name", "pins"],
-        "symbols" => &["name", "unit", "drawings", "pin_anchors"],
+        "symbols" => &["name", "unit", "drawings", "pin_anchors", "grid_pitch_nm"],
         _ => return Err(refusal("Expected a Unit or Symbol creation request")),
     };
     if request

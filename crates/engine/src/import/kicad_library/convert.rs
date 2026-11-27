@@ -80,6 +80,7 @@ pub(super) fn convert(library: &Library, name: &str) -> Result<ConvertedSymbol> 
         name: name.into(),
         unit: unit_id,
         fields,
+        grid_pitch_nm: None,
         default_refdes_prefix: prefix,
         style_profile_assertions: Vec::new(),
         standards_basis: None,
