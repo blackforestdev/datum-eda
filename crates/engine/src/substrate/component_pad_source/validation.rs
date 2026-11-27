@@ -10,8 +10,8 @@ use std::{
 mod component_binding;
 mod native;
 mod target;
-pub(crate) use native::validate_native;
 pub use native::validated_pour_keepouts;
+pub(crate) use native::{validate_frozen_footprints, validate_native};
 fn has_bindings(value: &Value) -> bool {
     if value.get("pad_source_transition").is_some()
         || value.get("component_padless_footprint_pins").is_some()

@@ -653,6 +653,7 @@ fn schematic_sheet_payload_objects(
     let kind = SourceShardKind::SchematicSheet;
     let relative_path = format!("schematic/{relative_path}");
     let shard = SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: uuid::Uuid::new_v5(
             &uuid::Uuid::NAMESPACE_URL,
             format!("datum-eda:source-shard:{relative_path}").as_bytes(),

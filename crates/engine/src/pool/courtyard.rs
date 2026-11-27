@@ -372,6 +372,14 @@ pub fn placements(
     model: &crate::substrate::DesignModel,
     board: &Value,
 ) -> Result<Vec<PlacedClearance>, EngineError> {
+    placements_from(model, &mut super::FrozenFootprints::for_model(model, board))
+}
+
+pub fn placements_from(
+    model: &crate::substrate::DesignModel,
+    sources: &mut super::FrozenFootprints<'_>,
+) -> Result<Vec<PlacedClearance>, EngineError> {
+    let board = sources.board();
     use crate::substrate::component_pad_source::{
         PinnedPadLibrarySource, placement_producer, source_value,
     };
@@ -382,10 +390,8 @@ pub fn placements(
     let stack = serde_json::from_value(board["stackup"].clone())?;
     for (owner, raw_part) in packages {
         let part: crate::board::PlacedPackage = serde_json::from_value(raw_part.clone())?;
-        let fp = match board["component_footprint_sources"].get(owner) {
-            Some(raw) => {
-                crate::substrate::component_pad_source::frozen_footprint(board, owner, raw)?
-            }
+        let fp = match sources.get(owner)? {
+            Some(footprint) => footprint,
             None => {
                 let Some(transition) = placement_producer(model, part.uuid)?
                     .and_then(|v| v.get("pad_source_transition"))

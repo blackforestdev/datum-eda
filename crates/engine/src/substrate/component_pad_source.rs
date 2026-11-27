@@ -31,7 +31,9 @@ pub(crate) use projection::{
 };
 pub(crate) use validation::stored_materialization;
 pub use validation::{component_materialization_preimage, validated_pour_keepouts};
-pub(crate) use validation::{touches, touches_batch, validate_batch, validate_native};
+pub(crate) use validation::{
+    touches, touches_batch, validate_batch, validate_frozen_footprints, validate_native,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

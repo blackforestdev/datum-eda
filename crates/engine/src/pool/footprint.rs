@@ -182,6 +182,13 @@ impl Footprint {
         };
         let upgrade: crate::library_assets::CourtyardUpgrade =
             serde_json::from_value(projection["upgrade"].clone())?;
+        Self::from_upgraded_source(raw, &upgrade)
+    }
+
+    pub(crate) fn from_upgraded_source(
+        raw: &serde_json::Value,
+        upgrade: &crate::library_assets::CourtyardUpgrade,
+    ) -> Result<Self, crate::error::EngineError> {
         let mut typed = raw.clone();
         upgrade.apply(&mut typed);
         Ok(serde_json::from_value(typed)?)

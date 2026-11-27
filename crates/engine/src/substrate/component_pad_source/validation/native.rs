@@ -5,6 +5,19 @@ pub(crate) fn validate_native(board: &Value) -> Result<(), EngineError> {
 }
 
 pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepout>, EngineError> {
+    collect_pour_keepouts(board, None)
+}
+
+pub(crate) fn validate_frozen_footprints(
+    sources: &mut crate::pool::FrozenFootprints<'_>,
+) -> Result<(), EngineError> {
+    collect_pour_keepouts(sources.board(), Some(sources)).map(|_| ())
+}
+
+fn collect_pour_keepouts(
+    board: &Value,
+    mut sources: Option<&mut crate::pool::FrozenFootprints<'_>>,
+) -> Result<Vec<crate::board::Keepout>, EngineError> {
     let mut keepouts = Vec::new();
     let mut ids = BTreeSet::new();
     if let Some(map) = board.get("component_pads").and_then(Value::as_object) {
@@ -75,7 +88,10 @@ pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepou
             for (key, values) in drawings {
                 let package: crate::board::PlacedPackage =
                     serde_json::from_value(board["packages"][key].clone())?;
-                let local = super::super::frozen_footprint(board, key, values)?;
+                let local = match sources.as_deref_mut() {
+                    Some(sources) => sources.required(key)?,
+                    None => super::super::frozen_footprint(board, key, values)?,
+                };
                 let owner_hash = super::hash_value(values)?;
                 let pin = board["component_padless_footprint_pins"].get(key);
                 let empty_matches = if let Some(raw_pin) = pin {

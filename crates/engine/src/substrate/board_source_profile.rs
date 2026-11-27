@@ -176,3 +176,14 @@ pub(super) fn validate_native(value: &serde_json::Value) -> Result<(), EngineErr
     super::board_graphic_source::validate_native(value)?;
     super::component_pad_source::validate_native(value)
 }
+
+/// Validate the raw board and retain authenticated historical geometry for its readers.
+pub(super) fn read_native(
+    value: &serde_json::Value,
+) -> Result<crate::pool::LoadedCourtyards, EngineError> {
+    super::process_operations::validate_native(value)?;
+    super::board_graphic_source::validate_native(value)?;
+    let mut frozen = crate::pool::FrozenFootprints::new(value);
+    super::component_pad_source::validate_frozen_footprints(&mut frozen)?;
+    Ok(frozen.into_loaded())
+}

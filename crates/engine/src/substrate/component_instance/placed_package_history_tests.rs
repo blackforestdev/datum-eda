@@ -148,6 +148,7 @@ fn real_object_collector_map_kinds_use_source_membership_for_pose_authority() {
     let bytes = serde_json::to_vec(&board).unwrap();
     std::fs::write(&path, &bytes).unwrap();
     let shard = SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: Uuid::new_v4(),
         kind: SourceShardKind::BoardRoot,
         taxon: None,
@@ -199,6 +200,7 @@ fn canonical_package_field_advances_survive_deduplicated_cold_diff() {
     use crate::substrate::{SourceShardAuthority, SourceShardDirtyState, SourceShardRef};
     let (board, original_journal, reference) = fixture();
     let shard = SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: Uuid::new_v4(),
         kind: SourceShardKind::BoardRoot,
         taxon: None,

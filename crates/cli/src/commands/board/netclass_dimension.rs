@@ -385,7 +385,17 @@ impl crate::args::BoardConstraintQuery {
                 let board = model.materialized_source_shard_value(
                     eda_engine::substrate::SourceShardKind::BoardRoot,
                 )?;
-                let report = serde_json::json!({"element_overrides":eda_engine::pool::instance_delta::statuses(&model,&board)?,"courtyards":eda_engine::pool::courtyard::placements(&model,&board)?,"footprints":eda_engine::pool::footprint_constraints::project(&board)?,"package_stackup":eda_engine::pool::package_constraints::placed(&model,&board)?});
+                use eda_engine::pool::{
+                    FrozenFootprints, courtyard, footprint_constraints, instance_delta,
+                    package_constraints,
+                };
+                let mut sources = FrozenFootprints::for_model(&model, &board);
+                let report = serde_json::json!({
+                    "element_overrides":instance_delta::statuses_from(&model,&mut sources)?,
+                    "courtyards":courtyard::placements_from(&model,&mut sources)?,
+                    "footprints":footprint_constraints::project_from(&mut sources)?,
+                    "package_stackup":package_constraints::placed(&model,&board)?
+                });
                 Ok((render_output(format, &report), 0))
             }
             Self::BoardDimensions => {

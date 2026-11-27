@@ -39,6 +39,7 @@ pub(super) fn apply_production_create(
         .any(|shard| shard.relative_path == relative_path)
     {
         model.source_shards.push(SourceShardRef {
+            loaded_courtyards: Default::default(),
             shard_id,
             kind: shard_kind.clone(),
             taxon: source_shard_taxon_for_path(&shard_kind, &relative_path),

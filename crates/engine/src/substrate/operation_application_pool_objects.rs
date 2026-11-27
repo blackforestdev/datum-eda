@@ -24,6 +24,7 @@ pub(in crate::substrate) fn root_revision_advance(
 
 fn shard(path: &str) -> SourceShardRef {
     SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: Uuid::new_v5(
             &Uuid::NAMESPACE_URL,
             format!("datum-eda:source-shard:{path}").as_bytes(),

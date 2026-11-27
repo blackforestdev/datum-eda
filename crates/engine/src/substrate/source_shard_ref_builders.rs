@@ -28,6 +28,7 @@ pub(super) fn source_shard_ref_for_value(
     );
     let content_hash = super::sha256_hex(bytes.as_bytes());
     Ok(SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: Uuid::new_v5(
             &Uuid::NAMESPACE_URL,
             format!("datum-eda:source-shard:{relative_path}").as_bytes(),
@@ -70,6 +71,7 @@ pub(super) fn source_shard_ref_for_bytes(
         },
     )?;
     Ok(SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: Uuid::new_v5(
             &Uuid::NAMESPACE_URL,
             format!("datum-eda:source-shard:{relative_path}").as_bytes(),
@@ -95,6 +97,7 @@ pub(super) fn source_shard_ref_for_staged_write(
     validate_source_shard_ownership_path(&kind, &relative_path)?;
     validate_source_shard_schema_version(&kind, &relative_path, schema_version)?;
     Ok(SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: Uuid::new_v5(
             &Uuid::NAMESPACE_URL,
             format!("datum-eda:source-shard:{relative_path}").as_bytes(),

@@ -202,6 +202,7 @@ fn ensure_authored_shard(
         return Ok(());
     }
     model.source_shards.push(SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: authored_shard_id(kind.clone(), object_id)?,
         kind: kind.clone(),
         taxon: source_shard_taxon_for_path(&kind, &relative_path),

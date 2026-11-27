@@ -88,7 +88,7 @@ pub enum SourceShardTaxon {
     ArtifactMetadata,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SourceShardRef {
     pub shard_id: Uuid,
     pub kind: SourceShardKind,
@@ -100,7 +100,26 @@ pub struct SourceShardRef {
     pub dirty_state: SourceShardDirtyState,
     pub schema_version: Option<u64>,
     pub content_hash: String,
+    #[serde(skip)]
+    pub(crate) loaded_courtyards: crate::pool::LoadedCourtyards,
 }
+
+// Derived views have no effect on the identity of a shard descriptor, including
+// when a descriptor has travelled over the wire without the optional cache.
+impl PartialEq for SourceShardRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.shard_id == other.shard_id
+            && self.kind == other.kind
+            && self.taxon == other.taxon
+            && self.path == other.path
+            && self.relative_path == other.relative_path
+            && self.authority == other.authority
+            && self.dirty_state == other.dirty_state
+            && self.schema_version == other.schema_version
+            && self.content_hash == other.content_hash
+    }
+}
+impl Eq for SourceShardRef {}
 
 pub(super) fn read_source_shard(
     project_root: &Path,
@@ -152,11 +171,14 @@ fn source_shard_from_bytes(
     if kind == SourceShardKind::ProjectManifest {
         super::library_asset_resolver::validate_profile_header(value)?;
     }
-    if kind == SourceShardKind::BoardRoot {
-        super::board_source_profile::validate_native(value)?;
+    let loaded_courtyards = if kind == SourceShardKind::BoardRoot {
+        let loaded = super::board_source_profile::read_native(value)?;
         super::board_journal_ops::board_track_source::validate_native(value)?;
         super::board_journal_ops::board_pad_source::validate_native(value)?;
-    }
+        loaded
+    } else {
+        Default::default()
+    };
     Ok(SourceShardRef {
         shard_id: Uuid::new_v5(
             &Uuid::NAMESPACE_URL,
@@ -170,6 +192,7 @@ fn source_shard_from_bytes(
         dirty_state: SourceShardDirtyState::Clean,
         schema_version,
         content_hash: sha256_hex(bytes),
+        loaded_courtyards,
     })
 }
 
@@ -243,6 +266,7 @@ pub(super) fn collect_referenced_shards(
                 relative_path,
                 schema_version,
                 content_hash: sha256_hex(&bytes),
+                loaded_courtyards: Default::default(),
             });
             let shard = shards.last().expect("referenced shard was just pushed");
             collect_uuid_objects(

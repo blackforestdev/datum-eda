@@ -468,11 +468,27 @@ pub fn placement_statuses(
     board: &Value,
     component: Uuid,
 ) -> Result<Vec<ElementStatus>, EngineError> {
+    placement_statuses_from(
+        model,
+        &mut super::FrozenFootprints::for_model(model, board),
+        component,
+    )
+}
+
+fn placement_statuses_from(
+    model: &crate::substrate::DesignModel,
+    sources: &mut super::FrozenFootprints<'_>,
+    component: Uuid,
+) -> Result<Vec<ElementStatus>, EngineError> {
+    let board = sources.board();
     let changes = selected(&board["packages"][component.to_string()])?;
     if changes.is_empty() {
         return Ok(Vec::new());
     }
-    let fp = source(model, board, component)?;
+    let fp = match sources.get(&component.to_string())? {
+        Some(fp) => fp,
+        None => source(model, board, component)?,
+    };
     Ok(changes
         .into_iter()
         .map(|(element, delta)| {
@@ -495,13 +511,21 @@ pub fn statuses(
     model: &crate::substrate::DesignModel,
     board: &Value,
 ) -> Result<Vec<ElementStatus>, EngineError> {
+    statuses_from(model, &mut super::FrozenFootprints::for_model(model, board))
+}
+
+pub fn statuses_from(
+    model: &crate::substrate::DesignModel,
+    sources: &mut super::FrozenFootprints<'_>,
+) -> Result<Vec<ElementStatus>, EngineError> {
+    let board = sources.board();
     let mut result = Vec::new();
     if let Some(packages) = board["packages"].as_object() {
         for (id, pkg) in packages {
             if pkg.get("footprint_overrides").is_some() {
                 let component =
                     Uuid::parse_str(id).map_err(|_| invalid("Invalid placed identity"))?;
-                result.extend(placement_statuses(model, board, component)?);
+                result.extend(placement_statuses_from(model, sources, component)?);
             }
         }
     }

@@ -40,6 +40,7 @@ pub(super) fn insert_object(model: &mut DesignModel, record: &ElectricalIdentity
     model.objects.insert(record.id, object(record, shard_id));
     if !model.source_shards.iter().any(|s| s.relative_path == path) {
         model.source_shards.push(SourceShardRef {
+            loaded_courtyards: Default::default(),
             shard_id,
             kind: SourceShardKind::ElectricalIdentity,
             taxon: Some(SourceShardTaxon::ElectricalIdentity),

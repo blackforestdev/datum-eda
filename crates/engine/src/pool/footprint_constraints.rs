@@ -238,6 +238,13 @@ impl FootprintConstraints {
 }
 
 pub fn project(board: &serde_json::Value) -> Result<Vec<ConstraintView>, EngineError> {
+    project_from(&mut super::FrozenFootprints::new(board))
+}
+
+pub fn project_from(
+    frozen: &mut super::FrozenFootprints<'_>,
+) -> Result<Vec<ConstraintView>, EngineError> {
+    let board = frozen.board();
     let mut views = Vec::new();
     let Some(sources) = board.get("component_footprint_sources") else {
         return Ok(views);
@@ -250,8 +257,8 @@ pub fn project(board: &serde_json::Value) -> Result<Vec<ConstraintView>, EngineE
     }
     let stack: Stackup = serde_json::from_value(board["stackup"].clone())?;
     let process = crate::substrate::process_operations::capability_from_board(board)?;
-    for (owner, raw) in rows {
-        let fp = crate::substrate::component_pad_source::frozen_footprint(board, owner, raw)?;
+    for owner in rows.keys() {
+        let fp = frozen.required(owner)?;
         if !fp.fabrication.has_placement_geometry() && fp.dimensions.is_empty() {
             continue;
         }

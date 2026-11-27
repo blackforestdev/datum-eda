@@ -3,7 +3,7 @@ use super::{DrcLocation, DrcSeverity, DrcViolation};
 use crate::{
     error::EngineError,
     rules::ast::RuleType,
-    substrate::{DesignModel, SourceShardKind, component_pad_source::validate_native},
+    substrate::{DesignModel, SourceShardKind, component_pad_source::validate_frozen_footprints},
 };
 use uuid::Uuid;
 
@@ -17,8 +17,9 @@ pub(super) fn checks(model: &DesignModel, board_id: Uuid) -> Vec<DrcViolation> {
                     "board identity differs from frozen courtyard source".into(),
                 ));
             }
-            validate_native(&board)?;
-            for view in crate::pool::courtyard::placements(model, &board)? {
+            let mut frozen = crate::pool::FrozenFootprints::for_model(model, &board);
+            validate_frozen_footprints(&mut frozen)?;
+            for view in crate::pool::courtyard::placements_from(model, &mut frozen)? {
                 for boundary in &view.boundaries {
                     for range in boundary
                         .outer
@@ -72,9 +73,8 @@ pub(super) fn checks(model: &DesignModel, board_id: Uuid) -> Vec<DrcViolation> {
                 return Ok(findings);
             }
             let stackup: crate::board::Stackup = serde_json::from_value(board["stackup"].clone())?;
-            for (key, raw) in sources {
-                let fp =
-                    crate::substrate::component_pad_source::frozen_footprint(&board, key, raw)?;
+            for key in sources.keys() {
+                let fp = frozen.required(key)?;
                 let package: crate::board::PlacedPackage =
                     serde_json::from_value(board["packages"][key].clone())?;
                 for unavailable in

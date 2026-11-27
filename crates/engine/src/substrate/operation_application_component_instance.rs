@@ -421,6 +421,7 @@ fn ensure_authored_shard(model: &mut DesignModel, component_instance_id: ObjectI
         return;
     }
     model.source_shards.push(SourceShardRef {
+        loaded_courtyards: Default::default(),
         shard_id: authored_shard_id(component_instance_id),
         kind: SourceShardKind::ComponentInstance,
         taxon: source_shard_taxon_for_path(&SourceShardKind::ComponentInstance, &relative_path),
