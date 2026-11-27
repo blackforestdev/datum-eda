@@ -182,7 +182,16 @@ impl ComponentPadSource {
                 width_nm: self.width_nm,
                 height_nm: self.height_nm,
             },
+            Some(PadShape::ChamferedRoundRect(ref chamfer)) => PadstackAperture::RoundRect {
+                chamfer: chamfer.clone(),
+                width_nm: self.width_nm,
+                height_nm: self.height_nm,
+                rratio_ppm: self.roundrect_rratio_ppm.ok_or_else(|| {
+                    invalid("rounded frozen aperture requires explicit corner ratio")
+                })?,
+            },
             Some(PadShape::RoundRect) => PadstackAperture::RoundRect {
+                chamfer: Default::default(),
                 width_nm: self.width_nm,
                 height_nm: self.height_nm,
                 rratio_ppm: self.roundrect_rratio_ppm.ok_or_else(|| {
@@ -218,10 +227,15 @@ impl ComponentPadSource {
                 width_nm,
                 height_nm,
                 rratio_ppm,
+                ..
             } if width_nm > 0 && height_nm > 0 && rratio_ppm <= 500_000 => {}
             _ => return Err(invalid("nonpositive frozen aperture")),
         }
-        if self.shape != Some(PadShape::RoundRect) && self.roundrect_rratio_ppm.is_some() {
+        if !matches!(
+            self.shape,
+            Some(PadShape::RoundRect | PadShape::ChamferedRoundRect(_))
+        ) && self.roundrect_rratio_ppm.is_some()
+        {
             return Err(invalid(
                 "corner ratio supplied for a nonrounded frozen aperture",
             ));

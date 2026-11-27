@@ -130,7 +130,10 @@ fn copper_pad_flash(pad: &PlacedPad, source_bound: bool) -> Result<Flash, Export
     if matches!(pad.shape, PadShape::Polygon(_))
         || (matches!(
             pad.shape,
-            PadShape::RoundRect | PadShape::Oval | PadShape::SourceRoundRect(_)
+            PadShape::RoundRect
+                | PadShape::ChamferedRoundRect(_)
+                | PadShape::Oval
+                | PadShape::SourceRoundRect(_)
         ) && !source_bound)
     {
         return Err(ExportError::UnsupportedPadShape {
@@ -241,7 +244,7 @@ pub fn render_source_bound_copper_layer(
     for (i, aperture) in apertures.into_iter().enumerate() {
         let code = 10 + i;
         codes.insert(aperture, code);
-        lines.push(format!("%ADD{code}{}*%", aperture.definition()));
+        aperture.append_definition(code, &mut lines);
     }
     let mut ordered_tracks = tracks.to_vec();
     ordered_tracks.sort_by(|a, b| {

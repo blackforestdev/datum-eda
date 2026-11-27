@@ -400,6 +400,16 @@ pub(crate) fn process_signature(
             position.x,
             position.y
         ),
+        Chamfered(w, h, r, c, mask) => format!(
+            "shape=chamfered_round_rect width_mm={} height_mm={} radius_mm={} setback_mm={} corner_mask={} at=({}, {})",
+            render_mm_6(w),
+            render_mm_6(h),
+            r.mm(),
+            c.mm(),
+            mask,
+            position.x,
+            position.y
+        ),
         RoundRect(w, h, r) => format!(
             "shape=roundrect width_mm={} height_mm={} radius_mm={} at=({}, {})",
             render_mm_6(w),

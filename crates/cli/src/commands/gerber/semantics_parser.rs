@@ -13,6 +13,7 @@ pub(crate) fn parse_rs274x_subset(gerber: &str) -> Result<ParsedGerber> {
     let mut pending_macro: Option<(String, Vec<Vec<Point>>)> = None;
     let mut arc_direction = None;
 
+    let mut chamfers = std::collections::BTreeMap::new();
     let mut rounded_macro = false;
     let mut input = gerber.lines();
     while let Some(raw_line) = input.next() {
@@ -47,6 +48,30 @@ pub(crate) fn parse_rs274x_subset(gerber: &str) -> Result<ParsedGerber> {
                         .with_context(|| format!("invalid exact Gerber macro {name}"))?,
                 );
             }
+            continue;
+        }
+        if let Some(name) = line
+            .strip_prefix("%AMDatumChamfer")
+            .and_then(|tail| tail.strip_suffix('*'))
+        {
+            let (number, flags) = name.split_once('M').context("missing chamfer corner set")?;
+            let (mask, rounded) = flags.split_once('R').context("missing rounding state")?;
+            let code = number.parse::<usize>()?;
+            let mask = mask.parse::<u8>()?;
+            anyhow::ensure!(
+                (1..=15).contains(&mask) && matches!(rounded, "0" | "1"),
+                "invalid chamfer macro parameters"
+            );
+            let body = eda_engine::export::chamfer_macro(code, mask, rounded == "1");
+            let mut expected = body.lines();
+            anyhow::ensure!(
+                expected.next() == Some(line)
+                    && expected.all(|row| input.next().map(str::trim) == Some(row))
+                    && chamfers
+                        .insert(format!("DatumChamfer{name}"), (code, mask, rounded == "1"))
+                        .is_none(),
+                "invalid or duplicate chamfer macro"
+            );
             continue;
         }
         if line == "%AMDatumRoundRect*" {
@@ -109,6 +134,42 @@ pub(crate) fn parse_rs274x_subset(gerber: &str) -> Result<ParsedGerber> {
                 .parse::<usize>()
                 .context("invalid Gerber aperture code in comparison input")?;
             let aperture = match kind {
+                kind if chamfers.contains_key(kind) => {
+                    use eda_engine::export::{FlashRadius, ProcessFlashAperture};
+                    let (macro_code, mask, rounded) = chamfers[kind];
+                    let mut dims = params.split('X');
+                    let w = dims
+                        .next()
+                        .and_then(parse_mm_6_to_nm)
+                        .context("invalid chamfer width")?;
+                    let h = dims
+                        .next()
+                        .and_then(parse_mm_6_to_nm)
+                        .context("invalid chamfer height")?;
+                    let r = dims
+                        .next()
+                        .and_then(|s| {
+                            if parse_mm_6_to_nm(s) == Some(0) {
+                                Some(FlashRadius::ZERO)
+                            } else {
+                                FlashRadius::from_mm(s)
+                            }
+                        })
+                        .context("invalid rounding radius")?;
+                    let c = dims
+                        .next()
+                        .and_then(FlashRadius::from_mm)
+                        .context("invalid chamfer setback")?;
+                    anyhow::ensure!(
+                        macro_code == code
+                            && w > 0
+                            && h > 0
+                            && (r != FlashRadius::ZERO) == rounded
+                            && dims.next().is_none(),
+                        "invalid chamfer aperture"
+                    );
+                    ParsedGerberAperture::Process(ProcessFlashAperture::Chamfered(w, h, r, c, mask))
+                }
                 "DatumRoundRect" if rounded_macro => {
                     let mut dims = params.split('X');
                     let w = dims

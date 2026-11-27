@@ -278,6 +278,7 @@ fn validate_padstack(raw: &Value) -> Result<(), EngineError> {
             width_nm,
             height_nm,
             rratio_ppm,
+            ..
         }) => {
             if rratio_ppm > 500_000 {
                 return Err(refusal("RoundRect radius ratio exceeds 0.5"));

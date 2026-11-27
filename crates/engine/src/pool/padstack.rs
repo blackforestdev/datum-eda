@@ -143,6 +143,8 @@ pub enum PadstackAperture {
         width_nm: i64,
         height_nm: i64,
         rratio_ppm: u32,
+        #[serde(flatten)]
+        chamfer: super::PadChamfer,
     },
 }
 

@@ -38,13 +38,10 @@ pub(super) fn dimensions(
             width_nm,
             height_nm,
             rratio_ppm,
-        } if width_nm > 0 && height_nm > 0 && rratio_ppm <= 500_000 => (
-            PadShape::RoundRect,
-            0,
-            width_nm,
-            height_nm,
-            Some(rratio_ppm),
-        ),
+            ref chamfer,
+        } if width_nm > 0 && height_nm > 0 && rratio_ppm <= 500_000 => {
+            (chamfer.shape(), 0, width_nm, height_nm, Some(rratio_ppm))
+        }
         _ => return Err(invalid("invalid exact Padstack aperture")),
     })
 }

@@ -52,6 +52,7 @@ fn rounded_pad() -> ComponentPadSource {
                     width_nm: 800000,
                     height_nm: 950000,
                     rratio_ppm: 200000,
+                    chamfer: Default::default(),
                 },
                 drill_nm: None,
                 layer_span: PadstackLayerSpan::PadLayer,

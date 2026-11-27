@@ -85,6 +85,7 @@ pub(super) fn effective_aperture(
             width_nm,
             height_nm,
             rratio_ppm,
+            ..
         } => {
             if *rratio_ppm > 500_000 {
                 return Err(error(&format!(

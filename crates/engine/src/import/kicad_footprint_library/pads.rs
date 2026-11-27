@@ -171,6 +171,7 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
                         width_nm: w,
                         height_nm: h,
                         rratio_ppm: ratio as u32,
+                        chamfer: Default::default(),
                     },
                     Ok(_) => return Err(refusal("rounded pad radius ratio outside 0..0.5")),
                     Err(_) => A::SourceRoundRect {
@@ -187,6 +188,7 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
                 width_nm: w,
                 height_nm: h,
                 rratio_ppm: 500_000,
+                chamfer: Default::default(),
             },
             other => return Err(refusal(format!("pad {name}: unsupported shape {other}"))),
         };

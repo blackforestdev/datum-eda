@@ -190,6 +190,10 @@ fn gerber_preview_primitives(
                                 exact_geometry = Some(serde_json::json!({"kind":"obround"}));
                                 (None, Some(*w), Some(*h))
                             }
+                            Chamfered(w,h,r,c,mask) => {
+                                exact_geometry=Some(serde_json::json!({"kind":"chamfered_round_rect","radius_mm":r.mm(),"setback_mm":c.mm(),"corner_mask":mask}));
+                                (None,Some(*w),Some(*h))
+                            }
                             RoundRect(w, h, r) => {
                                 exact_geometry = Some(match r.integer_nm() {
                                     Some(nm) => serde_json::json!({"kind":"round_rect","radius_nm":nm}),

@@ -35,6 +35,7 @@ pub fn process_pad_for_layer(
             refusal("exact process centre is unsupported by integer-nanometre Gerber")
         })?,
     };
+    pad.rotation = 0;
     match geometry {
         EffectiveProcessAperture::Polygon { boundary } => {
             let PadShape::Polygon(placed) = &copper.shape else {
@@ -133,10 +134,19 @@ pub fn process_pad_for_layer(
             } else {
                 (width, height)
             };
+            if let PadShape::ChamferedRoundRect(chamfer) = &copper.shape {
+                if chamfer.has_cut() && (width, height) != (copper.width, copper.height) {
+                    return Err(refusal(
+                        "resized chamfered process contour requires its own resolved setback",
+                    ));
+                }
+                (pad.width, pad.height) = (width, height);
+                pad.rotation = process.rotation;
+                pad.shape = chamfer.shape();
+            }
         }
     }
     // Offsets are already resolved; the legacy writer receives the exact aperture.
-    pad.rotation = 0;
     pad.solder_mask_margin_nm = 0;
     pad.solder_paste_margin_nm = 0;
     pad.solder_paste_margin_ratio_ppm = 0;
@@ -259,13 +269,21 @@ pub fn process_opening_for_layer(
             width_nm,
             height_nm,
             rratio_ppm,
-        } => super::ProcessFlashAperture::rectangular(
-            width_nm,
-            height_nm,
-            rratio_ppm,
-            rotation,
-            window.uuid,
-        )?,
+            ref chamfer,
+        } => {
+            let mut oriented = chamfer.clone();
+            if back {
+                oriented.reflect_x();
+            }
+            super::ProcessFlashAperture::chamfered(
+                width_nm,
+                height_nm,
+                rratio_ppm,
+                &oriented,
+                rotation,
+                window.uuid,
+            )?
+        }
     };
     Ok(Some(super::StencilFlash {
         kind: if paste {

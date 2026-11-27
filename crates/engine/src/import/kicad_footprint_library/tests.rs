@@ -39,7 +39,8 @@ fn real_resistor_preserves_rounded_copper_and_exact_courtyard() {
             Some(PadstackAperture::RoundRect {
                 width_nm: 800_000,
                 height_nm: 950_000,
-                rratio_ppm: 250_000
+                rratio_ppm: 250_000,
+                chamfer: Default::default(),
             })
         );
         assert_eq!(stack.mask_policy, PadstackMaskPolicy::Inherit);
@@ -541,7 +542,8 @@ fn nonplated_slot_keeps_cutter_path_and_mask_lands_are_independent() {
         PadstackAperture::RoundRect {
             width_nm: 2950000,
             height_nm: 2150000,
-            rratio_ppm: 500000
+            rratio_ppm: 500000,
+            chamfer: Default::default(),
         }
     );
 }

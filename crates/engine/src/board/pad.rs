@@ -11,6 +11,7 @@ pub enum PadShape {
     Rect,
     Oval,
     RoundRect,
+    ChamferedRoundRect(crate::pool::PadChamfer),
     Polygon(crate::pool::PolygonLand),
     SourceRoundRect(crate::pool::SourceCornerRadius),
 }
@@ -141,6 +142,7 @@ impl PlacedPad {
             },
             PadShape::Rect
             | PadShape::Oval
+            | PadShape::ChamferedRoundRect(_)
             | PadShape::RoundRect
             | PadShape::SourceRoundRect(_) => PadAperture::Rect {
                 width_nm: self.width,

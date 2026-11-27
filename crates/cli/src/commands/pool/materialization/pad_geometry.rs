@@ -19,8 +19,9 @@ pub(super) fn native_component_pad(
         Some(PadstackAperture::RoundRect {
             width_nm,
             height_nm,
+            chamfer,
             ..
-        }) => (Some(PadShape::RoundRect), 0, *width_nm, *height_nm),
+        }) => (Some(chamfer.shape()), 0, *width_nm, *height_nm),
         Some(PadstackAperture::SourceRoundRect {
             width_nm,
             height_nm,

@@ -21,8 +21,8 @@ pub use super::gerber_mechanical::{MechanicalStroke, render_rs274x_mechanical_la
 pub use super::graphics::append_rs274x_board_graphics;
 pub use super::mask::{
     FlashRadius, ProcessFlashAperture, ProcessFlashKind, ROUNDRECT_MACRO, StencilFlash,
-    render_legacy_process_layer, render_mask_with_openings, render_paste_with_windows,
-    render_rs274x_paste_layer, render_rs274x_soldermask_layer,
+    chamfer_macro, render_legacy_process_layer, render_mask_with_openings,
+    render_paste_with_windows, render_rs274x_paste_layer, render_rs274x_soldermask_layer,
 };
 pub use super::process::{
     offset_mask_flash_for_layer, process_opening_for_layer, process_pad_for_layer,

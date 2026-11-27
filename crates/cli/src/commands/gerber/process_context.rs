@@ -158,6 +158,7 @@ pub(super) fn resolve(
                                 width_nm,
                                 height_nm,
                                 rratio_ppm: 500_000,
+                                ..
                             } => {
                                 let (w, h) = if placement.rotation.rem_euclid(180) == 90 {
                                     (height_nm, width_nm)

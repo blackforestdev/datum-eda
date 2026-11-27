@@ -36,6 +36,7 @@ impl MountingHole {
             width_nm,
             height_nm,
             rratio_ppm: 500_000,
+            chamfer: Default::default(),
         })
     }
 

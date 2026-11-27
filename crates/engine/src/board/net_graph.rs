@@ -334,6 +334,16 @@ fn point_in_pad_copper(point: Point, pad: &PadPoint) -> bool {
             local.x.abs() <= half_w && local.y.abs() <= half_h
         }
         PadShape::Oval => point_in_oval(local, pad.width.max(0), pad.height.max(0)),
+        PadShape::ChamferedRoundRect(ref chamfer) => chamfer
+            .bevel_contains(
+                pad.width,
+                pad.height,
+                i128::from(local.x),
+                i128::from(local.y),
+            )
+            .unwrap_or_else(|| {
+                point_in_roundrect(local, pad.width, pad.height, roundrect_radius_nm(pad))
+            }),
         PadShape::SourceRoundRect(_) | PadShape::RoundRect => point_in_roundrect(
             local,
             pad.width.max(0),
@@ -376,7 +386,10 @@ fn pad_sample_points_world(pad: &PadPoint) -> Vec<Point> {
                 Point::new(0, -r),
             ]);
         }
-        PadShape::Rect | PadShape::RoundRect | PadShape::SourceRoundRect(_) => {
+        PadShape::Rect
+        | PadShape::ChamferedRoundRect(_)
+        | PadShape::RoundRect
+        | PadShape::SourceRoundRect(_) => {
             let half_w = (pad.width / 2).max(0);
             let half_h = (pad.height / 2).max(0);
             samples.extend([

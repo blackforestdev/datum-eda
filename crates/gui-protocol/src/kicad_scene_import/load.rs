@@ -116,6 +116,7 @@ pub(super) fn load_scene_from_kicad_import(
         .values()
         .map(|p| {
             let shape_str = match p.shape {
+                eda_engine::board::PadShape::ChamferedRoundRect(_) => "chamfered_round_rect",
                 eda_engine::board::PadShape::Polygon(_) => "polygon",
                 eda_engine::board::PadShape::Circle => "circle",
                 eda_engine::board::PadShape::Rect => "rect",
@@ -131,6 +132,18 @@ pub(super) fn load_scene_from_kicad_import(
                     _ => None,
                 },
                 copper_polygon: match &p.shape {
+                    eda_engine::board::PadShape::ChamferedRoundRect(c) => {
+                        crate::placed_pad_projection::chamfer_outline(
+                            c,
+                            [p.width, p.height],
+                            p.roundrect_rratio_ppm,
+                            PointNm {
+                                x: p.position.x,
+                                y: p.position.y,
+                            },
+                            p.rotation,
+                        )
+                    }
                     eda_engine::board::PadShape::Polygon(land) => {
                         crate::placed_pad_projection::polygon_outline(
                             land,

@@ -243,6 +243,7 @@ fn pad_bounds(pad: &PlacedPad) -> Option<Rect> {
         crate::board::PadShape::Circle => pad.diameter / 2,
         crate::board::PadShape::Rect
         | crate::board::PadShape::Oval
+        | crate::board::PadShape::ChamferedRoundRect(_)
         | crate::board::PadShape::RoundRect
         | crate::board::PadShape::SourceRoundRect(_) => pad.width / 2,
     };
@@ -256,6 +257,7 @@ fn pad_bounds(pad: &PlacedPad) -> Option<Rect> {
         crate::board::PadShape::Circle => pad.diameter / 2,
         crate::board::PadShape::Rect
         | crate::board::PadShape::Oval
+        | crate::board::PadShape::ChamferedRoundRect(_)
         | crate::board::PadShape::RoundRect
         | crate::board::PadShape::SourceRoundRect(_) => pad.height / 2,
     };

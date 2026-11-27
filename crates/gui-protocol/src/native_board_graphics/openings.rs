@@ -74,6 +74,28 @@ pub(crate) fn aperture_path(
             width_nm,
             height_nm,
             rratio_ppm,
+            ref chamfer,
+        } if chamfer.has_cut() => {
+            let mut points: Vec<_> = crate::placed_pad_projection::chamfer_outline(
+                chamfer,
+                [width_nm, height_nm],
+                rratio_ppm,
+                PointNm { x: 0, y: 0 },
+                0,
+            )
+            .into_iter()
+            .map(|p| transform(p.x as f64, p.y as f64))
+            .collect();
+            if let Some(first) = points.first().copied() {
+                points.push(first);
+            }
+            return points;
+        }
+        PadstackAperture::RoundRect {
+            width_nm,
+            height_nm,
+            rratio_ppm,
+            ..
         } => (
             width_nm,
             height_nm,

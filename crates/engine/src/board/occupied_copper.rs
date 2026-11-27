@@ -5,7 +5,9 @@ mod certified_polygon;
 mod integer_polygon;
 pub(crate) use certified_polygon::CertifiedPolygon;
 mod eighth_turn;
+mod membership;
 mod mixed_field;
+pub use membership::{pad_contains_point, via_contains_point};
 mod pad_edge;
 pub(crate) mod quadratic;
 pub(crate) mod quadratic_sign;
@@ -102,43 +104,6 @@ pub fn validate_via(via: &Via) -> Result<()> {
 pub fn validate_polygon(polygon: &Polygon) -> Result<()> {
     polygon_vertices(polygon)?;
     Ok(())
-}
-fn box_contains_point(shape: RoundedBox, p: Point) -> Result<bool> {
-    let p = point(p);
-    let closest = [
-        max(
-            shape.min[0],
-            if lt(shape.max[0], p[0])? {
-                shape.max[0]
-            } else {
-                p[0]
-            },
-        )?,
-        max(
-            shape.min[1],
-            if lt(shape.max[1], p[1])? {
-                shape.max[1]
-            } else {
-                p[1]
-            },
-        )?,
-    ];
-    Ok(
-        norm(sub(p, closest)?)?.compare(shape.radius.square()?)? != Ordering::Greater
-            && norm(sub(p, shape.center)?)?.compare(shape.hole.square()?)? != Ordering::Less,
-    )
-}
-pub fn pad_contains_point(pad: &PlacedPad, p: Point) -> Result<bool> {
-    if let Some(polygon) = polygon_pad_boundary(pad)? {
-        return polygon_contains_point(&polygon, p);
-    }
-    if pad.shape != PadShape::Circle && pad.rotation.rem_euclid(90) == 45 {
-        return eighth_turn::contains(pad, p);
-    }
-    certify_pad(pad, |shape| box_contains_point(shape, p))
-}
-pub fn via_contains_point(via: &Via, p: Point) -> Result<bool> {
-    box_contains_point(RoundedBox::via(via)?, p)
 }
 pub fn conductive_layer(stackup: &Stackup, id: LayerId) -> Result<()> {
     layer_index(stackup, id)?;
@@ -247,7 +212,10 @@ impl RoundedBox {
                 corner.validate(w, h)?;
                 R::integer(corner.copper_radius_nm.into())
             }
-            PadShape::RoundRect => {
+            PadShape::ChamferedRoundRect(ref chamfer) if chamfer.has_cut() => {
+                return Err(GeometryError::UnsupportedPadGeometry);
+            }
+            PadShape::RoundRect | PadShape::ChamferedRoundRect(_) => {
                 if pad.roundrect_rratio_ppm > 500_000 {
                     return Err(GeometryError::UnsupportedPadGeometry);
                 }

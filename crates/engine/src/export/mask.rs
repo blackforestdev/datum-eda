@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 // Parameters are width, height and corner radius in mm. The strictly rounded
 // case has two positive central rectangles and four circular corner flashes.
+#[path = "chamfer.rs"]
+mod chamfer;
+pub use chamfer::chamfer_macro;
 pub const ROUNDRECT_MACRO: &str = "%AMDatumRoundRect*\n$4=$1/2-$3*\n$5=$2/2-$3*\n21,1,$1-2x$3,$2,0,0,0*\n21,1,$1,$2-2x$3,0,0,0*\n1,1,2x$3,$4,$5,0*\n1,1,2x$3,0-$4,$5,0*\n1,1,2x$3,$4,0-$5,0*\n1,1,2x$3,0-$4,0-$5,0*\n%";
 
 /// A rounded flash radius is a nanometre dimension times a parts-per-million
@@ -17,6 +20,7 @@ impl FlashRadius {
         (nm > 0).then(|| Self(i128::from(nm) * 1_000_000))
     }
 
+    pub const ZERO: Self = Self(0);
     pub fn from_mm(text: &str) -> Option<Self> {
         let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
         if whole.is_empty()
@@ -66,6 +70,7 @@ pub enum ProcessFlashAperture {
     Rect(i64, i64),
     Obround(i64, i64),
     RoundRect(i64, i64, FlashRadius),
+    Chamfered(i64, i64, FlashRadius, FlashRadius, u8),
 }
 impl ProcessFlashAperture {
     pub fn from_pad(pad: &PlacedPad) -> Result<Self, ExportError> {
@@ -86,6 +91,16 @@ impl ProcessFlashAperture {
         if let PadShape::SourceRoundRect(corner) = &pad.shape {
             return Self::source_rounded(w, h, corner, pad.rotation, pad.uuid);
         }
+        if let PadShape::ChamferedRoundRect(chamfer) = &pad.shape {
+            return Self::chamfered(
+                w,
+                h,
+                pad.roundrect_rratio_ppm,
+                chamfer,
+                pad.rotation,
+                pad.uuid,
+            );
+        }
         let (ratio, rotation) = match pad.shape {
             PadShape::RoundRect => (pad.roundrect_rratio_ppm, pad.rotation),
             PadShape::Oval => (500_000, pad.rotation),
@@ -93,6 +108,42 @@ impl ProcessFlashAperture {
         };
         Self::rectangular(w, h, ratio, rotation, pad.uuid)
     }
+    pub(super) fn chamfered(
+        w: i64,
+        h: i64,
+        rounded_ratio: u32,
+        chamfer: &crate::pool::PadChamfer,
+        rotation: i32,
+        id: uuid::Uuid,
+    ) -> Result<Self, ExportError> {
+        let rounded = Self::rectangular(w, h, rounded_ratio, rotation, id)?;
+        if !chamfer.has_cut() {
+            return Ok(rounded);
+        }
+        let ratio = chamfer.chamfer_ratio.unwrap_or_default();
+        if ratio > 500_000 || rotation.rem_euclid(90) != 0 {
+            return Err(ExportError::InvalidAperture);
+        }
+        let quarter = rotation.div_euclid(90);
+        let mut mask = 0;
+        for corner in chamfer.chamfered_corners.iter().flatten() {
+            mask |= 1 << (corner.transformed(quarter, false) as u8);
+        }
+        let short = i128::from(w.min(h));
+        let (w, h) = if quarter.rem_euclid(2) == 1 {
+            (h, w)
+        } else {
+            (w, h)
+        };
+        Ok(Self::Chamfered(
+            w,
+            h,
+            FlashRadius(short * i128::from(rounded_ratio)),
+            FlashRadius(short * i128::from(ratio)),
+            mask,
+        ))
+    }
+
     pub(super) fn source_rounded(
         w: i64,
         h: i64,
@@ -157,14 +208,26 @@ impl ProcessFlashAperture {
             _ => Err(ExportError::InvalidAperture),
         }
     }
-    pub(super) fn definition(self) -> String {
+    pub(super) fn append_definition(self, code: usize, lines: &mut Vec<String>) {
         let mm = format_mm_6;
-        match self {
+        let definition = match self {
             Self::Circle(d) => format!("C,{}", mm(d)),
             Self::Rect(w, h) => format!("R,{}X{}", mm(w), mm(h)),
             Self::Obround(w, h) => format!("O,{}X{}", mm(w), mm(h)),
             Self::RoundRect(w, h, r) => format!("DatumRoundRect,{}X{}X{}", mm(w), mm(h), r.mm()),
-        }
+            Self::Chamfered(w, h, r, c, mask) => {
+                lines.push(chamfer_macro(code, mask, r.0 != 0));
+                format!(
+                    "DatumChamfer{code}M{mask}R{},{}X{}X{}X{}",
+                    u8::from(r.0 != 0),
+                    mm(w),
+                    mm(h),
+                    r.mm(),
+                    c.mm()
+                )
+            }
+        };
+        lines.push(format!("%ADD{code}{definition}*%"));
     }
 }
 
@@ -231,12 +294,11 @@ fn render_layer(
     windows: &[StencilFlash],
 ) -> Result<String, ExportError> {
     let aperture = |pad: &PlacedPad| {
-        if !exact
-            && matches!(
-                pad.shape,
-                PadShape::Oval | PadShape::RoundRect | PadShape::SourceRoundRect(_)
-            )
-        {
+        let legacy_rectangle = matches!(
+            pad.shape,
+            PadShape::Oval | PadShape::RoundRect | PadShape::SourceRoundRect(_)
+        ) || matches!(&pad.shape, PadShape::ChamferedRoundRect(c) if !c.has_cut());
+        if !exact && legacy_rectangle {
             let mut outline = pad.clone();
             outline.shape = PadShape::Rect;
             ProcessFlashAperture::from_pad(&outline)
@@ -280,7 +342,7 @@ fn render_layer(
     }
     let mut codes = BTreeMap::new();
     for (code, aperture) in (10..).zip(apertures) {
-        lines.push(format!("%ADD{code}{}*%", aperture.definition()));
+        aperture.append_definition(code, &mut lines);
         codes.insert(aperture, code);
     }
     let mut ordered_pads = pads.to_vec();

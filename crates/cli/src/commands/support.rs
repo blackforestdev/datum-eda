@@ -321,6 +321,7 @@ pub(crate) fn native_project_board_pad_report(
             PadShape::Circle => "circle".to_string(),
             PadShape::Rect => "rect".to_string(),
             PadShape::Oval => "oval".to_string(),
+            PadShape::ChamferedRoundRect(_) => "chamfered_round_rect".to_string(),
             PadShape::RoundRect => "roundrect".to_string(),
             PadShape::Polygon(_) => "polygon".to_string(),
             PadShape::SourceRoundRect(_) => "source_round_rect".to_string(),

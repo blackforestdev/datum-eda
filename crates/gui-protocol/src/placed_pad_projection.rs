@@ -1,5 +1,8 @@
 //! Ephemeral native source projection; no query allocates or persists Pad IDs.
 use super::*;
+#[path = "placed_chamfer.rs"]
+mod placed_chamfer;
+pub(super) use placed_chamfer::outline as chamfer_outline;
 pub(super) fn project(
     model: &eda_engine::substrate::DesignModel,
     mut board: Value,
@@ -58,6 +61,16 @@ pub(super) fn extract_pads(board: &Value) -> Result<Vec<BoardPadPayload>> {
         let pad: EnginePadPayload =
             serde_json::from_value(value).context("failed to parse board pad")?;
         let copper_polygon = match &pad.shape {
+            EnginePadShape::ChamferedRoundRect(c) => chamfer_outline(
+                c,
+                [pad.width, pad.height],
+                pad.roundrect_rratio_ppm,
+                PointNm {
+                    x: pad.position.x,
+                    y: pad.position.y,
+                },
+                pad.rotation.unwrap_or(0),
+            ),
             EnginePadShape::Polygon(land) => polygon_outline(
                 land,
                 pad.position.x,
@@ -193,6 +206,7 @@ pub(super) fn append_exact(
             shape_kind: match &pad.shape {
                 eda_engine::board::PadShape::Circle => "circle",
                 eda_engine::board::PadShape::Rect => "rect",
+                eda_engine::board::PadShape::ChamferedRoundRect(_) => "chamfered_round_rect",
                 eda_engine::board::PadShape::RoundRect
                 | eda_engine::board::PadShape::SourceRoundRect(_) => "roundrect",
                 shape => anyhow::bail!("unsupported exact placed pad shape {shape:?}"),
@@ -385,6 +399,7 @@ enum EnginePadShape {
     Rect,
     Oval,
     RoundRect,
+    ChamferedRoundRect(eda_engine::pool::PadChamfer),
     Polygon(eda_engine::pool::PolygonLand),
     SourceRoundRect(eda_engine::pool::SourceCornerRadius),
 }
@@ -394,6 +409,7 @@ impl std::fmt::Display for EnginePadShape {
         match self {
             EnginePadShape::Polygon(_) => write!(f, "polygon"),
             EnginePadShape::Circle => write!(f, "circle"),
+            EnginePadShape::ChamferedRoundRect(_) => write!(f, "chamfered_round_rect"),
             EnginePadShape::Rect => write!(f, "rect"),
             EnginePadShape::Oval => write!(f, "oval"),
             EnginePadShape::RoundRect | EnginePadShape::SourceRoundRect(_) => {

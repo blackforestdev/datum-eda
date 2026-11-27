@@ -423,6 +423,16 @@ pub(super) fn project_pad(
         .shape
         .clone()
         .ok_or_else(|| invalid("missing placed pad geometry"))?;
+    if let PadShape::ChamferedRoundRect(chamfer) = &mut shape {
+        if exact && chamfer.has_cut() {
+            return Err(invalid(
+                "chamfer orientation needs a representable placement transform",
+            ));
+        }
+        if back {
+            chamfer.reflect_x();
+        }
+    }
     let mut rotation = if exact { 0 } else { package.rotation };
     if let PadShape::Polygon(land) = &mut shape {
         if exact {
@@ -468,6 +478,11 @@ pub(super) fn project_pad(
         PadShape::Polygon(land) => land
             .oriented_boundary(physical.position, physical.rotation, false)
             .map(|_| ()),
+        PadShape::ChamferedRoundRect(c) => c.validate(
+            physical.width,
+            physical.height,
+            physical.roundrect_rratio_ppm,
+        ),
         _ => crate::board::occupied_copper::validate_pad(&physical),
     }
     .map_err(|e| invalid(format!("unavailable frozen Pad geometry: {e:?}")))?;
