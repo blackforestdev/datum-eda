@@ -51,7 +51,7 @@ pub(super) fn convert(
         mask_openings,
         mounting_holes,
     } = pads::convert(&node, &source)?;
-    if pads.is_empty() {
+    if pads.is_empty() && mounting_holes.is_empty() {
         return Err(refusal("no supported physical pads"));
     }
     let graphics = drawings::convert(&node, &source, &mut warnings)?;

@@ -59,6 +59,21 @@ fn real_resistor_preserves_rounded_copper_and_exact_courtyard() {
 }
 
 #[test]
+fn mounting_footprint_keeps_the_bore_without_electrical_pads() {
+    let source = r#"(footprint "Mount" (layer "F.Cu")
+        (pad "" np_thru_hole circle (at 1 2) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask")))"#;
+    let part = convert_retained(
+        Path::new("MountingHole.pretty/Mount.kicad_mod"),
+        source.into(),
+    )
+    .unwrap();
+    assert!(part.package.terminals.is_empty());
+    assert!(part.footprint.pads.is_empty());
+    assert_eq!(part.footprint.mounting_holes.len(), 1);
+    assert_eq!(part.footprint.mounting_holes[0].diameter_nm, 3_000_000);
+}
+
+#[test]
 fn unsupported_physical_features_refuse_instead_of_silent_replacement() {
     let root =
         std::env::temp_dir().join(format!("datum-footprint-refusal-{}", uuid::Uuid::new_v4()));
@@ -67,7 +82,7 @@ fn unsupported_physical_features_refuse_instead_of_silent_replacement() {
     for feature in [
         r#"(pad "1" smd custom (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask"))"#,
         r#"(pad "1" smd rect (at 0 0 45) (size 1 2) (layers "F.Cu" "F.Mask"))"#,
-        r#"(pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask"))"#,
+        r#"(pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 2) (layers "*.Cu" "*.Mask"))"#,
         r#"(zone (net 0))"#,
     ] {
         std::fs::write(
