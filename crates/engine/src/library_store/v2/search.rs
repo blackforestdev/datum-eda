@@ -16,7 +16,10 @@ pub(super) fn page(
         [],
         |r| r.get(0),
     )?;
-    let completed = if has_job {
+    let compact = super::super::migration::receipt::exists(conn)?;
+    let completed = if compact {
+        true
+    } else if has_job {
         conn.query_row(
             "SELECT phase FROM migration_job WHERE singleton=1",
             [],
@@ -64,7 +67,12 @@ pub(super) fn page(
         // only while a footprint from those exact source bytes is active.
         // Cutover publishes its initial heads at generation 1. Only heads
         // written afterwards can supersede a refusal in that same inventory.
-        union.push_str(" UNION ALL SELECT DISTINCT NULL,NULL,json_extract(entry,'$.kind'),json_extract(entry,'$.name'),' ',json_extract(entry,'$.source_key'),coalesce(refusal,'Unavailable source; no engineering substitute was created'),('source:'||json_extract(entry,'$.source_key')) FROM migration_inventory WHERE status='refused' AND (?1 IS NULL OR json_extract(entry,'$.kind')=?1) AND instr(lower(json_extract(entry,'$.name')||' '||json_extract(entry,'$.source_key')||' '||coalesce(refusal,'')),lower(?2))>0
+        let refusals = if compact {
+            "source_refusals"
+        } else {
+            "(SELECT entry,refusal FROM migration_inventory WHERE status='refused')"
+        };
+        union.push_str(&format!(" UNION ALL SELECT DISTINCT NULL,NULL,json_extract(entry,'$.kind'),json_extract(entry,'$.name'),' ',json_extract(entry,'$.source_key'),coalesce(refusal,'Unavailable source; no engineering substitute was created'),('source:'||json_extract(entry,'$.source_key')) FROM {refusals} WHERE (?1 IS NULL OR json_extract(entry,'$.kind')=?1) AND instr(lower(json_extract(entry,'$.name')||' '||json_extract(entry,'$.source_key')||' '||coalesce(refusal,'')),lower(?2))>0
             AND (json_extract(entry,'$.source_kind') IS NOT 'installed_footprints'
               OR json_type(entry,'$.locator') IS NOT 'text'
               OR json_type(entry,'$.source_fingerprint') IS NOT 'text'
@@ -81,7 +89,7 @@ pub(super) fn page(
                 JOIN content c ON c.digest=p.raw_content_digest, json_each(c.bytes,'$.sources') source
                 WHERE json_extract(c.bytes,'$.origin_kind')='migration'
                   AND json_type(source.value,'$.locator')='text'
-                  AND json_type(source.value,'$.retained_blob')='text'))");
+                  AND json_type(source.value,'$.retained_blob')='text'))"));
     }
     // Count the same filtered candidate set in one scan, before ranking/paging.
     // Only an explicitly out-of-range offset needs a separate count fallback.

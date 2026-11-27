@@ -34,14 +34,14 @@ pub(in crate::library_store) fn finish(
             ));
         }
         let mut report = crate::library_store::response(&prior)?;
-        report["source_coverage"] = source_coverage(&prior)?;
+        report["source_coverage"] = published_source_coverage(&prior)?;
         report["migration"] = prior_state;
         report["destination"] = json!(destination);
         report["outcome"] = json!("already_published");
         return Ok(report);
     }
-    job::verify_adapter(conn)?;
     if state["phase"] == "ready" {
+        job::verify_adapter(conn)?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         job::verify_sources(&tx)?;
         let pending: u64 = tx.query_row(
@@ -120,7 +120,7 @@ pub(in crate::library_store) fn finish(
     // Existing coherent backup publication refuses overwrites, verifies all
     // retained content, and reports an uncertain post-publication fsync honestly.
     let coverage = source_coverage(conn)?;
-    let mut result = crate::library_store::backup::backup(conn, destination, store, false)?;
+    let mut result = crate::library_store::backup::cutover(conn, destination, store, job_id)?;
     result["source_coverage"] = coverage;
     result["migration"] = job::status(conn, job_id)?;
     result["outcome"] = json!("published");
@@ -132,6 +132,9 @@ pub(in crate::library_store) fn finish(
 pub(in crate::library_store) fn published_source_coverage(
     conn: &Connection,
 ) -> Result<Value, EngineError> {
+    if super::receipt::exists(conn)? {
+        return super::receipt::coverage(conn);
+    }
     let has_job: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='migration_job')",
         [],
@@ -154,7 +157,7 @@ pub(in crate::library_store) fn published_source_coverage(
 
 /// Count original entries by kind. A publication can succeed even when some
 /// sources were refused, and one admitted footprint produces many native assets.
-fn source_coverage(conn: &Connection) -> Result<Value, EngineError> {
+pub(super) fn source_coverage(conn: &Connection) -> Result<Value, EngineError> {
     let mut query = conn.prepare(
         "SELECT json_extract(entry,'$.kind'),count(*),sum(status='staged'),sum(status='refused'),
                 sum(status='staged' AND EXISTS (SELECT 1 FROM json_each(warnings) WHERE value LIKE 'source-artwork-range:%')),

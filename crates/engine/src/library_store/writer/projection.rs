@@ -209,7 +209,10 @@ pub(crate) fn project_document(
         .unwrap_or_else(|| format!("{:?} {}", asset.revision().kind, reference.asset_id));
     let supplemental =
         super::super::search_metadata::description(conn, &reference.asset_id.to_string(), &name)?;
-    let description = value["description"].as_str().unwrap_or(&supplemental);
+    let description = value["description"]
+        .as_str()
+        .filter(|text| !text.is_empty())
+        .unwrap_or(&supplemental);
     let mut text = format!("{name} {description}");
     for key in ["value", "mpn", "manufacturer", "tags", "parametric"] {
         if let Some(v) = value.get(key) {

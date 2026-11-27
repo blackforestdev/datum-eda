@@ -7,6 +7,25 @@ pub(super) fn backup(
     id: Uuid,
     upgrade_courtyard_projection: bool,
 ) -> Result<Value, EngineError> {
+    verified_copy(conn, destination, id, upgrade_courtyard_projection, None)
+}
+
+pub(super) fn cutover(
+    conn: &Connection,
+    destination: &Path,
+    id: Uuid,
+    job: Uuid,
+) -> Result<Value, EngineError> {
+    verified_copy(conn, destination, id, false, Some(job))
+}
+
+fn verified_copy(
+    conn: &Connection,
+    destination: &Path,
+    id: Uuid,
+    upgrade_courtyard_projection: bool,
+    completed_job: Option<Uuid>,
+) -> Result<Value, EngineError> {
     let destination_text = destination
         .to_str()
         .ok_or_else(|| refusal("backup destination must be UTF-8"))?;
@@ -31,7 +50,7 @@ pub(super) fn backup(
         std::fs::File::open(&stage)?.sync_all()?;
         // The user-selected release stays read-only. All schema writes occur
         // on this newly-created unpublished copy within the verification transaction.
-        let mut copy = if upgrade_courtyard_projection {
+        let mut copy = if upgrade_courtyard_projection || completed_job.is_some() {
             open_verified(&stage, id, OpenFlags::SQLITE_OPEN_READ_WRITE, false)?
         } else {
             open(&stage, id, false)?
@@ -54,6 +73,9 @@ pub(super) fn backup(
             tx.execute_batch("DROP TABLE IF EXISTS main.footprint_courtyard_upgrade")?;
             super::footprint_metadata::rebuild(&tx)?;
         }
+        if let Some(job) = completed_job {
+            super::migration::receipt::retire(&tx, job)?;
+        }
         if schema_v2::version(&tx)? == 2 {
             super::v2::query::verify(&tx)?;
             verify_contents(&tx, limits)?;
@@ -62,7 +84,17 @@ pub(super) fn backup(
         }
         let mut report = response(&tx)?;
         tx.commit()?;
+        if completed_job.is_some() {
+            copy.execute_batch("VACUUM")?;
+            let integrity: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+            if integrity != "ok" {
+                return Err(refusal("compacted cutover failed integrity verification"));
+            }
+        }
         drop(copy);
+        if completed_job.is_some() {
+            std::fs::File::open(&stage)?.sync_all()?;
+        }
         if upgrade_courtyard_projection {
             std::fs::File::open(&stage)?.sync_all()?;
             report["courtyard_projection_upgraded"] = json!(true);

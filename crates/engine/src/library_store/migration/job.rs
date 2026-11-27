@@ -55,15 +55,22 @@ pub(in crate::library_store) fn begin(
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute_batch(DDL)?;
     super::history_job::install_tables(&tx)?;
-    let prior: Option<String> = tx
+    let prior: Option<(String, String)> = tx
         .query_row(
-            "SELECT request FROM migration_job WHERE singleton=1",
+            "SELECT request,phase FROM migration_job WHERE singleton=1",
             [],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    if let Some(prior) = prior {
-        if prior != request {
+    if let Some((prior, phase)) = prior {
+        let mut expected: Value = serde_json::from_str(&request)?;
+        let previous: Value = serde_json::from_str(&prior)?;
+        if phase == "complete" {
+            // The immutable job is already sealed. A retry only publishes or
+            // reads its completed result and cannot run a different converter.
+            expected["adapter_fingerprint"] = previous["adapter_fingerprint"].clone();
+        }
+        if previous != expected {
             return Err(refusal("migration job identity conflicts"));
         }
         tx.commit()?;
@@ -125,6 +132,9 @@ pub(in crate::library_store) fn begin(
 }
 
 pub(in crate::library_store) fn status(conn: &Connection, job: Uuid) -> Result<Value, EngineError> {
+    if super::receipt::exists(conn)? {
+        return super::receipt::read(conn, job);
+    }
     let (id, phase, fingerprint): (String, String, String) = conn.query_row(
         "SELECT job_uuid,phase,inventory_digest FROM migration_job WHERE singleton=1",
         [],

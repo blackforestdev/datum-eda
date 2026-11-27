@@ -13,6 +13,7 @@ mod job;
 mod manifest_measure;
 mod payload;
 mod preflight;
+pub(super) mod receipt;
 mod sealing;
 #[cfg(test)]
 mod tests;

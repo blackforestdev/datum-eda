@@ -43,11 +43,51 @@ fn descriptions() -> Result<&'static Descriptions, EngineError> {
         .map_err(|e| refusal(&format!("Bundled discovery metadata unavailable: {e}")))
 }
 
-fn matched(entry: &Value, name: &str) -> Result<String, EngineError> {
+fn binding(entry: &Value) -> Result<Option<&'static (String, String)>, EngineError> {
     let key = ["source_key", "declared_asset_id", "source_fingerprint"]
         .map(|key| entry[key].as_str().unwrap_or("").to_owned());
-    Ok(descriptions()?
-        .get(&(key[0].clone(), key[1].clone(), key[2].clone()))
+    Ok(descriptions()?.get(&(key[0].clone(), key[1].clone(), key[2].clone())))
+}
+
+/// Pin only the verified supplemental description applicable to each asset.
+pub(super) fn retain_descriptions(conn: &Connection) -> Result<(), EngineError> {
+    let mut select = conn.prepare(
+        "SELECT m.asset_uuid,i.entry
+        FROM migration_inventory i JOIN migration_members m USING(source_index,ordinal)
+        WHERE i.status='staged' AND json_extract(i.entry,'$.source_kind')='bundled_native'
+        ORDER BY m.source_index,m.ordinal",
+    )?;
+    let mut insert = conn.prepare(
+        "INSERT INTO source_descriptions VALUES(?1,?2,?3) ON CONFLICT(asset_uuid,name) DO NOTHING",
+    )?;
+    for row in select.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+        let (asset, raw) = row?;
+        if let Some((name, description)) = binding(&serde_json::from_str(&raw)?)? {
+            insert.execute(params![asset, name, description])?;
+        }
+    }
+    // A shipped catalog's supplemental text is outside the native payload hash.
+    // Refuse a lossy copy if the completed checkpoint demonstrates a different
+    // binding. A disposable search row alone cannot authenticate replacement text.
+    let loss:bool = conn.query_row("SELECT EXISTS(
+        SELECT 1 FROM workspace_heads h JOIN search_documents s USING(asset_uuid,revision_digest)
+        JOIN revisions r USING(asset_uuid,revision_digest) JOIN content c ON c.digest=r.payload_digest
+        LEFT JOIN source_descriptions d ON d.asset_uuid=h.asset_uuid AND d.name=s.name
+        WHERE s.description<>'' AND coalesce(json_extract(CAST(c.bytes AS TEXT),'$.description'),'')=''
+        AND d.description IS NOT s.description AND EXISTS(
+           SELECT 1 FROM migration_members m JOIN migration_inventory i USING(source_index,ordinal)
+           WHERE m.asset_uuid=h.asset_uuid AND i.status='staged' AND json_extract(i.entry,'$.source_kind')='bundled_native'))",
+        [],|row|row.get(0))?;
+    if loss {
+        return Err(refusal(
+            "the completed job's supplemental description differs from the verified bundled catalog; retain the checkpoint and supply its matching catalog before cutover",
+        ));
+    }
+    Ok(())
+}
+
+fn matched(entry: &Value, name: &str) -> Result<String, EngineError> {
+    Ok(binding(entry)?
         .filter(|(expected, _)| expected == name)
         .map(|(_, description)| description.clone())
         .unwrap_or_default())
@@ -105,6 +145,10 @@ pub(super) fn refresh(
 /// The shipped descriptor belongs to its exact retained source, not every asset
 /// with the same short name. Same-name descendants retain their source binding.
 pub(super) fn enrich_migrated(conn: &Connection) -> Result<u64, EngineError> {
+    if super::migration::receipt::exists(conn)? {
+        return Ok(conn.execute("UPDATE search_documents AS s SET description=d.description,text=s.text||' '||d.description
+        FROM source_descriptions AS d WHERE s.asset_uuid=d.asset_uuid AND s.name=d.name AND s.description=''",[])? as u64);
+    }
     let has_inventory: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='migration_inventory')",
         [], |r| r.get(0),
@@ -148,6 +192,16 @@ pub(super) fn enrich_migrated(conn: &Connection) -> Result<u64, EngineError> {
 /// Same-identity descendants may retain their source's discovery description;
 /// renamed assets and unrelated assets with a short name never inherit it.
 pub(super) fn description(conn: &Connection, id: &str, name: &str) -> Result<String, EngineError> {
+    if super::migration::receipt::exists(conn)? {
+        return Ok(conn
+            .query_row(
+                "SELECT description FROM source_descriptions WHERE asset_uuid=?1 AND name=?2",
+                params![id, name],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or_default());
+    }
     let has_inventory: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='migration_inventory')",
         [], |r| r.get(0),
