@@ -8,7 +8,12 @@ pub(super) fn table(p: &mut Painter<'_>, d: &LibraryDraft) {
     p.line("Graphics · select a row to edit geometry and stroke");
     for control in d.electrical.graphics.controls() {
         let label = match control {
-            C::Line(index) | C::Rect(index) | C::Text(index) | C::Circle(index) | C::Arc(index) => {
+            C::Line(index)
+            | C::Rect(index)
+            | C::Text(index)
+            | C::Circle(index)
+            | C::Polygon(index)
+            | C::Arc(index) => {
                 format!(
                     "{}{} graphic {}",
                     if d.electrical.graphics.selected == Some(index) {
@@ -22,6 +27,8 @@ pub(super) fn table(p: &mut Painter<'_>, d: &LibraryDraft) {
                         "Rectangle"
                     } else if matches!(control, C::Circle(_)) {
                         "Circle"
+                    } else if matches!(control, C::Polygon(_)) {
+                        "Polygon"
                     } else if matches!(control, C::Arc(_)) {
                         "Arc"
                     } else {

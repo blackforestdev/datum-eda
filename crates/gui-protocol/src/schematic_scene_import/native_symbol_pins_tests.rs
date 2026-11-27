@@ -140,11 +140,14 @@ fn declared_symbol_pin_projection_retains_missing_or_moved_source_fallback() {
 #[test]
 fn narrow_native_body_keeps_long_opposed_names_at_owning_anchors_through_poses() {
     let mut symbol = definition();
-    symbol.drawings = vec![eda_engine::pool::Primitive::Rect {
-        min: Point::new(-1_000_000, -500_000),
-        max: Point::new(1_000_000, 500_000),
-        width: 150_000,
-    }];
+    symbol.drawings = vec![
+        eda_engine::pool::Primitive::Rect {
+            min: Point::new(-1_000_000, -500_000),
+            max: Point::new(1_000_000, 500_000),
+            width: 150_000,
+        }
+        .into(),
+    ];
     let mut opposite = symbol.pin_anchors[0].clone();
     opposite.pin = Uuid::from_u128(4);
     opposite.position.x = 2_000_000;

@@ -19,6 +19,7 @@ pub(crate) fn apply(
             "graphic_additions",
             "text_edits",
             "text_removals",
+            "polygon_edits",
             "circle_edits",
             "circle_removals",
             "arc_edits",
@@ -71,8 +72,8 @@ pub(crate) fn apply(
             (
                 "symbols",
                 "line_edits" | "line_removals" | "line_additions" | "rect_edits" | "rect_removals"
-                | "graphic_additions" | "text_edits" | "text_removals" | "circle_edits"
-                | "circle_removals" | "arc_edits" | "arc_removals",
+                | "graphic_additions" | "text_edits" | "text_removals" | "polygon_edits"
+                | "circle_edits" | "circle_removals" | "arc_edits" | "arc_removals",
             ) => {}
             ("symbols", key) if symbol_fields::KEYS.contains(&key) => {}
             ("symbols", "drawings") => {

@@ -105,7 +105,7 @@ pub(crate) fn replace_body(
     let mut text = SchematicTextSink::default();
     let mut text_points = Vec::new();
     for (index, drawing) in symbol.drawings.iter().enumerate() {
-        let (path, kind, width) = match drawing {
+        let (path, kind, width) = match &drawing.geometry {
             Primitive::Line { from, to, width } => {
                 (vec![transform(*from)?, transform(*to)?], "line", *width)
             }
@@ -126,7 +126,10 @@ pub(crate) fn replace_body(
                     .iter()
                     .map(|p| transform(*p))
                     .collect::<std::result::Result<Vec<_>, _>>()?;
-                if let Some(first) = path.first().copied() {
+                if polygon.closed
+                    && let Some(first) = path.first().copied()
+                    && path.last() != Some(&first)
+                {
                     path.push(first);
                 }
                 (path, "polyline", *width)
@@ -187,12 +190,16 @@ pub(crate) fn replace_body(
         scene.board_graphics.push(BoardGraphicPrimitive {
             object_id: format!("{base_id}:library:{index}"),
             object_kind: "schematic_symbol".into(),
-            primitive_kind: kind.into(),
+            primitive_kind: if drawing.filled { "polygon" } else { kind }.into(),
             source_object_uuid: placed.uuid.to_string(),
             layer_id: SCHEMATIC_SYMBOL_LAYER.into(),
             path,
             holes: Vec::new(),
-            width_nm: Some(width),
+            width_nm: if drawing.filled && width == 0 {
+                None
+            } else {
+                Some(width)
+            },
         });
     }
     let (texts, geometries, assets) = text.into_parts();

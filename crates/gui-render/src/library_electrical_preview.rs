@@ -102,6 +102,12 @@ pub(crate) fn symbol_view(
         );
     }
     for graphic in &scene.board_graphics {
+        if graphic.primitive_kind == "polygon" {
+            push_polygon_fill(quads, &graphic.path, &projection, TEXT_PRIMARY);
+            if graphic.width_nm.is_none() {
+                continue;
+            }
+        }
         push_polyline_segments(
             quads,
             &graphic.path,

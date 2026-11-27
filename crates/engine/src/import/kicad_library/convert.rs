@@ -90,7 +90,7 @@ pub(super) fn convert(library: &Library, name: &str) -> Result<ConvertedSymbol> 
             reviewed_by: None,
             reviewed_at: None,
         }),
-        drawings,
+        drawings: drawings.into_iter().map(Into::into).collect(),
         pin_anchors: anchors,
     };
     warnings.sort();

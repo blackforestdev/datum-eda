@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::ir::geometry::Point;
 
-use super::Primitive;
+use super::SymbolDrawing;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Symbol {
@@ -23,7 +23,7 @@ pub struct Symbol {
     #[serde(default)]
     pub provenance: Option<LibraryObjectProvenance>,
     #[serde(default)]
-    pub drawings: Vec<Primitive>,
+    pub drawings: Vec<SymbolDrawing>,
     #[serde(default)]
     pub pin_anchors: Vec<SymbolPinAnchor>,
 }

@@ -139,6 +139,12 @@ impl LibraryDraft {
         ] {
             self.field(key, label, None, vec![]);
         }
+        self.field(
+            "body_fill",
+            "Body fill",
+            None,
+            choices(&[("false", "Outline"), ("true", "Filled")]),
+        );
         self.field("anchor_pin", "Named Unit pin", None, vec![]);
         self.field("anchor_x", "Anchor X (nm)", None, vec![]);
         self.field("anchor_y", "Anchor Y (nm)", None, vec![]);
@@ -283,14 +289,15 @@ impl LibraryDraft {
             fields.insert("pins".into(), self.electrical_pins()?.into());
         } else {
             fields.insert("unit".into(), json!(self.uuid("unit")?));
-            fields.insert(
-                "drawings".into(),
-                json!([{"Rect":{
-                    "min":{"x":self.length("rect_min_x")?,"y":self.length("rect_min_y")?},
-                    "max":{"x":self.length("rect_max_x")?,"y":self.length("rect_max_y")?},
-                    "width":self.length("rect_width")?
-                }}]),
-            );
+            let mut body = json!({"Rect":{
+                "min":{"x":self.length("rect_min_x")?,"y":self.length("rect_min_y")?},
+                "max":{"x":self.length("rect_max_x")?,"y":self.length("rect_max_y")?},
+                "width":self.length("rect_width")?
+            }});
+            if self.value("body_fill") == "true" {
+                body["Rect"]["filled"] = true.into();
+            }
+            fields.insert("drawings".into(), json!([body]));
             fields.insert(
                 "pin_anchors".into(),
                 self.electrical_anchors()?

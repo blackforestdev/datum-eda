@@ -118,7 +118,7 @@ fn body_bounds(model: &DesignModel, placed: &PlacedSymbol) -> Result<BodyBounds,
         Ok(())
     };
     for drawing in &definition.drawings {
-        match drawing {
+        match &drawing.geometry {
             Primitive::Rect { min, max, width } => {
                 if min.x > max.x || min.y > max.y {
                     return Err(invalid("Alignment body rectangle is invalid"));

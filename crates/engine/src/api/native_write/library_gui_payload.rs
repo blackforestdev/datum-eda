@@ -254,7 +254,14 @@ pub(crate) fn symbol_create(
     crate::pool::pin_numbers::validate_drawing_edit(None, &object)?;
     let symbol: Symbol = serde_json::from_value(object.clone())?;
     match symbol.drawings.as_slice() {
-        [Primitive::Rect { min, max, width }] if min.x < max.x && min.y < max.y && *width > 0 => {}
+        [
+            crate::pool::SymbolDrawing {
+                geometry: Primitive::Rect { min, max, width },
+                filled,
+            },
+        ] if min.x < max.x
+            && min.y < max.y
+            && crate::pool::SymbolDrawing::valid_width(*width, *filled) => {}
         _ => {
             return Err(refusal(
                 "Symbol body requires one rectangle with ordered corners and positive line width",

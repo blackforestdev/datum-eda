@@ -19,8 +19,14 @@ fn original<'a>(rows: &'a [Value], row: &Row, kind: &str) -> Result<&'a Value, E
     Ok(raw)
 }
 fn corrected(raw: &Value, edited: &Value, kind: &str) -> Result<Value, EngineError> {
-    let primitive: crate::pool::Primitive = serde_json::from_value(edited.clone())?;
+    let drawing: crate::pool::SymbolDrawing = serde_json::from_value(edited.clone())?;
+    let primitive = drawing.geometry;
     let mut permitted = raw.clone();
+    if matches!(kind, "Rect" | "Circle" | "Polygon")
+        && let Some(fill) = edited[kind].get("filled")
+    {
+        permitted[kind]["filled"] = fill.clone();
+    }
     if let crate::pool::Primitive::Text {
         text,
         position,
@@ -45,7 +51,7 @@ fn corrected(raw: &Value, edited: &Value, kind: &str) -> Result<Value, EngineErr
             return Err(refusal("Correction retains the captured graphic kind"));
         }
         if edited != raw {
-            validate_round("Circle", *center, *radius, *width)?;
+            validate_round("Circle", *center, *radius, *width, drawing.filled)?;
         }
         permitted["Circle"]["center"]["x"] = json!(center.x);
         permitted["Circle"]["center"]["y"] = json!(center.y);
@@ -56,7 +62,7 @@ fn corrected(raw: &Value, edited: &Value, kind: &str) -> Result<Value, EngineErr
             return Err(refusal("Correction retains the captured graphic kind"));
         }
         if edited != raw {
-            validate_round("Arc", arc.center, arc.radius, *width)?;
+            validate_round("Arc", arc.center, arc.radius, *width, false)?;
         }
         permitted["Arc"]["arc"]["center"]["x"] = json!(arc.center.x);
         permitted["Arc"]["arc"]["center"]["y"] = json!(arc.center.y);
@@ -64,13 +70,24 @@ fn corrected(raw: &Value, edited: &Value, kind: &str) -> Result<Value, EngineErr
         permitted["Arc"]["arc"]["start_angle"] = json!(arc.start_angle);
         permitted["Arc"]["arc"]["end_angle"] = json!(arc.end_angle);
         permitted["Arc"]["width"] = json!(width);
+    } else if let crate::pool::Primitive::Polygon { width, .. } = primitive
+        && kind == "Polygon"
+    {
+        if edited != raw && !crate::pool::SymbolDrawing::valid_width(width, drawing.filled) {
+            return Err(refusal("An outlined polygon needs a positive stroke width"));
+        }
+        permitted[kind]["width"] = json!(width);
     } else {
         let (first, second, a, b, width) = match primitive {
             crate::pool::Primitive::Line { from, to, width } if kind == "Line" => {
                 ("from", "to", from, to, width)
             }
             crate::pool::Primitive::Rect { min, max, width } if kind == "Rect" => {
-                if edited != raw && (min.x >= max.x || min.y >= max.y || width <= 0) {
+                if edited != raw
+                    && (min.x >= max.x
+                        || min.y >= max.y
+                        || !crate::pool::SymbolDrawing::valid_width(width, drawing.filled))
+                {
                     return Err(refusal(
                         "Rectangle requires ordered corners and positive stroke width",
                     ));
@@ -116,6 +133,7 @@ pub(super) fn apply(
         ("Rect", "rect_edits", "rect_removals", "rect"),
         ("Text", "text_edits", "text_removals", "text"),
         ("Circle", "circle_edits", "circle_removals", "circle"),
+        ("Polygon", "polygon_edits", "polygon_removals", "polygon"),
         ("Arc", "arc_edits", "arc_removals", "arc"),
     ] {
         if let Some(value) = request.fields.get(edits) {
@@ -176,8 +194,8 @@ pub(super) fn apply(
             .as_array()
             .ok_or_else(|| refusal("New graphics must be an ordered array"))?
         {
-            let mut primitive: crate::pool::Primitive = serde_json::from_value(raw.clone())?;
-            match &primitive {
+            let mut drawing: crate::pool::SymbolDrawing = serde_json::from_value(raw.clone())?;
+            match &drawing.geometry {
                 crate::pool::Primitive::Line { from, to, width } => {
                     if from == to || *width <= 0 {
                         return Err(refusal(
@@ -188,7 +206,10 @@ pub(super) fn apply(
                 crate::pool::Primitive::Rect { min, max, width }
                     if !request.fields.contains_key("line_additions") =>
                 {
-                    if min.x >= max.x || min.y >= max.y || *width <= 0 {
+                    if min.x >= max.x
+                        || min.y >= max.y
+                        || !crate::pool::SymbolDrawing::valid_width(*width, drawing.filled)
+                    {
                         return Err(refusal(
                             "New Rectangle requires ordered corners and positive stroke width",
                         ));
@@ -199,12 +220,12 @@ pub(super) fn apply(
                     radius,
                     width,
                 } if !request.fields.contains_key("line_additions") => {
-                    validate_round("Circle", *center, *radius, *width)?;
+                    validate_round("Circle", *center, *radius, *width, drawing.filled)?;
                 }
                 crate::pool::Primitive::Arc { arc, width }
                     if !request.fields.contains_key("line_additions") =>
                 {
-                    validate_round("Arc", arc.center, arc.radius, *width)?;
+                    validate_round("Arc", arc.center, arc.radius, *width, false)?;
                 }
                 crate::pool::Primitive::Text { text, .. }
                     if !request.fields.contains_key("line_additions") =>
@@ -219,10 +240,10 @@ pub(super) fn apply(
                     ));
                 }
             }
-            if let crate::pool::Primitive::Text { text, .. } = &mut primitive {
+            if let crate::pool::Primitive::Text { text, .. } = &mut drawing.geometry {
                 *text = text.trim().to_owned();
             }
-            next.push(serde_json::to_value(primitive)?);
+            next.push(serde_json::to_value(drawing)?);
         }
     }
     if previous.get("drawings").is_some() || !next.is_empty() {
@@ -236,8 +257,9 @@ fn validate_round(
     center: crate::ir::geometry::Point,
     radius: i64,
     width: i64,
+    filled: bool,
 ) -> Result<(), EngineError> {
-    if radius <= 0 || width <= 0 {
+    if radius <= 0 || !crate::pool::SymbolDrawing::valid_width(width, filled) {
         return Err(refusal(format!(
             "{kind} requires positive radius and stroke width"
         )));

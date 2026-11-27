@@ -360,6 +360,7 @@ impl Runtime {
             | C::AddText
             | C::RemoveText
             | C::Circle(_)
+            | C::Polygon(_)
             | C::AddCircle
             | C::RemoveCircle
             | C::Arc(_)

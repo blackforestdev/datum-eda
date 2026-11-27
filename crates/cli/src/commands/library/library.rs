@@ -1496,24 +1496,17 @@ impl ProjectAddPoolSymbolLineArgs {
 
 impl ProjectAddPoolSymbolPolygonArgs {
     pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
-        let Self {
-            path,
-            pool,
-            symbol_uuid,
-            vertices,
-            closed,
-            width_nm,
-        } = self;
         Ok((
             render_output(
                 format,
                 &add_native_project_pool_symbol_polygon(
-                    &path,
-                    &pool,
-                    symbol_uuid,
-                    &vertices,
-                    closed,
-                    width_nm,
+                    &self.path,
+                    &self.pool,
+                    self.symbol_uuid,
+                    &self.vertices,
+                    self.closed,
+                    self.width_nm,
+                    self.filled,
                 )?,
             ),
             0,
@@ -1523,28 +1516,19 @@ impl ProjectAddPoolSymbolPolygonArgs {
 
 impl ProjectAddPoolSymbolRectArgs {
     pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
-        let Self {
-            path,
-            pool,
-            symbol_uuid,
-            min_x_nm,
-            min_y_nm,
-            max_x_nm,
-            max_y_nm,
-            width_nm,
-        } = self;
         Ok((
             render_output(
                 format,
                 &add_native_project_pool_symbol_rect(
-                    &path,
-                    &pool,
-                    symbol_uuid,
-                    min_x_nm,
-                    min_y_nm,
-                    max_x_nm,
-                    max_y_nm,
-                    width_nm,
+                    &self.path,
+                    &self.pool,
+                    self.symbol_uuid,
+                    self.min_x_nm,
+                    self.min_y_nm,
+                    self.max_x_nm,
+                    self.max_y_nm,
+                    self.width_nm,
+                    self.filled,
                 )?,
             ),
             0,
@@ -1554,26 +1538,18 @@ impl ProjectAddPoolSymbolRectArgs {
 
 impl ProjectAddPoolSymbolCircleArgs {
     pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
-        let Self {
-            path,
-            pool,
-            symbol_uuid,
-            center_x_nm,
-            center_y_nm,
-            radius_nm,
-            width_nm,
-        } = self;
         Ok((
             render_output(
                 format,
                 &add_native_project_pool_symbol_circle(
-                    &path,
-                    &pool,
-                    symbol_uuid,
-                    center_x_nm,
-                    center_y_nm,
-                    radius_nm,
-                    width_nm,
+                    &self.path,
+                    &self.pool,
+                    self.symbol_uuid,
+                    self.center_x_nm,
+                    self.center_y_nm,
+                    self.radius_nm,
+                    self.width_nm,
+                    self.filled,
                 )?,
             ),
             0,

@@ -33,6 +33,7 @@ pub(super) fn build(
             "graphic_additions",
             "text_edits",
             "text_removals",
+            "polygon_edits",
             "circle_edits",
             "circle_removals",
             "arc_edits",
@@ -375,7 +376,10 @@ fn validate_rectangle(previous: &Value, next: &Value) -> Result<(), EngineError>
             "Body correction preserves the existing rectangle kind",
         ));
     };
-    if min.x >= max.x || min.y >= max.y || width <= 0 {
+    if min.x >= max.x
+        || min.y >= max.y
+        || !crate::pool::SymbolDrawing::valid_width(width, next[*index]["Rect"]["filled"] == true)
+    {
         return Err(refusal(
             "Symbol body requires ordered corners and positive line width",
         ));
@@ -389,6 +393,10 @@ fn validate_rectangle(previous: &Value, next: &Value) -> Result<(), EngineError>
     rectangle["max"]["x"] = json!(max.x);
     rectangle["max"]["y"] = json!(max.y);
     rectangle["width"] = json!(width);
+    if let Some(fill) = next[*index]["Rect"].get("filled") {
+        let _: crate::pool::SymbolDrawing = serde_json::from_value(next[*index].clone())?;
+        rectangle["filled"] = fill.clone();
+    }
     if &permitted != next {
         return Err(refusal(
             "Body correction preserves other graphics, order and unrelated raw rectangle data",

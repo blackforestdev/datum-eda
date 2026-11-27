@@ -53,6 +53,8 @@ pub mod pin_numbers;
 mod pin_pad_map;
 pub mod process;
 mod symbol;
+mod symbol_drawing;
+pub use symbol_drawing::SymbolDrawing;
 
 pub use footprint::{Footprint, FootprintFace, ProcessOpening, StencilFace, StencilWindow};
 pub use footprint_drawing::{

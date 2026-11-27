@@ -50,6 +50,12 @@ fn fields(raw: &Value) -> &'static [(&'static str, &'static str, &'static str)] 
         RECT
     } else if raw.get("Circle").is_some() {
         CIRCLE
+    } else if raw.get("Polygon").is_some() {
+        &[(
+            "polygon_width",
+            "Polygon stroke width (nm)",
+            "/Polygon/width",
+        )]
     } else if raw.get("Arc").is_some() {
         ARC
     } else {
@@ -66,7 +72,9 @@ impl GraphicDraft {
     pub fn focus_key(&self) -> &'static str {
         self.selected
             .and_then(|i| self.rows.get(&i))
-            .map_or("name", |raw| fields(raw)[0].0)
+            .map_or("name", |raw| {
+                fields(raw).first().map_or("body_fill", |f| f.0)
+            })
     }
 
     /// The painter and keyboard traversal expose the same ordered actions.
@@ -82,6 +90,8 @@ impl GraphicDraft {
                     C::Rect(*i)
                 } else if raw.get("Circle").is_some() {
                     C::Circle(*i)
+                } else if raw.get("Polygon").is_some() {
+                    C::Polygon(*i)
                 } else if raw.get("Arc").is_some() {
                     C::Arc(*i)
                 } else {
@@ -90,7 +100,11 @@ impl GraphicDraft {
             })
             .collect();
         controls.extend([C::AddLine, C::AddRect, C::AddText, C::AddCircle, C::AddArc]);
-        if let Some(raw) = self.selected.and_then(|i| self.rows.get(&i)) {
+        if let Some(raw) = self
+            .selected
+            .and_then(|i| self.rows.get(&i))
+            .filter(|r| r.get("Polygon").is_none())
+        {
             controls.push(if raw.get("Text").is_some() {
                 C::RemoveText
             } else if raw.get("Rect").is_some() {
@@ -124,6 +138,10 @@ impl LibraryDraft {
                         || raw.get("Text").is_some()
                         || raw.get("Circle").is_some()
                         || raw.get("Arc").is_some()
+                        || raw
+                            .pointer("/Polygon/polygon/closed")
+                            .and_then(Value::as_bool)
+                            == Some(true)
                 })
                 .map(|(i, raw)| (i, raw.clone()))
                 .collect(),
@@ -176,6 +194,22 @@ impl LibraryDraft {
                     *leaf = value;
                 }
             }
+            if let Some(kind) = ["Rect", "Circle", "Polygon"]
+                .into_iter()
+                .find(|k| row.get(k).is_some())
+            {
+                let value = self.value("body_fill");
+                if value == "false" && previous[kind].get("filled").is_none() {
+                    if let Some(object) = row[kind].as_object_mut() {
+                        object.remove("filled");
+                    }
+                } else if !value.is_empty() {
+                    row[kind]["filled"] = json!(value == "true");
+                }
+            }
+            let filled = ["Rect", "Circle", "Polygon"]
+                .into_iter()
+                .any(|k| row[k]["filled"] == true);
             let new = index >= self.original_graphic_count();
             match serde_json::from_value::<eda_engine::pool::Primitive>(row.clone())
                 .map_err(|_| "Selected graphic data is unavailable")?
@@ -189,7 +223,9 @@ impl LibraryDraft {
                 }
                 eda_engine::pool::Primitive::Rect { min, max, width }
                     if (new || *row != previous)
-                        && (min.x >= max.x || min.y >= max.y || width <= 0) =>
+                        && (min.x >= max.x
+                            || min.y >= max.y
+                            || !eda_engine::pool::SymbolDrawing::valid_width(width, filled)) =>
                 {
                     return Err(
                         "Rectangle requires ordered corners and positive stroke width".into(),
@@ -209,7 +245,7 @@ impl LibraryDraft {
                     } else {
                         "Circle"
                     };
-                    if radius <= 0 || width <= 0 {
+                    if radius <= 0 || !eda_engine::pool::SymbolDrawing::valid_width(width, filled) {
                         return Err(format!("{kind} requires positive radius and stroke width"));
                     }
                     if [center.x, center.y]
@@ -218,6 +254,12 @@ impl LibraryDraft {
                     {
                         return Err(format!("{kind} extents exceed integer coordinates"));
                     }
+                }
+                eda_engine::pool::Primitive::Polygon { width, .. }
+                    if (new || *row != previous)
+                        && !eda_engine::pool::SymbolDrawing::valid_width(width, filled) =>
+                {
+                    return Err("An outlined polygon needs a positive stroke width".into());
                 }
                 eda_engine::pool::Primitive::Text { text, .. } if new => {
                     if text.trim().is_empty() {
@@ -232,17 +274,21 @@ impl LibraryDraft {
     }
     fn bind_graphic_fields(&mut self) {
         self.fields.retain(|f| {
-            !f.key.starts_with("line_")
+            f.key != "body_fill"
+                && !f.key.starts_with("line_")
                 && !f.key.starts_with("rect_")
                 && !f.key.starts_with("text_")
                 && !f.key.starts_with("circle_")
+                && !f.key.starts_with("polygon_")
                 && !f.key.starts_with("arc_")
         });
         self.dirty.retain(|key| {
-            !key.starts_with("line_")
+            *key != "body_fill"
+                && !key.starts_with("line_")
                 && !key.starts_with("rect_")
                 && !key.starts_with("text_")
                 && !key.starts_with("circle_")
+                && !key.starts_with("polygon_")
                 && !key.starts_with("arc_")
         });
         if let Some(raw) = self
@@ -252,6 +298,17 @@ impl LibraryDraft {
             .and_then(|i| self.electrical.graphics.rows.get(&i))
             .cloned()
         {
+            if let Some(kind) = ["Rect", "Circle", "Polygon"]
+                .into_iter()
+                .find(|k| raw.get(k).is_some())
+            {
+                self.field(
+                    "body_fill",
+                    "Body fill",
+                    raw[kind].get("filled"),
+                    choices(&[("false", "Outline"), ("true", "Filled")]),
+                );
+            }
             for &(key, label, pointer) in fields(&raw) {
                 self.field(key, label, raw.pointer(pointer), vec![]);
             }
@@ -289,6 +346,7 @@ impl LibraryDraft {
             C::Text(i) => ("Text", Some(i), false),
             C::AddText => ("Text", None, false),
             C::RemoveText => ("Text", None, true),
+            C::Polygon(i) => ("Polygon", Some(i), false),
             C::Circle(i) => ("Circle", Some(i), false),
             C::AddCircle => ("Circle", None, false),
             C::RemoveCircle => ("Circle", None, true),
@@ -370,6 +428,18 @@ impl LibraryDraft {
             .original
             .as_ref()
             .and_then(|r| r["drawings"].as_array());
+        let mut polygon_edits = Vec::new();
+        for (index, previous) in original.into_iter().flatten().enumerate() {
+            if previous.get("Polygon").is_some()
+                && let Some(row) = rows.get(&index)
+                && row != previous
+            {
+                polygon_edits.push(json!({"index": index, "previous": previous, "polygon": row}));
+            }
+        }
+        if !polygon_edits.is_empty() {
+            fields.insert("polygon_edits".into(), polygon_edits.into());
+        }
         for (kind, edit_key, remove_key, payload) in [
             ("Line", "line_edits", "line_removals", "line"),
             ("Rect", "rect_edits", "rect_removals", "rect"),

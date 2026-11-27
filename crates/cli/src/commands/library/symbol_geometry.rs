@@ -70,6 +70,7 @@ pub(crate) fn add_native_project_pool_symbol_polygon(
     vertices: &str,
     closed: bool,
     width_nm: i64,
+    filled: bool,
 ) -> Result<NativeProjectPoolLibraryObjectMutationView> {
     validate_project_local_pool_path(pool_path)?;
     let vertices = parse_symbol_vertices(vertices)?;
@@ -79,22 +80,24 @@ pub(crate) fn add_native_project_pool_symbol_polygon(
     if !closed && vertices.len() < 2 {
         bail!("pool symbol polyline must have at least 2 vertices");
     }
-    if width_nm <= 0 {
+    if !eda_engine::pool::SymbolDrawing::valid_width(width_nm, filled) {
         bail!("pool symbol polygon width-nm must be positive");
     }
     ensure_pool_symbol_exists(root, symbol_id)?;
     let relative_path = pool_library_relative_path(pool_path, "symbols", symbol_id);
     let previous_object = read_project_pool_object_payload(root, &relative_path, symbol_id)?;
     let mut object = previous_object.clone();
-    append_symbol_drawing(
-        &mut object,
-        serde_json::json!({
-            "Polygon": {
-                "polygon": {"vertices": vertices, "closed": closed},
-                "width": width_nm
-            }
-        }),
-    )?;
+    let mut drawing = serde_json::json!({
+        "Polygon": {
+            "polygon": {"vertices": vertices, "closed": closed},
+            "width": width_nm
+        }
+    });
+    if filled {
+        drawing["Polygon"]["filled"] = true.into();
+        let _: eda_engine::pool::SymbolDrawing = serde_json::from_value(drawing.clone())?;
+    }
+    append_symbol_drawing(&mut object, drawing)?;
     commit_pool_library_operations(
         root,
         format!("add native pool symbol polygon to symbol {symbol_id}"),
@@ -124,6 +127,7 @@ pub(crate) fn add_native_project_pool_symbol_rect(
     max_x_nm: i64,
     max_y_nm: i64,
     width_nm: i64,
+    filled: bool,
 ) -> Result<NativeProjectPoolLibraryObjectMutationView> {
     validate_project_local_pool_path(pool_path)?;
     if min_x_nm >= max_x_nm {
@@ -132,23 +136,25 @@ pub(crate) fn add_native_project_pool_symbol_rect(
     if min_y_nm >= max_y_nm {
         bail!("pool symbol rect min-y-nm must be less than max-y-nm");
     }
-    if width_nm <= 0 {
+    if !eda_engine::pool::SymbolDrawing::valid_width(width_nm, filled) {
         bail!("pool symbol rect width-nm must be positive");
     }
     ensure_pool_symbol_exists(root, symbol_id)?;
     let relative_path = pool_library_relative_path(pool_path, "symbols", symbol_id);
     let previous_object = read_project_pool_object_payload(root, &relative_path, symbol_id)?;
     let mut object = previous_object.clone();
-    append_symbol_drawing(
-        &mut object,
-        serde_json::json!({
-            "Rect": {
-                "min": {"x": min_x_nm, "y": min_y_nm},
-                "max": {"x": max_x_nm, "y": max_y_nm},
-                "width": width_nm
-            }
-        }),
-    )?;
+    let mut drawing = serde_json::json!({
+        "Rect": {
+            "min": {"x": min_x_nm, "y": min_y_nm},
+            "max": {"x": max_x_nm, "y": max_y_nm},
+            "width": width_nm
+        }
+    });
+    if filled {
+        drawing["Rect"]["filled"] = true.into();
+        let _: eda_engine::pool::SymbolDrawing = serde_json::from_value(drawing.clone())?;
+    }
+    append_symbol_drawing(&mut object, drawing)?;
     commit_pool_library_operations(
         root,
         format!("add native pool symbol rect to symbol {symbol_id}"),
@@ -176,28 +182,31 @@ pub(crate) fn add_native_project_pool_symbol_circle(
     center_y_nm: i64,
     radius_nm: i64,
     width_nm: i64,
+    filled: bool,
 ) -> Result<NativeProjectPoolLibraryObjectMutationView> {
     validate_project_local_pool_path(pool_path)?;
     if radius_nm <= 0 {
         bail!("pool symbol circle radius-nm must be positive");
     }
-    if width_nm <= 0 {
+    if !eda_engine::pool::SymbolDrawing::valid_width(width_nm, filled) {
         bail!("pool symbol circle width-nm must be positive");
     }
     ensure_pool_symbol_exists(root, symbol_id)?;
     let relative_path = pool_library_relative_path(pool_path, "symbols", symbol_id);
     let previous_object = read_project_pool_object_payload(root, &relative_path, symbol_id)?;
     let mut object = previous_object.clone();
-    append_symbol_drawing(
-        &mut object,
-        serde_json::json!({
-            "Circle": {
-                "center": {"x": center_x_nm, "y": center_y_nm},
-                "radius": radius_nm,
-                "width": width_nm
-            }
-        }),
-    )?;
+    let mut drawing = serde_json::json!({
+        "Circle": {
+            "center": {"x": center_x_nm, "y": center_y_nm},
+            "radius": radius_nm,
+            "width": width_nm
+        }
+    });
+    if filled {
+        drawing["Circle"]["filled"] = true.into();
+        let _: eda_engine::pool::SymbolDrawing = serde_json::from_value(drawing.clone())?;
+    }
+    append_symbol_drawing(&mut object, drawing)?;
     commit_pool_library_operations(
         root,
         format!("add native pool symbol circle to symbol {symbol_id}"),

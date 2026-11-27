@@ -109,6 +109,7 @@ pub enum LibraryControl {
     Text(usize),
     AddText,
     Circle(usize),
+    Polygon(usize),
     AddCircle,
     RemoveCircle,
     Arc(usize),
