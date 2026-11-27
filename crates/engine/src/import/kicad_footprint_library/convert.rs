@@ -29,6 +29,19 @@ pub(super) fn convert(
             "panelization source requires panel scope and cannot become a library footprint",
         ));
     }
+    if parent == "Symbol.pretty" && filename.contains("Logo") && node.child("pad").is_none() {
+        if node.children("fp_poly").any(|p| {
+            p.child("fill")
+                .is_some_and(|f| matches!(f.atom(1), Some("yes" | "solid")))
+        }) {
+            return Err(refusal(
+                "graphic source: native library graphics cannot preserve this filled polygon mark",
+            ));
+        }
+        return Err(refusal(
+            "graphic source: footprint conversion cannot preserve this artwork as a native graphic",
+        ));
+    }
     let source = if parent.ends_with(".pretty") {
         format!("kicad/{parent}/{filename}")
     } else {
@@ -85,10 +98,19 @@ pub(super) fn convert(
         }
     }
     let attr = node.child("attr");
-    graphics.fabrication.assembly.exclude_from_bom = attr.is_some_and(|n| n.flag("exclude_from_bom"));
-    graphics.fabrication.assembly.exclude_from_pos_files = attr.is_some_and(|n| n.flag("exclude_from_pos_files"));
-    if attr.is_some_and(|n| n.flag("allow_missing_courtyard")) && graphics.fabrication.courtyard.courtyard_boundaries.is_empty() {
-        graphics.fabrication.courtyard.courtyard_state = Some(crate::pool::courtyard::CourtyardState::Waived);
+    graphics.fabrication.assembly.exclude_from_bom =
+        attr.is_some_and(|n| n.flag("exclude_from_bom"));
+    graphics.fabrication.assembly.exclude_from_pos_files =
+        attr.is_some_and(|n| n.flag("exclude_from_pos_files"));
+    if attr.is_some_and(|n| n.flag("allow_missing_courtyard"))
+        && graphics
+            .fabrication
+            .courtyard
+            .courtyard_boundaries
+            .is_empty()
+    {
+        graphics.fabrication.courtyard.courtyard_state =
+            Some(crate::pool::courtyard::CourtyardState::Waived);
     }
     let package = Package {
         uuid: package_id,
@@ -96,7 +118,11 @@ pub(super) fn convert(
         package_family: None,
         package_code: None,
         mounting_type: node.child("attr").and_then(|attr| {
-            match (attr.flag("smd"), attr.flag("through_hole"), attr.flag("board_only")) {
+            match (
+                attr.flag("smd"),
+                attr.flag("through_hole"),
+                attr.flag("board_only"),
+            ) {
                 (true, true, _) => Some("mixed".into()),
                 (true, false, _) => Some("smd".into()),
                 (false, true, _) => Some("through_hole".into()),
@@ -116,7 +142,10 @@ pub(super) fn convert(
         tags: tags.clone(),
     };
     if node.child("model").is_some() {
-        warnings.push("Package model references and transforms retained; external models are not loaded.".into());
+        warnings.push(
+            "Package model references and transforms retained; external models are not loaded."
+                .into(),
+        );
     }
     let (pour_keepouts, rule_areas) = super::keepouts::convert(&node, &source)?;
     graphics.fabrication.rule_areas = rule_areas;
@@ -145,7 +174,9 @@ pub(super) fn convert(
         mask_openings,
         tags,
     };
-    footprint.validate_annotations().map_err(|e| refusal(format!("invalid footprint annotations: {e}")))?;
+    footprint
+        .validate_annotations()
+        .map_err(|e| refusal(format!("invalid footprint annotations: {e}")))?;
     Ok(ConvertedFootprint {
         description: node
             .child("descr")

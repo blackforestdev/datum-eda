@@ -10,16 +10,15 @@ use crate::{
     pool::{Footprint, Package, Padstack},
 };
 
-mod text;
-mod copper;
 mod catalog_defaults;
-mod models;
 mod convert;
+mod copper;
 mod curved_courtyard;
 mod custom_pads;
 mod drawings;
 mod keepouts;
 mod layer_outlines;
+mod models;
 mod mounting_holes;
 mod pads;
 #[cfg(test)]
@@ -27,6 +26,7 @@ mod polygon_tests;
 mod slots;
 #[cfg(test)]
 mod tests;
+mod text;
 
 type Result<T> = std::result::Result<T, EngineError>;
 fn refusal(reason: impl Into<String>) -> EngineError {
