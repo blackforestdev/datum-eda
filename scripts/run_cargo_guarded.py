@@ -140,7 +140,7 @@ def snapshot_resources(target_dir: Path) -> ResourceSnapshot:
         target_probe = target_probe.parent
     return ResourceSnapshot(
         target_dir=target_dir.resolve(),
-        target_bytes=_tree_size(target_dir),
+        target_bytes=build_output_size([target_dir]),
         target_filesystem_free_bytes=shutil.disk_usage(target_probe).free,
         tmp_free_bytes=shutil.disk_usage("/tmp").free,
         retained_cache_bytes=retained_cache_size(ROOT, target_dir),
@@ -215,8 +215,57 @@ def retained_cache_paths(root: Path, target_dir: Path, *, legacy_state: Path | N
     return paths
 
 
-def retained_cache_size(root: Path, target_dir: Path, *, legacy_state: Path | None = None) -> int:
-    paths = [path for path in retained_cache_paths(root, target_dir, legacy_state=legacy_state) if path.exists()]
+def build_output_paths(path: Path) -> list[Path]:
+    """Select compiler trees/artifacts, excluding adjacent persistent QA data.
+
+    Cargo profiles own their complete compiler cache. Outside those profiles,
+    historical fixture collections can mix executables with SQLite and proof
+    receipts: charge their compiled artifacts, not the whole collection.
+    This is accounting only; it grants no authority to delete selected paths.
+    """
+    if not path.exists():
+        return []
+    if path.is_symlink():
+        raise ResourcePolicyError(f"build-output root is a symlink: {path}")
+    if path.is_file():
+        return [path]
+    result: list[Path] = []
+    compiler_archive = path.name.startswith("agent-cargo-archive-")
+
+    def walk_error(error):
+        if not isinstance(error, FileNotFoundError):
+            raise error
+
+    for parent, directories, files in os.walk(path, followlinks=False, onerror=walk_error):
+        base = Path(parent)
+        if (base.name in {"debug", "release"}
+                or {"deps", ".fingerprint"} <= set(directories)
+                or compiler_archive and base.name in {"incremental", "deps", ".fingerprint", "build"}):
+            result.append(base)
+            directories[:] = []
+            continue
+        directories[:] = [name for name in directories if not (base / name).is_symlink()]
+        for name in files:
+            entry = base / name
+            if entry.is_symlink():
+                continue
+            try:
+                if not entry.is_file():
+                    continue
+                if entry.suffix in {".rlib", ".rmeta", ".o", ".a", ".so", ".bc", ".d"}:
+                    result.append(entry)
+                else:
+                    with entry.open("rb") as source:
+                        header = source.read(8)
+                    if header.startswith(b"\x7fELF") or header == b"!<arch>\n":
+                        result.append(entry)
+            except FileNotFoundError:
+                continue
+    return result
+
+
+def build_output_size(roots: Sequence[Path]) -> int:
+    paths = [selected for root in roots for selected in build_output_paths(root)]
     if not paths:
         return 0
     # One du invocation deduplicates hardlinks across targets and private copies.
@@ -225,6 +274,10 @@ def retained_cache_size(root: Path, target_dir: Path, *, legacy_state: Path | No
     if not lines:
         return 0
     return int(lines[-1].split()[0])
+
+
+def retained_cache_size(root: Path, target_dir: Path, *, legacy_state: Path | None = None) -> int:
+    return build_output_size(retained_cache_paths(root, target_dir, legacy_state=legacy_state))
 
 
 def _is_within(path: Path, parent: Path) -> bool:

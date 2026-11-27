@@ -362,6 +362,67 @@ class CargoResourceGuardTests(unittest.TestCase):
             os.link(executable, target / "datum-eda")
             self.assertEqual(guard.retained_cache_size(root, target), guard._tree_size(target))
 
+    def test_mixed_fixture_data_is_excluded_from_both_guard_totals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", root], check=True)
+            target = root / "target"
+            mixed = target / "historical-fixtures"
+            mixed.mkdir(parents=True)
+            executable = mixed / "pinned-cli"
+            executable.write_bytes(b"\x7fELF\x02\x01" + bytes(10) + b"\x02\x00" + bytes(8192))
+            executable.chmod(0o755)
+            (mixed / "library.sqlite").write_bytes(b"SQLite format 3\0" + bytes(65536))
+            (mixed / "migration.json").write_bytes(b"{}" + b" " * 32768)
+            (mixed / "capture.png").write_bytes(bytes(32768))
+            workspace = root / ".datum/workspaces/task"
+            workspace.mkdir(parents=True)
+            os.link(executable, workspace / "alias")
+            expected = executable.stat().st_blocks * 512
+            with patch.object(guard, "ROOT", root), patch.object(guard.Path, "home", return_value=root):
+                snapshot = guard.snapshot_resources(target)
+            self.assertEqual(snapshot.target_bytes, expected)
+            self.assertEqual(snapshot.retained_cache_bytes, expected)
+            self.assertGreater(guard._tree_size(target), expected)
+            policy = replace(self.policy(Path("/tmp/lock")),
+                             target_high_watermark_bytes=expected,
+                             minimum_tmp_free_bytes=0,
+                             minimum_target_filesystem_free_bytes=0)
+            self.assertEqual(guard.evaluate_resources(policy, snapshot, "interactive"), [])
+            another = mixed / "second-cli"
+            another.write_bytes(executable.read_bytes())
+            with patch.object(guard, "ROOT", root), patch.object(guard.Path, "home", return_value=root):
+                snapshot = guard.snapshot_resources(target)
+            self.assertTrue(any("hard ceiling" in error for error in
+                                guard.evaluate_resources(policy, snapshot, "interactive")))
+
+    def test_compiler_profiles_archives_and_custom_target_profiles_still_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for profile in (root / "debug", root / "aarch64-unknown-linux-gnu/release",
+                            root / "custom/deps"):
+                profile.mkdir(parents=True)
+                (profile / "arbitrary-compiler-metadata").write_bytes(bytes(8192))
+            (root / "custom/.fingerprint").mkdir()
+            archive = root / "historical-cache/library.rlib"
+            archive.parent.mkdir()
+            archive.write_bytes(b"!<arch>\n" + bytes(8192))
+            self.assertEqual(set(guard.build_output_paths(root)),
+                             {root / "debug", root / "aarch64-unknown-linux-gnu/release",
+                              root / "custom", archive})
+
+    def test_flattened_compiler_archive_metadata_remains_charged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / ".datum/agent-cargo-archive-test"
+            incremental = archive / "incremental/engine/session"
+            incremental.mkdir(parents=True)
+            (incremental / "query-cache.bin").write_bytes(bytes(8192))
+            (archive / "retained-migration.json").write_bytes(b"{}" + b" " * 32768)
+            expected = guard._tree_size(archive / "incremental")
+            self.assertEqual(guard.build_output_size([archive]), expected)
+            self.assertEqual(guard.retained_cache_size(root, root / "target"), expected)
+
 
     def invoke(self, command, *, target=None, environment=None, cwd=None, explicit=True):
         target = (target or guard.ROOT / "target").resolve()

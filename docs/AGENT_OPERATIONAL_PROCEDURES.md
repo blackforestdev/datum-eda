@@ -314,6 +314,11 @@ resource, not an unowned side effect.
   overage refuses new Cargo execution. Running builds are not interrupted.
   Private runnable workspace copies count toward the same ceiling, with
   hardlinks counted once; adjacent databases and evidence are not cache.
+  Both selected-target and retained-output measurements exclude non-build data
+  in mixed fixture collections. Complete Cargo profile caches remain charged;
+  compiled artifacts and retained ELF binaries outside profiles also count.
+  This classification changes no deletion authority, and whole-filesystem
+  free-space reserves still include all data on disk.
   Retire owned obsolete output at an idle boundary with the existing cache
   manager. Protected or mixed-ownership output is never deleted to satisfy the
   ceiling; resolve its ownership explicitly. Do not bypass the guard, raise the
