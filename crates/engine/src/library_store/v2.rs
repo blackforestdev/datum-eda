@@ -103,7 +103,8 @@ pub(super) fn request(
         Request::Backup {
             destination,
             store_id,
-        } => super::backup::backup(conn, &destination, store_id),
+            upgrade_courtyard_projection,
+        } => super::backup::backup(conn, &destination, store_id, upgrade_courtyard_projection),
         other => write::request(conn, other, value, limits),
     }
 }

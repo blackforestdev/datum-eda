@@ -184,6 +184,11 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
         CREATE INDEX footprint_mounting_pads ON footprint_meta(mounting_technology,pad_count);
         CREATE INDEX footprint_family_code ON footprint_meta(package_family,package_code);
         CREATE INDEX footprint_prefix ON footprint_meta(name COLLATE NOCASE);
+        -- During installation content can be a logical view over packed bytes.
+        -- The initial SELECT must resolve that view on this connection. Durable
+        -- writer triggers apply to subsequent mutations on uncompressed stores.
+        INSERT INTO footprint_meta {all};
+        INSERT OR REPLACE INTO footprint_projection_state VALUES(1,1);
         CREATE TRIGGER validate_footprint_insert BEFORE INSERT ON footprint_meta WHEN {differs}
         BEGIN SELECT RAISE(ABORT,'footprint projection differs from native revision'); END;
         CREATE TRIGGER invalidate_footprint_edit AFTER UPDATE ON footprint_meta
@@ -209,9 +214,7 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
         BEGIN {update_origin} END;
         CREATE TRIGGER project_origin_delete AFTER DELETE ON asset_triage WHEN OLD.criterion='origin'
         BEGIN UPDATE footprint_meta SET origin_status='pending',origin_basis=NULL
-            WHERE asset_uuid=OLD.asset_uuid AND revision_digest=OLD.revision_digest; END;
-        INSERT INTO footprint_meta {all};
-        INSERT OR REPLACE INTO footprint_projection_state VALUES(1,1);"
+            WHERE asset_uuid=OLD.asset_uuid AND revision_digest=OLD.revision_digest; END;"
     ))?;
     Ok(())
 }

@@ -5,6 +5,7 @@ pub(super) fn backup(
     conn: &Connection,
     destination: &Path,
     id: Uuid,
+    upgrade_courtyard_projection: bool,
 ) -> Result<Value, EngineError> {
     let destination_text = destination
         .to_str()
@@ -28,13 +29,31 @@ pub(super) fn backup(
         // VACUUM INTO uses SQLite's coherent read snapshot, not a main-file copy.
         conn.execute("VACUUM INTO ?1", [stage_text])?;
         std::fs::File::open(&stage)?.sync_all()?;
-        let mut copy = open(&stage, id, false)?;
+        // The user-selected release stays read-only. All schema writes occur
+        // on this newly-created unpublished copy within the verification transaction.
+        let mut copy = if upgrade_courtyard_projection {
+            open_verified(&stage, id, OpenFlags::SQLITE_OPEN_READ_WRITE, false)?
+        } else {
+            open(&stage, id, false)?
+        };
         let check: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         if check != "ok" {
             return Err(refusal("backup integrity check failed"));
         }
         let tx = copy.transaction()?;
         let limits = crate::substrate::library_asset_resolver::server_policy()?;
+        if upgrade_courtyard_projection {
+            let role: String = tx.query_row("SELECT role FROM store_metadata", [], |r| r.get(0))?;
+            if schema_v2::version(&tx)? != 2 || role != "installed" {
+                return Err(refusal(
+                    "courtyard projection upgrade requires an installed schema-2 release",
+                ));
+            }
+            // An old derived row, even one with named guards, is no authority
+            // for this installation. Rebuild both boundary and picker rows.
+            tx.execute_batch("DROP TABLE IF EXISTS main.footprint_courtyard_upgrade")?;
+            super::footprint_metadata::rebuild(&tx)?;
+        }
         if schema_v2::version(&tx)? == 2 {
             super::v2::query::verify(&tx)?;
             verify_contents(&tx, limits)?;
@@ -44,6 +63,10 @@ pub(super) fn backup(
         let mut report = response(&tx)?;
         tx.commit()?;
         drop(copy);
+        if upgrade_courtyard_projection {
+            std::fs::File::open(&stage)?.sync_all()?;
+            report["courtyard_projection_upgraded"] = json!(true);
+        }
         // Hard-link publication is atomic and refuses an existing destination.
         std::fs::hard_link(&stage, destination)?;
         std::fs::File::open(parent).and_then(|directory|directory.sync_all()).map_err(|error|

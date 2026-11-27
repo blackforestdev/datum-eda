@@ -75,13 +75,24 @@ pub(super) fn install(conn: &Connection, temporary: bool) -> Result<(), EngineEr
         // installation lacks its write protection, regenerate its rows from
         // the authenticated sources before installing protection.
         if !durable_rows_protected(conn)? {
-            conn.execute_batch("DROP TRIGGER IF EXISTS retain_courtyard_upgrade;
+            // A durable trigger resolves main.content, even when the reader
+            // has installed a connection-local view of packed payload bytes.
+            let packed:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name='release_packed_payloads' AND type='table')",[],|r|r.get(0))?;
+            let limit = crate::substrate::library_asset_resolver::server_policy()?.blob_bytes;
+            let source = if packed {
+                format!(
+                    "SELECT c.digest,CASE WHEN p.digest IS NULL THEN c.bytes ELSE datum_unpack(p.codec,p.logical_bytes,CASE WHEN length(p.data)<p.logical_bytes AND length(p.data)<={limit} THEN p.data END) END AS bytes FROM content c LEFT JOIN release_packed_payloads p USING(digest) WHERE c.digest=NEW.payload_digest"
+                )
+            } else {
+                "SELECT digest,bytes FROM content WHERE digest=NEW.payload_digest".to_owned()
+            };
+            conn.execute_batch(&format!("DROP TRIGGER IF EXISTS retain_courtyard_upgrade;
                 DROP TRIGGER IF EXISTS retain_courtyard_identity;
                 DROP TRIGGER IF EXISTS check_courtyard_insert;
                 DROP TRIGGER IF EXISTS authenticate_courtyard_insert;
                 DELETE FROM footprint_courtyard_upgrade;
                 CREATE TRIGGER authenticate_courtyard_insert BEFORE INSERT ON footprint_courtyard_upgrade
-                WHEN NOT EXISTS (SELECT 1 FROM content WHERE digest=NEW.payload_digest
+                WHEN NOT EXISTS (SELECT 1 FROM ({source}) WHERE digest=NEW.payload_digest
                     AND datum_verified_courtyard(digest,bytes,NEW.boundaries,NEW.source_patch))
                 BEGIN SELECT RAISE(ABORT,'courtyard upgrade differs from source'); END;
                 CREATE TRIGGER retain_courtyard_upgrade BEFORE UPDATE ON footprint_courtyard_upgrade
@@ -91,7 +102,7 @@ pub(super) fn install(conn: &Connection, temporary: bool) -> Result<(), EngineEr
                     WHERE payload_digest=NEW.payload_digest AND (boundaries!=NEW.boundaries OR source_patch!=NEW.source_patch))
                 BEGIN SELECT RAISE(ABORT,'conflicting courtyard upgrade'); END;
                 CREATE TRIGGER retain_courtyard_identity BEFORE DELETE ON footprint_courtyard_upgrade
-                BEGIN SELECT RAISE(ABORT,'immutable courtyard upgrade'); END;")?;
+                BEGIN SELECT RAISE(ABORT,'immutable courtyard upgrade'); END;"))?;
         }
     }
     let limits = crate::substrate::library_asset_resolver::server_policy()?;
@@ -170,7 +181,9 @@ pub(super) fn selected(
         [digest], |r| r.get::<_,usize>(0),
     ).optional()?;
     let Some(len) = len else {
-        return Ok(None);
+        return Err(refusal(
+            "authenticated courtyard projection is missing its selected footprint payload",
+        ));
     };
     let next = used
         .checked_add(len)

@@ -637,11 +637,11 @@ fn initialize_retry_and_backup_refusal_preserve_published_store() {
     assert!(request(&db, other).is_err());
     let bad = f.root.join(std::ffi::OsString::from_vec(vec![b'b', 0xff]));
     let conn = open(&f.db, f.store, false).unwrap();
-    assert!(backup::backup(&conn, &bad, f.store).is_err());
+    assert!(backup::backup(&conn, &bad, f.store, false).is_err());
     assert!(!bad.exists());
     let existing = f.root.join("sentinel.sqlite");
     std::fs::write(&existing, b"preserve me").unwrap();
-    assert!(backup::backup(&conn, &existing, f.store).is_err());
+    assert!(backup::backup(&conn, &existing, f.store, false).is_err());
     assert_eq!(std::fs::read(&existing).unwrap(), b"preserve me");
     assert!(!std::fs::read_dir(&f.root).unwrap().any(|e| {
         e.unwrap()

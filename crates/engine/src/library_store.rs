@@ -234,6 +234,8 @@ enum Request {
     Backup {
         store_id: Uuid,
         destination: PathBuf,
+        #[serde(default)]
+        upgrade_courtyard_projection: bool,
     },
 }
 
@@ -553,7 +555,11 @@ pub(crate) fn request_with_source(
             "kind-filtered search requires explicit SQL schema2 upgrade",
         )),
         Request::History { asset_id, .. } => query::history(&mut conn, asset_id, limits),
-        Request::Backup { destination, .. } => backup::backup(&conn, &destination, id),
+        Request::Backup {
+            destination,
+            upgrade_courtyard_projection,
+            ..
+        } => backup::backup(&conn, &destination, id, upgrade_courtyard_projection),
         Request::Initialize { .. } => unreachable!(),
         Request::Upgrade { .. } | Request::RefreshSearchMetadata { .. } => unreachable!(),
         Request::Describe { .. } | Request::MigrationPreflight { .. } => unreachable!(),
@@ -561,21 +567,30 @@ pub(crate) fn request_with_source(
 }
 
 pub(crate) fn open(path: &Path, id: Uuid, write: bool) -> Result<Connection, EngineError> {
+    let flags = if write {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    open_verified(path, id, flags, write)
+}
+
+fn open_verified(
+    path: &Path,
+    id: Uuid,
+    flags: OpenFlags,
+    workspace_write: bool,
+) -> Result<Connection, EngineError> {
     let metadata = std::fs::symlink_metadata(path)?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err(refusal(
             "library store must be an explicit regular SQLite file",
         ));
     }
-    let flags = if write {
-        OpenFlags::SQLITE_OPEN_READ_WRITE
-    } else {
-        OpenFlags::SQLITE_OPEN_READ_ONLY
-    };
     let conn = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     // Fail-fast locking is cancellable by the caller; never sleep on a viewport.
     conn.busy_timeout(std::time::Duration::ZERO)?;
-    schema::verify(&conn, id, write)?;
+    schema::verify(&conn, id, workspace_write)?;
     packed_payloads::install_reader(&conn)?;
     footprint_metadata::register_search(&conn)?;
     Ok(conn)

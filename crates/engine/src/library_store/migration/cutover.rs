@@ -120,7 +120,7 @@ pub(in crate::library_store) fn finish(
     // Existing coherent backup publication refuses overwrites, verifies all
     // retained content, and reports an uncertain post-publication fsync honestly.
     let coverage = source_coverage(conn)?;
-    let mut result = crate::library_store::backup::backup(conn, destination, store)?;
+    let mut result = crate::library_store::backup::backup(conn, destination, store, false)?;
     result["source_coverage"] = coverage;
     result["migration"] = job::status(conn, job_id)?;
     result["outcome"] = json!("published");
