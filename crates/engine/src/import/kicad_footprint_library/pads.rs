@@ -152,7 +152,7 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
             }
         }
         let aperture = match shape {
-            "custom" if stencil_face.is_none() && !name.is_empty() => {
+            "custom" if stencil_face.is_none() => {
                 A::Polygon(super::custom_pads::polygon_land(node)?)
             }
             "circle" if w == h => A::Circle { diameter_nm: w },

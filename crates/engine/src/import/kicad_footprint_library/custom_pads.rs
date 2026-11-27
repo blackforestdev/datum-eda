@@ -18,23 +18,35 @@ pub(super) fn polygon_land(pad: &Node) -> Result<PolygonLand> {
     };
     let options = single("options")?;
     if options.items().len() != 3
-        || ![("clearance", "outline"), ("anchor", "circle")]
-            .iter()
-            .all(|(tag, value)| {
-                options
-                    .child(tag)
-                    .is_some_and(|n| n.items().len() == 2 && n.atom(1) == Some(*value))
-            })
+        || !options
+            .child("clearance")
+            .is_some_and(|c| c.items().len() == 2 && c.atom(1) == Some("outline"))
+        || !options
+            .child("anchor")
+            .is_some_and(|a| a.items().len() == 2)
     {
         return Err(refusal(
-            "custom pad requires its authored anchor and clearance geometry",
+            "custom pad requires its authored clearance geometry",
         ));
     }
     let size = single("size")?;
-    let diameter = length(size, 1)?;
-    if size.items().len() != 3 || length(size, 2)? != diameter {
-        return Err(refusal("custom pad has a noncircular anchor"));
+    if size.items().len() != 3 {
+        return Err(refusal("invalid custom pad anchor size"));
     }
+    let (w, h) = (length(size, 1)?, length(size, 2)?);
+    let angle = super::pads::pad_angle(single("at")?)?;
+    let (anchor_diameter_nm, anchor) = match options.required_child("anchor")?.required_atom(1)? {
+        "circle" if w == h => (Some(w), None),
+        "rect" => {
+            let size_nm = match angle {
+                0 | 180 => Point::new(w, h),
+                90 | 270 => Point::new(h, w),
+                _ => return Err(refusal("noncardinal rectangular custom land")),
+            };
+            (None, Some(crate::pool::LandAnchor::Rect { size_nm }))
+        }
+        _ => return Err(refusal("unsupported custom anchor geometry")),
+    };
     let primitives = single("primitives")?;
     let poly = primitives
         .child("gr_poly")
@@ -43,7 +55,7 @@ pub(super) fn polygon_land(pad: &Node) -> Result<PolygonLand> {
         || poly.items().len() != 4
         || !poly
             .child("width")
-            .is_some_and(|w| w.items().len() == 2 && length(w, 1).ok() == Some(0))
+            .is_some_and(|w| w.items().len() == 2 && length(w, 1).is_ok_and(|v| v >= 0))
         || !poly
             .child("fill")
             .is_some_and(|f| f.items().len() == 2 && f.atom(1) == Some("yes"))
@@ -53,7 +65,7 @@ pub(super) fn polygon_land(pad: &Node) -> Result<PolygonLand> {
         ));
     }
     let pts = poly.required_child("pts")?;
-    let angle = super::pads::pad_angle(single("at")?)?;
+    let width = length(poly.required_child("width")?, 1)?;
     let vertices = pts
         .items()
         .iter()
@@ -72,9 +84,9 @@ pub(super) fn polygon_land(pad: &Node) -> Result<PolygonLand> {
         .collect::<Result<Vec<_>>>()?;
     let land = PolygonLand {
         boundary: Polygon::new(vertices),
-        anchor_diameter_nm: Some(diameter),
-        anchor: None,
-        stroke_width_nm: None,
+        anchor_diameter_nm,
+        anchor,
+        stroke_width_nm: (width > 0).then_some(width),
     };
     land.validate()
         .map_err(|reason| refusal(format!("custom pad polygon and anchor union: {reason:?}")))?;
