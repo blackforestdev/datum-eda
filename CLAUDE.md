@@ -102,6 +102,29 @@ contracts; roadmap/status. Runtime incompleteness cannot override ratified rules
 or visual prototypes. Research unresolved product questions before implementing
 new mechanisms; ordinary choices inside an execution grant do not restart planning.
 
+## Keep baseline runs, validation and fixes traceable
+
+Carry the assigned phase and its stopping point into every handoff. An assignment
+to run an existing tool authorizes executing it as supplied. Preserve the first
+outcome, including partial output, refusals and failure. When validation is a
+later assignment, hand back that outcome. Validation records findings against
+the pinned output. Change source, tests, configuration or acceptance criteria
+only within an assignment that covers the change.
+
+At pickup, record HEAD and inspect staged, unstaged and untracked paths. For a
+baseline run, pin the actual executable and inputs, command and configuration,
+exit status, and output identity in the task evidence. A commit hash alone
+cannot identify a binary built from a dirty tree. Use a fresh destination for
+a corrected run so the original evidence remains available for comparison.
+
+When fixes are authorized, land each independently reversible correction in its
+own commit with the finding it addresses and its verification. Keep changes
+that must work together in the same commit. Inspect
+the staged diff before committing. Keep unrelated findings and other sessions'
+edits out of that commit. At handoff, record the landed commit and identify
+any owned changes still in the index or working tree. An evidence-only run can
+use the existing source commit as its baseline without an empty marker commit.
+
 ## Delivery and management
 
 PM059 controls build → test → fix → demonstrate → document → independent review
