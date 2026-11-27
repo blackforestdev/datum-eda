@@ -24,6 +24,11 @@ pub(super) fn convert(
         .and_then(|p| p.file_name())
         .and_then(|s| s.to_str())
         .unwrap_or("");
+    if parent == "Panelization.pretty" {
+        return Err(refusal(
+            "panelization source requires panel scope and cannot become a library footprint",
+        ));
+    }
     let source = if parent.ends_with(".pretty") {
         format!("kicad/{parent}/{filename}")
     } else {
