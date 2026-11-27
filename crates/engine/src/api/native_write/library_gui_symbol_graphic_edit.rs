@@ -25,6 +25,7 @@ fn corrected(raw: &Value, edited: &Value, kind: &str) -> Result<Value, EngineErr
         text,
         position,
         rotation,
+        ..
     } = &primitive
     {
         if kind != "Text" {

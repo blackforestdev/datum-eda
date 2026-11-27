@@ -47,7 +47,34 @@ pub(crate) fn query_native_project_board_dimensions(root: &Path) -> Result<Vec<D
         .into_iter()
         .map(|value| serde_json::from_value(value).context("failed to parse board dimension"))
         .collect::<Result<Vec<Dimension>>>()?;
+    if !project.board.component_footprint_sources.is_empty() {
+        let stack: eda_engine::board::Stackup =
+            serde_json::from_value(serde_json::to_value(&project.board.stackup)?)?;
+        for (id, raw) in &project.board.component_footprint_sources {
+            let footprint: eda_engine::pool::Footprint = serde_json::from_value(raw.clone())?;
+            if footprint.dimensions.is_empty() {
+                continue;
+            }
+            let package = serde_json::from_value(
+                project
+                    .board
+                    .packages
+                    .get(id)
+                    .context("Missing placement for footprint dimension")?
+                    .clone(),
+            )?;
+            for d in footprint.dimensions {
+                dimensions.push(d.placed(&package, &stack.layers)?);
+            }
+        }
+    }
     dimensions.sort_by_key(|a| a.uuid);
+    if dimensions
+        .windows(2)
+        .any(|rows| rows[0].uuid == rows[1].uuid)
+    {
+        anyhow::bail!("Duplicate placed dimension UUID");
+    }
     Ok(dimensions)
 }
 

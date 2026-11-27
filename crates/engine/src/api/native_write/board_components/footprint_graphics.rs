@@ -16,6 +16,7 @@ pub fn materialize(
     let pin = source::capture_root(model, footprint, SourceShardTaxon::PoolFootprint)?;
     let raw_footprint = source::source_value(model, &pin)?;
     let footprint: Footprint = serde_json::from_value(raw_footprint.clone())?;
+    footprint.validate_annotations()?;
     let pin = source::capture_root(model, placement.package, SourceShardTaxon::PoolPackage)?;
     let package: Package = serde_json::from_value(source::source_value(model, &pin)?)?;
     if footprint.package != placement.package {
@@ -41,7 +42,7 @@ pub fn materialize(
     let mut texts = vec![];
     let mut polygons = vec![];
     let mut polylines = vec![];
-    for primitive in footprint.silkscreen {
+    for primitive in footprint.silkscreen_primitives().cloned() {
         match primitive {
             Primitive::Line { from, to, width } => lines.push(json!({"from":from,"to":to,"width_nm":width,"layer":layer})),
             Primitive::Rect { min, max, width } => polygons.push(json!({"vertices":[min,crate::ir::geometry::Point::new(max.x,min.y),max,crate::ir::geometry::Point::new(min.x,max.y)],"width_nm":width,"layer":layer})),
@@ -51,7 +52,19 @@ pub fn materialize(
                 if polygon.closed { polygons.push(payload); } else { polylines.push(payload); }
             }
             Primitive::Arc { arc, width } => arcs.push(json!({"center":arc.center,"radius_nm":arc.radius,"start_angle":arc.start_angle,"end_angle":arc.end_angle,"width_nm":width,"layer":layer})),
-            Primitive::Text { text, position, rotation } => texts.push(json!({"text":text,"position":position,"rotation":rotation,"height_nm":1000000,"stroke_width_nm":150000,"layer":layer})),
+            Primitive::Text { text, position, rotation, options } => {
+                let target = options.resolve_layer(&layers, placement.layer, layer)?;
+                let mut entry = json!({
+                    "text": text,
+                    "position": position,
+                    "rotation": rotation,
+                    "height_nm": options.height_nm.unwrap_or(1_000_000),
+                    "stroke_width_nm": options.stroke_width_nm.unwrap_or(150_000),
+                    "layer": target
+                });
+                if !options.is_empty() { entry["source_style"] = serde_json::to_value(options)?; }
+                texts.push(entry);
+            }
         }
     }
     // Current imports own their exact courtyard artwork. Older native records
@@ -76,6 +89,9 @@ pub fn materialize(
         "component_mechanical_polygons":courtyard,"component_models_3d":models});
     if has_features {
         let stackup = crate::board::Stackup { layers };
+        for dimension in &footprint.dimensions {
+            dimension.placed(placement, &stackup.layers)?;
+        }
         for area in &footprint.pour_keepouts {
             area.placed(placement, &stackup)?;
         }

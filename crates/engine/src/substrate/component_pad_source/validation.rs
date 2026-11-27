@@ -510,8 +510,11 @@ fn validate_materialization(
     if let Some(drawings) = expected_drawings {
         let footprint = serde_json::from_value::<crate::pool::Footprint>(drawings.clone())?;
         let placement = serde_json::from_value(board["packages"][package_id.to_string()].clone())?;
-        let stackup = serde_json::from_value(board["stackup"].clone())?;
+        let stackup: crate::board::Stackup = serde_json::from_value(board["stackup"].clone())?;
         crate::pool::placed_footprint_drawings(&footprint.drawings, &placement, &stackup)?;
+        for dimension in &footprint.dimensions {
+            dimension.placed(&placement, &stackup.layers)?;
+        }
         for area in &footprint.pour_keepouts {
             area.placed(&placement, &stackup)?;
         }

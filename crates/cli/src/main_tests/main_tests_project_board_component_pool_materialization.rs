@@ -446,17 +446,16 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
                 },
                 Primitive::Arc {
                     arc: Arc {
-                        center: Point {
-                            x: 1_200_000,
-                            y: 600_000,
-                        },
+                        center: Point::new(1_200_000, 600_000),
                         radius: 300_000,
                         start_angle: 0,
                         end_angle: 900,
                     },
                     width: 60_000,
                 },
+                // Historical package text has no footprint-owned style.
                 Primitive::Text {
+                    options: Default::default(),
                     text: "NOCLAIM".to_string(),
                     position: Point { x: 0, y: 1_200_000 },
                     rotation: 0,
@@ -1312,6 +1311,7 @@ fn project_board_component_materialization_prefers_footprint_over_legacy_package
     write_pool_footprint(
         &pool_root,
         &Footprint {
+            dimensions: Vec::new(),
             uuid: footprint_uuid,
             name: "FP-LANDPATTERN".to_string(),
             package: package_uuid,

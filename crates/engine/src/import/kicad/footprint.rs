@@ -62,6 +62,7 @@ pub fn import_footprint_document_with_import_map(
         ]),
     };
     let footprint = Footprint {
+        dimensions: Vec::new(),
         uuid: footprint_uuid,
         name: footprint_name,
         package: identity.object_id,

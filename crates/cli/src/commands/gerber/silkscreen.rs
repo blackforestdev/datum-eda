@@ -17,6 +17,11 @@ pub(crate) struct NativeComponentSilkscreenLine {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct NativeComponentSilkscreenText {
+    #[serde(
+        default,
+        skip_serializing_if = "eda_engine::pool::footprint_annotation::TextOptions::is_empty"
+    )]
+    pub(crate) source_style: eda_engine::pool::footprint_annotation::TextOptions,
     pub(crate) text: String,
     pub(crate) position: NativePoint,
     pub(crate) rotation: i32,
@@ -61,14 +66,19 @@ pub(crate) fn resolve_native_project_silkscreen_context(
     project: &LoadedNativeProject,
     layer: i32,
 ) -> Result<(StackupLayer, Vec<BoardText>, Vec<SilkscreenStroke>)> {
-    let silk_layer = project
+    let layers = project
         .board
         .stackup
         .layers
         .iter()
         .cloned()
         .map(|entry| serde_json::from_value(entry).context("failed to parse board stackup layer"))
-        .collect::<Result<Vec<StackupLayer>>>()?
+        .collect::<Result<Vec<StackupLayer>>>()?;
+    let front = layers
+        .iter()
+        .find(|l| l.layer_type == StackupLayerType::Copper)
+        .map(|l| l.id);
+    let silk_layer = layers
         .into_iter()
         .find(|entry| entry.id == layer)
         .ok_or_else(|| {
@@ -87,24 +97,22 @@ pub(crate) fn resolve_native_project_silkscreen_context(
         .into_iter()
         .filter(|text| text.layer == layer)
         .collect::<Vec<_>>();
-    let component_texts = project
-        .board
-        .component_silkscreen_texts
-        .iter()
-        .filter_map(|(component_uuid, entries)| {
-            let component = project.board.packages.get(component_uuid)?;
-            let component: PlacedPackage = serde_json::from_value(component.clone()).ok()?;
-            Some(
-                entries
-                    .iter()
-                    .filter(|entry| entry.layer == layer)
-                    .map(|entry| native_component_silkscreen_text_to_board_text(&component, entry))
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .flatten()
-        .collect::<Vec<_>>();
-    texts.extend(component_texts);
+    for (id, entries) in &project.board.component_silkscreen_texts {
+        let selected = entries
+            .iter()
+            .filter(|entry| entry.layer == layer && entry.source_style.emits());
+        for entry in selected {
+            let raw = project
+                .board
+                .packages
+                .get(id)
+                .context("Silkscreen text has no placement")?;
+            let component: PlacedPackage = serde_json::from_value(raw.clone())?;
+            texts.push(native_component_silkscreen_text_to_board_text(
+                &component, entry, front,
+            )?);
+        }
+    }
 
     let line_strokes = project
         .board
@@ -209,7 +217,12 @@ pub(crate) fn count_native_component_silkscreen_texts(
     board
         .component_silkscreen_texts
         .values()
-        .map(|entries| entries.iter().filter(|entry| entry.layer == layer).count())
+        .map(|entries| {
+            entries
+                .iter()
+                .filter(|entry| entry.layer == layer && entry.source_style.emits())
+                .count()
+        })
         .sum()
 }
 
@@ -279,28 +292,55 @@ fn native_component_silkscreen_line_to_stroke(
 fn native_component_silkscreen_text_to_board_text(
     component: &PlacedPackage,
     text: &NativeComponentSilkscreenText,
-) -> BoardText {
-    BoardText {
-        uuid: Uuid::new_v4(),
+    front: Option<i32>,
+) -> Result<BoardText> {
+    let style = &text.source_style;
+    let back = front.is_some_and(|id| id != component.layer);
+    Ok(BoardText {
+        uuid: style
+            .uuid
+            .map(|id| Uuid::new_v5(&component.uuid, id.as_bytes()))
+            .unwrap_or_else(|| {
+                Uuid::new_v5(
+                    &component.uuid,
+                    format!(
+                        "{},{},{}:{}",
+                        text.position.x, text.position.y, text.rotation, text.text
+                    )
+                    .as_bytes(),
+                )
+            }),
         text: text.text.clone(),
-        position: transform_component_local_point(component, &text.position),
-        rotation: component.rotation + text.rotation,
+        position: eda_engine::pool::footprint_annotation::placed_text_position(
+            Point::new(text.position.x, text.position.y),
+            component,
+            back,
+        )?,
+        rotation: (i64::from(component.rotation)
+            + if back {
+                -i64::from(text.rotation)
+            } else {
+                i64::from(text.rotation)
+            })
+        .rem_euclid(360) as i32,
         layer: text.layer,
-        render_intent: eda_engine::text::TextRenderIntent::Manufacturing,
-        family: eda_engine::text::TextFamilyId::default(),
-        family_source: eda_engine::text::TextFamilySource::ImplicitDefault,
+        render_intent: style.render_intent.unwrap_or_default(),
+        family: style.family.clone().unwrap_or_default(),
+        family_source: style.family_source.unwrap_or_default(),
         style: eda_engine::text::TextStyleId::default(),
         height_nm: text.height_nm,
         stroke_width_nm: text.stroke_width_nm,
-        h_align: eda_engine::text::TextHAlign::Left,
-        v_align: eda_engine::text::TextVAlign::Bottom,
-        mirrored: false,
+        h_align: style.h_align.unwrap_or(eda_engine::text::TextHAlign::Left),
+        v_align: style
+            .v_align
+            .unwrap_or(eda_engine::text::TextVAlign::Bottom),
+        mirrored: back ^ style.mirrored.unwrap_or(false),
         keep_upright: false,
         line_spacing_ratio_ppm: 1_000_000,
         italic: false,
         bold: false,
         style_class: None,
-    }
+    })
 }
 
 fn native_component_silkscreen_arc_to_strokes(

@@ -465,6 +465,7 @@ fn classify(
                 AssetKind::Footprint,
                 "drawings"
                 | "pads"
+                | "dimensions"
                 | "courtyard"
                 | "additional_courtyards"
                 | "silkscreen"

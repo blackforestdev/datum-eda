@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use eda_engine::board::{PlacedPackage, StackupLayer, StackupLayerType};
+use eda_engine::board::{PlacedPackage, StackupLayerType};
 use eda_engine::ir::geometry::{Point, Polygon};
 use eda_engine::pool::{Footprint, ModelRef, Package, Pad, Padstack, Part, Primitive};
 use eda_engine::substrate::{DesignModel, ProjectResolver, SourceShardTaxon};
@@ -49,7 +49,11 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
     };
     let footprint =
         resolve_native_project_pool_footprint_for_component(project, &model, component)?;
-    let Some(silkscreen_layer) = resolve_component_silkscreen_layer(project, component.layer)?
+    let layers = query_native_project_board_stackup(&project.root)?;
+    let Some(silkscreen_layer) = layers
+        .iter()
+        .filter(|l| l.layer_type == StackupLayerType::Silkscreen)
+        .min_by_key(|l| ((i64::from(l.id) - i64::from(component.layer)).abs(), l.id))
     else {
         if footprint
             .as_ref()
@@ -197,14 +201,19 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
                 text,
                 position,
                 rotation,
-            } => silkscreen_texts.push(NativeComponentSilkscreenText {
-                text,
-                position: native_point(position),
-                rotation,
-                height_nm: 1_000_000,
-                stroke_width_nm: 150_000,
-                layer: silkscreen_layer.id,
-            }),
+                options,
+            } => {
+                options.validate()?;
+                silkscreen_texts.push(NativeComponentSilkscreenText {
+                    text,
+                    position: native_point(position),
+                    rotation,
+                    height_nm: options.height_nm.unwrap_or(1_000_000),
+                    stroke_width_nm: options.stroke_width_nm.unwrap_or(150_000),
+                    layer: options.resolve_layer(&layers, component.layer, silkscreen_layer.id)?,
+                    source_style: options,
+                });
+            }
         }
     }
 
@@ -649,20 +658,6 @@ pub(crate) fn resolve_native_project_pool_path(project_root: &Path, pool_path: &
     } else {
         project_root.join(path)
     }
-}
-
-fn resolve_component_silkscreen_layer(
-    project: &LoadedNativeProject,
-    component_layer: i32,
-) -> Result<Option<StackupLayer>> {
-    let stackup = query_native_project_board_stackup(&project.root)?;
-    Ok(stackup
-        .into_iter()
-        .filter(|entry| matches!(entry.layer_type, StackupLayerType::Silkscreen))
-        .min_by(|a, b| {
-            (i64::from((a.id - component_layer).abs()), a.id)
-                .cmp(&(i64::from((b.id - component_layer).abs()), b.id))
-        }))
 }
 
 fn native_point(point: Point) -> NativePoint {

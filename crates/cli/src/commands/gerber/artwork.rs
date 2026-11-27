@@ -12,7 +12,13 @@ pub(super) fn board_artwork(
         let stackup: eda_engine::board::Stackup =
             serde_json::from_value(serde_json::to_value(&project.board.stackup)?)?;
         for (id, raw) in &project.board.component_footprint_sources {
-            let footprint: eda_engine::pool::Footprint = serde_json::from_value(raw.clone())?;
+            let mut footprint: eda_engine::pool::Footprint = serde_json::from_value(raw.clone())?;
+            footprint.drawings.retain(|d| {
+                eda_engine::pool::footprint_annotation::emits(
+                    d.render_intent,
+                    d.emit_to_fabrication,
+                )
+            });
             let drawings = &footprint.drawings;
             let source = project
                 .board

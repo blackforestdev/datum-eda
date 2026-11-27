@@ -24,7 +24,8 @@ pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepou
                 let binding = pad.source_binding.as_ref().unwrap();
                 if binding.frozen_geometry.layer_span.is_surface_relative() {
                     let placement = serde_json::from_value(board["packages"][key].clone())?;
-                    let stackup = serde_json::from_value(board["stackup"].clone())?;
+                    let stackup: crate::board::Stackup =
+                        serde_json::from_value(board["stackup"].clone())?;
                     super::projection::project_pad(&pad, &placement, &stackup)?;
                 }
                 if binding.frozen_geometry.has_footprint_features
@@ -70,7 +71,7 @@ pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepou
             .as_object()
             .ok_or_else(|| invalid("invalid footprint drawings map"))?;
         if !drawings.is_empty() {
-            let stackup = serde_json::from_value(board["stackup"].clone())?;
+            let stackup: crate::board::Stackup = serde_json::from_value(board["stackup"].clone())?;
             for (key, values) in drawings {
                 let package: crate::board::PlacedPackage =
                     serde_json::from_value(board["packages"][key].clone())?;
@@ -105,6 +106,12 @@ pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepou
                 }
                 if package.uuid.to_string() != *key {
                     return Err(invalid("foreign frozen footprint placement"));
+                }
+                for dimension in &local.dimensions {
+                    let placed = dimension.placed(&package, &stackup.layers)?;
+                    if !ids.insert(placed.uuid) {
+                        return Err(invalid("duplicate placed footprint dimension"));
+                    }
                 }
                 for area in &local.pour_keepouts {
                     let placed = area.placed(&package, &stackup)?;

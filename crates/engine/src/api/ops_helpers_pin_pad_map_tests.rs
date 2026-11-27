@@ -451,6 +451,7 @@ fn footprint(
     second_pad_name: &str,
 ) -> Footprint {
     Footprint {
+        dimensions: Vec::new(),
         uuid,
         name: "FP".to_string(),
         package,

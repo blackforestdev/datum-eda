@@ -106,6 +106,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     write_pool_footprint(
         &pool_root,
         &Footprint {
+            dimensions: Vec::new(),
             uuid: fallback_footprint_uuid,
             name: "00-fallback".to_string(),
             package: package_uuid,
@@ -144,6 +145,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     write_pool_footprint(
         &pool_root,
         &Footprint {
+            dimensions: Vec::new(),
             uuid: default_footprint_uuid,
             name: "zz-default".to_string(),
             package: package_uuid,

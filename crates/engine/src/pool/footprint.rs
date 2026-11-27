@@ -76,6 +76,8 @@ pub struct Footprint {
     #[serde(default)]
     pub pads: HashMap<Uuid, Pad>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dimensions: Vec<super::footprint_annotation::FootprintDimension>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pour_keepouts: Vec<super::CopperPourKeepout>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mounting_holes: Vec<super::MountingHole>,
@@ -89,13 +91,25 @@ pub struct Footprint {
     /// Further disconnected placement boundaries in footprint-local coordinates.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub additional_courtyards: Vec<Polygon>,
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "super::footprint_annotation::read_primitives"
+    )]
     pub silkscreen: Vec<Primitive>,
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "super::footprint_annotation::read_primitives"
+    )]
     pub fab: Vec<Primitive>,
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "super::footprint_annotation::read_primitives"
+    )]
     pub assembly: Vec<Primitive>,
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "super::footprint_annotation::read_primitives"
+    )]
     pub mechanical: Vec<Primitive>,
     #[serde(default)]
     pub models_3d: Vec<ModelRef>,
@@ -119,14 +133,31 @@ impl Footprint {
             .filter_map(|face| super::open_source_courtyard(&self.drawings, face))
     }
 
+    pub fn silkscreen_primitives(&self) -> impl Iterator<Item = &Primitive> {
+        use super::FootprintDrawingLayer::{BackSilkscreen, FrontSilkscreen};
+        let layered_text = self
+            .fab
+            .iter()
+            .chain(&self.assembly)
+            .chain(&self.mechanical)
+            .filter(|primitive| {
+                if let Primitive::Text { options, .. } = primitive {
+                    return matches!(options.layer, Some(FrontSilkscreen | BackSilkscreen));
+                }
+                false
+            });
+        self.silkscreen.iter().chain(layered_text)
+    }
+
     pub fn has_placement_features(&self) -> bool {
         !self.mounting_holes.is_empty()
             || !self.drawings.is_empty()
+            || !self.dimensions.is_empty()
             || !self.pour_keepouts.is_empty()
     }
 
     pub fn source_has_placement_features(raw: &serde_json::Value) -> bool {
-        ["drawings", "mounting_holes", "pour_keepouts"]
+        ["drawings", "mounting_holes", "pour_keepouts", "dimensions"]
             .iter()
             .any(|key| {
                 raw.get(key)

@@ -35,6 +35,7 @@ pub(super) fn eagle_footprint(
     silkscreen: Vec<crate::pool::Primitive>,
 ) -> Footprint {
     Footprint {
+        dimensions: Vec::new(),
         uuid: footprint_uuid,
         name,
         package: package_uuid,

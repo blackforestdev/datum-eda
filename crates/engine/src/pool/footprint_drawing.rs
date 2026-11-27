@@ -56,6 +56,10 @@ pub enum FootprintCurve {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FootprintDrawing {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub render_intent: Option<crate::text::TextRenderIntent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emit_to_fabrication: Option<bool>,
     pub uuid: Uuid,
     pub layer: FootprintDrawingLayer,
     pub width: i64,
@@ -203,50 +207,10 @@ pub fn placed_footprint_drawings(
                 )));
             }
         }
-        let silk_names: &[&str] = if back ^ (drawing.layer == FootprintDrawingLayer::BackSilkscreen)
-        {
-            &["B.SilkS", "Bottom Silk", "Bottom Silkscreen"]
-        } else {
-            &["F.SilkS", "Top Silk", "Top Silkscreen"]
-        };
-        let mut candidates = stackup.layers.iter().filter(|l| match drawing.layer {
-            FootprintDrawingLayer::FrontSilkscreen | FootprintDrawingLayer::BackSilkscreen => {
-                l.layer_type == T::Silkscreen
-                    && silk_names
-                        .iter()
-                        .any(|name| name.eq_ignore_ascii_case(&l.name))
-            }
-            FootprintDrawingLayer::FrontCourtyard | FootprintDrawingLayer::BackCourtyard => {
-                l.artwork_function()
-                    == Some(crate::board::ArtworkFunction::boundary(
-                        back ^ (drawing.layer == FootprintDrawingLayer::BackCourtyard),
-                    ))
-            }
-            FootprintDrawingLayer::FrontAdhesive | FootprintDrawingLayer::BackAdhesive => {
-                let names = if back ^ (drawing.layer == FootprintDrawingLayer::BackAdhesive) {
-                    ["B.Adhes", "B.Adhesive"]
-                } else {
-                    ["F.Adhes", "F.Adhesive"]
-                };
-                l.layer_type == T::Mechanical
-                    && names.iter().any(|name| l.name.eq_ignore_ascii_case(name))
-            }
-            FootprintDrawingLayer::UserComments | FootprintDrawingLayer::UserDrawings => {
-                let names = if drawing.layer == FootprintDrawingLayer::UserComments {
-                    ["Cmts.User", "User.Comments"]
-                } else {
-                    ["Dwgs.User", "User.Drawings"]
-                };
-                l.layer_type == T::Mechanical
-                    && names.iter().any(|name| l.name.eq_ignore_ascii_case(name))
-            }
-            FootprintDrawingLayer::FrontFabrication | FootprintDrawingLayer::BackFabrication => {
-                l.artwork_function()
-                    == Some(crate::board::ArtworkFunction::assembly(
-                        back ^ (drawing.layer == FootprintDrawingLayer::BackFabrication),
-                    ))
-            }
-        });
+        let mut candidates = stackup
+            .layers
+            .iter()
+            .filter(|l| drawing.layer.matches_board_layer(back, l));
         let layer = match (candidates.next(), candidates.next()) {
             (Some(l), None) => l.id,
             (None, None)
@@ -295,4 +259,53 @@ pub fn placed_footprint_drawings(
         }
     }
     Ok(result)
+}
+
+impl FootprintDrawingLayer {
+    pub fn matches_board_layer(self, back: bool, l: &crate::board::StackupLayer) -> bool {
+        use crate::board::StackupLayerType as T;
+        let silk_names: &[&str] = if back ^ (self == FootprintDrawingLayer::BackSilkscreen) {
+            &["B.SilkS", "Bottom Silk", "Bottom Silkscreen"]
+        } else {
+            &["F.SilkS", "Top Silk", "Top Silkscreen"]
+        };
+        match self {
+            FootprintDrawingLayer::FrontSilkscreen | FootprintDrawingLayer::BackSilkscreen => {
+                l.layer_type == T::Silkscreen
+                    && silk_names
+                        .iter()
+                        .any(|name| name.eq_ignore_ascii_case(&l.name))
+            }
+            FootprintDrawingLayer::FrontCourtyard | FootprintDrawingLayer::BackCourtyard => {
+                l.artwork_function()
+                    == Some(crate::board::ArtworkFunction::boundary(
+                        back ^ (self == FootprintDrawingLayer::BackCourtyard),
+                    ))
+            }
+            FootprintDrawingLayer::FrontAdhesive | FootprintDrawingLayer::BackAdhesive => {
+                let names = if back ^ (self == FootprintDrawingLayer::BackAdhesive) {
+                    ["B.Adhes", "B.Adhesive"]
+                } else {
+                    ["F.Adhes", "F.Adhesive"]
+                };
+                l.layer_type == T::Mechanical
+                    && names.iter().any(|name| l.name.eq_ignore_ascii_case(name))
+            }
+            FootprintDrawingLayer::UserComments | FootprintDrawingLayer::UserDrawings => {
+                let names = if self == FootprintDrawingLayer::UserComments {
+                    ["Cmts.User", "User.Comments"]
+                } else {
+                    ["Dwgs.User", "User.Drawings"]
+                };
+                l.layer_type == T::Mechanical
+                    && names.iter().any(|name| l.name.eq_ignore_ascii_case(name))
+            }
+            FootprintDrawingLayer::FrontFabrication | FootprintDrawingLayer::BackFabrication => {
+                l.artwork_function()
+                    == Some(crate::board::ArtworkFunction::assembly(
+                        back ^ (self == FootprintDrawingLayer::BackFabrication),
+                    ))
+            }
+        }
+    }
 }

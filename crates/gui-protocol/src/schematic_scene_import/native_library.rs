@@ -158,6 +158,7 @@ pub(crate) fn replace_body(
                 text: content,
                 position,
                 rotation,
+                ..
             } => {
                 let rotation = if placed.mirrored {
                     rotation

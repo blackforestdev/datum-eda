@@ -246,6 +246,7 @@ fn append_primitive_geometry(
                 text,
                 position,
                 rotation,
+                ..
             } => {
                 let normalized = normalize_reference_text(text, reference);
                 if normalized != reference {

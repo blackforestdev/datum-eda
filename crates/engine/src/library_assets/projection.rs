@@ -156,8 +156,9 @@ fn validate_shape(kind: AssetKind, value: &Value, bytes: Option<&[u8]>) -> Resul
         })
         .transpose()?;
     macro_rules! admit {
-        ($ty:ty) => {{
+        ($ty:ty $(, $validate:ident)?) => {{
             let native = serde_json::from_value::<$ty>(value.clone())?;
+            $(native.$validate()?;)?
             if let Some((numeric, textual)) = &probes {
                 // Internally tagged enums can buffer even ignored fields as
                 // f64. Establish that the native representation truly ignores
@@ -179,7 +180,7 @@ fn validate_shape(kind: AssetKind, value: &Value, bytes: Option<&[u8]>) -> Resul
         AssetKind::Entity => admit!(pool::Entity),
         AssetKind::Package => admit!(pool::Package),
         AssetKind::Padstack => admit!(pool::Padstack),
-        AssetKind::Footprint => admit!(pool::Footprint),
+        AssetKind::Footprint => admit!(pool::Footprint, validate_annotations),
         AssetKind::Part => admit!(pool::Part),
         AssetKind::PinPadMap => admit!(pool::PinPadMap),
         AssetKind::ModelAttachment => admit!(pool::ModelAttachment),

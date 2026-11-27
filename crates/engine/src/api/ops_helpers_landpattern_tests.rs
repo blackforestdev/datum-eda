@@ -138,6 +138,7 @@ fn package(uuid: uuid::Uuid, name: &str, pad_name: &str, x: i64, y: i64) -> Pack
 
 fn footprint(uuid: uuid::Uuid, package: uuid::Uuid, pad_name: &str, x: i64, y: i64) -> Footprint {
     Footprint {
+        dimensions: Vec::new(),
         uuid,
         name: "FP".to_string(),
         package,

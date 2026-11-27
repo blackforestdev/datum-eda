@@ -201,6 +201,8 @@ mod tests {
         coords
             .windows(2)
             .map(|v| FootprintDrawing {
+                render_intent: None,
+                emit_to_fabrication: None,
                 uuid: Uuid::new_v4(),
                 layer: FrontCourtyard,
                 width: 50_000,

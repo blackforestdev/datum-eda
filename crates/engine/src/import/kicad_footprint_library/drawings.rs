@@ -98,6 +98,7 @@ pub(super) fn convert(root: &Node, source: &str, warnings: &mut Vec<String>) -> 
             let hidden = node.flag("hide");
             if !hidden {
                 target.push(Primitive::Text {
+                    options: Default::default(),
                     text: node.required_atom(2)?.into(),
                     position: point(at)?,
                     rotation,
@@ -446,6 +447,8 @@ fn local_drawing(
         None => super::identity(source, &format!("drawing:{ordinal}")),
     };
     let drawing = FootprintDrawing {
+        render_intent: None,
+        emit_to_fabrication: None,
         uuid,
         layer,
         width,

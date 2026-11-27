@@ -34,6 +34,7 @@ pub(super) fn drawing(node: &Node, warnings: &mut Vec<String>) -> Result<Vec<Pri
         );
         let at = node.required_child("at")?;
         return Ok(vec![Primitive::Text {
+            options: Default::default(),
             text: node.required_atom(1)?.into(),
             position: point(at)?,
             rotation: angle(at.required_atom(3)?)?

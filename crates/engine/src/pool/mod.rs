@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::ir::geometry::{Arc, LayerId, Point, Polygon};
 
 mod footprint;
+pub mod footprint_annotation;
 mod footprint_artwork_limit;
 pub use footprint_artwork_limit::ArtworkRangeFinding;
 mod footprint_courtyard;
@@ -374,6 +375,8 @@ pub enum Primitive {
         width: i64,
     },
     Text {
+        #[serde(flatten, skip_deserializing, default)]
+        options: footprint_annotation::TextOptions,
         text: String,
         position: Point,
         rotation: i32,

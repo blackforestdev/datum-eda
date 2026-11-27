@@ -113,6 +113,7 @@ fn sample_footprint() -> Footprint {
     );
 
     Footprint {
+        dimensions: Vec::new(),
         uuid: Uuid::from_u128(21),
         name: "SOIC-8-density-b".into(),
         package: Uuid::from_u128(2),

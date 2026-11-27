@@ -263,6 +263,7 @@ pub fn generate_ipc7351b_two_terminal_chip(
 
     Ok(GeneratedIpcFootprint {
         footprint: Footprint {
+            dimensions: Vec::new(),
             uuid: spec.footprint_uuid,
             name,
             package: spec.package_uuid,
@@ -406,6 +407,7 @@ pub fn generate_ipc7351b_soic(spec: IpcSoicSpec) -> Result<GeneratedIpcFootprint
 
     Ok(GeneratedIpcFootprint {
         footprint: Footprint {
+            dimensions: Vec::new(),
             uuid: spec.footprint_uuid,
             name,
             package: spec.package_uuid,

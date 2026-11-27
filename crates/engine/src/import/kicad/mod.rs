@@ -158,6 +158,7 @@ fn import_footprint_graphics(
             continue;
         }
         let primitive = Primitive::Text {
+            options: Default::default(),
             text,
             position,
             rotation: block_rotation(&block).unwrap_or(0),
