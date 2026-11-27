@@ -46,6 +46,7 @@ pub enum PadLayerConnection {
     Unknown,
     Separate,
     PlatedThrough,
+    PlatedExteriorFaces,
     PlatedSpan {
         start_layer: LayerId,
         end_layer: LayerId,

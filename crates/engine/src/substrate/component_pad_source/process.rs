@@ -375,7 +375,7 @@ fn capture_with_sources(
         .unwrap_or_default();
     let Some(capability) = capability_from_board(board)? else {
         if windows.is_empty() && masks.is_empty() {
-            if binding.frozen_geometry.layer_span.is_surface_relative() {
+            if binding.frozen_geometry.layer_span.requires_exterior_faces() {
                 let stackup = serde_json::from_value(board["stackup"].clone())?;
                 super::projection::project_pad(pad, placement, &stackup)?;
             }

@@ -48,6 +48,17 @@ pub fn pad_layer_groups(stackup: &Stackup, pad: &PlacedPad) -> Result<Vec<Vec<La
         PadLayerConnection::Unknown if layers.len() == 1 => return Ok(vec![layers]),
         PadLayerConnection::Unknown => return Err(GeometryError::UnknownPadLayerConnection),
         PadLayerConnection::Separate => return Ok(layers.into_iter().map(|id| vec![id]).collect()),
+        PadLayerConnection::PlatedExteriorFaces => {
+            let mut copper = stackup
+                .layers
+                .iter()
+                .filter(|l| l.layer_type == StackupLayerType::Copper);
+            let front = copper.next().ok_or(GeometryError::UnknownConductiveLayer)?;
+            let back = copper
+                .next_back()
+                .ok_or(GeometryError::UnknownConductiveLayer)?;
+            vec![front.id, back.id]
+        }
         PadLayerConnection::PlatedThrough => stackup
             .layers
             .iter()

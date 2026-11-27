@@ -155,6 +155,7 @@ pub enum PadstackLayerSpan {
     PadLayer,
     FrontSurface,
     BackSurface,
+    FrontAndBack,
     Through,
     Blind {
         start_layer: LayerId,
@@ -163,6 +164,10 @@ pub enum PadstackLayerSpan {
 }
 
 impl PadstackLayerSpan {
+    pub fn requires_exterior_faces(&self) -> bool {
+        self.is_surface_relative() || *self == Self::FrontAndBack
+    }
+
     pub fn is_surface_relative(&self) -> bool {
         matches!(self, Self::FrontSurface | Self::BackSurface)
     }

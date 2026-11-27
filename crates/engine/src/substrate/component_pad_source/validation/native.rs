@@ -35,7 +35,7 @@ fn collect_pour_keepouts(
                 let pad: ComponentPadSource = serde_json::from_value(value.clone())?;
                 pad.validate_frozen()?;
                 let binding = pad.source_binding.as_ref().unwrap();
-                if binding.frozen_geometry.layer_span.is_surface_relative() {
+                if binding.frozen_geometry.layer_span.requires_exterior_faces() {
                     let placement = serde_json::from_value(board["packages"][key].clone())?;
                     let stackup: crate::board::Stackup =
                         serde_json::from_value(board["stackup"].clone())?;

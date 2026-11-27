@@ -32,7 +32,9 @@ fn validate_pad(
         ));
     }
     match pad.layer_connection {
-        PadLayerConnection::PlatedThrough | PadLayerConnection::PlatedSpan { .. }
+        PadLayerConnection::PlatedThrough
+        | PadLayerConnection::PlatedExteriorFaces
+        | PadLayerConnection::PlatedSpan { .. }
             if pad.drill <= 0 =>
         {
             return Err(EngineError::Validation(

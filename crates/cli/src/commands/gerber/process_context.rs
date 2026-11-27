@@ -15,7 +15,7 @@ pub(super) fn resolve(
     let Some(capability) = capability_from_board(&board)? else {
         if project.board.component_pads.values().flatten().any(|pad| {
             pad.source_binding.as_ref().is_some_and(|b| {
-                b.frozen_geometry.layer_span.is_surface_relative()
+                b.frozen_geometry.layer_span.requires_exterior_faces()
                     || b.frozen_geometry.process_faces.is_some()
                     || b.frozen_geometry.mask_geometry.is_some()
             })

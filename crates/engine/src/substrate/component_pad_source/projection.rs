@@ -369,7 +369,10 @@ pub(super) fn project_pad(
         }
     };
     let layer = match g.layer_span {
-        PadstackLayerSpan::FrontSurface => side_layer(first),
+        PadstackLayerSpan::FrontAndBack if first == last => {
+            return Err(invalid("front and back lands require two copper faces"));
+        }
+        PadstackLayerSpan::FrontAndBack | PadstackLayerSpan::FrontSurface => side_layer(first),
         PadstackLayerSpan::BackSurface if first == last => {
             return Err(invalid(
                 "rear footprint land requires a distinct rear copper face",
@@ -382,6 +385,14 @@ pub(super) fn project_pad(
         PadstackLayerSpan::PadLayer
         | PadstackLayerSpan::FrontSurface
         | PadstackLayerSpan::BackSurface => (vec![layer], PadLayerConnection::Separate),
+        PadstackLayerSpan::FrontAndBack => {
+            let connection = match (g.bore.diameter(g.drill_nm)?, g.plated) {
+                (None | Some(0), _) | (_, Some(false)) => PadLayerConnection::Separate,
+                (_, Some(true)) => PadLayerConnection::PlatedExteriorFaces,
+                (_, None) => PadLayerConnection::Unknown,
+            };
+            (vec![first, last], connection)
+        }
         PadstackLayerSpan::Through => {
             let c = if g.plated == Some(true) {
                 PadLayerConnection::PlatedThrough

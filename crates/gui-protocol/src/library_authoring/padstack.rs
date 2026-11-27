@@ -79,7 +79,13 @@ impl LibraryDraft {
             "span",
             "Layer span",
             raw.get("layer_span"),
-            choices(&[("pad_layer", "Pad layer"), ("through", "Through")]),
+            choices(&[
+                ("pad_layer", "Pad layer"),
+                ("front_surface", "Front surface"),
+                ("back_surface", "Back surface"),
+                ("front_and_back", "Front and back surfaces"),
+                ("through", "Through"),
+            ]),
         );
         for (key, label, options) in [
             (

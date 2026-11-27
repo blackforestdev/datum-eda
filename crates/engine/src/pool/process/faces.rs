@@ -122,7 +122,13 @@ impl ProcessSourceCapability {
             paste_layers: Vec::new(),
         };
         let single = self.front.copper_layer == self.back.copper_layer;
-        if single && *span == crate::pool::PadstackLayerSpan::BackSurface {
+        if single
+            && matches!(
+                span,
+                crate::pool::PadstackLayerSpan::BackSurface
+                    | crate::pool::PadstackLayerSpan::FrontAndBack
+            )
+        {
             return Err(error("rear surface pad has no exterior rear copper"));
         }
         let faces = [&self.front, &self.back];
