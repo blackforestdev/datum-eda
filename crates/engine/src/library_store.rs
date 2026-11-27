@@ -13,6 +13,7 @@ use uuid::Uuid;
 mod authoring;
 mod backup;
 mod closure;
+mod courtyard_migration;
 mod electrical_query;
 mod entity_metadata;
 mod footprint_metadata;

@@ -10,13 +10,29 @@ pub(crate) fn decode(raw: &mut Value) -> Result<(), EngineError> {
     }
     let mut front = Vec::new();
     let mut back = Vec::new();
-    for d in std::mem::take(drawings) {
+    let mut originals = std::collections::BTreeMap::new();
+    for mut d in std::mem::take(drawings) {
         if let Some(face) = retired_face(&d) {
             let stroke = BoundaryStroke {
                 uuid: serde_json::from_value(d["uuid"].clone())?,
                 width_nm: serde_json::from_value(d["width"].clone())?,
                 curve: serde_json::from_value(d["curve"].clone())?,
             };
+            // Retain the original curve and extension fields when changing only
+            // the retired layer and width keys. A stroke UUID identifies one occurrence.
+            let fields = d.as_object_mut().expect("drawing with a layer");
+            fields.remove("layer");
+            let width = fields.remove("width").expect("validated width");
+            if fields.insert("width_nm".into(), width).is_some() {
+                return Err(EngineError::Validation(
+                    "Ambiguous legacy stroke width".into(),
+                ));
+            }
+            if originals.insert(stroke.uuid, d).is_some() {
+                return Err(EngineError::Validation(
+                    "Duplicate legacy courtyard stroke UUID".into(),
+                ));
+            }
             match face {
                 FootprintFace::Front => front.push(stroke),
                 FootprintFace::Back => back.push(stroke),
@@ -84,7 +100,16 @@ pub(crate) fn decode(raw: &mut Value) -> Result<(), EngineError> {
         .ok_or_else(|| EngineError::Validation("Invalid courtyard boundaries".into()))?;
     for (outer, face) in [(front, FootprintFace::Front), (back, FootprintFace::Back)] {
         for boundary in CourtyardBoundary::from_strokes(face, outer) {
-            output.push(serde_json::to_value(boundary)?);
+            let strokes = boundary
+                .outer
+                .iter()
+                .map(|stroke| {
+                    originals
+                        .remove(&stroke.uuid)
+                        .expect("grouped original stroke")
+                })
+                .collect::<Vec<_>>();
+            output.push(serde_json::json!({"face": face, "outer": strokes}));
         }
     }
     Ok(())
@@ -104,15 +129,6 @@ pub(crate) fn mark_revision(
             .get_or_insert_with(Default::default)
             .insert("datum.courtyard_schema".into(), Value::from(2));
     }
-}
-pub(crate) fn legacy_boundary_present(drawings: &str) -> bool {
-    crate::library_assets::reader_view::read(drawings.as_bytes())
-        .ok()
-        .and_then(|v| {
-            v.as_array()
-                .map(|rows| rows.iter().any(|d| retired_face(d).is_some()))
-        })
-        .unwrap_or(false)
 }
 fn retired_face(d: &Value) -> Option<FootprintFace> {
     match d.get("layer")?.as_str()? {
@@ -145,6 +161,35 @@ pub(crate) fn validate_edit(previous: Option<&Value>, next: &Value) -> Result<()
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn replacing_a_front_contour_retains_the_back_and_unknown_fields() {
+        let stroke = |id, layer| {
+            json!({"uuid":Uuid::from_u128(id),"width":50,"layer":layer,
+            "curve":{"kind":"rectangle","from":{"x":0,"y":0},"to":{"x":10,"y":20}}})
+        };
+        let back_id = Uuid::from_u128(2);
+        let mut raw = json!({"drawings":[stroke(1,"front_courtyard"),stroke(2,"back_courtyard")],
+            "courtyard_state":"inherited", "future_payload":{"material":"opaque"}});
+        raw["drawings"][1]["opaque_stroke"] = json!(["retained"]);
+        raw["drawings"][1]["curve"]["opaque_curve"] = json!({"revision": 4});
+        let next = Polygon {
+            vertices: vec![Point::new(10, 10), Point::new(25, 10), Point::new(25, 25)],
+            closed: true,
+        };
+        super::super::replace_front_polygon(&mut raw, next.clone()).unwrap();
+        assert_eq!(raw["courtyard"], serde_json::to_value(next).unwrap());
+        let faces: Vec<CourtyardBoundary> =
+            serde_json::from_value(raw["courtyard_boundaries"].clone()).unwrap();
+        assert_eq!(faces.len(), 1);
+        assert_eq!(faces[0].face, FootprintFace::Back);
+        assert_eq!(faces[0].outer[0].uuid, back_id);
+        let retained = &raw["courtyard_boundaries"][0]["outer"][0];
+        assert_eq!(retained["opaque_stroke"], json!(["retained"]));
+        assert_eq!(retained["curve"]["opaque_curve"], json!({"revision": 4}));
+        assert_eq!(raw["future_payload"]["material"], "opaque");
+        assert!(raw["drawings"].as_array().unwrap().is_empty());
+    }
+
     #[test]
     fn only_the_duplicated_historical_front_polygon_is_replaced() {
         let p = |x, y| json!({"x": x,"y": y});

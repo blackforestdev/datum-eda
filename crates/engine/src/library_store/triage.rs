@@ -84,6 +84,7 @@ pub(super) fn record(
         return Err(refusal("stale triage generation"));
     }
     v2::query::verify(&tx)?;
+    super::courtyard_migration::upgrade_writable_projection(&tx)?;
     if !super::footprint_metadata::has_origin_columns(&tx)? {
         super::footprint_metadata::rebuild(&tx)?;
     }

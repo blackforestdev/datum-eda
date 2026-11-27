@@ -17,9 +17,7 @@ const SOURCE: &str = "SELECT r.asset_uuid,r.revision_digest,
         (coalesce(json_extract(CAST(c.bytes AS TEXT),'$.courtyard.closed') AND json_array_length(CAST(c.bytes AS TEXT),'$.courtyard.vertices')>=3,0)
          OR coalesce(json_array_length(CAST(c.bytes AS TEXT),'$.courtyard_boundaries')>0,0)
          OR EXISTS(SELECT 1 FROM json_each(CAST(c.bytes AS TEXT),'$.additional_courtyards') WHERE json_extract(value,'$.closed') AND json_array_length(value,'$.vertices')>=3)
-         OR CASE WHEN json_type(CAST(c.bytes AS TEXT),'$.courtyard_boundaries') IS NULL
-             AND coalesce((SELECT json_extract(CAST(env.bytes AS TEXT),'$.extensions.\"datum.courtyard_schema\"') FROM records rec JOIN content env ON env.digest=rec.raw_content_digest WHERE rec.digest=r.revision_digest),1)<2
-             THEN datum_legacy_boundary_present(json_extract(CAST(c.bytes AS TEXT),'$.drawings')) ELSE 0 END),
+         OR coalesce((SELECT json_array_length(u.boundaries)>0 FROM footprint_courtyard_upgrade u WHERE u.payload_digest=r.payload_digest),0)),
         json_object('body_dimensions_basis',json_extract(CAST(pc.bytes AS TEXT),'$.body_dimensions_basis'),
             'density_class_basis',json_extract(CAST(pc.bytes AS TEXT),'$.density_class_basis'),
             'density_class',json_extract(CAST(pc.bytes AS TEXT),'$.density_class'),
@@ -56,19 +54,6 @@ pub(super) fn register_search(conn: &Connection) -> Result<(), EngineError> {
             Ok(ctx
                 .get::<Option<String>>(0)?
                 .map(|text| text.to_uppercase()))
-        },
-    )?;
-    conn.create_scalar_function(
-        "datum_legacy_boundary_present",
-        1,
-        FunctionFlags::SQLITE_UTF8
-            | FunctionFlags::SQLITE_DETERMINISTIC
-            | FunctionFlags::SQLITE_INNOCUOUS,
-        |ctx| {
-            let value = ctx.get::<Option<String>>(0)?;
-            Ok(value
-                .as_deref()
-                .is_some_and(crate::pool::courtyard::legacy::legacy_boundary_present))
         },
     )?;
     conn.create_scalar_function(
@@ -127,6 +112,7 @@ pub(super) fn source(conn: &Connection) -> Result<String, EngineError> {
         }
         "footprint_meta".to_owned()
     } else {
+        super::courtyard_migration::ensure_read_view(conn)?;
         format!("({SOURCE})")
     })
 }
@@ -136,6 +122,7 @@ pub(super) fn source(conn: &Connection) -> Result<String, EngineError> {
 pub(super) fn physical_source(conn: &Connection) -> Result<String, EngineError> {
     let source = source(conn)?;
     if source != "footprint_meta" || !has_origin_columns(conn)? || !conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('footprint_meta') WHERE name='courtyard_state')",[],|r|r.get::<_,bool>(0))? {
+        super::courtyard_migration::ensure_read_view(conn)?;
         return Ok(format!(
             "({})",
             with_origin(SOURCE, super::triage::exists(conn)?)
@@ -159,6 +146,7 @@ pub(super) fn has_origin_columns(conn: &Connection) -> Result<bool, EngineError>
 /// of schema-2 stores created before this projection was introduced.
 pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
     super::triage::install(conn)?;
+    super::courtyard_migration::install(conn, false)?;
     let all = with_origin(SOURCE, true);
     let one = with_origin(
         &format!(

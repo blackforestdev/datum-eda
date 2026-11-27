@@ -28,6 +28,7 @@ pub(crate) struct LocalCounters {
 
 pub(crate) struct VerifiedPayload {
     value: Value,
+    footprint_view: Option<Value>,
     exact: ExactValue,
     raw: Box<[u8]>,
 }
@@ -35,6 +36,12 @@ pub(crate) struct VerifiedPayload {
 impl VerifiedPayload {
     pub(crate) fn value(&self) -> &Value {
         &self.value
+    }
+
+    /// Typed geometry for engineering queries. The captured projection and
+    /// comparisons of immutable source bytes continue to use the original.
+    pub(crate) fn engineering_view(&self) -> &Value {
+        self.footprint_view.as_ref().unwrap_or(&self.value)
     }
 
     /// Original acquired bytes, retained only after the existing transport
@@ -103,8 +110,16 @@ impl VerifiedPayload {
             }
         }
         validate_shape(revision.kind, &value, needs_raw_validation.then_some(bytes))?;
+        let footprint_view = if revision.kind == AssetKind::Footprint {
+            let mut upgraded = value.clone();
+            pool::legacy_footprint::decode(&mut upgraded)?;
+            (upgraded != value).then_some(upgraded)
+        } else {
+            None
+        };
         Ok(Self {
             value,
+            footprint_view,
             exact,
             raw: bytes.into(),
         })

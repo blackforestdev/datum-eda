@@ -59,6 +59,7 @@ pub(crate) fn retain_identities(
     conn: &Connection,
     assets: &std::collections::BTreeMap<AssetRevisionRef, crate::library_assets::VerifiedAsset>,
 ) -> Result<(), EngineError> {
+    super::super::courtyard_migration::upgrade_writable_projection(conn)?;
     for (reference, asset) in assets {
         let revision = asset.revision();
         let kind = serde_json::to_value(revision.kind)?
@@ -79,6 +80,7 @@ pub(crate) fn retain_identities(
             "INSERT OR IGNORE INTO assets VALUES(?1,?2)",
             params![reference.asset_id.to_string(), kind],
         )?;
+        super::super::courtyard_migration::retain(conn, asset)?;
         conn.execute(
             "INSERT OR IGNORE INTO revisions VALUES(?1,?2,?3,?4,?5)",
             params![

@@ -73,6 +73,28 @@ impl CourtyardDefinition {
     }
 }
 
+/// Author a new front contour while retaining the independent back face and
+/// unknown fields on the original payload. Older stored sources are upgraded
+/// before the edit so their back-face strokes survive the new revision.
+pub fn replace_front_polygon(raw: &mut Value, polygon: Polygon) -> Result<(), EngineError> {
+    legacy::decode(raw)?;
+    let fields = raw
+        .as_object_mut()
+        .ok_or_else(|| EngineError::Validation("Expected a Footprint object".into()))?;
+    if let Some(boundaries) = fields.get_mut("courtyard_boundaries") {
+        let boundaries = boundaries.as_array_mut().ok_or_else(|| {
+            EngineError::Validation("Invalid Footprint courtyard boundaries".into())
+        })?;
+        boundaries.retain(|boundary| boundary["face"] != "front");
+        if boundaries.is_empty() {
+            fields.remove("courtyard_boundaries");
+        }
+    }
+    fields.remove("additional_courtyards");
+    fields.insert("courtyard".into(), serde_json::to_value(polygon)?);
+    Ok(())
+}
+
 pub fn verified_rectangle(package: &Value) -> Option<Polygon> {
     if package.get("body_dimensions_basis")?.as_str()? != "verified"
         || package.get("density_class_basis")?.as_str()? != "verified"

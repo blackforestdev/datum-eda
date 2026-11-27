@@ -193,9 +193,7 @@ pub(super) fn run(
                 revision_id: AssetDigest::parse(row.get(metadata_count + 1)?)?,
             };
             let exact = super::closure::exact(&tx, &reference, limits, &mut bytes_used)?;
-            let mut payload = exact.asset.payload().value().clone();
-            crate::pool::legacy_footprint::decode(&mut payload)?;
-            Some(payload)
+            Some(exact.asset.payload().engineering_view().clone())
         } else {
             None
         };

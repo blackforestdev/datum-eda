@@ -83,7 +83,7 @@ impl FootprintAcquisitionPreview {
 
     fn drawing_paths(raw: &Value) -> Vec<FootprintOutline> {
         let mut raw = raw.clone();
-        if eda_engine::pool::legacy_footprint::decode(&mut raw).is_err() {
+        if eda_engine::pool::legacy_footprint::decode_body_features(&mut raw).is_err() {
             return vec![];
         }
         let bodies: Vec<eda_engine::pool::footprint_process::BodyFeature> = raw
