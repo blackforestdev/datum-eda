@@ -1,9 +1,17 @@
 //! Retain the complete restriction set before accepting a footprint rule area.
 use super::{Node, Result, identity, point, refusal};
-use crate::pool::{CopperPourKeepout, FootprintFace};
+use crate::pool::{
+    CopperPourKeepout, FootprintFace,
+    layer_span::{LayerFunction, LayerSpan, RelativeLayer, RelativePosition},
+    rule_area::{Restriction, RuleArea},
+};
 use std::collections::BTreeSet;
 
-pub(super) fn convert(root: &Node, source: &str) -> Result<Vec<CopperPourKeepout>> {
+pub(super) fn convert(
+    root: &Node,
+    source: &str,
+) -> Result<(Vec<CopperPourKeepout>, Vec<RuleArea>)> {
+    let mut rules = Vec::new();
     let mut areas = Vec::new();
     let mut ids = BTreeSet::new();
     for (i, zone) in root.children("zone").enumerate() {
@@ -16,6 +24,7 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<Vec<CopperPourKeepout
                 tag,
                 "net"
                     | "net_name"
+                    | "layers"
                     | "layer"
                     | "uuid"
                     | "tstamp"
@@ -59,30 +68,31 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<Vec<CopperPourKeepout
             ));
         }
         let keepout = zone.required_child("keepout")?;
-        if keepout.items().len() != 6
-            || ["tracks", "vias", "pads", "copperpour", "footprints"]
-                .iter()
-                .any(|key| {
-                    !keepout.child(key).is_some_and(|n| {
-                        n.items().len() == 2
-                            && n.atom(1)
-                                == Some(if *key == "copperpour" {
-                                    "not_allowed"
-                                } else {
-                                    "allowed"
-                                })
-                    })
-                })
-        {
-            return Err(refusal(
-                "unsupported footprint keepout restriction combination",
-            ));
+        if keepout.items().len() != 6 {
+            return Err(refusal("invalid footprint restriction declarations"));
         }
-        let face = match zone.required_child("layer")?.required_atom(1)? {
-            "F.Cu" => FootprintFace::Front,
-            "B.Cu" => FootprintFace::Back,
-            _ => return Err(refusal("unsupported footprint keepout layer")),
+        let mut restrictions = BTreeSet::new();
+        for (key, kind) in [
+            ("tracks", Restriction::Tracks),
+            ("vias", Restriction::Vias),
+            ("pads", Restriction::Pads),
+            ("copperpour", Restriction::CopperPour),
+            ("footprints", Restriction::Footprints),
+        ] {
+            let child = keepout.required_child(key)?;
+            match (child.items().len(), child.atom(1)) {
+                (2, Some("allowed")) => {}
+                (2, Some("not_allowed")) => {
+                    restrictions.insert(kind);
+                }
+                _ => return Err(refusal(format!("invalid {key} restriction"))),
+            }
+        }
+        let layers = match (zone.child("layer"), zone.child("layers")) {
+            (Some(layer), None) | (None, Some(layer)) => layer,
+            _ => return Err(refusal("ambiguous footprint keepout layer span")),
         };
+        let span = layer_span(layers)?;
         let polygon = zone.required_child("polygon")?;
         if polygon.items().len() != 2 {
             return Err(refusal("unsupported composite footprint keepout"));
@@ -107,22 +117,77 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<Vec<CopperPourKeepout
                 .map_err(|_| refusal("invalid footprint keepout UUID"))?,
             None => identity(source, &format!("keepout:{i}")),
         };
-        let area = CopperPourKeepout {
-            uuid,
-            name: zone
-                .child("name")
-                .map(|n| n.required_atom(1).map(str::to_owned))
-                .transpose()?,
-            face,
-            boundary: crate::ir::geometry::Polygon::new(points),
+        let name = zone
+            .child("name")
+            .map(|n| n.required_atom(1).map(str::to_owned))
+            .transpose()?;
+        let boundary = crate::ir::geometry::Polygon::new(points);
+        let face = match (layers.items().len(), layers.atom(1)) {
+            (2, Some("F.Cu")) => Some(FootprintFace::Front),
+            (2, Some("B.Cu")) => Some(FootprintFace::Back),
+            _ => None,
         };
-        area.validate().map_err(|e| refusal(e.to_string()))?;
+        if let Some(face) = face
+            && restrictions == BTreeSet::from([Restriction::CopperPour])
+        {
+            let area = CopperPourKeepout {
+                uuid,
+                name,
+                face,
+                boundary,
+            };
+            area.validate().map_err(|e| refusal(e.to_string()))?;
+            areas.push(area);
+        } else {
+            let rule = RuleArea {
+                uuid,
+                name,
+                boundary,
+                restriction_kinds: restrictions,
+                layer_span: span,
+            };
+            rule.validate().map_err(|e| refusal(e.to_string()))?;
+            rules.push(rule);
+        }
         if !ids.insert(uuid) {
             return Err(refusal("duplicate footprint keepout identity"));
         }
-        areas.push(area);
     }
-    Ok(areas)
+    Ok((areas, rules))
+}
+
+fn layer_span(node: &Node) -> Result<LayerSpan> {
+    if node.items().len() == 2 && node.atom(1) == Some("*.Cu") {
+        return Ok(LayerSpan::Wildcard(LayerFunction::Copper));
+    }
+    let mut layers = BTreeSet::new();
+    for i in 1..node.items().len() {
+        let name = node.required_atom(i)?;
+        let Some((side, function)) = name.split_once('.') else {
+            return Err(refusal("unsupported footprint restriction layer"));
+        };
+        let relative_position = match side {
+            "F" => RelativePosition::Top,
+            "B" => RelativePosition::Bottom,
+            _ => return Err(refusal(format!("unsupported rule area side {name}"))),
+        };
+        let function = match function {
+            "Cu" => LayerFunction::Copper,
+            "Mask" => LayerFunction::Mask,
+            "Paste" => LayerFunction::Paste,
+            "Adhes" => LayerFunction::Adhesive,
+            "SilkS" => LayerFunction::Silkscreen,
+            "Fab" => LayerFunction::Assembly,
+            _ => return Err(refusal(format!("unsupported rule area layer {name}"))),
+        };
+        if !layers.insert(RelativeLayer {
+            function,
+            relative_position,
+        }) {
+            return Err(refusal("duplicate footprint rule area layer"));
+        }
+    }
+    Ok(LayerSpan::Layers(layers))
 }
 
 #[cfg(test)]
@@ -138,7 +203,7 @@ mod tests {
         (polygon (pts (xy 1 2)(xy 4 2)(xy 4 3)(xy 1 3))))"#;
     fn areas(rule: &str) -> Result<Vec<CopperPourKeepout>> {
         let node = crate::import::kicad_library::sexpr::parse(&format!("(footprint X {rule})"))?;
-        convert(&node, "rectangular-rule-fixture")
+        convert(&node, "rectangular-rule-fixture").map(|(legacy, _)| legacy)
     }
     #[test]
     fn copper_pour_only_rule_preserves_scope_and_follows_placement() {
@@ -170,9 +235,9 @@ mod tests {
         assert_eq!(top.uuid, back.uuid);
         assert_eq!(back.polygon.vertices[0], Point::new(7_000_000, 0));
         for invalid in [
-            RULE.replace("vias allowed", "vias not_allowed"),
+            RULE.replace("vias allowed", "vias unknown"),
             RULE.replace("(xy 4 2)(xy 4 3)", "(xy 4 3)(xy 4 2)"),
-            RULE.replace("F.Cu", "F.Mask"),
+            RULE.replace("F.Cu", "Unknown.Layer"),
         ] {
             assert!(areas(&invalid).is_err());
         }

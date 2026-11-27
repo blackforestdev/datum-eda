@@ -54,7 +54,7 @@ pub(super) fn convert(
     if pads.is_empty() && mounting_holes.is_empty() {
         return Err(refusal("no supported physical pads"));
     }
-    let graphics = drawings::convert(&node, &source, &mut warnings)?;
+    let mut graphics = drawings::convert(&node, &source, &mut warnings)?;
     let package_id = identity(&source, "package");
     let footprint_id = identity(&source, "footprint");
     let terminals = pads
@@ -112,6 +112,8 @@ pub(super) fn convert(
     if node.child("model").is_some() {
         warnings.push("3D model paths/transforms are retained in source provenance; external models are not loaded or attached.".into());
     }
+    let (pour_keepouts, rule_areas) = super::keepouts::convert(&node, &source)?;
+    graphics.fabrication.rule_areas = rule_areas;
     let footprint = Footprint {
         fabrication: graphics.fabrication,
         dimensions: Vec::new(),
@@ -131,7 +133,7 @@ pub(super) fn convert(
         process_aperture_policy: None,
         process_basis: None,
         drawings: graphics.drawings,
-        pour_keepouts: super::keepouts::convert(&node, &source)?,
+        pour_keepouts,
         mounting_holes,
         stencil_windows,
         mask_openings,
