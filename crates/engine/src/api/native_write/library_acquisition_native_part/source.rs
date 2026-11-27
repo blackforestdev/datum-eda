@@ -152,7 +152,7 @@ pub(super) fn capture(
     let package_node = index.node(part.package, "packages")?;
     let package: Package = serde_json::from_value(package_node.object.clone())?;
     let footprint_node = index.node(complete.footprint, "footprints")?;
-    let footprint: Footprint = serde_json::from_value(footprint_node.object.clone())?;
+    let footprint = Footprint::from_persisted(footprint_node.object.clone())?;
     if !package.models_3d.is_empty()
         || !footprint.models_3d.is_empty()
         || footprint.process_aperture_policy.is_some()

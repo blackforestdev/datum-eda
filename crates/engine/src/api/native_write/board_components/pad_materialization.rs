@@ -225,7 +225,7 @@ fn materialize(
     let (owner, mut pads): (PinnedPadLibrarySource, Vec<Pad>) = match request.land_pattern {
         PadLandPatternSource::Footprint(id) => {
             let owner = capture_root(id, T::PoolFootprint)?;
-            let footprint: Footprint = serde_json::from_value(read(&owner)?)?;
+            let footprint = Footprint::from_persisted(read(&owner)?)?;
             if footprint.package != placement.package {
                 return Err(invalid("selected Footprint belongs to another Package"));
             }

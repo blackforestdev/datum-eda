@@ -451,7 +451,7 @@ fn resolve_native_project_pool_footprint_for_package(
             let footprint_value = model
                 .materialized_source_shard_value_by_relative_path(&relative_path)
                 .with_context(|| format!("failed to materialize {relative_path}"))?;
-            let footprint: Footprint = serde_json::from_value(footprint_value)
+            let footprint = Footprint::from_persisted(footprint_value)
                 .with_context(|| format!("failed to parse materialized {relative_path}"))?;
             if footprint.package == package_uuid {
                 return Ok(Some(footprint));
@@ -547,18 +547,20 @@ fn resolve_native_project_pool_footprint(
             if !footprint_path.exists() {
                 continue;
             }
-            let footprint: Footprint = serde_json::from_str(
+            let value = serde_json::from_str(
                 &std::fs::read_to_string(&footprint_path)
                     .with_context(|| format!("failed to read {}", footprint_path.display()))?,
             )
             .with_context(|| format!("failed to parse {}", footprint_path.display()))?;
+            let footprint = Footprint::from_persisted(value)
+                .with_context(|| format!("failed to parse {}", footprint_path.display()))?;
             return Ok(Some(footprint));
         }
         let relative_path = format!("{}/footprints/{footprint_uuid}.json", pool_ref.path);
         if let Ok(footprint_value) =
             model.materialized_source_shard_value_by_relative_path(&relative_path)
         {
-            let footprint: Footprint = serde_json::from_value(footprint_value)
+            let footprint = Footprint::from_persisted(footprint_value)
                 .with_context(|| format!("failed to parse materialized {relative_path}"))?;
             return Ok(Some(footprint));
         }
@@ -566,11 +568,13 @@ fn resolve_native_project_pool_footprint(
         if !footprint_path.exists() {
             continue;
         }
-        let footprint: Footprint = serde_json::from_str(
+        let value = serde_json::from_str(
             &std::fs::read_to_string(&footprint_path)
                 .with_context(|| format!("failed to read {}", footprint_path.display()))?,
         )
         .with_context(|| format!("failed to parse {}", footprint_path.display()))?;
+        let footprint = Footprint::from_persisted(value)
+            .with_context(|| format!("failed to parse {}", footprint_path.display()))?;
         return Ok(Some(footprint));
     }
     Ok(None)
@@ -590,11 +594,13 @@ fn read_matching_footprint_from_directory(
         .collect::<Vec<_>>();
     paths.sort();
     for path in paths {
-        let footprint: Footprint = serde_json::from_str(
+        let value = serde_json::from_str(
             &std::fs::read_to_string(&path)
                 .with_context(|| format!("failed to read {}", path.display()))?,
         )
         .with_context(|| format!("failed to parse {}", path.display()))?;
+        let footprint = Footprint::from_persisted(value)
+            .with_context(|| format!("failed to parse {}", path.display()))?;
         if footprint.package == package_uuid {
             return Ok(Some(footprint));
         }

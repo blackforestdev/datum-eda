@@ -43,6 +43,7 @@ fn with_origin(source: &str, has_triage: bool) -> String {
 /// SQLite lower() only handles ASCII. Apply the same Unicode mapping to the
 /// authored vocabulary and to the query terms, without modifying stored text.
 pub(super) fn register_search(conn: &Connection) -> Result<(), EngineError> {
+    super::courtyard_migration::register(conn)?;
     use rusqlite::functions::FunctionFlags;
     conn.create_scalar_function(
         "datum_search_upper",

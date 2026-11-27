@@ -284,8 +284,8 @@ fn validate_map(
         .footprint
         .ok_or_else(|| invalid("Map has no Footprint"))?;
     let footprint = source::capture_root(model, footprint_id, SourceShardTaxon::PoolFootprint)?;
-    let footprint: crate::pool::Footprint =
-        serde_json::from_value(source::source_value(model, &footprint)?)?;
+    let footprint =
+        crate::pool::Footprint::from_persisted(source::source_value(model, &footprint)?)?;
     let part: crate::pool::Part = serde_json::from_value(
         model.materialized_pool_object_revision(part_id, "parts", part_revision)?,
     )?;

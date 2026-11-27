@@ -180,7 +180,7 @@ pub fn validate_footprint_replacement_references(
     {
         return Ok(());
     }
-    let Ok(footprint) = serde_json::from_value::<crate::pool::Footprint>(object.clone()) else {
+    let Ok(footprint) = crate::pool::Footprint::from_persisted(object.clone()) else {
         return Ok(());
     };
     validate_pool_definition_reference(model, footprint.package, "packages", "package")?;
@@ -208,7 +208,7 @@ pub fn validate_footprint_creation_references(
     {
         return Ok(());
     }
-    let Ok(footprint) = serde_json::from_value::<crate::pool::Footprint>(object.clone()) else {
+    let Ok(footprint) = crate::pool::Footprint::from_persisted(object.clone()) else {
         return Ok(());
     };
     if crate::substrate::pool_creation_has_source_blocker(

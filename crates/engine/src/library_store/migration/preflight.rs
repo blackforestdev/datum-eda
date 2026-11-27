@@ -298,6 +298,7 @@ fn measure_group(
             extensions: None,
         };
         let revision_bytes = encode_metadata(&revision)?;
+        let upgrade = crate::library_assets::CourtyardUpgrade::measured_bytes(&revision, &payload)?;
         let manifest_node = super::manifest_measure::Node {
             reference: revision.reference()?,
             provenance: revision.provenance_ref.clone(),
@@ -312,6 +313,9 @@ fn measure_group(
             + revision_bytes.len()
             + provenance_bytes.len()
             + input.source.len()) as u64;
+        let node_charge = node_charge
+            .checked_add(upgrade)
+            .ok_or_else(|| refusal("preflight footprint upgrade byte total overflow"))?;
         if let Some(graph) = native_graph.as_mut() {
             let fact = NativeFact {
                 edges: graph_edges(&revision),
@@ -329,7 +333,7 @@ fn measure_group(
                 graph.insert(id, fact);
             }
         }
-        let largest = payload.len() as u64;
+        let largest = upgrade.max(payload.len() as u64);
         if largest > result.max_native_payload_bytes {
             result.max_native_payload_bytes = largest;
             result.largest_native_source = Some(input.locator.clone());
@@ -341,6 +345,7 @@ fn measure_group(
         // count metadata and retained evidence separately, once per digest.
         charged = charged
             .checked_add((payload.len() * 2 + revision_bytes.len() + provenance_bytes.len()) as u64)
+            .and_then(|size| size.checked_add(upgrade))
             .ok_or_else(|| refusal("preflight byte total overflow"))?;
         if unique_sources.insert(source_digest) {
             charged = charged

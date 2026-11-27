@@ -237,7 +237,7 @@ fn placement_intersects(
     )
     .map_err(|_| unresolved)?;
     let raw = component_pad_source::source_value(model, &pin).map_err(|_| unresolved)?;
-    let fp: crate::pool::Footprint = serde_json::from_value(raw).map_err(|_| unresolved)?;
+    let fp = crate::pool::Footprint::from_persisted(raw).map_err(|_| unresolved)?;
     let package =
         crate::pool::courtyard::selected_package(model, part.uuid).map_err(|_| unresolved)?;
     let placed = fp

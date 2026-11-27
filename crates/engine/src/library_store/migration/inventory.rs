@@ -90,7 +90,16 @@ pub(super) fn enumerate(
         }
         Source::NativePool { path } | Source::ManagedProject { path } => {
             let pool = if matches!(source, Source::ManagedProject { .. }) {
-                path.join("pool")
+                regular_directory(path)?;
+                let pool = path.join("pool");
+                // An acquired library can contain immutable revisions before
+                // the designer activates anything into the project pool.
+                if matches!(std::fs::symlink_metadata(&pool), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+                {
+                    regular_directory(&path.join("library"))?;
+                    return Ok(0);
+                }
+                pool
             } else {
                 path.clone()
             };

@@ -258,8 +258,8 @@ pub(crate) fn validate_relationships(
         if let Some(footprint) = map.footprint {
             qualified(footprint, "footprints")?;
             references.insert((footprint, "footprints"));
-            let source: crate::pool::Footprint =
-                serde_json::from_value(graph.footprints[&footprint].clone())?;
+            let source =
+                crate::pool::Footprint::from_persisted(graph.footprints[&footprint].clone())?;
             if package_edit && source.package != part.package {
                 return Err(refusal(
                     "Retained Map Footprint must belong to the selected Part Package",
@@ -422,7 +422,7 @@ pub(crate) fn qualify_graph(
             let _: crate::pool::Package = serde_json::from_value(raw.clone())?;
         }
         "footprints" => {
-            let _: crate::pool::Footprint = serde_json::from_value(raw.clone())?;
+            let _ = crate::pool::Footprint::from_persisted(raw.clone())?;
         }
         "pin_pad_maps" => {
             let _: crate::pool::PinPadMap = serde_json::from_value(raw.clone())?;

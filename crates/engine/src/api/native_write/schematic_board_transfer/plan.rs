@@ -234,7 +234,9 @@ fn qualify(
         let Some(id) = map.footprint else {
             continue;
         };
-        let Ok(footprint) = pool::<Footprint>(model, id, SourceShardTaxon::PoolFootprint) else {
+        let Ok(footprint) =
+            pool(model, id, SourceShardTaxon::PoolFootprint).and_then(Footprint::from_persisted)
+        else {
             continue;
         };
         if footprint.package == part.package {
@@ -283,7 +285,8 @@ fn qualify(
     let footprint_id = map
         .footprint
         .ok_or_else(|| invalid("Selected Map does not declare a footprint"))?;
-    let footprint: Footprint = pool(model, footprint_id, SourceShardTaxon::PoolFootprint)?;
+    let footprint =
+        Footprint::from_persisted(pool(model, footprint_id, SourceShardTaxon::PoolFootprint)?)?;
     if footprint.package != part.package {
         return Err(invalid("Map footprint belongs to another Package"));
     }

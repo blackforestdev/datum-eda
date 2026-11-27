@@ -399,6 +399,7 @@ pub struct Pool {
     pub entities: HashMap<Uuid, Entity>,
     pub padstacks: HashMap<Uuid, Padstack>,
     pub packages: HashMap<Uuid, Package>,
+    #[serde(deserialize_with = "footprint::read_saved_map")]
     pub footprints: HashMap<Uuid, Footprint>,
     pub pin_pad_maps: HashMap<Uuid, PinPadMap>,
     pub parts: HashMap<Uuid, Part>,

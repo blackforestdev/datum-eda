@@ -190,9 +190,7 @@ pub(crate) fn physical(
             object.clone(),
         )?)?
     } else {
-        serde_json::to_value(serde_json::from_value::<crate::pool::Footprint>(
-            object.clone(),
-        )?)?
+        serde_json::to_value(crate::pool::Footprint::from_persisted(object.clone())?)?
     };
     let raw = object
         .as_object_mut()
@@ -220,7 +218,7 @@ pub(crate) fn physical(
     if request.kind == "padstacks" {
         validate_padstack(&object)?;
     } else {
-        let footprint: crate::pool::Footprint = serde_json::from_value(object.clone())?;
+        let footprint = crate::pool::Footprint::from_persisted(object.clone())?;
         footprint.validate_annotations()?;
     }
     Ok(object)

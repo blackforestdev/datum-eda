@@ -39,7 +39,7 @@ impl FootprintAcquisitionPreview {
     }
 
     pub fn courtyard_findings(raw: &Value, package: &Value) -> Vec<String> {
-        let Ok(fp) = serde_json::from_value::<eda_engine::pool::Footprint>(raw.clone()) else {
+        let Ok(fp) = eda_engine::pool::Footprint::from_persisted(raw.clone()) else {
             return Vec::new();
         };
         let (state, boundaries) = fp.resolved_courtyard(package);
@@ -135,7 +135,7 @@ impl FootprintAcquisitionPreview {
         use eda_engine::pool::Primitive;
         let point = |p: eda_engine::ir::geometry::Point| crate::PointNm { x: p.x, y: p.y };
         let mut paths = Self::drawing_paths(raw);
-        if let Ok(fp) = serde_json::from_value::<eda_engine::pool::Footprint>(raw.clone()) {
+        if let Ok(fp) = eda_engine::pool::Footprint::from_persisted(raw.clone()) {
             let (_, boundaries) = fp.resolved_courtyard(package);
             for b in boundaries {
                 let layer = eda_engine::board::ArtworkFunction::boundary(

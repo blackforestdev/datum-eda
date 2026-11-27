@@ -128,10 +128,25 @@ pub struct Footprint {
     pub tags: HashSet<String>,
 }
 
+pub(super) fn read_saved_map<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<HashMap<Uuid, Footprint>, D::Error> {
+    let entries = HashMap::<Uuid, serde_json::Value>::deserialize(reader)?;
+    entries
+        .into_iter()
+        .map(|(id, raw)| {
+            Footprint::from_persisted(raw)
+                .map(|fp| (id, fp))
+                .map_err(serde::de::Error::custom)
+        })
+        .collect()
+}
+
 impl<'de> Deserialize<'de> for Footprint {
     fn deserialize<D: serde::Deserializer<'de>>(reader: D) -> Result<Self, D::Error> {
         let mut raw = serde_json::Value::deserialize(reader)?;
-        super::legacy_footprint::decode(&mut raw).map_err(serde::de::Error::custom)?;
+        super::legacy_footprint::decode_body_features(&mut raw)
+            .map_err(serde::de::Error::custom)?;
         Footprint::deserialize(raw).map_err(serde::de::Error::custom)
     }
 }
@@ -142,6 +157,20 @@ impl Serialize for Footprint {
 }
 
 impl Footprint {
+    /// Read an authenticated historical pool or placement snapshot. Current
+    /// footprints enter the typed schema directly. Only the old wire format
+    /// needs to translate retired drawing roles before native geometry is used.
+    pub fn from_persisted(mut raw: serde_json::Value) -> Result<Self, crate::error::EngineError> {
+        super::legacy_footprint::decode_body_features(&mut raw)?;
+        match Self::deserialize(&raw) {
+            Ok(footprint) => Ok(footprint),
+            Err(_) => {
+                super::courtyard::legacy::decode(&mut raw)?;
+                Ok(Self::deserialize(raw)?)
+            }
+        }
+    }
+
     pub fn open_source_courtyards(&self) -> impl Iterator<Item = super::OpenCourtyard> + '_ {
         self.fabrication
             .courtyard

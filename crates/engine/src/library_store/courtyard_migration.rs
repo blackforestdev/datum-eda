@@ -1,17 +1,13 @@
 //! Project the retired native Footprint encoding into typed boundary fields.
 //! Revisions still authenticate their original bytes and payload digest.
 use super::*;
+use crate::library_assets::CourtyardUpgrade;
 use rusqlite::{OptionalExtension, params};
 
 const CREATE: &str = "CREATE TABLE IF NOT EXISTS footprint_courtyard_upgrade(
-    payload_digest TEXT PRIMARY KEY, boundaries TEXT NOT NULL CHECK(json_type(boundaries)='array')
+    payload_digest TEXT PRIMARY KEY, boundaries TEXT NOT NULL CHECK(json_type(boundaries)='array'),
+    source_patch TEXT NOT NULL CHECK(json_type(source_patch)='object')
 ) WITHOUT ROWID";
-
-fn legacy_boundaries(raw: &[u8]) -> Result<String, EngineError> {
-    let mut value = crate::library_assets::reader_view::read(raw)?;
-    crate::pool::courtyard::legacy::decode(&mut value)?;
-    encoded_boundaries(&value)
-}
 
 fn encoded_boundaries(value: &Value) -> Result<String, EngineError> {
     Ok(serde_json::to_string(
@@ -21,33 +17,78 @@ fn encoded_boundaries(value: &Value) -> Result<String, EngineError> {
     )?)
 }
 
+/// Persistent upgrade rows are verified at insertion, including attempts to
+/// seed a future digest. A read-only packed installation uses a temporary view.
+pub(super) fn register(conn: &Connection) -> Result<(), EngineError> {
+    use rusqlite::functions::FunctionFlags as F;
+    conn.create_scalar_function(
+        "datum_verified_courtyard",
+        4,
+        F::SQLITE_UTF8 | F::SQLITE_INNOCUOUS,
+        |ctx| {
+            let digest: String = ctx.get(0)?;
+            let raw = ctx.get_raw(1).as_blob()?;
+            let boundaries = ctx.get_raw(2).as_str()?;
+            let patch = ctx.get_raw(3).as_str()?;
+            let check = || -> Result<bool, EngineError> {
+                let limit = crate::substrate::library_asset_resolver::server_policy()?.blob_bytes;
+                if raw.len() > limit || boundaries.len() > limit || patch.len() > limit {
+                    return Ok(false);
+                }
+                AssetDigest::parse(digest)?.verify_blob(raw)?;
+                let (expected, view) = CourtyardUpgrade::from_source(raw)?;
+                Ok(boundaries == encoded_boundaries(&view)?
+                    && patch == serde_json::to_string(&expected)?)
+            };
+            check().map_err(|e| rusqlite::Error::UserFunctionError(Box::new(e)))
+        },
+    )?;
+    Ok(())
+}
+
+fn durable_rows_protected(conn: &Connection) -> Result<bool, EngineError> {
+    Ok(conn.query_row(
+            "SELECT count(*)=4 FROM main.sqlite_schema WHERE type='trigger'
+             AND tbl_name='footprint_courtyard_upgrade'
+             AND name IN ('retain_courtyard_upgrade','retain_courtyard_identity','check_courtyard_insert','authenticate_courtyard_insert')",
+            [],
+            |r| r.get(0),
+    )?)
+}
+
 /// Backfill every referenced old payload, including non-head revisions.
 pub(super) fn install(conn: &Connection, temporary: bool) -> Result<(), EngineError> {
     if temporary {
         conn.execute_batch(&CREATE.replace("CREATE TABLE", "CREATE TEMP TABLE"))?;
     } else {
         conn.execute_batch("DROP TABLE IF EXISTS temp.footprint_courtyard_upgrade")?;
+        let old_layout: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name='footprint_courtyard_upgrade')
+             AND NOT EXISTS(SELECT 1 FROM pragma_table_info('footprint_courtyard_upgrade') WHERE name='source_patch')",
+            [], |r| r.get(0),
+        )?;
+        if old_layout {
+            conn.execute_batch("DROP TABLE main.footprint_courtyard_upgrade")?;
+        }
         conn.execute_batch(CREATE)?;
         // A durable upgrade belongs to one immutable payload. If an older
         // installation lacks its write protection, regenerate its rows from
         // the authenticated sources before installing protection.
-        let protected: bool = conn.query_row(
-            "SELECT count(*)=3 FROM main.sqlite_schema WHERE type='trigger'
-             AND tbl_name='footprint_courtyard_upgrade'
-             AND name IN ('retain_courtyard_upgrade','retain_courtyard_identity','check_courtyard_insert')",
-            [],
-            |r| r.get(0),
-        )?;
-        if !protected {
+        if !durable_rows_protected(conn)? {
             conn.execute_batch("DROP TRIGGER IF EXISTS retain_courtyard_upgrade;
                 DROP TRIGGER IF EXISTS retain_courtyard_identity;
                 DROP TRIGGER IF EXISTS check_courtyard_insert;
+                DROP TRIGGER IF EXISTS authenticate_courtyard_insert;
                 DELETE FROM footprint_courtyard_upgrade;
+                CREATE TRIGGER authenticate_courtyard_insert BEFORE INSERT ON footprint_courtyard_upgrade
+                WHEN NOT EXISTS (SELECT 1 FROM content WHERE digest=NEW.payload_digest
+                    AND datum_verified_courtyard(digest,bytes,NEW.boundaries,NEW.source_patch))
+                BEGIN SELECT RAISE(ABORT,'courtyard upgrade differs from source'); END;
                 CREATE TRIGGER retain_courtyard_upgrade BEFORE UPDATE ON footprint_courtyard_upgrade
                 BEGIN SELECT RAISE(ABORT,'immutable courtyard upgrade'); END;
                 CREATE TRIGGER check_courtyard_insert BEFORE INSERT ON footprint_courtyard_upgrade
                 WHEN EXISTS(SELECT 1 FROM footprint_courtyard_upgrade
-                    WHERE payload_digest=NEW.payload_digest AND boundaries!=NEW.boundaries)
+                    WHERE payload_digest=NEW.payload_digest AND (boundaries!=NEW.boundaries OR source_patch!=NEW.source_patch))
                 BEGIN SELECT RAISE(ABORT,'conflicting courtyard upgrade'); END;
                 CREATE TRIGGER retain_courtyard_identity BEFORE DELETE ON footprint_courtyard_upgrade
                 BEGIN SELECT RAISE(ABORT,'immutable courtyard upgrade'); END;")?;
@@ -71,10 +112,7 @@ pub(super) fn install(conn: &Connection, temporary: bool) -> Result<(), EngineEr
             limits.total_bytes,
         )?;
         AssetDigest::parse(id.clone())?.verify_blob(&raw)?;
-        conn.execute(
-            "INSERT OR IGNORE INTO footprint_courtyard_upgrade VALUES(?1,?2)",
-            params![id, legacy_boundaries(&raw)?],
-        )?;
+        insert(conn, &id, &raw)?;
     }
     Ok(())
 }
@@ -85,27 +123,69 @@ pub(super) fn retain(
     asset: &crate::library_assets::VerifiedAsset,
 ) -> Result<(), EngineError> {
     let rev = asset.revision();
-    if rev.kind != crate::library_assets::AssetKind::Footprint
-        || rev
-            .extensions
-            .as_ref()
-            .and_then(|ext| ext.get("datum.courtyard_schema"))
-            .and_then(Value::as_u64)
-            == Some(2)
-    {
+    if !rev.has_legacy_courtyard_encoding() {
         return Ok(());
     }
     let exists=conn.query_row("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='footprint_courtyard_upgrade'",[],|row| row.get::<_,i64>(0)).optional()?.is_some();
     if exists {
-        conn.execute(
-            "INSERT OR IGNORE INTO footprint_courtyard_upgrade VALUES(?1,?2)",
-            params![
-                rev.payload_ref.as_str(),
-                encoded_boundaries(asset.payload().engineering_view())?
-            ],
-        )?;
+        insert(conn, rev.payload_ref.as_str(), asset.payload().raw_bytes())?;
     }
     Ok(())
+}
+
+fn insert(conn: &Connection, digest: &str, raw: &[u8]) -> Result<(), EngineError> {
+    let (patch, view) = CourtyardUpgrade::from_source(raw)?;
+    conn.execute(
+        "INSERT OR IGNORE INTO footprint_courtyard_upgrade(payload_digest,boundaries,source_patch) VALUES(?1,?2,?3)",
+        params![digest, encoded_boundaries(&view)?, serde_json::to_string(&patch)?],
+    )?;
+    Ok(())
+}
+
+/// Old read-only installations without this projection still use the selected
+/// revision's compatibility reader. Never scan unrelated blobs to open one row.
+pub(super) fn selected(
+    conn: &Connection,
+    digest: &str,
+    limit: usize,
+    used: &mut usize,
+    total: usize,
+) -> Result<Option<CourtyardUpgrade>, EngineError> {
+    let ready: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('footprint_courtyard_upgrade') WHERE name='source_patch')",
+        [], |r| r.get(0),
+    )?;
+    if !ready {
+        return Ok(None);
+    }
+    let temporary: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM temp.sqlite_schema WHERE type='table' AND name='footprint_courtyard_upgrade')",
+        [], |row| row.get(0),
+    )?;
+    if !temporary && !durable_rows_protected(conn)? {
+        return Ok(None);
+    }
+    let len = conn.query_row(
+        "SELECT length(CAST(source_patch AS BLOB)) FROM footprint_courtyard_upgrade WHERE payload_digest=?1",
+        [digest], |r| r.get::<_,usize>(0),
+    ).optional()?;
+    let Some(len) = len else {
+        return Ok(None);
+    };
+    let next = used
+        .checked_add(len)
+        .filter(|n| *n <= total && len <= limit)
+        .ok_or_else(|| refusal("selected footprint upgrade exceeds host resource policy"))?;
+    let patch: String = conn.query_row(
+        "SELECT source_patch FROM footprint_courtyard_upgrade WHERE payload_digest=?1",
+        [digest],
+        |r| r.get(0),
+    )?;
+    if len != patch.len() {
+        return Err(refusal("selected footprint upgrade length changed"));
+    }
+    *used = next;
+    Ok(Some(serde_json::from_str(&patch)?))
 }
 
 /// The former on-disk triggers call the retired drawings extractor. Replace
@@ -117,7 +197,12 @@ pub(super) fn upgrade_writable_projection(conn: &Connection) -> Result<(), Engin
         [],
         |row| row.get::<_, bool>(0),
     )?;
-    if old {
+    let earlier_cache: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name='footprint_courtyard_upgrade')
+         AND NOT EXISTS(SELECT 1 FROM pragma_table_info('footprint_courtyard_upgrade') WHERE name='source_patch')",
+        [], |r| r.get(0),
+    )?;
+    if old || earlier_cache {
         super::footprint_metadata::rebuild(conn)?;
     }
     Ok(())

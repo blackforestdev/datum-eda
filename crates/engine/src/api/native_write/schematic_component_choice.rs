@@ -41,8 +41,11 @@ impl CompletePartSelection {
             invalid("Complete this component's default pin/pad map before placement")
         })?;
         let package = materialized_pool_object(model, part.package, "packages")?;
-        let footprint: Footprint =
-            serde_json::from_value(materialized_pool_object(model, footprint_id, "footprints")?)?;
+        let footprint = Footprint::from_persisted(materialized_pool_object(
+            model,
+            footprint_id,
+            "footprints",
+        )?)?;
         let map: PinPadMap =
             serde_json::from_value(materialized_pool_object(model, map_id, "pin_pad_maps")?)?;
         if footprint.uuid != footprint_id

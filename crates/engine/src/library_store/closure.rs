@@ -64,13 +64,25 @@ pub(crate) fn exact(
         return Err(refusal("selected payload allocation exceeds host policy"));
     }
     *used = next;
-    let asset = VerifiedAsset::read(
+    let upgrade = if revision.has_legacy_courtyard_encoding() {
+        super::courtyard_migration::selected(
+            conn,
+            revision.payload_ref.as_str(),
+            limits.blob_bytes,
+            used,
+            limits.total_bytes,
+        )?
+    } else {
+        None
+    };
+    let asset = VerifiedAsset::read_projected(
         reference,
         &revision_bytes,
         &provenance_bytes,
         &payload_bytes,
         limits.metadata_bytes.max(limits.blob_bytes),
         counter_policy(revision.kind, revision.payload_schema_version)?,
+        upgrade.as_ref(),
     )?;
     crate::substrate::library_asset_resolver::release::validate_models(&asset)?;
     Ok(Exact {

@@ -261,7 +261,7 @@ pub(super) fn build(
     let unit_raw = object(context, &sources, symbol.unit, "units")?;
     let unit: Unit = serde_json::from_value(unit_raw.clone())?;
     let footprint_raw = object(context, &sources, request.footprint, "footprints")?;
-    let footprint: Footprint = serde_json::from_value(footprint_raw.clone())?;
+    let footprint = Footprint::from_persisted(footprint_raw.clone())?;
     request.validate_mapping(&unit, &symbol, &footprint)?;
     if let Some(saved) = &request.mapping_source {
         saved.verify(context.model)?;
@@ -455,7 +455,7 @@ fn source_operations(
                     expected,
                     kind,
                 )?;
-                let current: Footprint = serde_json::from_value(raw.clone())?;
+                let current = Footprint::from_persisted(raw.clone())?;
                 if current != converted.footprint
                     || raw
                         .pointer("/source_provenance/source_hash")

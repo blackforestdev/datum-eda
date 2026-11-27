@@ -82,11 +82,6 @@ pub(crate) fn validate_edit(previous: Option<&Value>, next: &Value) -> Result<()
     Ok(())
 }
 
-pub fn decode(raw: &mut Value) -> Result<(), EngineError> {
-    super::courtyard::legacy::decode(raw)?;
-    decode_body_features(raw)
-}
-
 /// Interpret retained adhesive and fabrication features on documentation surfaces.
 pub fn decode_body_features(raw: &mut Value) -> Result<(), EngineError> {
     // Older native payloads carried fabrication-layer drawings as body features.

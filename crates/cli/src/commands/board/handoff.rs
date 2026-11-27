@@ -387,7 +387,7 @@ fn resolve_pool_footprint(model: &DesignModel, footprint_uuid: Uuid) -> Result<O
     let value = model
         .materialized_source_shard_value_by_relative_path(&relative_path)
         .with_context(|| format!("failed to materialize {relative_path}"))?;
-    let footprint = serde_json::from_value(value)
+    let footprint = Footprint::from_persisted(value)
         .with_context(|| format!("failed to parse materialized {relative_path}"))?;
     Ok(Some(footprint))
 }

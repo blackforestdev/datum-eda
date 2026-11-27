@@ -400,7 +400,7 @@ pub fn placements(
                 source_value(model, &pattern)?
             }
         };
-        let fp: super::Footprint = serde_json::from_value(raw)?;
+        let fp = super::Footprint::from_persisted(raw)?;
         result.push(fp.placed_courtyard(&selected_package(model, part.uuid)?, &part, &stack)?);
     }
     Ok(result)

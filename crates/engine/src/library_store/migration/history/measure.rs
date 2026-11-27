@@ -115,7 +115,9 @@ pub(in crate::library_store::migration) fn observe(
     }
     let discovery_bytes = super::super::manifest_measure::discovery_size()?;
     let heads = archive.heads(&selection.catalog_roots)?;
-    for root in archive.revisions.keys() {
+    for (root, revision) in &archive.revisions {
+        result.max_native_payload_bytes =
+            result.max_native_payload_bytes.max(revision.upgrade_bytes);
         let mut roots = vec![root.clone()];
         let mut selected = Selected::new(&archive);
         selected.visit(root, 0)?;
@@ -244,7 +246,10 @@ impl<'a> Selected<'a> {
         // second exact payload allocation; shared provenance is read per asset.
         self.charged = add(
             self.charged,
-            add(add(fact.bytes, provenance.bytes)?, add(payload, payload)?)?,
+            add(
+                add(fact.bytes, provenance.bytes)?,
+                add(add(payload, payload)?, fact.upgrade_bytes)?,
+            )?,
         )?;
         self.depth = self.depth.max(add(depth, 1)?);
         for child in &fact.edges {

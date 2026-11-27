@@ -129,7 +129,7 @@ pub(crate) fn compare(
                 .into_iter()
                 .map(|slot| slot.path),
         );
-        known.extend(known_paths(kind, input.asset.payload().value())?);
+        known.extend(known_paths(kind, input.asset.payload())?);
     }
     let fields = differences(old.as_ref(), new.as_ref(), |path| {
         if !known.contains(path) {
@@ -346,12 +346,49 @@ fn readable(path: &[String]) -> String {
     path.join(" / ").replace('_', " ")
 }
 
+/// Project the typed schema back onto the original occurrence positions for
+/// review. Values come from the exact retained tree when the diff is displayed.
+fn footprint_review_shape(
+    payload: &super::VerifiedPayload,
+) -> Result<serde_json::Value, EngineError> {
+    let typed: crate::pool::Footprint = serde_json::from_value(payload.engineering_view().clone())?;
+    let mut shape = serde_json::to_value(&typed)?;
+    let Some(original) = payload.value()["drawings"].as_array() else {
+        return Ok(shape);
+    };
+    if original.len() == typed.drawings.len() {
+        return Ok(shape);
+    }
+    let mut by_id = BTreeMap::new();
+    for drawing in &typed.drawings {
+        by_id.insert(drawing.uuid, serde_json::to_value(drawing)?);
+    }
+    let mut rows = Vec::with_capacity(original.len());
+    for drawing in original {
+        let uuid = serde_json::from_value(drawing["uuid"].clone())?;
+        let row = if let Some(shape) = by_id.remove(&uuid) {
+            shape
+        } else {
+            // Historical adhesive, body and boundary strokes share these
+            // source fields. Admission already established their meaning.
+            // Serialize only the known curve shape to exclude opaque fields.
+            let curve: crate::pool::FootprintCurve =
+                serde_json::from_value(drawing["curve"].clone())?;
+            serde_json::json!({"uuid":uuid, "width":drawing["width"], "layer":drawing["layer"], "curve":curve})
+        };
+        rows.push(row);
+    }
+    shape["drawings"] = rows.into();
+    Ok(shape)
+}
+
 /// Native serialization identifies owned field paths only. Its values are never
 /// compared, hashed or displayed; the exact retained tree remains authoritative.
 fn known_paths(
     kind: AssetKind,
-    raw: &serde_json::Value,
+    payload: &super::VerifiedPayload,
 ) -> Result<BTreeSet<Vec<String>>, EngineError> {
+    let raw = payload.value();
     macro_rules! shape {
         ($ty:ty) => {
             serde_json::to_value(serde_json::from_value::<$ty>(raw.clone())?)?
@@ -363,7 +400,7 @@ fn known_paths(
         AssetKind::Entity => shape!(crate::pool::Entity),
         AssetKind::Part => shape!(crate::pool::Part),
         AssetKind::Package => shape!(crate::pool::Package),
-        AssetKind::Footprint => shape!(crate::pool::Footprint),
+        AssetKind::Footprint => footprint_review_shape(payload)?,
         AssetKind::Padstack => shape!(crate::pool::Padstack),
         AssetKind::PinPadMap => shape!(crate::pool::PinPadMap),
         AssetKind::Graphic | AssetKind::SheetFrame => {
@@ -470,6 +507,7 @@ fn classify(
                 | "pads"
                 | "dimensions"
                 | "courtyard"
+                | "courtyard_boundaries"
                 | "additional_courtyards"
                 | "silkscreen"
                 | "fab"

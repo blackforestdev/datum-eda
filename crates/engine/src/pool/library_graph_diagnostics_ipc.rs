@@ -145,7 +145,7 @@ impl LibraryGraph {
         subject: &str,
         diagnostics: &mut Vec<LibraryGraphDiagnostic>,
     ) {
-        let footprint = match serde_json::from_value::<Footprint>(footprint.clone()) {
+        let footprint = match Footprint::from_persisted(footprint.clone()) {
             Ok(footprint) => footprint,
             Err(error) => {
                 diagnostics.push(LibraryGraphDiagnostic {
@@ -232,7 +232,7 @@ impl LibraryGraph {
         subject: &str,
         diagnostics: &mut Vec<LibraryGraphDiagnostic>,
     ) {
-        let footprint = match serde_json::from_value::<Footprint>(footprint.clone()) {
+        let footprint = match Footprint::from_persisted(footprint.clone()) {
             Ok(footprint) => footprint,
             Err(error) => {
                 diagnostics.push(LibraryGraphDiagnostic {

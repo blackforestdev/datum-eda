@@ -15,7 +15,7 @@ pub fn materialize(
 ) -> Result<Value, EngineError> {
     let pin = source::capture_root(model, footprint, SourceShardTaxon::PoolFootprint)?;
     let raw_footprint = source::source_value(model, &pin)?;
-    let footprint: Footprint = serde_json::from_value(raw_footprint.clone())?;
+    let footprint = Footprint::from_persisted(raw_footprint.clone())?;
     footprint.validate_annotations()?;
     let pin = source::capture_root(model, placement.package, SourceShardTaxon::PoolPackage)?;
     let package: Package = serde_json::from_value(source::source_value(model, &pin)?)?;

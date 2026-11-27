@@ -81,7 +81,7 @@ pub(crate) fn plan_geometry(
         let changes =
             crate::pool::instance_delta::selected(&board["packages"][package.to_string()])?;
         if !changes.is_empty() {
-            let fp: crate::pool::Footprint = serde_json::from_value(target.source_value(&root)?)?;
+            let fp = crate::pool::Footprint::from_persisted(target.source_value(&root)?)?;
             for (id, delta) in changes {
                 element_overrides.insert(
                     id,

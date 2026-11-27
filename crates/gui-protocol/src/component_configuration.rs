@@ -562,8 +562,7 @@ impl ComponentConfiguration {
         }
         let footprint = captured_object(library, component.footprint, "footprints")
             .map_err(|e| e.to_string())?;
-        let typed: Footprint =
-            serde_json::from_value(footprint.clone()).map_err(|e| e.to_string())?;
+        let typed = Footprint::from_persisted(footprint.clone()).map_err(|e| e.to_string())?;
         let package =
             captured_object(library, component.package, "packages").map_err(|e| e.to_string())?;
         let padstacks = typed
@@ -619,7 +618,7 @@ impl ComponentConfiguration {
             .as_ref()
             .and_then(|p| p.footprint.as_ref())
             .ok_or("Choose a footprint")?;
-        serde_json::from_value(preview.footprint.clone()).map_err(|e| e.to_string())
+        Footprint::from_persisted(preview.footprint.clone()).map_err(|e| e.to_string())
     }
 
     fn source(preview: &LibraryAcquisitionPreview, format: &str) -> LibraryAcquisitionRequest {

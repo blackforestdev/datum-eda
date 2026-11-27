@@ -183,7 +183,7 @@ pub fn build_select_process_basis(
     let mut footprint =
         super::library::pool_library_object_payload(model, &shard.relative_path, footprint_id)?;
     // The typed Footprint parser establishes object family without discarding raw siblings.
-    let _: crate::pool::Footprint = serde_json::from_value(footprint.clone())?;
+    let _ = crate::pool::Footprint::from_persisted(footprint.clone())?;
     match &selector {
         ProcessBasisSelector::Inline { basis } => basis.validate()?,
         ProcessBasisSelector::ProjectProfile { profile_id, .. } => {

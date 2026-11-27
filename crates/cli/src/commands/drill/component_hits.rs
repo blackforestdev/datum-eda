@@ -103,7 +103,7 @@ pub(super) fn mounting_hole_hits(project: &LoadedNativeProject) -> Result<Vec<Na
     )?)?;
     let copper = native_project_copper_layers(project)?;
     for (key, raw) in &project.board.component_footprint_sources {
-        let footprint: eda_engine::pool::Footprint = serde_json::from_value(raw.clone())?;
+        let footprint = eda_engine::pool::Footprint::from_persisted(raw.clone())?;
         if footprint.mounting_holes.is_empty() {
             continue;
         }

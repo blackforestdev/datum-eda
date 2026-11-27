@@ -73,7 +73,7 @@ pub(super) fn checks(model: &DesignModel, board_id: Uuid) -> Vec<DrcViolation> {
             }
             let stackup: crate::board::Stackup = serde_json::from_value(board["stackup"].clone())?;
             for (key, raw) in sources {
-                let fp: crate::pool::Footprint = serde_json::from_value(raw.clone())?;
+                let fp = crate::pool::Footprint::from_persisted(raw.clone())?;
                 let package: crate::board::PlacedPackage =
                     serde_json::from_value(board["packages"][key].clone())?;
                 for unavailable in

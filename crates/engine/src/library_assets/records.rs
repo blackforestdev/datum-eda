@@ -75,6 +75,16 @@ pub(crate) struct AssetRevision {
 }
 
 impl AssetRevision {
+    pub(crate) fn has_legacy_courtyard_encoding(&self) -> bool {
+        self.kind == AssetKind::Footprint
+            && self
+                .extensions
+                .as_ref()
+                .and_then(|ext| ext.get("datum.courtyard_schema"))
+                .and_then(serde_json::Value::as_u64)
+                != Some(2)
+    }
+
     pub(crate) fn reference(&self) -> Result<AssetRevisionRef, EngineError> {
         self.validate()?;
         Ok(AssetRevisionRef {

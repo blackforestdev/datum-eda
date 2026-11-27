@@ -444,7 +444,7 @@ pub fn source(
 ) -> Result<Footprint, EngineError> {
     let key = placement.to_string();
     if let Some(raw) = board["component_footprint_sources"].get(&key) {
-        return Ok(serde_json::from_value(raw.clone())?);
+        return Footprint::from_persisted(raw.clone());
     }
     use crate::substrate::component_pad_source::{
         PinnedPadLibrarySource, placement_producer, source_value,
@@ -457,7 +457,7 @@ pub fn source(
     if transition["target_land_pattern"]["object_id"] == transition["target_package"]["object_id"] {
         return Err(invalid("Package-only placement has no footprint elements"));
     }
-    Ok(serde_json::from_value(source_value(model, &pin)?)?)
+    Footprint::from_persisted(source_value(model, &pin)?)
 }
 
 pub fn placement_statuses(

@@ -478,7 +478,9 @@ fn validate_pool_library_object_shape(
         "entities" => validate_typed_pool_object::<Entity>(object_kind, value),
         "parts" => validate_typed_pool_object::<Part>(object_kind, value),
         "packages" => validate_typed_pool_object::<Package>(object_kind, value),
-        "footprints" => validate_typed_pool_object::<Footprint>(object_kind, value),
+        "footprints" => Footprint::from_persisted(value).map(|_| ()).map_err(|e| {
+            EngineError::Validation(format!("invalid pool library {object_kind} object: {e}"))
+        }),
         "padstacks" => validate_typed_pool_object::<Padstack>(object_kind, value),
         "graphics" | "sheet_frames" => {
             use crate::pool::library_artwork::{LibraryArtwork, PlacementContext};

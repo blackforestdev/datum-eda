@@ -12,6 +12,7 @@ pub(super) struct Revision {
     pub bytes: u64,
     pub kind: AssetKind,
     pub contextual_owner: Option<Uuid>,
+    pub upgrade_bytes: u64,
 }
 
 pub(super) struct Provenance {
@@ -74,6 +75,17 @@ impl Archive {
                 } else {
                     None
                 };
+                let upgrade_bytes = if value.has_legacy_courtyard_encoding() {
+                    let payload = read(
+                        project,
+                        &format!("library/blobs/sha256/{}", value.payload_ref.hex()),
+                        limits.blob_bytes,
+                    )?;
+                    value.payload_ref.verify_blob(&payload)?;
+                    crate::library_assets::CourtyardUpgrade::measured_bytes(&value, &payload)?
+                } else {
+                    0
+                };
                 self.revisions.insert(
                     value.reference()?,
                     Revision {
@@ -87,6 +99,7 @@ impl Archive {
                         bytes: file.bytes,
                         kind: value.kind,
                         contextual_owner,
+                        upgrade_bytes,
                     },
                 );
             }

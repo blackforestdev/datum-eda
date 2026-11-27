@@ -28,6 +28,26 @@ impl VerifiedAsset {
         byte_limit: usize,
         counters: LocalCounters,
     ) -> Result<Self, EngineError> {
+        Self::read_projected(
+            expected,
+            revision_bytes,
+            provenance_bytes,
+            payload_bytes,
+            byte_limit,
+            counters,
+            None,
+        )
+    }
+
+    pub(crate) fn read_projected(
+        expected: &AssetRevisionRef,
+        revision_bytes: &[u8],
+        provenance_bytes: &[u8],
+        payload_bytes: &[u8],
+        byte_limit: usize,
+        counters: LocalCounters,
+        upgrade: Option<&super::CourtyardUpgrade>,
+    ) -> Result<Self, EngineError> {
         let revision: AssetRevision = decode_metadata(revision_bytes, byte_limit)?;
         if revision.reference()? != *expected {
             return Err(invalid(
@@ -40,7 +60,13 @@ impl VerifiedAsset {
                 "provenance fingerprint differs from the asset record",
             ));
         }
-        let payload = VerifiedPayload::read(&revision, payload_bytes, byte_limit, counters)?;
+        let payload = VerifiedPayload::read_projected(
+            &revision,
+            payload_bytes,
+            byte_limit,
+            counters,
+            upgrade,
+        )?;
         Ok(Self {
             reference: expected.clone(),
             revision,

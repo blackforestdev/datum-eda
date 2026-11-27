@@ -534,7 +534,7 @@ fn validate_materialization(
         ));
     }
     if let Some(drawings) = expected_drawings {
-        let footprint = serde_json::from_value::<crate::pool::Footprint>(drawings.clone())?;
+        let footprint = crate::pool::Footprint::from_persisted(drawings.clone())?;
         let placement = serde_json::from_value(board["packages"][package_id.to_string()].clone())?;
         let stackup: crate::board::Stackup = serde_json::from_value(board["stackup"].clone())?;
         crate::pool::placed_footprint_drawings(
@@ -559,7 +559,7 @@ fn validate_materialization(
         || owner.get("stencil_windows").is_some()
         || owner.get("mounting_holes").is_some()
     {
-        let footprint = serde_json::from_value(owner.clone())?;
+        let footprint = crate::pool::Footprint::from_persisted(owner.clone())?;
         let placement = serde_json::from_value(board["packages"][package_id.to_string()].clone())?;
         super::process::validate_stencil_placement(&footprint, &placement, board)?;
     }

@@ -2,7 +2,7 @@
 use serde_json::Value;
 
 use super::{
-    AssetKind, AssetRevision,
+    AssetKind, AssetRevision, CourtyardUpgrade,
     exact_json::{self, ExactValue},
     invalid,
 };
@@ -77,11 +77,22 @@ impl VerifiedPayload {
         Ok(acquired == current)
     }
 
+    #[cfg(test)]
     pub(crate) fn read(
         revision: &AssetRevision,
         bytes: &[u8],
         byte_limit: usize,
         counters: LocalCounters,
+    ) -> Result<Self, EngineError> {
+        Self::read_projected(revision, bytes, byte_limit, counters, None)
+    }
+
+    pub(crate) fn read_projected(
+        revision: &AssetRevision,
+        bytes: &[u8],
+        byte_limit: usize,
+        counters: LocalCounters,
+        upgrade: Option<&CourtyardUpgrade>,
     ) -> Result<Self, EngineError> {
         revision.validate()?;
         if bytes.len() > byte_limit {
@@ -109,14 +120,26 @@ impl VerifiedPayload {
                 )));
             }
         }
-        validate_shape(revision.kind, &value, needs_raw_validation.then_some(bytes))?;
+        let historical = revision.has_legacy_courtyard_encoding();
         let footprint_view = if revision.kind == AssetKind::Footprint {
             let mut upgraded = value.clone();
-            pool::legacy_footprint::decode(&mut upgraded)?;
+            if let Some(upgrade) = upgrade {
+                upgrade.apply(&mut upgraded);
+            } else if historical {
+                pool::courtyard::legacy::decode(&mut upgraded)?;
+            }
+            pool::legacy_footprint::decode_body_features(&mut upgraded)?;
             (upgraded != value).then_some(upgraded)
         } else {
             None
         };
+        validate_shape(
+            revision.kind,
+            footprint_view.as_ref().unwrap_or(&value),
+            needs_raw_validation.then_some(bytes),
+            historical,
+            upgrade,
+        )?;
         Ok(Self {
             value,
             footprint_view,
@@ -156,7 +179,13 @@ fn counter_fields(policy: LocalCounters) -> [(&'static str, bool); 2] {
     ]
 }
 
-fn validate_shape(kind: AssetKind, value: &Value, bytes: Option<&[u8]>) -> Result<(), EngineError> {
+pub(super) fn validate_shape(
+    kind: AssetKind,
+    value: &Value,
+    bytes: Option<&[u8]>,
+    historical: bool,
+    upgrade: Option<&CourtyardUpgrade>,
+) -> Result<(), EngineError> {
     let probes = bytes
         .map(|raw| -> Result<_, EngineError> {
             let numeric = exact_json::shape_probe(raw, false)?;
@@ -167,7 +196,19 @@ fn validate_shape(kind: AssetKind, value: &Value, bytes: Option<&[u8]>) -> Resul
                 kind,
                 &serde_json::from_slice(&numeric)?,
             )?;
-            Ok((numeric, textual))
+            let normalize = |probe: Vec<u8>| -> Result<Vec<u8>, EngineError> {
+                if !historical {
+                    return Ok(probe);
+                }
+                let mut raw: Value = serde_json::from_slice(&probe)?;
+                if let Some(upgrade) = upgrade {
+                    upgrade.apply(&mut raw);
+                } else {
+                    pool::courtyard::legacy::decode(&mut raw)?;
+                }
+                Ok(serde_json::to_vec(&raw)?)
+            };
+            Ok((normalize(numeric)?, normalize(textual)?))
         })
         .transpose()?;
     macro_rules! admit {

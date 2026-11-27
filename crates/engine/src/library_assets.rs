@@ -5,6 +5,8 @@
 
 pub(crate) mod change_review;
 mod closure;
+mod courtyard_upgrade;
+pub(crate) use courtyard_upgrade::CourtyardUpgrade;
 mod codec;
 pub(crate) mod contribution;
 mod digest;
