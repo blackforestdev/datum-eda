@@ -115,6 +115,7 @@ fn package(uuid: uuid::Uuid, name: &str, pad_name: &str, x: i64, y: i64) -> Pack
         package_family: None,
         package_code: None,
         mounting_type: None,
+        stackup_requirement: None,
         body_dimensions: None,
         terminals: HashMap::new(),
         pads: HashMap::from([(
@@ -138,6 +139,7 @@ fn package(uuid: uuid::Uuid, name: &str, pad_name: &str, x: i64, y: i64) -> Pack
 
 fn footprint(uuid: uuid::Uuid, package: uuid::Uuid, pad_name: &str, x: i64, y: i64) -> Footprint {
     Footprint {
+        fabrication: Default::default(),
         dimensions: Vec::new(),
         uuid,
         name: "FP".to_string(),

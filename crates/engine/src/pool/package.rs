@@ -45,6 +45,8 @@ pub struct Package {
     pub mounting_type: Option<String>,
     #[serde(default)]
     pub body_dimensions: Option<PackageBodyDimensions>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stackup_requirement: Option<super::fabrication_constraint::Measurement>,
     #[serde(default)]
     pub terminals: HashMap<Uuid, PackageTerminal>,
     #[serde(default)]
@@ -65,4 +67,13 @@ pub struct Package {
 
 fn empty_polygon() -> Polygon {
     Polygon::new(Vec::new())
+}
+
+impl Package {
+    pub(crate) fn validate_stackup_requirement(&self) -> Result<(), crate::error::EngineError> {
+        if let Some(r) = &self.stackup_requirement {
+            r.validate_board_thickness()?;
+        }
+        Ok(())
+    }
 }

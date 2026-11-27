@@ -78,8 +78,6 @@ pub(crate) use self::netclass_dimension::{
     delete_native_project_board_dimension, delete_native_project_board_net_class,
     edit_native_project_board_dimension, edit_native_project_board_net_class,
     place_native_project_board_dimension, place_native_project_board_net_class,
-    query_native_project_board_dimensions, query_native_project_board_net_class,
-    query_native_project_board_net_classes,
 };
 pub(crate) use self::pad::{
     delete_native_project_board_pad, edit_native_project_board_pad, place_native_project_board_pad,

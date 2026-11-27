@@ -307,4 +307,4 @@ impl ComponentPadSource {
 }
 
 mod padless;
-pub(crate) use padless::validate_padless_producers;
+pub(crate) use padless::{placement_producer, validate_padless_producers};

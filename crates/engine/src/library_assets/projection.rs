@@ -178,7 +178,7 @@ fn validate_shape(kind: AssetKind, value: &Value, bytes: Option<&[u8]>) -> Resul
         AssetKind::Unit => admit!(pool::Unit),
         AssetKind::Symbol => admit!(pool::Symbol),
         AssetKind::Entity => admit!(pool::Entity),
-        AssetKind::Package => admit!(pool::Package),
+        AssetKind::Package => admit!(pool::Package, validate_stackup_requirement),
         AssetKind::Padstack => admit!(pool::Padstack),
         AssetKind::Footprint => admit!(pool::Footprint, validate_annotations),
         AssetKind::Part => admit!(pool::Part),

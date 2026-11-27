@@ -365,3 +365,30 @@ pub(crate) fn delete_native_project_board_dimension(
         text: dimension.text,
     })
 }
+
+impl crate::args::BoardConstraintQuery {
+    pub(crate) fn run(self, path: &Path, format: &OutputFormat) -> Result<(String, i32)> {
+        match self {
+            Self::BoardNetClasses => {
+                let report = query_native_project_board_net_classes(path)?;
+                Ok((render_output(format, &report), 0))
+            }
+            Self::BoardNetClass { net_class } => {
+                let report = query_native_project_board_net_class(path, net_class)?;
+                Ok((render_output(format, &report), 0))
+            }
+            Self::BoardFabricationConstraints => {
+                let model = eda_engine::substrate::ProjectResolver::new(path).resolve()?;
+                let board = model.materialized_source_shard_value(
+                    eda_engine::substrate::SourceShardKind::BoardRoot,
+                )?;
+                let report = serde_json::json!({"footprints":eda_engine::pool::footprint_constraints::project(&board)?,"package_stackup":eda_engine::pool::package_constraints::placed(&model,&board)?});
+                Ok((render_output(format, &report), 0))
+            }
+            Self::BoardDimensions => {
+                let report = query_native_project_board_dimensions(path)?;
+                Ok((render_output(format, &report), 0))
+            }
+        }
+    }
+}

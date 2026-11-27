@@ -324,6 +324,7 @@ pub(crate) fn query_native_project_check(root: &Path) -> Result<CheckReport> {
             RuleType::ViaAnnularRing,
             RuleType::SilkClearance,
             RuleType::BoardEdge,
+            RuleType::FootprintRestriction,
             RuleType::CourtyardBoundary,
             RuleType::SourceArtwork,
             RuleType::ProcessAperture,

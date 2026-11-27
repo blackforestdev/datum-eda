@@ -81,6 +81,7 @@ pub(crate) fn check_profile_drc_rules(profile_id: &str) -> &'static [RuleType] {
             RuleType::ViaAnnularRing,
             RuleType::SilkClearance,
             RuleType::BoardEdge,
+            RuleType::FootprintRestriction,
             RuleType::CourtyardBoundary,
             RuleType::SourceArtwork,
             RuleType::ProcessAperture,

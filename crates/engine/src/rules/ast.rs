@@ -44,6 +44,7 @@ pub enum RuleType {
     /// Source boundary integrity check on a frozen native footprint.
     CourtyardBoundary,
     BoardEdge,
+    FootprintRestriction,
     SourceArtwork,
     Connectivity,
     // M5+: Impedance, LengthMatch, DiffpairGap, DiffpairSkew

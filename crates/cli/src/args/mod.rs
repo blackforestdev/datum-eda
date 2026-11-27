@@ -69,7 +69,9 @@ pub(crate) use self::board_component::{
     BoardComponentSilkscreenArgs, SetBoardComponentLayerArgs, SetBoardComponentPackageArgs,
     SetBoardComponentPartArgs, SetBoardComponentReferenceArgs, SetBoardComponentValueArgs,
 };
-pub(crate) use self::board_dimension::{EditBoardDimensionArgs, PlaceBoardDimensionArgs};
+pub(crate) use self::board_dimension::{
+    BoardConstraintQuery, EditBoardDimensionArgs, PlaceBoardDimensionArgs,
+};
 pub(crate) use self::check::{
     CheckAcceptDeviationArgs, CheckCommands, CheckFillZonesArgs, CheckImportedArgs, CheckListArgs,
     CheckProfilesArgs, CheckRepairStandardsArgs, CheckRunArgs, CheckShowArgs, CheckWaiveArgs,

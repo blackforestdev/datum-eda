@@ -24,6 +24,7 @@ fn project_query_board_component_mechanical_reads_persisted_component_mechanical
         package_family: None,
         package_code: None,
         mounting_type: None,
+        stackup_requirement: None,
         body_dimensions: None,
         terminals: HashMap::new(),
         pads: HashMap::new(),

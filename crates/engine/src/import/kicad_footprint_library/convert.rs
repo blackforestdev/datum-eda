@@ -77,6 +77,7 @@ pub(super) fn convert(
             .child("attr")
             .and_then(|n| n.atom(1))
             .map(str::to_owned),
+        stackup_requirement: None,
         body_dimensions: None,
         terminals,
         pads: HashMap::new(),
@@ -91,6 +92,7 @@ pub(super) fn convert(
         warnings.push("3D model paths/transforms are retained in source provenance; external models are not loaded or attached.".into());
     }
     let footprint = Footprint {
+        fabrication: Default::default(),
         dimensions: Vec::new(),
         uuid: footprint_id,
         name,

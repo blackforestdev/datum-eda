@@ -48,7 +48,13 @@ pub(crate) fn definition(
             request,
             previous.unwrap(),
             "packages",
-            &["name", "package_family", "package_code", "mounting_type"],
+            &[
+                "name",
+                "package_family",
+                "package_code",
+                "mounting_type",
+                "stackup_requirement",
+            ],
             &["name"],
         )?,
         "entities" if create => entity::creation(request, &mut read)?.0,
@@ -157,6 +163,9 @@ pub(crate) fn physical(
             "courtyard",
             "silkscreen",
             "fab",
+            "dimensions",
+            "keepouts",
+            "board_edge_reference",
             "process_basis",
         ],
         _ => {
@@ -211,7 +220,8 @@ pub(crate) fn physical(
     if request.kind == "padstacks" {
         validate_padstack(&object)?;
     } else {
-        let _: crate::pool::Footprint = serde_json::from_value(object.clone())?;
+        let footprint: crate::pool::Footprint = serde_json::from_value(object.clone())?;
+        footprint.validate_annotations()?;
     }
     Ok(object)
 }

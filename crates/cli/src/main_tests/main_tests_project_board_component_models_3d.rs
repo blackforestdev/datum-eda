@@ -23,6 +23,7 @@ fn project_query_board_component_models_3d_reads_persisted_model_refs() {
         package_family: None,
         package_code: None,
         mounting_type: None,
+        stackup_requirement: None,
         body_dimensions: None,
         terminals: HashMap::new(),
         pads: HashMap::new(),

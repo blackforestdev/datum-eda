@@ -48,6 +48,7 @@ pub fn import_footprint_document_with_import_map(
         package_family: None,
         package_code: None,
         mounting_type: None,
+        stackup_requirement: None,
         body_dimensions: None,
         terminals: std::collections::HashMap::new(),
         pads: std::collections::HashMap::new(),
@@ -62,6 +63,7 @@ pub fn import_footprint_document_with_import_map(
         ]),
     };
     let footprint = Footprint {
+        fabrication: Default::default(),
         dimensions: Vec::new(),
         uuid: footprint_uuid,
         name: footprint_name,

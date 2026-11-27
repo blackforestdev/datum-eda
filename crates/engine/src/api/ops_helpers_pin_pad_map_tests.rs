@@ -414,6 +414,7 @@ fn package(
         package_family: None,
         package_code: None,
         mounting_type: None,
+        stackup_requirement: None,
         body_dimensions: None,
         terminals: HashMap::new(),
         pads: HashMap::from([
@@ -451,6 +452,7 @@ fn footprint(
     second_pad_name: &str,
 ) -> Footprint {
     Footprint {
+        fabrication: Default::default(),
         dimensions: Vec::new(),
         uuid,
         name: "FP".to_string(),

@@ -40,7 +40,13 @@ pub(crate) fn payload(
                 "Saved metadata editing refuses structural, identity and policy fields",
             ));
         }
-        if key == "tags" {
+        if kind == "packages" && key == "stackup_requirement" {
+            let input: Option<crate::pool::fabrication_constraint::Measurement> =
+                serde_json::from_value(value.clone())?;
+            if let Some(r) = input {
+                r.validate_board_thickness()?;
+            }
+        } else if key == "tags" {
             let _: Vec<String> = serde_json::from_value(value.clone())?;
         } else {
             let text = value

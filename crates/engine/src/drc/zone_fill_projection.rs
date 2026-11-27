@@ -135,6 +135,9 @@ pub fn run_with_current_zone_fills_and_waivers(
         clearance,
         connectivity,
         super::NativeChecks {
+            restrictions: (selected_rules.is_empty()
+                || selected_rules.contains(&RuleType::FootprintRestriction))
+            .then(|| super::footprint_rule_area::checks(model, board)),
             process: super::native_process::checks(model, selected_rules),
             width: (selected_rules.is_empty() || selected_rules.contains(&RuleType::TrackWidth))
                 .then(|| super::checks::run_native_track_width_checks(board, model)),

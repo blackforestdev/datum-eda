@@ -77,6 +77,8 @@ pub struct Footprint {
     pub pads: HashMap<Uuid, Pad>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dimensions: Vec<super::footprint_annotation::FootprintDimension>,
+    #[serde(flatten)]
+    pub fabrication: super::footprint_constraints::FootprintConstraints,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pour_keepouts: Vec<super::CopperPourKeepout>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -153,11 +155,20 @@ impl Footprint {
         !self.mounting_holes.is_empty()
             || !self.drawings.is_empty()
             || !self.dimensions.is_empty()
+            || !self.fabrication.is_empty()
             || !self.pour_keepouts.is_empty()
     }
 
     pub fn source_has_placement_features(raw: &serde_json::Value) -> bool {
-        ["drawings", "mounting_holes", "pour_keepouts", "dimensions"]
+        raw.get("board_edge_reference")
+            .is_some_and(|v| !v.is_null())
+            || [
+                "keepouts",
+                "drawings",
+                "mounting_holes",
+                "pour_keepouts",
+                "dimensions",
+            ]
             .iter()
             .any(|key| {
                 raw.get(key)

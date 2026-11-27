@@ -91,6 +91,8 @@ impl TextOptions {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FootprintDimension {
+    #[serde(flatten)]
+    pub measurement_fields: super::fabrication_constraint::DimensionFields,
     pub uuid: Uuid,
     pub from: crate::ir::geometry::Point,
     pub to: crate::ir::geometry::Point,
@@ -165,11 +167,13 @@ impl super::Footprint {
                 Ok(())
             }
         };
+        self.fabrication.validate(&mut reserve)?;
         for drawing in &self.drawings {
             reserve(drawing.uuid)?;
         }
         for dimension in &self.dimensions {
             reserve(dimension.uuid)?;
+            dimension.measurement_fields.measurement()?;
         }
         for primitive in self
             .silkscreen
@@ -182,6 +186,35 @@ impl super::Footprint {
                 options.validate()?;
                 if let Some(id) = options.uuid {
                     reserve(id)?;
+                }
+            }
+        }
+        let references = self
+            .dimensions
+            .iter()
+            .filter_map(|d| d.measurement_fields.features.as_ref())
+            .flat_map(|features| features.iter())
+            .chain(
+                self.fabrication
+                    .board_edge_reference
+                    .iter()
+                    .map(|r| &r.feature),
+            );
+        for feature in references {
+            if let super::fabrication_constraint::Feature::Element(id) = feature {
+                let owned = ids.contains(id)
+                    || self.pads.contains_key(id)
+                    || self.mounting_holes.iter().any(|h| h.uuid == *id)
+                    || self.pour_keepouts.iter().any(|k| k.uuid == *id)
+                    || self
+                        .mask_openings
+                        .iter()
+                        .chain(&self.stencil_windows)
+                        .any(|w| w.uuid == *id);
+                if !owned {
+                    return Err(EngineError::Validation(
+                        "Constraint references an unknown footprint element".into(),
+                    ));
                 }
             }
         }

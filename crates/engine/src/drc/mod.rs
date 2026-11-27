@@ -3,6 +3,7 @@ use crate::rules::ast::RuleType;
 use crate::schematic::{CheckDomain, CheckWaiver, WaiverTarget};
 
 mod board_edge;
+mod footprint_rule_area;
 pub use board_edge::check_pads as component_edge_warnings;
 mod checks;
 mod fingerprint;
@@ -61,6 +62,7 @@ struct NativeChecks {
     process: Option<Vec<DrcViolation>>,
     width: Option<Vec<DrcViolation>>,
     courtyard: Option<Vec<DrcViolation>>,
+    restrictions: Option<Vec<DrcViolation>>,
 }
 
 fn run_with_nominal_and_process_overrides(
@@ -75,6 +77,7 @@ fn run_with_nominal_and_process_overrides(
         process,
         width,
         courtyard,
+        restrictions,
     } = checks;
     let run_all = selected_rules.is_empty();
     let mut violations = Vec::new();
@@ -92,6 +95,7 @@ fn run_with_nominal_and_process_overrides(
                 | RuleType::ProcessAperture
         ) && !(matches!(rule, RuleType::CourtyardBoundary | RuleType::SourceArtwork)
             && courtyard.is_some())
+            && !(rule == &RuleType::FootprintRestriction && restrictions.is_some())
             && !unsupported_rules.contains(rule)
         {
             unsupported_rules.push(rule.clone());
@@ -122,6 +126,9 @@ fn run_with_nominal_and_process_overrides(
 
     if run_all || selected_rules.contains(&RuleType::BoardEdge) {
         violations.extend(board_edge::check(board));
+    }
+    if let Some(v) = restrictions {
+        violations.extend(v);
     }
     let courtyard = courtyard.map(|findings| {
         findings

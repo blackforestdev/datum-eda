@@ -726,18 +726,7 @@ impl ProjectQueryArgs {
                 let report = query_native_project_board_net(&path, net)?;
                 Ok((render_output(format, &report), 0))
             }
-            NativeProjectQueryCommands::BoardNetClasses => {
-                let report = query_native_project_board_net_classes(&path)?;
-                Ok((render_output(format, &report), 0))
-            }
-            NativeProjectQueryCommands::BoardNetClass { net_class } => {
-                let report = query_native_project_board_net_class(&path, net_class)?;
-                Ok((render_output(format, &report), 0))
-            }
-            NativeProjectQueryCommands::BoardDimensions => {
-                let report = query_native_project_board_dimensions(&path)?;
-                Ok((render_output(format, &report), 0))
-            }
+            NativeProjectQueryCommands::BoardConstraints(query) => query.run(&path, format),
         }
     }
 }

@@ -13,7 +13,13 @@ pub(super) fn build(
             provenance,
             request,
             "packages",
-            &["name", "package_family", "package_code", "mounting_type"],
+            &[
+                "name",
+                "package_family",
+                "package_code",
+                "mounting_type",
+                "stackup_requirement",
+            ],
             &["name"],
         );
     }
@@ -36,6 +42,7 @@ pub(crate) fn creation(request: &LibraryDefinitionRequest) -> Result<Value, Engi
         "package_code",
         "mounting_type",
         "body_dimensions",
+        "stackup_requirement",
         "body_height_nm",
         "body_height_mounted_nm",
         "terminals",
@@ -96,7 +103,8 @@ pub(crate) fn creation(request: &LibraryDefinitionRequest) -> Result<Value, Engi
         }
     }
     // Keep the existing signed-nanometre schema; no new numeric or mounting policy.
-    let _: crate::pool::Package = serde_json::from_value(object.clone())?;
+    let package: crate::pool::Package = serde_json::from_value(object.clone())?;
+    package.validate_stackup_requirement()?;
     Ok(object)
 }
 

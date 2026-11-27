@@ -11,56 +11,28 @@ pub(super) fn unique_project_root(label: &str) -> PathBuf {
     std::env::temp_dir().join(format!("{}-{}", label, Uuid::new_v4()))
 }
 
+fn write_pool_record(pool_root: &Path, collection: &str, id: Uuid, record: &impl serde::Serialize) {
+    let directory = pool_root.join(collection);
+    std::fs::create_dir_all(&directory).expect("pool collection should exist");
+    let json = to_json_deterministic(record).expect("pool record should serialize");
+    std::fs::write(directory.join(format!("{id}.json")), format!("{json}\n"))
+        .expect("pool record should write");
+}
+
 pub(super) fn write_pool_package(pool_root: &Path, package: &Package) {
-    let packages_dir = pool_root.join("packages");
-    std::fs::create_dir_all(&packages_dir).expect("packages dir should exist");
-    std::fs::write(
-        packages_dir.join(format!("{}.json", package.uuid)),
-        format!(
-            "{}\n",
-            to_json_deterministic(package).expect("package serialization should succeed")
-        ),
-    )
-    .expect("package file should write");
+    write_pool_record(pool_root, "packages", package.uuid, package);
 }
 
 pub(super) fn write_pool_footprint(pool_root: &Path, footprint: &Footprint) {
-    let footprints_dir = pool_root.join("footprints");
-    std::fs::create_dir_all(&footprints_dir).expect("footprints dir should exist");
-    std::fs::write(
-        footprints_dir.join(format!("{}.json", footprint.uuid)),
-        format!(
-            "{}\n",
-            to_json_deterministic(footprint).expect("footprint serialization should succeed")
-        ),
-    )
-    .expect("footprint file should write");
+    write_pool_record(pool_root, "footprints", footprint.uuid, footprint);
 }
 
 pub(super) fn write_pool_part(pool_root: &Path, part: &Part) {
-    let parts_dir = pool_root.join("parts");
-    std::fs::create_dir_all(&parts_dir).expect("parts dir should exist");
-    std::fs::write(
-        parts_dir.join(format!("{}.json", part.uuid)),
-        format!(
-            "{}\n",
-            to_json_deterministic(part).expect("part serialization should succeed")
-        ),
-    )
-    .expect("part file should write");
+    write_pool_record(pool_root, "parts", part.uuid, part);
 }
 
 pub(super) fn write_pool_padstack(pool_root: &Path, padstack: &Padstack) {
-    let padstacks_dir = pool_root.join("padstacks");
-    std::fs::create_dir_all(&padstacks_dir).expect("padstacks dir should exist");
-    std::fs::write(
-        padstacks_dir.join(format!("{}.json", padstack.uuid)),
-        format!(
-            "{}\n",
-            to_json_deterministic(padstack).expect("padstack serialization should succeed")
-        ),
-    )
-    .expect("padstack file should write");
+    write_pool_record(pool_root, "padstacks", padstack.uuid, padstack);
 }
 
 pub(super) fn configure_native_project_for_pool_materialization(
@@ -333,6 +305,7 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
             package_family: None,
             package_code: None,
             mounting_type: None,
+            stackup_requirement: None,
             body_dimensions: None,
             terminals: HashMap::new(),
             pads: HashMap::from([
@@ -488,6 +461,7 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
             package_family: None,
             package_code: None,
             mounting_type: None,
+            stackup_requirement: None,
             body_dimensions: None,
             terminals: HashMap::new(),
             pads: HashMap::from([(
@@ -1277,6 +1251,7 @@ fn project_board_component_materialization_prefers_footprint_over_legacy_package
             package_family: Some("SOIC".to_string()),
             package_code: Some("SOIC-8".to_string()),
             mounting_type: Some("smd".to_string()),
+            stackup_requirement: None,
             body_dimensions: None,
             terminals: HashMap::new(),
             pads: HashMap::from([(
@@ -1311,6 +1286,7 @@ fn project_board_component_materialization_prefers_footprint_over_legacy_package
     write_pool_footprint(
         &pool_root,
         &Footprint {
+            fabrication: Default::default(),
             dimensions: Vec::new(),
             uuid: footprint_uuid,
             name: "FP-LANDPATTERN".to_string(),
@@ -1434,6 +1410,7 @@ fn project_board_component_materialization_prefers_lower_priority_pool_package_m
             package_family: None,
             package_code: None,
             mounting_type: None,
+            stackup_requirement: None,
             body_dimensions: None,
             terminals: HashMap::new(),
             pads: HashMap::new(),
@@ -1460,6 +1437,7 @@ fn project_board_component_materialization_prefers_lower_priority_pool_package_m
             package_family: None,
             package_code: None,
             mounting_type: None,
+            stackup_requirement: None,
             body_dimensions: None,
             terminals: HashMap::new(),
             pads: HashMap::new(),
@@ -1530,6 +1508,7 @@ fn project_board_component_materialization_supports_absolute_pool_paths() {
             package_family: None,
             package_code: None,
             mounting_type: None,
+            stackup_requirement: None,
             body_dimensions: None,
             terminals: HashMap::new(),
             pads: HashMap::new(),
@@ -1596,6 +1575,7 @@ fn project_board_component_materialization_keeps_gerber_validate_and_compare_poo
             package_family: None,
             package_code: None,
             mounting_type: None,
+            stackup_requirement: None,
             body_dimensions: None,
             terminals: HashMap::new(),
             pads: HashMap::new(),

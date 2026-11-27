@@ -6,9 +6,14 @@ use uuid::Uuid;
 
 use crate::ir::geometry::{Arc, LayerId, Point, Polygon};
 
+pub mod fabrication_constraint;
 mod footprint;
 pub mod footprint_annotation;
 mod footprint_artwork_limit;
+pub mod footprint_constraints;
+pub mod layer_span;
+pub mod package_constraints;
+pub mod rule_area;
 pub use footprint_artwork_limit::ArtworkRangeFinding;
 mod footprint_courtyard;
 mod footprint_drawing;

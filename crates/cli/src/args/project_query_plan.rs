@@ -627,17 +627,8 @@ pub(crate) enum NativeProjectQueryCommands {
         #[arg(long = "net")]
         net: Uuid,
     },
-    /// Current native board net classes
-    BoardNetClasses,
-    /// Current native board net class for one net-class UUID
-    #[command(name = "board-net-class")]
-    BoardNetClass {
-        /// Net class UUID
-        #[arg(long = "net-class")]
-        net_class: Uuid,
-    },
-    /// Current native board dimensions
-    BoardDimensions,
+    #[command(flatten)]
+    BoardConstraints(super::board_dimension::BoardConstraintQuery),
 }
 
 #[derive(Subcommand)]

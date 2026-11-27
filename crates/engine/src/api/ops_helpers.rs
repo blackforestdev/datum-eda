@@ -308,6 +308,7 @@ pub(super) fn default_rule_name(rule_type: &RuleType) -> String {
         RuleType::Connectivity => "connectivity".to_string(),
         RuleType::SourceArtwork => "source_artwork".to_string(),
         RuleType::BoardEdge => "board_edge".to_string(),
+        RuleType::FootprintRestriction => "footprint_restriction".to_string(),
         RuleType::CourtyardBoundary => "courtyard_boundary".to_string(),
     }
 }

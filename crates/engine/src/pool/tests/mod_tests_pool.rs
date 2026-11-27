@@ -60,6 +60,7 @@ fn sample_package() -> Package {
         package_family: Some("SOIC".into()),
         package_code: Some("SOIC-8".into()),
         mounting_type: Some("smd".into()),
+        stackup_requirement: None,
         body_dimensions: Some(PackageBodyDimensions {
             x_nm: Some(4_900_000),
             y_nm: Some(3_900_000),
@@ -113,6 +114,7 @@ fn sample_footprint() -> Footprint {
     );
 
     Footprint {
+        fabrication: Default::default(),
         dimensions: Vec::new(),
         uuid: Uuid::from_u128(21),
         name: "SOIC-8-density-b".into(),

@@ -12,6 +12,7 @@ pub(super) fn eagle_body_package(package_uuid: Uuid, name: String) -> Package {
         package_family: None,
         package_code: None,
         mounting_type: None,
+        stackup_requirement: None,
         body_dimensions: None,
         terminals: HashMap::new(),
         pads: HashMap::new(),
@@ -35,6 +36,7 @@ pub(super) fn eagle_footprint(
     silkscreen: Vec<crate::pool::Primitive>,
 ) -> Footprint {
     Footprint {
+        fabrication: Default::default(),
         dimensions: Vec::new(),
         uuid: footprint_uuid,
         name,

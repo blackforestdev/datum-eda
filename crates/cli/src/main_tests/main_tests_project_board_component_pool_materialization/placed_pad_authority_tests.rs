@@ -89,6 +89,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
             package_family: Some("SOIC".to_string()),
             package_code: Some("SOIC-8".to_string()),
             mounting_type: Some("smd".to_string()),
+            stackup_requirement: None,
             body_dimensions: None,
             terminals: HashMap::new(),
             pads: HashMap::new(),
@@ -106,6 +107,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     write_pool_footprint(
         &pool_root,
         &Footprint {
+            fabrication: Default::default(),
             dimensions: Vec::new(),
             uuid: fallback_footprint_uuid,
             name: "00-fallback".to_string(),
@@ -145,6 +147,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     write_pool_footprint(
         &pool_root,
         &Footprint {
+            fabrication: Default::default(),
             dimensions: Vec::new(),
             uuid: default_footprint_uuid,
             name: "zz-default".to_string(),

@@ -475,7 +475,9 @@ fn classify(
                 | "stencil_windows"
                 | "mask_openings"
                 | "mounting_holes"
-                | "pour_keepouts",
+                | "pour_keepouts"
+                | "keepouts"
+                | "board_edge_reference",
                 _,
             )
             | (AssetKind::Package, "pads", _)
