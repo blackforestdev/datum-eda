@@ -94,13 +94,14 @@ class CargoResourceGuardTests(unittest.TestCase):
         self.assertTrue(any("/tmp reserve" in error for error in errors))
         self.assertTrue(any("target-filesystem reserve" in error for error in errors))
 
-    def test_cache_size_never_errors_and_warns_by_tier(self) -> None:
+    def test_cache_size_warns_by_tier_and_refuses_above_ceiling(self) -> None:
         policy = self.policy(Path("/tmp/lock"))
         for size, message in [(10, None), (20, None), (21, "soft target"),
                               (40, "soft target"), (41, "high watermark")]:
             with self.subTest(cache_gib=size):
                 snapshot = self.snapshot(Path("/workspace/target"), target_gib=size)
-                self.assertEqual(guard.evaluate_resources(policy, snapshot, "proof"), [])
+                errors = guard.evaluate_resources(policy, snapshot, "proof")
+                self.assertEqual(len(errors), int(size > 40))
                 warnings = guard.resource_warnings(policy, snapshot)
                 self.assertEqual(len(warnings), int(message is not None))
                 if message:
@@ -133,12 +134,8 @@ class CargoResourceGuardTests(unittest.TestCase):
                     with self.assertRaises(subprocess.CalledProcessError):
                         guard._tree_size(target)
 
-    def test_high_watermark_is_advisory_and_admits_builds(self) -> None:
-        """Owner-ratified 2026-11-05: no size-triggered build refusal.
-
-        Usage above the 40 GiB watermark with adequate free space admits the
-        build for both workloads, warns on stderr, and attempts ring rotation.
-        """
+    def test_high_watermark_refuses_new_builds_after_rotation(self) -> None:
+        """Both workloads enforce the ceiling, including private/archived output."""
         policy = self.policy(Path("/tmp/lock"))
         ceiling = policy.target_high_watermark_bytes
         target = (guard.ROOT / "target").resolve()
@@ -163,14 +160,14 @@ class CargoResourceGuardTests(unittest.TestCase):
                                 patch.object(guard.subprocess, "run", child), \
                                 redirect_stderr(stderr):
                             result = guard.main(["--workload", workload, "--", "cargo", "build"])
-                        self.assertEqual(result, 17)
-                        child.assert_called_once()
-                        self.assertNotIn("exceeds hard ceiling", stderr.getvalue())
                         if size > ceiling:
+                            self.assertEqual(result, 75)
+                            child.assert_not_called()
                             rotate.assert_called_once()
-                            self.assertIn("high watermark", stderr.getvalue())
-                            self.assertIn("advisory only", stderr.getvalue())
+                            self.assertIn("exceeds hard ceiling", stderr.getvalue())
                         else:
+                            self.assertEqual(result, 17)
+                            child.assert_called_once()
                             rotate.assert_not_called()
 
     def test_over_target_cache_still_refuses_insufficient_disk_reserves(self) -> None:
@@ -178,15 +175,35 @@ class CargoResourceGuardTests(unittest.TestCase):
         snapshot = self.snapshot(Path("/workspace/target"), target_gib=41,
                                  target_free_gib=19, tmp_free_gib=5)
         errors = guard.evaluate_resources(policy, snapshot, "proof")
-        self.assertEqual(len(errors), 2)
+        self.assertEqual(len(errors), 3)
         self.assertTrue(any("/tmp reserve" in error for error in errors))
         self.assertTrue(any("target-filesystem reserve" in error for error in errors))
 
-    def test_over_watermark_with_adequate_free_space_admits_without_build(self) -> None:
+    def test_successful_safe_rotation_allows_build_after_fresh_measurement(self):
+        policy = self.policy(Path("/tmp/lock"))
+        target = (guard.ROOT / "target").resolve()
+        before = self.snapshot(target, target_gib=41)
+        after = self.snapshot(target, target_gib=39)
+        child = Mock(return_value=subprocess.CompletedProcess([], 17))
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(guard, "load_policy", return_value=policy), \
+                patch.object(guard, "acquire_lock", return_value=nullcontext()), \
+                patch.object(guard, "refuse_native_projects"), \
+                patch.object(guard, "snapshot_resources", side_effect=[before, after]) as measure, \
+                patch.object(guard, "rotate_for_headroom", return_value="retired owned tree"), \
+                patch.object(guard.subprocess, "run", child), \
+                redirect_stderr(io.StringIO()):
+            result = guard.main(["--workload", "proof", "--", "cargo", "build"])
+        self.assertEqual(result, 17)
+        self.assertEqual(measure.call_count, 2)
+        child.assert_called_once()
+
+    def test_over_watermark_refuses_even_with_adequate_free_space(self) -> None:
         policy = self.policy(Path("/tmp/lock"))
         snapshot = self.snapshot(Path("/workspace/target"), target_gib=41)
-        self.assertEqual(guard.evaluate_resources(policy, snapshot, "proof"), [])
-        self.assertEqual(guard.evaluate_resources(policy, snapshot, "interactive"), [])
+        for workload in ("proof", "interactive"):
+            self.assertTrue(any("hard ceiling" in error for error in
+                                guard.evaluate_resources(policy, snapshot, workload)))
 
     def test_proof_environment_disables_incremental_compilation(self) -> None:
         policy = self.policy(Path("/tmp/lock"))
@@ -229,12 +246,13 @@ class CargoResourceGuardTests(unittest.TestCase):
             retained_cache_bytes=41 * guard.GIB,
         )
         for workload in ("proof", "interactive"):
-            self.assertEqual(guard.evaluate_resources(policy, snapshot, workload), [])
+            self.assertTrue(any("hard ceiling" in error for error in
+                                guard.evaluate_resources(policy, snapshot, workload)))
         warnings = guard.resource_warnings(policy, snapshot)
         self.assertEqual(len(warnings), 1)
         self.assertIn("41.0 GiB retained", warnings[0])
         self.assertIn("watermark 40.0 GiB", warnings[0])
-        self.assertIn("advisory only", warnings[0])
+        self.assertIn("remaining overage refuses", warnings[0])
 
     def test_retained_cache_paths_include_archives_without_duplicate_targets(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -324,6 +342,25 @@ class CargoResourceGuardTests(unittest.TestCase):
             os.link(copies[0], target / "datum-gui")
             expected = guard._tree_size(target) + copies[1].stat().st_blocks * 512
             self.assertEqual(guard.retained_cache_size(root, target / "nested"), expected)
+
+    def test_workspace_pins_count_without_databases_evidence_or_duplicate_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target"
+            target.mkdir()
+            workspace = root / ".datum/workspaces/task/bin"
+            workspace.mkdir(parents=True)
+            executable = workspace / "pinned-cli"
+            executable.write_bytes(b"\x7fELF\x02\x01" + bytes(10) + b"\x02\x00" + bytes(8192))
+            executable.chmod(0o755)
+            os.link(executable, workspace / "same-inode")
+            (workspace.parent / "library.sqlite").write_bytes(bytes(16384))
+            (workspace.parent / "capture.png").write_bytes(bytes(16384))
+            (workspace / "external").symlink_to(executable)
+            expected = guard._tree_size(target) + executable.stat().st_blocks * 512
+            self.assertEqual(guard.retained_cache_size(root, target), expected)
+            os.link(executable, target / "datum-eda")
+            self.assertEqual(guard.retained_cache_size(root, target), guard._tree_size(target))
 
 
     def invoke(self, command, *, target=None, environment=None, cwd=None, explicit=True):

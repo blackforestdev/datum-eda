@@ -205,6 +205,9 @@ def retained_cache_paths(root: Path, target_dir: Path, *, legacy_state: Path | N
     for name in ("codex-delivery", "schematic-interaction-qa"):
         archive = root / ".datum/scratch" / name
         candidates.extend(_runnable_copies(archive))
+    # Task workspaces may retain pinned executables beside projects/databases.
+    # Count only runnable ELF copies, never the adjacent persistent inputs.
+    candidates.extend(_runnable_copies(root / ".datum/workspaces"))
     paths: list[Path] = []
     for path in sorted({p.resolve() for p in candidates}, key=lambda p: len(p.parts)):
         if not any(path == parent or parent in path.parents for parent in paths):
@@ -235,10 +238,19 @@ def _is_within(path: Path, parent: Path) -> bool:
 def evaluate_resources(
     policy: ResourcePolicy, snapshot: ResourceSnapshot, workload: str
 ) -> list[str]:
-    # The size watermark is advisory (owner-ratified 2026-11-05: no
-    # size-triggered build refusal); hard refusals are the free-space
-    # reserves and the /tmp-target rule below. See resource_warnings.
+    # Owner 2026-11-26 supersedes the earlier advisory-only disposition:
+    # a remaining overage after safe rotation refuses the next build.
     errors: list[str] = []
+    cache_bytes = max(snapshot.target_bytes, snapshot.retained_cache_bytes)
+    if cache_bytes > policy.target_high_watermark_bytes:
+        errors.append(
+            "retained Cargo build output exceeds hard ceiling: "
+            f"{format_gib(cache_bytes)} retained; "
+            f"limit {format_gib(policy.target_high_watermark_bytes)}; "
+            "retire owned obsolete output at an idle boundary with "
+            "python3 scripts/manage_cargo_cache.py before retrying; "
+            "protected artifacts are not automatically deleted"
+        )
     if workload == "proof" and policy.forbid_tmp_target:
         if _is_within(snapshot.target_dir, Path("/tmp")):
             errors.append(
@@ -273,8 +285,8 @@ def resource_warnings(
             "retained Cargo build output exceeds the high watermark: "
             f"{format_gib(cache_bytes)} retained; "
             f"watermark {format_gib(policy.target_high_watermark_bytes)}; "
-            "advisory only — the build proceeds; retire unused build output "
-            "with python3 scripts/manage_cargo_cache.py"
+            "safe rotation will be attempted; a remaining overage refuses "
+            "the build; inspect with python3 scripts/manage_cargo_cache.py"
         ]
     return [
         "retained Cargo caches exceed soft target: "
@@ -479,9 +491,8 @@ def rotate_for_headroom(policy: ResourcePolicy, target_dir: Path) -> str | None:
     """Evict the oldest disposable build trees so the ceiling behaves as a ring.
 
     Build trees are rebuildable output. The ring reclaims oldest-first when
-    usage exceeds the advisory high watermark; a remaining overage warns and
-    the build proceeds (owner-ratified 2026-11-05: no size-triggered refusal —
-    only the free-space reserves and the /tmp-target rule refuse).
+    usage exceeds the high watermark; a remaining overage refuses the next
+    build (owner 2026-11-26, superseding the advisory-only disposition).
     The caller already holds the build lock; rotation keeps its own guards for
     owner holds, live processes and trees in recent use.
     """

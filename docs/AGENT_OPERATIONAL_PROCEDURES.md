@@ -308,6 +308,16 @@ resource, not an unowned side effect.
   commands through `python3 scripts/run_cargo_guarded.py --workload proof --
   cargo ...`. The guard serializes expensive compilation, performs disk
   preflight, and disables incremental state for one-shot proof work.
+- Owner disposition 2026-11-26 replaces the earlier advisory-only watermark:
+  the configured 40 GiB retained-output ceiling is enforced for both proof and
+  interactive builds. After safe disposable-target rotation, any remaining
+  overage refuses new Cargo execution. Running builds are not interrupted.
+  Private runnable workspace copies count toward the same ceiling, with
+  hardlinks counted once; adjacent databases and evidence are not cache.
+  Retire owned obsolete output at an idle boundary with the existing cache
+  manager. Protected or mixed-ownership output is never deleted to satisfy the
+  ceiling; resolve its ownership explicitly. Do not bypass the guard, raise the
+  configured limit or move executables outside accounting to continue a build.
 - Focused edit/check cycles may use `--workload interactive`; this preserves the
   caller's incremental-compilation choice while retaining serialization and
   resource checks.
