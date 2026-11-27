@@ -134,6 +134,21 @@ fn paint_form(
         width: logical.top_menu_bar.width,
         height: logical.status_bar.y + logical.status_bar.height,
     };
+    if let FormData::Open(dialog) = form
+        && dialog.created_root.is_some()
+    {
+        open::paint_created_refusal(
+            dialog,
+            window,
+            controls,
+            scale,
+            quads,
+            text,
+            hits,
+            body_scroll,
+        )?;
+        return paint_footer(form, window, controls, scale, quads, text, hits);
+    }
     let plan = form_layout::FormPlan::new(form, nav, window)?;
     plan.reveal(form, body_scroll, reveal);
     let dy = -body_scroll.offset();
@@ -434,6 +449,18 @@ fn paint_form(
         },
     );
     crate::global_preferences_primitives::paint_scrollbar(body_scroll, quads);
+    paint_footer(form, window, controls, scale, quads, text, hits)
+}
+
+fn paint_footer(
+    form: FormData<'_>,
+    window: RectPx,
+    controls: &mut ControlMeshCache,
+    scale: f32,
+    quads: &mut Vec<Quad>,
+    text: &mut Vec<TextRun>,
+    hits: &mut Vec<HitRegion>,
+) -> anyhow::Result<()> {
     let mut painter = ControlPainter::new(quads, controls, scale);
     let footer = RectPx {
         x: 0.0,
@@ -496,6 +523,8 @@ fn paint_form(
             "Create"
         } else if form.busy() {
             "Opening…"
+        } else if matches!(form, FormData::Open(s) if s.created_root.is_some()) {
+            "Retry Open"
         } else {
             "Open"
         },

@@ -2,8 +2,20 @@ use super::*;
 
 impl Runtime {
     pub(crate) fn begin_project_open(&mut self) -> bool {
+        if let Some(root) = self.workspace().ui.project_open.created_root.clone() {
+            if !self.project_open.pending() {
+                self.load_project_root(root);
+            }
+            return true;
+        }
         // Bind this action to the current Location/candidate, never an older scan.
         self.refresh_folder_browser();
+        let directory = self.workspace().ui.project_open.directory.clone();
+        self.load_project_root(directory.into());
+        true
+    }
+
+    pub(super) fn load_project_root(&mut self, directory: std::path::PathBuf) {
         let request = (|| -> Result<(ProjectOpenOrigin, ProjectTerminalReservation)> {
             anyhow::ensure!(
                 !self.folder_host_actions_pending(),
@@ -38,14 +50,10 @@ impl Runtime {
         let (origin, reservation) = match request {
             Ok(request) => request,
             Err(error) => {
-                let reason = self.project_open.refusal(format!("{error:#}"));
-                self.log_console_echo(ConsoleFeedbackSource::Viewport, reason.clone());
-                self.session.workspace_mut().ui.project_open.refusal = Some(reason);
-                self.invalidate_frame();
-                return true;
+                self.refuse_project_open(format!("{error:#}"));
+                return;
             }
         };
-        let directory = self.workspace().ui.project_open.directory.clone();
         let include_review = self.workspace_include_review;
         let profile = self.terminal_profiles.selected().clone();
         self.project_open.generation = self.project_open.generation.wrapping_add(1);
@@ -89,14 +97,9 @@ impl Runtime {
                 dialog.refusal = None;
             }
             Err(error) => {
-                let reason = self
-                    .project_open
-                    .refusal(format!("Open Project worker unavailable: {error}"));
-                self.log_console_echo(ConsoleFeedbackSource::Viewport, reason.clone());
-                self.session.workspace_mut().ui.project_open.refusal = Some(reason);
+                self.refuse_project_open(format!("Open Project worker unavailable: {error}"));
             }
         }
         self.invalidate_frame();
-        true
     }
 }

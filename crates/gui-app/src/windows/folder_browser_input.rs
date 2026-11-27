@@ -166,6 +166,20 @@ impl Runtime {
             self.refresh_folder_browser();
             return true;
         }
+        // In the compact New form a resolved Location is already the parent;
+        // Enter submits it. Expanded browsing and selected suggestions own Enter.
+        if event.logical_key == Key::Named(NamedKey::Enter)
+            && self.workspace().ui.new_project.open
+            && self.workspace().ui.new_project.create_enabled()
+            && self.folder_navigation_focus() == Some(Focus::Path)
+            && self
+                .folder_browser
+                .state
+                .as_ref()
+                .is_some_and(|s| !s.expanded && s.ready())
+        {
+            return self.activate_new_project_hit(&HitTarget::NewProjectCreate);
+        }
         let before = self.folder_browser.state.as_ref().map(navigation_key);
         let Some(focus) = self.folder_navigation_focus() else {
             return false;

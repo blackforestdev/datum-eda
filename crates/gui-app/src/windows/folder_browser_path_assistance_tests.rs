@@ -436,7 +436,7 @@ fn path_assistance_shared_runtime_preserves_candidates_drafts_and_exact_director
         runtime.folder_browser.state.as_ref().unwrap().directory,
         initial_location("").unwrap().display().to_string()
     );
-    // The created-root handoff must supersede its default Home read.
+    // Creation loads the returned root without opening a navigator, even after a late scan.
     runtime.open_project();
     let old_home = retained_initial_answer(&mut runtime);
     let created = root.0.join("created-root");
@@ -457,24 +457,36 @@ fn path_assistance_shared_runtime_preserves_candidates_drafts_and_exact_director
         .iter()
         .map(|rel| std::fs::read(created.join(rel)).unwrap())
         .collect();
+    // Force an actual prepare failure after creation, then restore the same files
+    // and retry opening without another genesis call.
+    let manifest = created.join("project.json");
+    let parked = created.join("held-manifest");
+    std::fs::rename(&manifest, &parked).unwrap();
     runtime.open_created_project(created.clone());
+    assert!(runtime.workspace().ui.project_open.opening_created());
+    assert!(crate::owned_form_window::FormClass::current(&runtime).is_none());
+    assert!(runtime.folder_browser.state.is_none());
     reject_initial_answer(&mut runtime, old_home);
-    wait(&mut runtime);
-    assert!(runtime.folder_browser.state.as_ref().unwrap().ready());
-    assert_eq!(
-        runtime.folder_browser.state.as_ref().unwrap().directory,
-        created.display().to_string()
-    );
+    let until = Instant::now() + Duration::from_secs(10);
+    while runtime.workspace().ui.project_open.busy {
+        runtime.poll_project_open();
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let failed = &runtime.workspace().ui.project_open;
+    assert!(failed.open && failed.open_enabled());
+    assert_eq!(failed.created_root.as_deref(), Some(created.as_path()));
     assert!(
-        runtime
-            .folder_browser
-            .state
+        failed
+            .refusal
             .as_ref()
             .unwrap()
-            .entries
-            .iter()
-            .any(|entry| entry.name == "project.json")
+            .contains(created.to_str().unwrap())
     );
+    assert_eq!(failed.focus, datum_gui_protocol::ProjectOpenFocus::Open);
+    std::fs::rename(parked, manifest).unwrap();
+    runtime.begin_project_open();
+    assert!(runtime.folder_browser.state.is_none());
     let until = Instant::now() + Duration::from_secs(10);
     while runtime.workspace().ui.project_open.busy {
         runtime.poll_project_open();
@@ -490,6 +502,10 @@ fn path_assistance_shared_runtime_preserves_candidates_drafts_and_exact_director
             .project_root
             .as_deref(),
         Some(created.as_path())
+    );
+    assert_eq!(
+        runtime.workspace().ui.focus,
+        ApplicationFocus::Editor(runtime.workspace().ui.layout.focused)
     );
     for (rel, bytes) in files.iter().zip(before) {
         assert_eq!(std::fs::read(created.join(rel)).unwrap(), bytes);

@@ -169,23 +169,28 @@ impl Default for ProjectOpenFocus {
 pub struct ProjectOpenDialogState {
     pub open: bool,
     pub directory: String,
+    pub created_root: Option<PathBuf>,
     pub busy: bool,
     pub host_action_pending: bool,
     pub refusal: Option<String>,
     pub focus: ProjectOpenFocus,
 }
 impl ProjectOpenDialogState {
+    pub fn opening_created(&self) -> bool {
+        self.created_root.is_some() && self.busy
+    }
+
     pub fn accessibility_nodes(&self) -> Vec<crate::GlobalPreferencesAccessibleNode> {
         use crate::{
             GlobalPreferencesAccessibleNode as Node, GlobalPreferencesAccessibleRole as Role,
         };
-        if !self.open {
+        if !self.open || self.opening_created() {
             return vec![];
         }
         let mut nodes=vec![
-            Node{id:"open-project-dialog".into(),name:"Open Project".into(),role:Role::Dialog,value:None,description:"Location is the Project directory as typed. Browse reveals navigation in this same dialog; Open validates the current candidate.".into(),available:true,focused:false},
+            Node{id:"open-project-dialog".into(),name:if self.created_root.is_some() {"Open created project"} else {"Open Project"}.into(),role:Role::Dialog,value:None,description:if self.created_root.is_some() {"Retry loading the project that was already created."} else {"Location is the Project directory as typed. Browse reveals navigation in this same dialog; Open validates the current candidate."}.into(),available:true,focused:false},
             Node{id:"open-project-cancel".into(),name:"Cancel".into(),role:Role::Button,value:None,description:"Cancel without replacing the current Project.".into(),available:true,focused:self.focus==ProjectOpenFocus::Cancel},
-            Node{id:"open-project-submit".into(),name:"Open".into(),role:Role::Button,value:None,description:if self.host_action_pending {crate::FolderBrowserMode::Open.host_action_wait_reason()}else{"Validate source/history and publish this Project."}.into(),available:self.open_enabled(),focused:self.focus==ProjectOpenFocus::Open},
+            Node{id:"open-project-submit".into(),name:if self.created_root.is_some() {"Retry Open"} else {"Open"}.into(),role:Role::Button,value:None,description:if self.host_action_pending {crate::FolderBrowserMode::Open.host_action_wait_reason()}else{"Validate source/history and publish this Project."}.into(),available:self.open_enabled(),focused:self.focus==ProjectOpenFocus::Open},
         ];
         if self.busy {
             nodes.push(Node {
@@ -216,10 +221,12 @@ impl ProjectOpenDialogState {
         nodes
     }
     pub fn open_enabled(&self) -> bool {
-        !self.busy && !self.host_action_pending && !self.directory.is_empty()
+        !self.busy
+            && !self.host_action_pending
+            && (self.created_root.is_some() || !self.directory.is_empty())
     }
     pub fn move_focus(&mut self, reverse: bool, expanded: bool) {
-        let mut order = if self.busy {
+        let mut order = if self.busy || self.created_root.is_some() {
             vec![]
         } else {
             crate::folder_navigation_focus_order(expanded)

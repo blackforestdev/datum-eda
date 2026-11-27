@@ -343,6 +343,11 @@ impl Runtime {
                 NewProjectFocus::Cancel => {
                     Outcome::from_handled(self.close_new_project(), Outcome::Dependents)
                 }
+                NewProjectFocus::ProjectName | NewProjectFocus::FolderName
+                    if event.logical_key == Key::Named(NamedKey::Enter) =>
+                {
+                    Outcome::from_handled(self.submit_new_project(), Outcome::Dependents)
+                }
                 NewProjectFocus::Create => {
                     Outcome::from_handled(self.submit_new_project(), Outcome::Dependents)
                 }

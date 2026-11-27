@@ -21,9 +21,7 @@ impl Runtime {
                 .map_err(|e| format!("{e:#}"))
         });
         if let Err(reason) = result {
-            let reason = self.project_open.refusal(reason);
-            self.log_console_echo(ConsoleFeedbackSource::Viewport, reason.clone());
-            self.session.workspace_mut().ui.project_open.refusal = Some(reason);
+            self.refuse_project_open(reason);
         }
         if self.workspace().ui.project_open.open {
             self.refresh_folder_browser();
@@ -130,7 +128,6 @@ impl Runtime {
         workspace.ui.focus = ApplicationFocus::Editor(workspace.ui.layout.focused);
         self.session = LiveDesignSession::new(workspace);
         self.terminal_launch_context = Some(answer.context);
-        self.project_open.created_root = None;
         self.project_open.session_generation = self.project_open.session_generation.wrapping_add(1);
         // Release publication admission before the read-only companion starts.
         drop(answer._admission);
@@ -148,9 +145,10 @@ impl Runtime {
             opened_root.display()
         );
         append_gui_diagnostic_line(format!(
-            "{message}; project_id={}; session_generation={}",
+            "{message}; project_id={}; session_generation={}; focus={:?}",
             self.workspace().scene.project_uuid,
-            self.project_open.session_generation
+            self.project_open.session_generation,
+            self.application_focus()
         ));
         self.log_console_echo(ConsoleFeedbackSource::Viewport, message);
         self.remember_opened_project();

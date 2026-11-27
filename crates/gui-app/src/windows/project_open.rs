@@ -26,7 +26,6 @@ pub(super) struct OpenWork {
     pub(super) session_generation: u64,
     pending: Option<mpsc::Receiver<Result<Answer, String>>>,
     wake: winit::event_loop::EventLoopProxy<()>,
-    created_root: Option<std::path::PathBuf>,
 }
 
 impl OpenWork {
@@ -35,37 +34,24 @@ impl OpenWork {
     }
     pub(super) fn new(wake: winit::event_loop::EventLoopProxy<()>) -> Self {
         Self {
-            created_root: None,
             generation: 0,
             session_generation: 0,
             pending: None,
             wake,
         }
     }
-    fn refusal(&self, reason: String) -> String {
-        if let Some(root) = &self.created_root {
-            format!(
-                "Project created and preserved. Open failed: {reason}. Created at {}. Correct the problem and retry Open.",
-                root.display()
-            )
-        } else {
-            reason
-        }
-    }
-
     pub(super) fn cancel(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.pending = None;
-        self.created_root = None;
     }
 }
 
 /// Preserve the exact displayed/chosen filesystem path through source admission.
 pub(crate) fn prepare_project_directory(
-    input: &str,
+    input: impl AsRef<std::path::Path>,
     include_review: bool,
 ) -> Result<PreparedProjectOpen> {
-    PreparedProjectOpen::prepare(std::path::Path::new(input), include_review)
+    PreparedProjectOpen::prepare(input.as_ref(), include_review)
 }
 
 impl Runtime {
@@ -98,22 +84,37 @@ impl Runtime {
     }
 
     pub(super) fn open_created_project(&mut self, root: std::path::PathBuf) {
-        self.open_project();
-        self.init_project_navigation(
-            datum_gui_protocol::FolderBrowserMode::Open,
-            root.to_str().unwrap_or(""),
-        );
-        self.session.workspace_mut().ui.project_open.directory = root.display().to_string();
-        self.project_open.created_root = Some(root);
-        self.begin_project_open();
+        self.folder_browser.cancel();
+        self.project_open.cancel();
+        let ui = &mut self.session.workspace_mut().ui;
+        ui.project_open = datum_gui_protocol::ProjectOpenDialogState {
+            open: true,
+            created_root: Some(root.clone()),
+            focus: ProjectOpenFocus::Open,
+            ..Default::default()
+        };
+        ui.focus = ApplicationFocus::Overlay;
+        self.load_project_root(root);
+    }
+
+    fn refuse_project_open(&mut self, reason: String) {
+        let reason = match &self.workspace().ui.project_open.created_root {
+            Some(root) => format!(
+                "Project created at {}. Opening failed: {reason}",
+                root.display()
+            ),
+            None => reason,
+        };
+        self.log_console_echo(ConsoleFeedbackSource::Viewport, reason.clone());
+        self.session.workspace_mut().ui.project_open.refusal = Some(reason);
+        self.invalidate_frame();
     }
 
     pub(super) fn close_project_open(&mut self) -> bool {
         self.folder_browser.cancel();
         self.project_open.cancel();
         let ui = &mut self.session.workspace_mut().ui;
-        ui.project_open.open = false;
-        ui.project_open.busy = false;
+        ui.project_open = Default::default();
         ui.focus = ApplicationFocus::Editor(ui.layout.focused);
         self.invalidate_frame();
         true

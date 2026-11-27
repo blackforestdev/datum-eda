@@ -13,7 +13,7 @@ impl FormClass {
     pub(super) fn current(runtime: &Runtime) -> Option<Self> {
         let ui = &runtime.workspace().ui;
         if ui.project_open.open {
-            Some(Self::OpenProject)
+            (!ui.project_open.opening_created()).then_some(Self::OpenProject)
         } else if ui.new_project.open {
             Some(Self::NewProject)
         } else if runtime.component_form_open() {
