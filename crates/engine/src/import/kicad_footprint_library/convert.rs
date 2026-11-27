@@ -137,6 +137,7 @@ pub(super) fn convert(
         mask_openings,
         tags,
     };
+    footprint.validate_annotations().map_err(|e| refusal(format!("invalid footprint annotations: {e}")))?;
     Ok(ConvertedFootprint {
         description: node
             .child("descr")

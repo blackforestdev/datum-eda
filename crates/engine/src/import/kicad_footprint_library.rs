@@ -10,6 +10,7 @@ use crate::{
     pool::{Footprint, Package, Padstack},
 };
 
+mod text;
 mod convert;
 mod curved_courtyard;
 mod custom_pads;

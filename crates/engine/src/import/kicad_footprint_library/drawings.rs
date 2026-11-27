@@ -70,41 +70,18 @@ pub(super) fn convert(root: &Node, source: &str, warnings: &mut Vec<String>) -> 
             _ => return Err(refusal(format!("unsupported drawing layer {layer}"))),
         };
         if matches!(tag, "fp_text" | "property") {
-            if matches!(
-                layer,
-                "F.CrtYd"
-                    | "B.CrtYd"
-                    | "B.SilkS"
-                    | "B.Fab"
-                    | "Dwgs.User"
-                    | "Cmts.User"
-                    | "F.Adhes"
-                    | "B.Adhes"
-            ) {
-                return Err(refusal("layer-specific text requires native text geometry"));
-            }
-            let at = node.required_child("at")?;
-            let rotation = if let Some(s) = at.atom(3) {
-                let angle = crate::ir::units::parse_decimal_degrees(
-                    s,
-                    crate::ir::units::CanonicalAngleScale::new(1),
-                    true,
-                )
-                .map_err(|_| refusal("invalid text rotation"))?
-                .canonical_value;
-                i32::try_from(angle)
-                    .map_err(|_| refusal("text rotation exceeds the native angle range"))?
-            } else {
-                0
-            };
-            let hidden = node.flag("hide");
-            if !hidden {
-                target.push(Primitive::Text {
-                    options: Default::default(),
-                    text: node.required_atom(2)?.into(),
-                    position: point(at)?,
-                    rotation,
-                });
+            if !node.flag("hide") {
+                let text = super::text::convert(node, source, ordinal, layer)?;
+                if let Primitive::Text { options, .. } = &text
+                    && let Some(id) = options.uuid
+                    && (id.is_nil() || !drawing_ids.insert(id))
+                {
+                    return Err(refusal(format!(
+                        "repeated or nil source text UUID {id} on {layer} ({})",
+                        node.required_atom(1)?
+                    )));
+                }
+                target.push(text);
             }
             text_notice = true;
             continue;
@@ -341,7 +318,7 @@ pub(super) fn convert(root: &Node, source: &str, warnings: &mut Vec<String>) -> 
         warnings.push(finding.message());
     }
     if text_notice {
-        warnings.push("Text contents/position/rotation retained; font, size and effects use native display defaults. Original source remains in provenance.".into());
+        warnings.push("Hidden source text remains in the retained source document.".into());
         warnings.push("Footprint preview shows copper and supported outlines; retained reference/value text is not shown in this preview.".into());
     }
     use crate::pool::FootprintFace::{Back, Front};
