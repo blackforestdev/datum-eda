@@ -8,6 +8,15 @@ pub(crate) fn needs_upgrade(raw: &Value) -> bool {
 
 // Read historical native payloads into the current definition without editing the source revision.
 pub(crate) fn decode(raw: &mut Value) -> Result<(), EngineError> {
+    convert(raw, false)
+}
+
+/// A source write must also retain opaque properties of any retired mirror.
+pub(crate) fn migrate_source(raw: &mut Value) -> Result<(), EngineError> {
+    convert(raw, true)
+}
+
+fn convert(raw: &mut Value, writing_source: bool) -> Result<(), EngineError> {
     let Some(drawings) = raw.get_mut("drawings").and_then(Value::as_array_mut) else {
         return Ok(());
     };
@@ -88,6 +97,24 @@ pub(crate) fn decode(raw: &mut Value) -> Result<(), EngineError> {
         }
         required.is_subset(&available)
     };
+    if writing_source {
+        for polygon in raw.get("courtyard").into_iter().chain(
+            raw["additional_courtyards"]
+                .as_array()
+                .into_iter()
+                .flatten(),
+        ) {
+            if mirrored(polygon) {
+                let geometry: Polygon = serde_json::from_value(polygon.clone())?;
+                if serde_json::to_value(geometry)? != *polygon {
+                    return Err(EngineError::Validation(
+                        "Cannot retire a mirrored courtyard polygon with additional properties"
+                            .into(),
+                    ));
+                }
+            }
+        }
+    }
     if mirrored(&raw["courtyard"]) {
         raw["courtyard"] = serde_json::json!({"vertices":[],"closed":false});
     }

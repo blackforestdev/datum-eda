@@ -779,7 +779,7 @@ pub(crate) struct ProjectClearForwardAnnotationActionReviewArgs {
 }
 
 #[derive(clap::Args)]
-pub(crate) struct ProjectMigratePlacedCourtyardsArgs {
+pub(crate) struct ProjectMigrateCourtyardsArgs {
     /// Native project root directory
     pub(crate) path: PathBuf,
 }

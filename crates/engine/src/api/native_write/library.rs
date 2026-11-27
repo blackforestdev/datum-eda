@@ -143,6 +143,82 @@ pub fn build_pool_library_write(
     composer.finish()
 }
 
+/// Convert unmanaged authoring shards and retain each original as the journal preimage.
+pub fn build_migrate_pool_courtyards(
+    model: &DesignModel,
+    provenance: WriteProvenance,
+) -> Result<Option<(PreparedWrite, usize)>, EngineError> {
+    use crate::library_assets::lock::ProjectLibraryLock;
+    use crate::substrate::SourceShardTaxon;
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut managed = BTreeSet::new();
+    if model.project.schema_version == Some(2)
+        || model
+            .source_shards
+            .iter()
+            .any(|s| s.kind == SourceShardKind::LibraryLock)
+    {
+        let lock: ProjectLibraryLock = serde_json::from_value(
+            model.materialized_source_shard_value(SourceShardKind::LibraryLock)?,
+        )?;
+        managed.extend(lock.assets.into_iter().map(|a| a.source_path));
+    }
+    let owners: BTreeMap<_, _> = model
+        .objects
+        .values()
+        .filter(|o| o.domain == "pool" && o.kind == "footprints")
+        .map(|o| (o.source_shard_id, o.object_id))
+        .collect();
+    let mut changes = Vec::new();
+    for shard in model.source_shards.iter().filter(|s| {
+        s.kind == SourceShardKind::Pool
+            && s.taxon == Some(SourceShardTaxon::PoolFootprint)
+            && !managed.contains(&s.relative_path)
+    }) {
+        let id = *owners.get(&shard.shard_id).ok_or_else(|| {
+            EngineError::Validation(format!(
+                "Missing footprint owner for {}",
+                shard.relative_path
+            ))
+        })?;
+        let mut raw = pool_library_object_payload(model, &shard.relative_path, id)?;
+        if crate::pool::courtyard::legacy::needs_upgrade(&raw) {
+            // Pool journal operations store JSON Values. Prove their preimage
+            // can retain the original numbers and extension members exactly.
+            let bytes = std::fs::read(&shard.path)?;
+            if crate::substrate::sha256_hex(&bytes) != shard.content_hash
+                || !crate::library_assets::payload_edit::same_payload(
+                    &bytes,
+                    &serde_json::to_vec(&raw)?,
+                )?
+            {
+                return Err(EngineError::Validation(format!(
+                    "Pool migration requires an exact representable preimage for {}",
+                    shard.relative_path
+                )));
+            }
+            crate::pool::courtyard::legacy::migrate_source(&mut raw)?;
+            let target = PoolLibraryObjectTarget::at_relative_path(
+                id,
+                "footprints",
+                shard.relative_path.clone(),
+            );
+            changes.push(PoolLibraryOperationSpec::Set {
+                target,
+                object: raw,
+            });
+        }
+    }
+    let count = changes.len();
+    if count == 0 {
+        return Ok(None);
+    }
+    Ok(Some((
+        build_pool_library_write(model, provenance, None, changes)?,
+        count,
+    )))
+}
+
 /// The `AddProjectPoolRef` operation required before writing into
 /// `pool_path`, or `None` when the manifest already references the pool.
 pub fn ensure_pool_ref_operation(

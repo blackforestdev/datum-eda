@@ -7,7 +7,9 @@ pub(crate) enum ProjectCommands {
     /// Create a deterministic native project scaffold
     New(ProjectNewArgs),
     /// Persist typed courtyard geometry for existing historical placements
-    MigratePlacedCourtyards(ProjectMigratePlacedCourtyardsArgs),
+    MigratePlacedCourtyards(ProjectMigrateCourtyardsArgs),
+    /// Migrate loose authored footprint courtyards in the project pools
+    MigratePoolCourtyards(ProjectMigrateCourtyardsArgs),
     /// Inspect a native project scaffold and report resolved file layout
     Inspect(ProjectInspectArgs),
     /// Validate persisted native-project structure, UUID consistency, and non-dangling references

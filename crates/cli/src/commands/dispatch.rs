@@ -19,7 +19,8 @@ pub(crate) fn execute_project_command(
     match command {
         ProjectCommands::New(args) => args.run(format),
         ProjectCommands::Process(args) => args.run(format),
-        ProjectCommands::MigratePlacedCourtyards(args) => args.run(format),
+        ProjectCommands::MigratePlacedCourtyards(args) => args.migrate_placed(format),
+        ProjectCommands::MigratePoolCourtyards(args) => args.migrate_pool(format),
         ProjectCommands::Inspect(args) => args.run(format),
         ProjectCommands::Validate(args) => args.run(format),
         ProjectCommands::Query(args) => args.run(format),
