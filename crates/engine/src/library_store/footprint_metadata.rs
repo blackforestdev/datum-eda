@@ -2,11 +2,17 @@
 use super::*;
 
 // Both the incremental and full paths read identical fields from the same revision.
-const SOURCE: &str = "SELECT r.asset_uuid,r.revision_digest,
+macro_rules! discovery_columns {
+    () => {
+        "SELECT r.asset_uuid,r.revision_digest,
     json_extract(CAST(c.bytes AS TEXT),'$.name') AS name,
     json_extract(CAST(c.bytes AS TEXT),'$.library_family') AS library_family,
     json_extract(CAST(c.bytes AS TEXT),'$.description') AS description,
-    COALESCE(json_extract(CAST(c.bytes AS TEXT),'$.tags'),'[]') AS tags,
+    COALESCE(json_extract(CAST(c.bytes AS TEXT),'$.tags'),'[]') AS tags"
+    };
+}
+
+const SOURCE: &str = concat!(discovery_columns!(), ",
     (SELECT COUNT(*) FROM json_each(CAST(c.bytes AS TEXT),'$.pads')) AS pad_count,
     json_extract(CAST(pc.bytes AS TEXT),'$.package_family') AS package_family,
     json_extract(CAST(pc.bytes AS TEXT),'$.package_code') AS package_code,
@@ -26,7 +32,7 @@ const SOURCE: &str = "SELECT r.asset_uuid,r.revision_digest,
     JOIN content c ON c.digest=r.payload_digest
     LEFT JOIN dependencies d ON d.owner_revision=r.revision_digest AND d.slot=json_array('package') AND d.role='package'
     LEFT JOIN revisions pr ON pr.asset_uuid=d.target_asset AND pr.revision_digest=d.target_revision
-    LEFT JOIN content pc ON pc.digest=pr.payload_digest WHERE a.kind='footprint'";
+    LEFT JOIN content pc ON pc.digest=pr.payload_digest WHERE a.kind='footprint'");
 
 fn with_origin(source: &str, has_triage: bool) -> String {
     if has_triage {
@@ -85,7 +91,7 @@ pub(super) fn register_search(conn: &Connection) -> Result<(), EngineError> {
     Ok(())
 }
 
-pub(super) fn source(conn: &Connection) -> Result<String, EngineError> {
+fn has_projection(conn: &Connection) -> Result<bool, EngineError> {
     let objects: usize = conn.query_row(
         "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('footprint_meta','footprint_projection_state')",
         [],
@@ -96,7 +102,7 @@ pub(super) fn source(conn: &Connection) -> Result<String, EngineError> {
             "incomplete footprint projection schema; refresh search metadata",
         ));
     }
-    Ok(if objects == 2 {
+    if objects == 2 {
         // Out-of-band changes to a disposable projection must never silently
         // hide a match. Native inserts derive their row in the revision transaction.
         let intact: bool = conn.query_row(
@@ -111,18 +117,28 @@ pub(super) fn source(conn: &Connection) -> Result<String, EngineError> {
                 "footprint metadata incomplete; refresh search metadata",
             ));
         }
-        "footprint_meta".to_owned()
-    } else {
-        super::courtyard_migration::ensure_read_view(conn)?;
-        format!("({SOURCE})")
-    })
+    }
+    Ok(objects == 2)
+}
+
+/// Text discovery needs no package geometry or legacy courtyard conversion.
+pub(super) fn discovery_source(conn: &Connection) -> Result<String, EngineError> {
+    if has_projection(conn)? {
+        return Ok("footprint_meta".to_owned());
+    }
+    Ok(concat!(
+        "(",
+        discovery_columns!(),
+        " FROM revisions r JOIN assets a USING(asset_uuid)
+        JOIN content c ON c.digest=r.payload_digest WHERE a.kind='footprint')"
+    )
+    .into())
 }
 
 /// Stores with the earlier discovery-only layout stay readable until maintenance
 /// installs the physical fields and their indexes.
 pub(super) fn physical_source(conn: &Connection) -> Result<String, EngineError> {
-    let source = source(conn)?;
-    if source != "footprint_meta" || !has_origin_columns(conn)? || !conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('footprint_meta') WHERE name='courtyard_state')",[],|r|r.get::<_,bool>(0))? {
+    if !has_projection(conn)? || !has_origin_columns(conn)? || !conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('footprint_meta') WHERE name='courtyard_state')",[],|r|r.get::<_,bool>(0))? {
         super::courtyard_migration::ensure_read_view(conn)?;
         return Ok(format!(
             "({})",
@@ -136,7 +152,7 @@ pub(super) fn physical_source(conn: &Connection) -> Result<String, EngineError> 
             "footprint projection incomplete; refresh search metadata",
         ));
     }
-    Ok(source)
+    Ok("footprint_meta".to_owned())
 }
 
 pub(super) fn has_origin_columns(conn: &Connection) -> Result<bool, EngineError> {

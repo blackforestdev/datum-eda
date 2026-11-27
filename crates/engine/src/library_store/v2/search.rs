@@ -39,7 +39,7 @@ pub(super) fn page(
             .collect::<Vec<_>>(),
     )?;
     let symbols = super::super::symbol_metadata::selected_source(conn)?;
-    let footprints = super::super::footprint_metadata::source(conn)?;
+    let footprints = super::super::footprint_metadata::discovery_source(conn)?;
     let heads = super::super::retirement::VISIBLE_HEADS;
     let mut union = format!("SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
         NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key
