@@ -112,6 +112,7 @@ pub(super) fn build_pool(
             pads.insert(
                 pad_uuid,
                 Pad {
+                    rotation: 0,
                     uuid: pad_uuid,
                     name: pad.name,
                     position: pad.position,

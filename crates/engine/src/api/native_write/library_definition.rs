@@ -125,6 +125,7 @@ pub fn validated_padstack_payload(
 /// One pad insertion or replacement, identified by its existing stable UUID.
 #[derive(Debug, Clone, Copy)]
 pub struct FootprintPadDefinitionInput<'a> {
+    pub rotation: Option<i32>,
     pub pad_id: Uuid,
     pub padstack_id: Uuid,
     pub name: &'a str,
@@ -384,16 +385,26 @@ pub fn footprint_with_pad(
             "footprint {footprint_id} pads field is not an object"
         ))
     })?;
-    pads.insert(
-        input.pad_id.to_string(),
-        serde_json::json!({
-            "uuid": input.pad_id,
-            "name": input.name,
-            "position": {"x": input.x_nm, "y": input.y_nm},
-            "padstack": input.padstack_id,
-            "layer": input.layer
-        }),
-    );
+    let pad = pads
+        .entry(input.pad_id.to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    let fields = pad
+        .as_object_mut()
+        .ok_or_else(|| validation("footprint pad is not an object"))?;
+    fields.insert("uuid".into(), serde_json::json!(input.pad_id));
+    fields.insert("name".into(), serde_json::json!(input.name));
+    fields.insert("padstack".into(), serde_json::json!(input.padstack_id));
+    let position = fields
+        .entry("position")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| validation("footprint pad position is not an object"))?;
+    position.insert("x".into(), input.x_nm.into());
+    position.insert("y".into(), input.y_nm.into());
+    fields.insert("layer".into(), serde_json::json!(input.layer));
+    if let Some(rotation) = input.rotation {
+        fields.insert("rotation".into(), serde_json::json!(rotation));
+    }
     Ok(object)
 }
 
@@ -583,6 +594,7 @@ mod tests {
         let pad_id = Uuid::new_v4();
         let other_pad = Uuid::new_v4();
         let input = FootprintPadDefinitionInput {
+            rotation: None,
             pad_id,
             padstack_id: Uuid::new_v4(),
             name: " 1 ",
@@ -619,6 +631,7 @@ mod tests {
     fn footprint_pad_refuses_invalid_scalars_and_payload_shape() {
         let id = Uuid::new_v4();
         let mut input = FootprintPadDefinitionInput {
+            rotation: None,
             pad_id: Uuid::new_v4(),
             padstack_id: Uuid::new_v4(),
             name: " \t ",

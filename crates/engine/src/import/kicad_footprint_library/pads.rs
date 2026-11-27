@@ -386,6 +386,7 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
         pads.insert(
             uuid,
             Pad {
+                rotation: 0,
                 uuid,
                 name,
                 position,

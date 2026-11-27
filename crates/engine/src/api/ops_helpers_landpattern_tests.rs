@@ -121,6 +121,7 @@ fn package(uuid: uuid::Uuid, name: &str, pad_name: &str, x: i64, y: i64) -> Pack
         pads: HashMap::from([(
             PACKAGE_PAD_ID,
             Pad {
+                rotation: 0,
                 uuid: PACKAGE_PAD_ID,
                 name: pad_name.to_string(),
                 position: Point::new(x, y),
@@ -147,6 +148,7 @@ fn footprint(uuid: uuid::Uuid, package: uuid::Uuid, pad_name: &str, x: i64, y: i
         pads: HashMap::from([(
             FOOTPRINT_PAD_ID,
             Pad {
+                rotation: 0,
                 uuid: FOOTPRINT_PAD_ID,
                 name: pad_name.to_string(),
                 position: Point::new(x, y),

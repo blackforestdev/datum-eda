@@ -547,6 +547,7 @@ impl ProjectSetPoolFootprintPadArgs {
             x_nm,
             y_nm,
             layer,
+            rotation,
         } = self;
         Ok((
             render_output(
@@ -561,6 +562,7 @@ impl ProjectSetPoolFootprintPadArgs {
                     x_nm,
                     y_nm,
                     layer,
+                    rotation,
                 )?,
             ),
             0,

@@ -44,6 +44,7 @@ fn rounded_pad() -> ComponentPadSource {
             component_instance: None,
             pin_pad_map: None,
             frozen_geometry: FrozenPadGeometry {
+                rotation: 0,
                 bore: Default::default(),
                 name: "1".into(),
                 position: Point::zero(),

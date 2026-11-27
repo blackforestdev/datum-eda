@@ -312,12 +312,10 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
                 (
                     Uuid::new_v4(),
                     eda_engine::pool::Pad {
+                        rotation: 0,
                         uuid: Uuid::new_v4(),
                         name: "1".to_string(),
-                        position: Point {
-                            x: 100_000,
-                            y: 200_000,
-                        },
+                        position: Point::new(100_000, 200_000),
                         padstack: padstack_circle_uuid,
                         layer: 1,
                     },
@@ -325,12 +323,10 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
                 (
                     Uuid::new_v4(),
                     eda_engine::pool::Pad {
+                        rotation: 0,
                         uuid: Uuid::new_v4(),
                         name: "2".to_string(),
-                        position: Point {
-                            x: 300_000,
-                            y: 400_000,
-                        },
+                        position: Point::new(300_000, 400_000),
                         padstack: padstack_rect_uuid,
                         layer: 1,
                     },
@@ -338,12 +334,10 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
                 (
                     Uuid::new_v4(),
                     eda_engine::pool::Pad {
+                        rotation: 0,
                         uuid: Uuid::new_v4(),
                         name: "3".to_string(),
-                        position: Point {
-                            x: 500_000,
-                            y: 700_000,
-                        },
+                        position: Point::new(500_000, 700_000),
                         padstack: padstack_unknown_uuid,
                         layer: 1,
                     },
@@ -467,6 +461,7 @@ fn project_board_component_materializes_supported_pool_graphics_into_persisted_b
             pads: HashMap::from([(
                 Uuid::new_v4(),
                 eda_engine::pool::Pad {
+                    rotation: 0,
                     uuid: Uuid::new_v4(),
                     name: "A".to_string(),
                     position: Point {
@@ -1257,6 +1252,7 @@ fn project_board_component_materialization_prefers_footprint_over_legacy_package
             pads: HashMap::from([(
                 legacy_pad_uuid,
                 eda_engine::pool::Pad {
+                    rotation: 0,
                     uuid: legacy_pad_uuid,
                     name: "LEGACY".to_string(),
                     position: Point { x: 10, y: 20 },
@@ -1294,6 +1290,7 @@ fn project_board_component_materialization_prefers_footprint_over_legacy_package
             pads: HashMap::from([(
                 footprint_pad_uuid,
                 eda_engine::pool::Pad {
+                    rotation: 0,
                     uuid: footprint_pad_uuid,
                     name: "FP1".to_string(),
                     position: Point::new(100_000, 200_000),

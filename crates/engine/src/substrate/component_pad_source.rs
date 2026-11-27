@@ -51,6 +51,8 @@ pub struct PinnedPadLibrarySource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrozenPadGeometry {
+    #[serde(default, skip_serializing_if = "crate::pool::pad_orientation::is_zero")]
+    pub rotation: i32,
     #[serde(flatten)]
     pub bore: crate::pool::padstack_bore::BoreDefinition,
     pub name: String,
@@ -140,6 +142,7 @@ impl FrozenPadGeometry {
                         "a displaced surface routing anchor requires an undrilled exterior pad",
                     ));
                 }
+                let offset = crate::pool::pad_orientation::rotate_offset(offset, self.rotation)?;
                 let overflow = || invalid("routing anchor coordinate overflow");
                 Ok(Point::new(
                     self.position.x.checked_add(offset.x).ok_or_else(overflow)?,

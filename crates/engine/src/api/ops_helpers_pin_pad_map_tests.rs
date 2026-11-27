@@ -435,6 +435,7 @@ fn package(
 
 fn package_pad(uuid: uuid::Uuid, name: &str) -> Pad {
     Pad {
+        rotation: 0,
         uuid,
         name: name.to_string(),
         position: Point::new(1, 1),
@@ -461,6 +462,7 @@ fn footprint(
             (
                 first_pad_uuid,
                 Pad {
+                    rotation: 0,
                     uuid: first_pad_uuid,
                     name: first_pad_name.to_string(),
                     position: Point::new(10, 10),
@@ -471,6 +473,7 @@ fn footprint(
             (
                 second_pad_uuid,
                 Pad {
+                    rotation: 0,
                     uuid: second_pad_uuid,
                     name: second_pad_name.to_string(),
                     position: Point::new(20, 20),

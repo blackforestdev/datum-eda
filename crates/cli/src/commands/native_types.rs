@@ -114,6 +114,8 @@ pub(crate) struct NativeComponentPad {
     pub(crate) uuid: Uuid,
     pub(crate) name: String,
     pub(crate) position: NativePoint,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rotation: Option<i32>,
     pub(crate) padstack: Uuid,
     pub(crate) layer: i32,
     #[serde(default)]

@@ -18,9 +18,57 @@ pub struct FootprintOutline {
 }
 
 impl FootprintAcquisitionPreview {
-    pub fn polygon_pad_outline(aperture: &Value, x: i64, y: i64) -> Option<Vec<crate::PointNm>> {
-        let land = serde_json::from_value(aperture.get("polygon")?.clone()).ok()?;
-        crate::placed_pad_projection::polygon_outline(&land, x, y, 0).ok()
+    /// Footprint-local copper contour in the same coordinate frame as placed board copper.
+    pub fn pad_outline(
+        aperture: &Value,
+        center: crate::PointNm,
+        rotation: i32,
+    ) -> Option<Vec<crate::PointNm>> {
+        use eda_engine::pool::{PadChamfer, PadstackAperture};
+        let (width, height, radius, chamfer) =
+            match serde_json::from_value(aperture.clone()).ok()? {
+                PadstackAperture::Polygon(land) => {
+                    return crate::placed_pad_projection::polygon_outline(
+                        &land, center.x, center.y, rotation,
+                    )
+                    .ok();
+                }
+                PadstackAperture::Rect {
+                    width_nm,
+                    height_nm,
+                } => (width_nm, height_nm, 0., PadChamfer::default()),
+                PadstackAperture::RoundRect {
+                    width_nm,
+                    height_nm,
+                    rratio_ppm,
+                    chamfer,
+                } if rratio_ppm <= 500_000 => (
+                    width_nm,
+                    height_nm,
+                    width_nm.min(height_nm) as f64 * f64::from(rratio_ppm) / 1_000_000.,
+                    chamfer,
+                ),
+                PadstackAperture::SourceRoundRect {
+                    width_nm,
+                    height_nm,
+                    corner,
+                } => (
+                    width_nm,
+                    height_nm,
+                    corner.copper_radius_nm as f64,
+                    PadChamfer::default(),
+                ),
+                _ => return None,
+            };
+        (width > 0 && height > 0).then(|| {
+            crate::placed_pad_projection::placed_chamfer::outline_with_radius(
+                &chamfer,
+                [width, height],
+                radius,
+                center,
+                rotation,
+            )
+        })
     }
 
     pub fn process_openings(

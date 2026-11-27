@@ -24,9 +24,11 @@ pub(crate) fn set_native_project_pool_footprint_pad(
     x_nm: i64,
     y_nm: i64,
     layer: i32,
+    rotation: Option<i32>,
 ) -> Result<NativeProjectPoolLibraryObjectMutationView> {
     validate_project_local_pool_path(pool_path)?;
     let input = FootprintPadDefinitionInput {
+        rotation,
         pad_id,
         padstack_id,
         name: &pad_name,

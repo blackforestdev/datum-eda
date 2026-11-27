@@ -21,6 +21,7 @@ pub mod instance_delta;
 pub mod layer_span;
 pub mod legacy_footprint;
 pub mod package_constraints;
+pub mod pad_orientation;
 pub mod padstack_bore;
 pub mod parametric;
 pub mod rule_area;
@@ -103,6 +104,8 @@ pub struct Entity {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pad {
+    #[serde(default, skip_serializing_if = "pad_orientation::is_zero")]
+    pub rotation: i32,
     pub uuid: Uuid,
     pub name: String,
     pub position: Point,

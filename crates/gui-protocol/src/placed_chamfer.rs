@@ -8,8 +8,18 @@ pub(crate) fn outline(
     center: PointNm,
     rotation: i32,
 ) -> Vec<PointNm> {
+    let radius = size[0].min(size[1]) as f64 * f64::from(round_ratio) / 1_000_000.;
+    outline_with_radius(chamfer, size, radius, center, rotation)
+}
+
+pub(crate) fn outline_with_radius(
+    chamfer: &PadChamfer,
+    size: [i64; 2],
+    r: f64,
+    center: PointNm,
+    rotation: i32,
+) -> Vec<PointNm> {
     let [w, h] = size.map(|v| v as f64);
-    let r = w.min(h) * f64::from(round_ratio) / 1_000_000.;
     let c = w.min(h) * f64::from(chamfer.chamfer_ratio.unwrap_or_default()) / 1_000_000.;
     let (sin, cos) = f64::from(rotation).to_radians().sin_cos();
     let mut result = Vec::new();
@@ -28,8 +38,8 @@ pub(crate) fn outline(
             let x = sx * (w / 2. - radius) + radius * angle.cos();
             let y = sy * (h / 2. - radius) + radius * angle.sin();
             result.push(PointNm {
-                x: center.x + (x * cos - y * sin).round() as i64,
-                y: center.y + (x * sin + y * cos).round() as i64,
+                x: center.x.saturating_add((x * cos - y * sin).round() as i64),
+                y: center.y.saturating_add((x * sin + y * cos).round() as i64),
             });
         }
     }

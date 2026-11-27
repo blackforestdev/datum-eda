@@ -783,34 +783,22 @@ impl ProposalSetPoolPinPadMapArgs {
 
 impl ProposalSetPoolFootprintPadArgs {
     pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
-        let Self {
-            path,
-            pool,
-            footprint,
-            pad,
-            padstack,
-            pad_name,
-            x_nm,
-            y_nm,
-            layer,
-            proposal,
-            rationale,
-        } = self;
         Ok((
             render_output(
                 format,
                 &propose_set_native_project_pool_footprint_pad(
-                    &path,
-                    &pool,
-                    footprint,
-                    pad,
-                    padstack,
-                    pad_name,
-                    x_nm,
-                    y_nm,
-                    layer,
-                    proposal,
-                    rationale.as_deref(),
+                    &self.path,
+                    &self.pool,
+                    self.footprint,
+                    self.pad,
+                    self.padstack,
+                    self.pad_name,
+                    self.x_nm,
+                    self.y_nm,
+                    self.layer,
+                    self.rotation,
+                    self.proposal,
+                    self.rationale.as_deref(),
                 )?,
             ),
             0,

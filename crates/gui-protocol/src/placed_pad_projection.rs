@@ -1,7 +1,7 @@
 //! Ephemeral native source projection; no query allocates or persists Pad IDs.
 use super::*;
 #[path = "placed_chamfer.rs"]
-mod placed_chamfer;
+pub(super) mod placed_chamfer;
 pub(super) use placed_chamfer::outline as chamfer_outline;
 pub(super) fn project(
     model: &eda_engine::substrate::DesignModel,

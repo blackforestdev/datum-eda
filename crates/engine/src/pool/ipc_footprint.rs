@@ -215,6 +215,7 @@ pub fn generate_ipc7351b_two_terminal_chip(
         (
             spec.pad_a_uuid,
             Pad {
+                rotation: 0,
                 uuid: spec.pad_a_uuid,
                 name: "1".to_string(),
                 position: Point::new(-pad_center_x, 0),
@@ -225,6 +226,7 @@ pub fn generate_ipc7351b_two_terminal_chip(
         (
             spec.pad_b_uuid,
             Pad {
+                rotation: 0,
                 uuid: spec.pad_b_uuid,
                 name: "2".to_string(),
                 position: Point::new(pad_center_x, 0),
@@ -318,6 +320,7 @@ pub fn generate_ipc7351b_soic(spec: IpcSoicSpec) -> Result<GeneratedIpcFootprint
         pads.insert(
             pad_id,
             Pad {
+                rotation: 0,
                 uuid: pad_id,
                 name: (index + 1).to_string(),
                 position: Point::new(-row_x, first_y - (index as i64 * spec.pitch_nm)),
@@ -332,6 +335,7 @@ pub fn generate_ipc7351b_soic(spec: IpcSoicSpec) -> Result<GeneratedIpcFootprint
         pads.insert(
             pad_id,
             Pad {
+                rotation: 0,
                 uuid: pad_id,
                 name: pad_number.to_string(),
                 position: Point::new(row_x, -first_y + (index as i64 * spec.pitch_nm)),

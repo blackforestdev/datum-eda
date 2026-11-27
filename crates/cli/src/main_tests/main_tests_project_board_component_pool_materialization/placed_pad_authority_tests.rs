@@ -117,6 +117,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
             pads: HashMap::from([(
                 fallback_pad_uuid,
                 eda_engine::pool::Pad {
+                    rotation: 0,
                     uuid: fallback_pad_uuid,
                     name: "FALLBACK".to_string(),
                     position: Point { x: 0, y: 0 },
@@ -157,6 +158,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
             pads: HashMap::from([(
                 default_pad_uuid,
                 eda_engine::pool::Pad {
+                    rotation: 0,
                     uuid: default_pad_uuid,
                     name: "DEFAULT".to_string(),
                     position: Point {

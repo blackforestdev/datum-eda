@@ -433,7 +433,11 @@ pub(super) fn project_pad(
             chamfer.reflect_x();
         }
     }
-    let mut rotation = if exact { 0 } else { package.rotation };
+    let mut rotation = crate::pool::pad_orientation::board_angle(
+        if exact { 0 } else { package.rotation },
+        g.rotation,
+        back,
+    );
     if let PadShape::Polygon(land) = &mut shape {
         if exact {
             return Err(invalid(
@@ -450,6 +454,22 @@ pub(super) fn project_pad(
         }
         rotation = 0;
     }
+    // The exact +30° query frame owns the placement rotation. Express the
+    // intrinsic rectangle in that frame before handing it to contact and display.
+    let (mut width, mut height) = (pad.width_nm, pad.height_nm);
+    if exact {
+        match rotation.rem_euclid(180) {
+            0 => (),
+            90 => std::mem::swap(&mut width, &mut height),
+            _ if shape == PadShape::Circle => (),
+            _ => {
+                return Err(invalid(
+                    "local pad angle is unavailable in the exact placement frame",
+                ));
+            }
+        }
+        rotation = 0;
+    }
     let physical = PlacedPad {
         uuid: pad.uuid,
         package: package.uuid,
@@ -461,8 +481,8 @@ pub(super) fn project_pad(
         layer_connection,
         shape,
         diameter: pad.diameter_nm,
-        width: pad.width_nm,
-        height: pad.height_nm,
+        width,
+        height,
         drill: pad.drill_nm.unwrap_or(0),
         rotation,
         roundrect_rratio_ppm: pad.roundrect_rratio_ppm.unwrap_or(250000),

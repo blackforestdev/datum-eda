@@ -412,6 +412,9 @@ pub(crate) struct ProposalSetPoolFootprintPadArgs {
     /// Numeric layer id; 1 is top copper
     #[arg(long = "layer", default_value_t = 1)]
     pub(crate) layer: i32,
+    /// Pad rotation in whole degrees in footprint coordinates. Omit to keep its orientation.
+    #[arg(long)]
+    pub(crate) rotation: Option<i32>,
     /// Optional stable proposal UUID
     #[arg(long = "proposal")]
     pub(crate) proposal: Option<Uuid>,

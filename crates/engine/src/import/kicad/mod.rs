@@ -243,6 +243,7 @@ fn import_footprint_pads(
         pads.insert(
             pad_uuid,
             Pad {
+                rotation: 0,
                 uuid: pad_uuid,
                 name: pad_name,
                 position,

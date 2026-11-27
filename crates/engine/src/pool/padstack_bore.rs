@@ -57,7 +57,19 @@ impl BoreDefinition {
         placement: &PlacedPackage,
         back: bool,
     ) -> Result<(Point, Option<Point>), EngineError> {
-        let offset = self.bore_offset_nm.unwrap_or(Point::new(0, 0));
+        self.placed_rotated(local, 0, placement, back)
+    }
+    pub fn placed_rotated(
+        self,
+        local: Point,
+        rotation: i32,
+        placement: &PlacedPackage,
+        back: bool,
+    ) -> Result<(Point, Option<Point>), EngineError> {
+        let offset = super::pad_orientation::rotate_offset(
+            self.bore_offset_nm.unwrap_or(Point::zero()),
+            rotation,
+        )?;
         let overflow = || EngineError::Validation("Bore offset exceeds coordinate range".into());
         let center = Point::new(
             local.x.checked_add(offset.x).ok_or_else(overflow)?,
@@ -70,7 +82,8 @@ impl BoreDefinition {
                 diameter_nm,
                 half_span_nm,
             }) => {
-                let (a, b) = SlotBore::new(diameter_nm, half_span_nm)?.endpoints(center, 0)?;
+                let (a, b) =
+                    SlotBore::new(diameter_nm, half_span_nm)?.endpoints(center, rotation)?;
                 Ok((transform(a)?, Some(transform(b)?)))
             }
             _ => Ok((transform(center)?, None)),

@@ -410,6 +410,7 @@ fn validate_materialization(
             if lib_pad.uuid != b.library_pad.object_id
                 || lib_pad.name != frozen.name
                 || lib_pad.position != frozen.position
+                || lib_pad.rotation != frozen.rotation
                 || lib_pad.layer != frozen.layer
                 || lib_pad.padstack != b.padstack.object_id
                 || padstack.aperture.as_ref() != Some(&frozen.aperture)

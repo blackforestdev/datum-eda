@@ -110,6 +110,7 @@ fn current(
     let stack: crate::pool::Padstack = serde_json::from_value(raw_padstack.clone())?;
     let mut candidate = pad.clone();
     candidate.source_binding.as_mut().unwrap().frozen_geometry = super::super::FrozenPadGeometry {
+        rotation: library_pad.rotation,
         bore: stack.bore,
         name: library_pad.name,
         position: library_pad.position,

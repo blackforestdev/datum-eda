@@ -166,7 +166,7 @@ fn render_geometry(
     let starts = (quads.len(), text.len());
     let mut pads = Vec::new();
     if kind == "padstacks" {
-        pads.push((0, 0, raw.clone(), String::new()));
+        pads.push((0, 0, 0, raw.clone(), String::new()));
     } else if matches!(kind, "footprints" | "packages") {
         for pad in raw
             .get("pads")
@@ -193,6 +193,10 @@ fn render_geometry(
                 pads.push((
                     x,
                     y,
+                    pad.get("rotation")
+                        .and_then(Value::as_i64)
+                        .and_then(|v| i32::try_from(v).ok())
+                        .unwrap_or(0),
                     choices[0].raw.clone(),
                     pad.get("name")
                         .and_then(Value::as_str)
@@ -219,14 +223,16 @@ fn render_geometry(
         );
     }
     let mut shapes = Vec::new();
-    for (x, y, stack, name) in pads {
+    for (x, y, rotation, stack, name) in pads {
         let aperture = stack.get("aperture").unwrap_or(&Value::Null);
         let copper = if stack["layer_span"] == "back_surface" {
             design_tokens::content::COPPER_BACK
         } else {
             design_tokens::content::COPPER_FRONT
         };
-        if let Some(points) = FootprintAcquisitionPreview::polygon_pad_outline(aperture, x, y) {
+        let center = PointNm { x, y };
+        let drill = stack.get("drill_nm").and_then(Value::as_i64);
+        if let Some(points) = FootprintAcquisitionPreview::pad_outline(aperture, center, rotation) {
             if let Some(p) = points.first() {
                 let bounds = points.iter().fold(
                     datum_gui_protocol::RectNm {
@@ -243,53 +249,19 @@ fn render_geometry(
                         r
                     },
                 );
-                shapes.push((bounds, false, None, 0.0, name, copper, Some(points)));
+                shapes.push((bounds, center, drill, name, copper, Some(points)));
             }
             continue;
         }
-        let shape = if let Some(d) = aperture
+        if let Some(d) = aperture
             .pointer("/circle/diameter_nm")
             .and_then(Value::as_i64)
-        {
-            Some((d, d, true, 0.0))
-        } else if let Some(source) = aperture.get("source_round_rect") {
-            source
-                .get("width_nm")
-                .and_then(Value::as_i64)
-                .zip(source.get("height_nm").and_then(Value::as_i64))
-                .zip(
-                    source
-                        .pointer("/corner/copper_radius_nm")
-                        .and_then(Value::as_i64),
-                )
-                .map(|((w, h), radius)| (w, h, false, radius as f64 / w.min(h) as f64))
-        } else if let (Some(w), Some(h), Some(ratio)) = (
-            aperture
-                .pointer("/round_rect/width_nm")
-                .and_then(Value::as_i64),
-            aperture
-                .pointer("/round_rect/height_nm")
-                .and_then(Value::as_i64),
-            aperture
-                .pointer("/round_rect/rratio_ppm")
-                .and_then(Value::as_i64),
-        ) {
-            (0..=500_000)
-                .contains(&ratio)
-                .then_some((w, h, false, ratio as f64 / 1_000_000.0))
-        } else {
-            aperture
-                .pointer("/rect/width_nm")
-                .and_then(Value::as_i64)
-                .zip(aperture.pointer("/rect/height_nm").and_then(Value::as_i64))
-                .map(|(w, h)| (w, h, false, 0.0))
-        };
-        if let Some((w, h, circle, ratio)) = shape.filter(|(w, h, _, _)| *w > 0 && *h > 0)
+            .filter(|d| *d > 0)
             && let (Some(min_x), Some(min_y), Some(max_x), Some(max_y)) = (
-                x.checked_sub(w / 2),
-                y.checked_sub(h / 2),
-                x.checked_add(w / 2),
-                y.checked_add(h / 2),
+                x.checked_sub(d / 2),
+                y.checked_sub(d / 2),
+                x.checked_add(d / 2),
+                y.checked_add(d / 2),
             )
         {
             shapes.push((
@@ -299,9 +271,8 @@ fn render_geometry(
                     max_x,
                     max_y,
                 },
-                circle,
-                stack.get("drill_nm").and_then(Value::as_i64),
-                ratio,
+                center,
+                drill,
                 name,
                 copper,
                 None,
@@ -389,24 +360,12 @@ fn render_geometry(
         let projection = Projection::new(geometry, &bounds, camera);
         outlines::render(&outlines, &projection, quads);
         presented = Some((geometry, bounds.clone()));
-        for (bounds, circle, drill, ratio, name, copper, polygon) in shapes {
+        for (bounds, center, drill, name, copper, polygon) in shapes {
             let r = projection.project_rect(bounds);
             if let Some(points) = polygon {
                 push_polygon_fill(quads, &points, &projection, copper);
-            } else if circle {
-                push_projected_ellipse(quads, r, copper, 48);
-            } else if ratio > 0.0 {
-                let radius = r.width.min(r.height) * ratio as f32;
-                let points = rounded_rect_points(
-                    (r.x + r.width / 2., r.y + r.height / 2.),
-                    r.width,
-                    r.height,
-                    0.,
-                    radius,
-                );
-                world_primitives::push_convex_polygon_fill(quads, &points, copper);
             } else {
-                quads.push(Quad::from_rect(r, copper));
+                push_projected_ellipse(quads, r, copper, 48);
             }
             if inspect && !name.is_empty() && r.height >= 15. && r.width >= 14. {
                 draw_text_clipped(
@@ -422,11 +381,12 @@ fn render_geometry(
             }
             if let Some(d) = drill.filter(|d| *d > 0) {
                 let diameter = projection.world_length_to_px(d);
+                let (cx, cy) = projection.project_point(center);
                 push_projected_ellipse(
                     quads,
                     RectPx {
-                        x: r.x + r.width / 2. - diameter / 2.,
-                        y: r.y + r.height / 2. - diameter / 2.,
+                        x: cx - diameter / 2.,
+                        y: cy - diameter / 2.,
                         width: diameter,
                         height: diameter,
                     },

@@ -235,10 +235,9 @@ fn merge_pads(raw: &mut Map<String, Value>, next: Value) -> Result<(), EngineErr
         let fields = edit
             .as_object()
             .ok_or_else(|| refusal("Footprint Pad edit must be an object"))?;
-        if fields
-            .keys()
-            .any(|k| !["uuid", "name", "position", "padstack", "layer"].contains(&k.as_str()))
-        {
+        if fields.keys().any(|k| {
+            !["uuid", "name", "position", "padstack", "layer", "rotation"].contains(&k.as_str())
+        }) {
             return Err(refusal("Unsupported Footprint Pad field"));
         }
         let pad = current

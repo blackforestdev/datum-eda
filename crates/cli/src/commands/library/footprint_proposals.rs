@@ -163,6 +163,7 @@ pub(crate) fn propose_set_native_project_pool_footprint_pad(
     x_nm: i64,
     y_nm: i64,
     layer: i32,
+    rotation: Option<i32>,
     proposal_id: Option<Uuid>,
     rationale: Option<&str>,
 ) -> Result<NativeProjectProposalCreateView> {
@@ -178,25 +179,19 @@ pub(crate) fn propose_set_native_project_pool_footprint_pad(
     ensure_pool_object_exists(root, footprint_id, "footprints", "footprint")?;
     let relative_path = pool_library_relative_path(pool_path, "footprints", footprint_id);
     let previous_object = read_project_pool_object_payload(root, &relative_path, footprint_id)?;
-    let mut object = previous_object.clone();
-    let pads = object
-        .as_object_mut()
-        .context("pool footprint payload must be a JSON object")?
-        .entry("pads")
-        .or_insert_with(|| serde_json::json!({}));
-    let pads = pads
-        .as_object_mut()
-        .context("pool footprint pads field must be an object")?;
-    pads.insert(
-        pad_id.to_string(),
-        serde_json::json!({
-            "uuid": pad_id,
-            "name": pad_name,
-            "position": {"x": x_nm, "y": y_nm},
-            "padstack": padstack_id,
-            "layer": layer
-        }),
-    );
+    let object = eda_engine::api::native_write::library_definition::footprint_with_pad(
+        footprint_id,
+        previous_object.clone(),
+        eda_engine::api::native_write::library_definition::FootprintPadDefinitionInput {
+            pad_id,
+            padstack_id,
+            name: &pad_name,
+            x_nm,
+            y_nm,
+            layer,
+            rotation,
+        },
+    )?;
     create_pool_footprint_proposal_from_operations(
         root,
         None,

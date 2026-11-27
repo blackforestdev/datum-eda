@@ -60,7 +60,7 @@ pub(super) fn resolve_native_project_copper_layer_context(
                         width: pad.width_nm,
                         height: pad.height_nm,
                         drill: pad.drill_nm.unwrap_or(0),
-                        rotation: 0,
+                        rotation: pad.rotation.unwrap_or(0),
                         mask_layers: Vec::new(),
                         paste_layers: Vec::new(),
                         solder_mask_margin_nm: 0,

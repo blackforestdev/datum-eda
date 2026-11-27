@@ -40,6 +40,7 @@ pub(super) fn native_component_pad(
         uuid: pad.uuid,
         name: pad.name,
         position: native_point(pad.position),
+        rotation: (pad.rotation != 0).then_some(pad.rotation),
         padstack: pad.padstack,
         layer: pad.layer,
         drill_nm: padstack.and_then(|padstack| padstack.drill_nm),

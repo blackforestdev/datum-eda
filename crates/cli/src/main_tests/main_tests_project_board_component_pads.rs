@@ -33,6 +33,7 @@ fn project_query_board_component_pads_reads_persisted_component_pads() {
         pads: HashMap::from([(
             pad_uuid,
             Pad {
+                rotation: 0,
                 uuid: pad_uuid,
                 name: "P1".to_string(),
                 position: Point {

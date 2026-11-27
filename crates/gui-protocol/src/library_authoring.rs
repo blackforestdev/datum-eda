@@ -193,6 +193,7 @@ impl LibraryDraft {
             draft.field("x", "Pad X (nm)", pad.pointer("/position/x"), vec![]);
             draft.field("y", "Pad Y (nm)", pad.pointer("/position/y"), vec![]);
             draft.field("layer", "Pad layer", pad.get("layer"), vec![]);
+            draft.field("rotation", "Pad rotation (°)", pad.get("rotation"), vec![]);
         }
         Ok(draft)
     }
@@ -358,7 +359,7 @@ impl LibraryDraft {
             for id in &self.removed {
                 pads.insert(id.clone(), Value::Null);
             }
-            if changed(&["pad_name", "padstack", "x", "y", "layer"])
+            if changed(&["pad_name", "padstack", "x", "y", "layer", "rotation"])
                 && !self.value("pad_name").trim().is_empty()
             {
                 // Identity is allocated at draft start, never during repeated preview.
@@ -375,6 +376,15 @@ impl LibraryDraft {
                     .or_insert_with(|| json!({"uuid":id}))
                     .as_object_mut()
                     .ok_or("Pad source is not an object")?;
+                if !self.value("rotation").is_empty() {
+                    let angle = self
+                        .value("rotation")
+                        .parse::<i32>()
+                        .map_err(|_| "Enter pad rotation in whole degrees")?;
+                    pad.insert("rotation".into(), json!(angle));
+                } else if changed(&["rotation"]) {
+                    pad.insert("rotation".into(), json!(0));
+                }
                 for (key, value) in [
                     ("name", json!(self.value("pad_name"))),
                     ("padstack", json!(self.uuid("padstack")?)),
@@ -394,14 +404,16 @@ impl LibraryDraft {
                 }
             }
             if self.create
-                || changed(&["pad_name", "padstack", "x", "y", "layer", "pads"])
+                || changed(&[
+                    "pad_name", "padstack", "x", "y", "layer", "rotation", "pads",
+                ])
                 || !self.removed.is_empty()
             {
                 if !self.create {
                     for pad in pads.values_mut() {
                         if let Some(raw) = pad.as_object_mut() {
                             raw.retain(|k, _| {
-                                ["uuid", "name", "position", "padstack", "layer"]
+                                ["uuid", "name", "position", "padstack", "layer", "rotation"]
                                     .contains(&k.as_str())
                             });
                         }
@@ -500,6 +512,7 @@ impl LibraryDraft {
             ("x", "/position/x"),
             ("y", "/position/y"),
             ("layer", "/layer"),
+            ("rotation", "/rotation"),
         ] {
             let f = self.fields.iter_mut().find(|f| f.key == field).unwrap();
             f.set_text(

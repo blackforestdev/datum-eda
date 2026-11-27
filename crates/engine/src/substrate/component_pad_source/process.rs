@@ -628,7 +628,11 @@ impl FrozenProcessSnapshot {
             pad_id: pad.uuid,
             source_capability: Some(self.capability.clone()),
             center_nm: projected.center(),
-            rotation: placement.rotation,
+            rotation: crate::pool::pad_orientation::board_angle(
+                placement.rotation,
+                frozen.rotation,
+                placement.layer != self.capability.front.copper_layer,
+            ),
             reflected: placement.layer != self.capability.front.copper_layer,
             effective: self.effective.clone(),
             membership: self.capability.membership_for_span(

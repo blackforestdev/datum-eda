@@ -46,6 +46,7 @@ fn sample_package() -> Package {
     pads.insert(
         pad_id,
         Pad {
+            rotation: 0,
             uuid: pad_id,
             name: "1".into(),
             position: Point::new(0, 0),
@@ -105,6 +106,7 @@ fn sample_footprint() -> Footprint {
     pads.insert(
         pad_id,
         Pad {
+            rotation: 0,
             uuid: pad_id,
             name: "1".into(),
             position: Point::new(0, 0),

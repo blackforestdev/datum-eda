@@ -571,7 +571,9 @@ pub(super) fn verify(
             }
             if let Some(value) = pool.values.get(&binding.land_pattern.relative_path) {
                 let raw = &value["pads"][binding.library_pad.object_id.to_string()];
-                if raw["position"]["x"] != json!(binding.frozen_geometry.position.x)
+                if raw.get("rotation").unwrap_or(&json!(0))
+                    != &json!(binding.frozen_geometry.rotation)
+                    || raw["position"]["x"] != json!(binding.frozen_geometry.position.x)
                     || raw["position"]["y"] != json!(binding.frozen_geometry.position.y)
                     || raw["name"] != json!(binding.frozen_geometry.name)
                     || raw["layer"] != json!(binding.frozen_geometry.layer)
@@ -581,7 +583,9 @@ pub(super) fn verify(
                         "physical receipt geometry differs from its Footprint",
                     ));
                 }
-            } else if binding.frozen_geometry.position != old_binding.frozen_geometry.position {
+            } else if binding.frozen_geometry.position != old_binding.frozen_geometry.position
+                || binding.frozen_geometry.rotation != old_binding.frozen_geometry.rotation
+            {
                 return Err(invalid(
                     "physical receipt moves a Pad without an authenticated Footprint source",
                 ));

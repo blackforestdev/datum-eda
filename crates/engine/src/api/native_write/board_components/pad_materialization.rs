@@ -401,6 +401,7 @@ fn materialize(
             .ok_or_else(|| invalid("Padstack has no exact supported aperture"))?;
         let drill_nm = padstack.bore.diameter(padstack.drill_nm)?;
         let geometry = FrozenPadGeometry {
+            rotation: pad.rotation,
             bore: padstack.bore,
             name: pad.name.clone(),
             position: pad.position,

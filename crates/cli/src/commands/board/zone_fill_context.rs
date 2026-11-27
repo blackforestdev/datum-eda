@@ -71,7 +71,7 @@ pub(crate) fn zone_fill_copper_context(
                 width: pad.width_nm,
                 height: pad.height_nm,
                 drill: pad.drill_nm.unwrap_or(0),
-                rotation: 0,
+                rotation: pad.rotation.unwrap_or(0),
                 roundrect_rratio_ppm: 250_000,
                 mask_layers: Vec::new(),
                 paste_layers: Vec::new(),

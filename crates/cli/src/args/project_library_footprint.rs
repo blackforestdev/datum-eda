@@ -161,6 +161,9 @@ pub(crate) struct ProjectSetPoolFootprintPadArgs {
     /// Numeric layer id; 1 is top copper
     #[arg(long, default_value_t = 1)]
     pub(crate) layer: i32,
+    /// Pad rotation in whole degrees in footprint coordinates. Omit to keep its orientation.
+    #[arg(long)]
+    pub(crate) rotation: Option<i32>,
 }
 
 #[derive(clap::Args)]

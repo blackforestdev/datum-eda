@@ -39,7 +39,12 @@ pub(super) fn query_native_project_component_drill_hits(
                         let back = placement.layer != top_copper;
                         offsets.insert(
                             pad.uuid,
-                            geometry.bore.placed(geometry.position, &placement, back)?,
+                            geometry.bore.placed_rotated(
+                                geometry.position,
+                                geometry.rotation,
+                                &placement,
+                                back,
+                            )?,
                         );
                     }
                 }
