@@ -170,6 +170,11 @@ pub(super) fn get(
             }
             _ => {}
         }
+        if let Some(declared) =
+            super::declared_metadata::lookup(result["kind"].as_str().unwrap_or_default())
+        {
+            result["metadata"] = declared.get(&tx, reference)?;
+        }
         result["triage"] = json!(super::triage::load(&tx, reference, limits, bytes_used)?);
     }
     tx.commit()?;

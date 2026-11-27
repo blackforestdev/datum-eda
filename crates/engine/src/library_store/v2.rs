@@ -54,6 +54,9 @@ pub(super) fn request(
             limits,
         ),
         Request::QueryProperties { query, .. } => super::property_query::run(conn, query, limits),
+        Request::QueryDeclared { kind, query, .. } => {
+            super::declared_metadata::query(conn, &kind, query, limits)
+        }
         Request::QueryParts { query, .. } => super::electrical_query::run(conn, query, limits),
         Request::QueryPackages { query, .. } => super::electrical_query::run(conn, query, limits),
         Request::QueryUnits { query, .. } => super::electrical_query::run(conn, query, limits),

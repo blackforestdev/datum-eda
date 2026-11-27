@@ -128,6 +128,7 @@ pub(super) fn refresh(
         }
     }
     super::footprint_metadata::rebuild(&tx)?;
+    super::declared_metadata::rebuild(&tx)?;
     super::package_metadata::rebuild(&tx)?;
     super::padstack_metadata::rebuild(&tx)?;
     super::unit_metadata::rebuild(&tx)?;

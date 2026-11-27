@@ -28,12 +28,26 @@ pub(super) fn run<F: ElectricalFilter>(
     page: Page<F>,
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
+    run_page(conn, page, limits, F::KIND, |tx, filter| {
+        Ok((F::source(tx)?, F::object().into_owned(), filter.bindings()))
+    })
+}
+
+type Projection = (String, String, Vec<(&'static str, Bind)>);
+
+pub(super) fn run_page<F>(
+    conn: &mut Connection,
+    page: Page<F>,
+    limits: LibraryAssetLimits,
+    kind: &str,
+    projection: impl FnOnce(&Connection, F) -> Result<Projection, EngineError>,
+) -> Result<Value, EngineError> {
     v2::query::validate_search(
         page.name_prefix.as_deref().unwrap_or_default(),
         page.offset,
         page.limit,
         page.expected_generation,
-        Some(F::KIND),
+        Some(kind),
         limits,
     )?;
     let tx = conn.transaction()?;
@@ -42,14 +56,13 @@ pub(super) fn run<F: ElectricalFilter>(
         return Err(refusal("SQL metadata generation changed; restart paging"));
     }
     v2::query::verify(&tx)?;
-    let source = F::source(&tx)?;
+    let (source, object, bindings) = projection(&tx, page.filter)?;
     let heads = super::retirement::VISIBLE_HEADS;
     let mut sql = format!(
-        "SELECT m.asset_uuid,m.revision_digest,{} FROM {source} m JOIN {heads} h USING(asset_uuid,revision_digest) WHERE 1",
-        F::object()
+        "SELECT m.asset_uuid,m.revision_digest,{object} FROM {source} m JOIN {heads} h USING(asset_uuid,revision_digest) WHERE 1"
     );
     let mut values = Vec::new();
-    for (column, value) in page.filter.bindings() {
+    for (column, value) in bindings {
         if matches!(&value,Bind::Text(s) if s.len()>limits.metadata_bytes) {
             return Err(refusal("typed filter exceeds host metadata limit"));
         }

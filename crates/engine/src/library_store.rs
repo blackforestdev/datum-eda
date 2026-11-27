@@ -14,6 +14,7 @@ mod authoring;
 mod backup;
 mod closure;
 mod courtyard_migration;
+mod declared_metadata;
 mod electrical_query;
 mod entity_metadata;
 mod footprint_metadata;
@@ -164,6 +165,11 @@ enum Request {
     QueryProperties {
         store_id: Uuid,
         query: property_query::Query,
+    },
+    QueryDeclared {
+        store_id: Uuid,
+        kind: String,
+        query: electrical_query::Page<declared_metadata::Filter>,
     },
     QueryParts {
         store_id: Uuid,
@@ -363,6 +369,7 @@ pub(crate) fn request_with_source(
         | Request::Resolve { store_id, .. }
         | Request::QueryProperties { store_id, .. }
         | Request::QueryParts { store_id, .. }
+        | Request::QueryDeclared { store_id, .. }
         | Request::QueryPackages { store_id, .. }
         | Request::QueryUnits { store_id, .. }
         | Request::QueryEntities { store_id, .. }
@@ -548,9 +555,9 @@ pub(crate) fn request_with_source(
         Request::QueryProperties { .. } => {
             Err(refusal("selected property queries require schema2"))
         }
-        Request::QueryParts { .. } | Request::QueryPackages { .. } => {
-            Err(refusal("typed metadata queries require schema2"))
-        }
+        Request::QueryDeclared { .. }
+        | Request::QueryParts { .. }
+        | Request::QueryPackages { .. } => Err(refusal("typed metadata queries require schema2")),
         Request::QueryUnits { .. }
         | Request::QuerySymbols { .. }
         | Request::QueryEntities { .. } => {
