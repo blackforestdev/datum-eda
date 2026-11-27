@@ -61,7 +61,7 @@ pub(super) fn read_group(item: &Item) -> Result<Group, EngineError> {
         return Err(refusal("source changed since migration inventory"));
     }
     if item.source_kind == "installed_footprints" {
-        let converted = crate::import::kicad_footprint_library::convert(&item.locator)?;
+        let converted = crate::import::kicad_footprint_library::convert_for_catalog(&item.locator)?;
         if converted.source_hash != fingerprint {
             return Err(refusal("footprint changed during existing conversion"));
         }

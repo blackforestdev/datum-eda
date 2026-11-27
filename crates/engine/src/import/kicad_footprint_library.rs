@@ -12,6 +12,7 @@ use crate::{
 
 mod text;
 mod copper;
+mod catalog_defaults;
 mod convert;
 mod curved_courtyard;
 mod custom_pads;
@@ -95,6 +96,22 @@ pub fn convert(path: &Path) -> Result<ConvertedFootprint> {
     let (path, text, node) = read(path)?;
     let source_hash = compute_source_hash_bytes(text.as_bytes());
     convert::convert(path, text, node, source_hash)
+}
+
+/// Build catalog records only when source defaults can retain their declaring scope.
+pub(crate) fn convert_for_catalog(path: &Path) -> Result<ConvertedFootprint> {
+    let (path, text, mut node) = read(path)?;
+    let basis = catalog_defaults::extract(&mut node)?;
+    let attr = node.child("attr");
+    if attr.is_some_and(|a| a.flag("allow_soldermask_bridges")) {
+        return Err(refusal(
+            "catalog converter has no mapping for the authored solder-mask bridge permission",
+        ));
+    }
+    let source_hash = compute_source_hash_bytes(text.as_bytes());
+    let mut result = convert::convert(path, text, node, source_hash)?;
+    result.footprint.process_basis = basis;
+    Ok(result)
 }
 
 fn length(node: &Node, index: usize) -> Result<i64> {
