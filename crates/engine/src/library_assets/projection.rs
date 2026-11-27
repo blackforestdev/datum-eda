@@ -120,6 +120,13 @@ impl VerifiedPayload {
                 )));
             }
         }
+        if revision.kind == AssetKind::Part
+            && let ExactValue::Object(fields) = &exact
+            && let Some(parameters) = fields.get("parametric")
+            && *parameters != exact_json::parse(&serde_json::to_vec(&value["parametric"])?)?.value
+        {
+            return Err(invalid("Part parameter exceeds native numeric precision"));
+        }
         let historical = revision.has_legacy_courtyard_encoding();
         let footprint_view = if revision.kind == AssetKind::Footprint {
             let mut upgraded = value.clone();

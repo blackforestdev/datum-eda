@@ -281,3 +281,40 @@ fn decimal_value(raw: &str) -> Result<ExactValue, EngineError> {
         exponent,
     })
 }
+
+/// Compare the normalized decimal tokens that are actually stored, including
+/// mixed integer and exponent notation, without a binary float conversion.
+pub(crate) fn compare_numbers(
+    a: &serde_json::Number,
+    b: &serde_json::Number,
+) -> std::cmp::Ordering {
+    compare_decimal_tokens(&a.to_string(), &b.to_string())
+        .expect("JSON numbers have valid finite encodings")
+}
+
+pub(crate) fn compare_decimal_tokens(a: &str, b: &str) -> Result<std::cmp::Ordering, EngineError> {
+    fn magnitude(token: &str) -> Result<(i8, i128, String), EngineError> {
+        let ExactValue::Number {
+            negative,
+            digits,
+            exponent,
+        } = parse(token.as_bytes())?.value
+        else {
+            return Err(invalid("expected an exact decimal number"));
+        };
+        let sign = if digits == "0" {
+            0
+        } else if negative {
+            -1
+        } else {
+            1
+        };
+        Ok((sign, i128::from(exponent) + digits.len() as i128, digits))
+    }
+    let (sa, ea, da) = magnitude(a)?;
+    let (sb, eb, db) = magnitude(b)?;
+    Ok(sa.cmp(&sb).then_with(|| {
+        let order = (ea, da).cmp(&(eb, db));
+        if sa < 0 { order.reverse() } else { order }
+    }))
+}

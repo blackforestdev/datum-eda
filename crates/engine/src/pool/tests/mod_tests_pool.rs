@@ -196,8 +196,14 @@ fn sample_part() -> Part {
         description: "Dual JFET op amp".into(),
         datasheet: "https://example.invalid/tl072.pdf".into(),
         parametric: HashMap::from([
-            ("channels".to_string(), "2".to_string()),
-            ("package".to_string(), "SOIC-8".to_string()),
+            (
+                "channels".to_string(),
+                super::parametric::PartParameter::Legacy("2".into()),
+            ),
+            (
+                "package".to_string(),
+                super::parametric::PartParameter::Legacy("SOIC-8".into()),
+            ),
         ]),
         orderable_mpns: vec!["TL072CDR".into()],
         packaging_options: Vec::new(),

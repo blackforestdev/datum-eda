@@ -84,12 +84,7 @@ pub(super) fn refresh(
             };
             let mut used = 0;
             let exact = super::closure::exact(&tx, &reference, limits, &mut used)?;
-            super::writer::projection::project_document(
-                &tx,
-                &reference,
-                &exact.asset,
-                row.get(2)?,
-            )?;
+            super::writer::projection::project(&tx, &reference, &exact.asset, row.get(2)?)?;
         }
     }
     super::footprint_metadata::rebuild(&tx)?;

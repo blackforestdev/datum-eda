@@ -2,6 +2,7 @@ mod object_create;
 use self::object_create::create_native_project_pool_library_object;
 mod object_edit;
 mod padstack;
+mod part_parametric;
 use self::padstack::create_native_project_pool_padstack;
 use crate::*;
 use std::fs;
@@ -347,78 +348,6 @@ pub(crate) fn set_native_project_pool_part_metadata(
     pool_library_mutation_view(
         root,
         "set_part_metadata",
-        pool_path,
-        "parts",
-        part_id,
-        &relative_path,
-    )
-}
-
-pub(crate) fn set_native_project_pool_part_parametric(
-    root: &Path,
-    pool_path: &str,
-    part_id: Uuid,
-    mode: String,
-    params: Vec<String>,
-) -> Result<NativeProjectPoolLibraryObjectMutationView> {
-    validate_project_local_pool_path(pool_path)?;
-    let mut parsed_params = serde_json::Map::new();
-    for param in params {
-        let (key, value) = param
-            .split_once('=')
-            .ok_or_else(|| anyhow::anyhow!("part parametric entry must be key=value"))?;
-        let key = key.trim();
-        if key.is_empty() {
-            bail!("part parametric key must be non-empty");
-        }
-        if parsed_params
-            .insert(
-                key.to_string(),
-                serde_json::Value::String(value.to_string()),
-            )
-            .is_some()
-        {
-            bail!("duplicate part parametric key {key}");
-        }
-    }
-    let relative_path = pool_library_relative_path(pool_path, "parts", part_id);
-    let previous_object = read_project_pool_object_payload(root, &relative_path, part_id)?;
-    let mut object = previous_object.clone();
-    let object_map = object
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("part {part_id} payload is not an object"))?;
-    match mode.as_str() {
-        "merge" => {
-            let parametric = object_map
-                .entry("parametric".to_string())
-                .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
-            let parametric_map = parametric.as_object_mut().ok_or_else(|| {
-                anyhow::anyhow!("part {part_id} parametric field is not an object")
-            })?;
-            for (key, value) in parsed_params {
-                parametric_map.insert(key, value);
-            }
-        }
-        "replace" => {
-            object_map.insert(
-                "parametric".to_string(),
-                serde_json::Value::Object(parsed_params),
-            );
-        }
-        other => bail!("unsupported part parametric mode {other}; expected merge or replace"),
-    }
-    commit_pool_library_operations(
-        root,
-        format!("set native pool part {part_id} parametric fields"),
-        None,
-        vec![PoolLibraryOperationSpec::Set {
-            target: PoolLibraryObjectTarget::new(pool_path, "parts", part_id),
-            object,
-        }],
-    )?;
-    pool_library_mutation_view(
-        root,
-        "set_part_parametric",
         pool_path,
         "parts",
         part_id,
@@ -2216,25 +2145,6 @@ impl ProjectSetPoolPartMetadataArgs {
                     datasheet,
                     lifecycle,
                 )?,
-            ),
-            0,
-        ))
-    }
-}
-
-impl ProjectSetPoolPartParametricArgs {
-    pub(crate) fn run(self, format: &OutputFormat) -> Result<(String, i32)> {
-        let Self {
-            path,
-            pool,
-            part_uuid,
-            mode,
-            params,
-        } = self;
-        Ok((
-            render_output(
-                format,
-                &set_native_project_pool_part_parametric(&path, &pool, part_uuid, mode, params)?,
             ),
             0,
         ))

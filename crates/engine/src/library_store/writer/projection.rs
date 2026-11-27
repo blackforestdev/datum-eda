@@ -167,6 +167,25 @@ pub(crate) fn project(
             )?;
         }
     }
+    if asset.revision().kind == crate::library_assets::AssetKind::Part {
+        for (key, raw) in value["parametric"].as_object().into_iter().flatten() {
+            if raw.is_string() {
+                continue;
+            }
+            let parameter: crate::pool::parametric::DefinedParameter =
+                serde_json::from_value(raw.clone())?;
+            conn.execute(
+                "INSERT INTO properties VALUES(?1,?2,?3,1,'parameter',?4,?5)",
+                params![
+                    reference.asset_id.to_string(),
+                    reference.revision_id.as_str(),
+                    key,
+                    parameter.unit(),
+                    serde_json::to_string(&parameter)?
+                ],
+            )?;
+        }
+    }
     Ok(())
 }
 

@@ -22,6 +22,7 @@ pub mod layer_span;
 pub mod legacy_footprint;
 pub mod package_constraints;
 pub mod padstack_bore;
+pub mod parametric;
 pub mod rule_area;
 pub use footprint_artwork_limit::ArtworkRangeFinding;
 mod footprint_courtyard;
@@ -139,7 +140,7 @@ pub struct Part {
     pub value: String,
     pub description: String,
     pub datasheet: String,
-    pub parametric: HashMap<String, String>,
+    pub parametric: HashMap<String, parametric::PartParameter>,
     pub orderable_mpns: Vec<String>,
     #[serde(default)]
     pub packaging_options: Vec<PackagingOption>,
@@ -505,7 +506,12 @@ impl PoolIndex {
             "DELETE FROM part_parametric WHERE part_uuid = ?1",
             params![part.uuid.to_string()],
         )?;
-        for (key, value) in &part.parametric {
+        for (key, parameter) in &part.parametric {
+            let value = match parameter {
+                parametric::PartParameter::Legacy(text) => text.clone(),
+                parametric::PartParameter::Defined(value) => serde_json::to_string(value)
+                    .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?,
+            };
             self.conn.execute(
                 "INSERT INTO part_parametric (part_uuid, key, value) VALUES (?1, ?2, ?3)",
                 params![part.uuid.to_string(), key, value],

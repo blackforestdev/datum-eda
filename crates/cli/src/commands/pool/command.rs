@@ -63,11 +63,33 @@ impl PoolCommands {
                 preview,
                 apply,
             } => {
-                let input = std::fs::File::open(&request).with_context(|| {
+                let mut input = std::fs::File::open(&request).with_context(|| {
                     format!("cannot open library request {}", request.display())
                 })?;
-                let request = serde_json::from_reader(std::io::BufReader::new(input))
-                    .with_context(|| "invalid library request JSON")?;
+                let mut request: serde_json::Value =
+                    serde_json::from_reader(std::io::BufReader::new(&input))
+                        .with_context(|| "invalid library request JSON")?;
+                if request["action"] == "query_properties"
+                    && matches!(
+                        request["query"]["parameter_shape"].as_str(),
+                        Some("measured" | "ranged")
+                    )
+                    && request["query"]["value"].is_number()
+                {
+                    use std::io::Seek;
+                    #[derive(serde::Deserialize)]
+                    struct NumericProbe {
+                        value: Box<serde_json::value::RawValue>,
+                    }
+                    #[derive(serde::Deserialize)]
+                    struct Filter {
+                        query: NumericProbe,
+                    }
+                    input.rewind()?;
+                    let filter: Filter = serde_json::from_reader(std::io::BufReader::new(input))?;
+                    request["query"]["value"] =
+                        serde_json::Value::String(filter.query.value.get().to_owned());
+                }
                 let result = if let Some(project) = project {
                     super::store_project::prepare_project(&path, &project, request, preview, apply)?
                 } else {

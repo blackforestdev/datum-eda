@@ -11,6 +11,8 @@ pub(super) struct Query {
     #[serde(default)]
     prefix: bool,
     unit: Option<String>,
+    parameter_shape: Option<Shape>,
+    definition_source: Option<String>,
     limit: usize,
     #[serde(default)]
     offset: usize,
@@ -19,22 +21,94 @@ pub(super) struct Query {
     explain: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Shape {
+    Measured,
+    Ranged,
+    Enumerated,
+    Textual,
+}
+
 pub(super) fn run(
     conn: &mut Connection,
     query: Query,
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
-    let value_type = match &query.value {
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_i64() => "number",
-        Value::String(_) => "text",
-        _ => {
-            return Err(refusal(
-                "choose a text, boolean or signed integer library property",
-            ));
+    if matches!(query.parameter_shape, Some(Shape::Measured | Shape::Ranged)) {
+        register_numeric_comparison(conn)?;
+    }
+    let value_type = if query.parameter_shape.is_some() {
+        "parameter"
+    } else {
+        if query.definition_source.is_some() {
+            return Err(refusal("definition_source requires a parameter shape"));
+        }
+        match &query.value {
+            Value::Bool(_) => "bool",
+            Value::Number(n) if n.is_i64() => "number",
+            Value::String(_) => "text",
+            _ => {
+                return Err(refusal(
+                    "choose a text, boolean or signed integer library property",
+                ));
+            }
         }
     };
-    let (predicate, value) = if query.prefix {
+    let (predicate, value) = if let Some(shape) = query.parameter_shape {
+        if query.prefix || query.kind != crate::library_assets::AssetKind::Part {
+            return Err(refusal("choose a Part and an exact typed parameter filter"));
+        }
+        let predicate = match shape {
+            Shape::Measured | Shape::Ranged => {
+                if !(query.value.is_number() || query.value.is_string())
+                    || query.unit.as_deref().is_none_or(|u| u.trim().is_empty())
+                {
+                    return Err(refusal(
+                        "numeric parameter filters require a number and unit",
+                    ));
+                }
+                match shape {
+                    Shape::Measured => {
+                        "json_extract(p.value,'$.shape')='measured' AND datum_parameter_cmp(p.value -> '$.value',?5)=0"
+                    }
+                    _ => {
+                        "json_extract(p.value,'$.shape')='ranged' AND datum_parameter_cmp(p.value -> '$.lower',?5)<=0 AND datum_parameter_cmp(p.value -> '$.upper',?5)>=0"
+                    }
+                }
+            }
+            Shape::Textual | Shape::Enumerated => {
+                if !query.value.is_string() || query.unit.is_some() {
+                    return Err(refusal(
+                        "text and enumeration filters require a string without a unit",
+                    ));
+                }
+                match shape {
+                    Shape::Textual => {
+                        "json_extract(p.value,'$.shape')='textual' AND json_extract(p.value,'$.value')=json_extract(?5,'$')"
+                    }
+                    _ => {
+                        "json_extract(p.value,'$.shape')='enumerated' AND json_extract(p.value,'$.value')=json_extract(?5,'$')"
+                    }
+                }
+            }
+        };
+        let token = if matches!(shape, Shape::Measured | Shape::Ranged) {
+            let token = query
+                .value
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| query.value.to_string());
+            if token.len() > limits.metadata_bytes {
+                return Err(refusal("parameter exceeds host metadata policy"));
+            }
+            crate::library_assets::compare_decimal_tokens(&token, "0")?;
+            token
+        } else {
+            serde_json::to_string(&query.value)?
+        };
+        (predicate, token)
+    } else if query.prefix {
         let prefix = query
             .value
             .as_str()
@@ -48,6 +122,10 @@ pub(super) fn run(
     };
     if query.key.is_empty()
         || query.key.len() > limits.metadata_bytes
+        || query
+            .definition_source
+            .as_ref()
+            .is_some_and(|source| source.trim().is_empty() || source.len() > limits.metadata_bytes)
         || query
             .unit
             .as_ref()
@@ -77,7 +155,7 @@ pub(super) fn run(
         "SELECT h.asset_uuid FROM {heads} h JOIN assets a USING(asset_uuid)
         WHERE a.kind=?1 AND EXISTS (SELECT 1 FROM properties p
         WHERE p.asset_uuid=h.asset_uuid AND p.revision_digest=h.revision_digest AND p.key=?2
-        AND p.type=?3 AND p.unit IS ?4 AND {predicate})
+        AND p.type=?3 AND p.unit IS ?4 AND (?8 IS NULL OR json_extract(p.value,'$.definition_source')=?8) AND {predicate})
         ORDER BY h.asset_uuid LIMIT ?6 OFFSET ?7"
     );
     let binds = rusqlite::params![
@@ -87,7 +165,8 @@ pub(super) fn run(
         query.unit,
         value,
         query.limit as i64,
-        query.offset as i64
+        query.offset as i64,
+        query.definition_source
     ];
     if query.explain {
         let plan = tx
@@ -110,4 +189,24 @@ pub(super) fn run(
         result.push(row);
     }
     Ok(json!({"generation":generation,"results":result}))
+}
+
+fn register_numeric_comparison(conn: &Connection) -> Result<(), EngineError> {
+    use rusqlite::functions::FunctionFlags;
+    conn.create_scalar_function(
+        "datum_parameter_cmp",
+        2,
+        FunctionFlags::SQLITE_UTF8
+            | FunctionFlags::SQLITE_DETERMINISTIC
+            | FunctionFlags::SQLITE_INNOCUOUS,
+        |ctx| {
+            crate::library_assets::compare_decimal_tokens(
+                &ctx.get::<String>(0)?,
+                &ctx.get::<String>(1)?,
+            )
+            .map(|order| order as i32)
+            .map_err(|err| rusqlite::Error::UserFunctionError(Box::new(err)))
+        },
+    )?;
+    Ok(())
 }

@@ -1,5 +1,9 @@
 use crate::*;
 
+#[path = "part_parametric.rs"]
+mod part_parametric;
+pub(crate) use part_parametric::ProjectSetPoolPartParametricArgs;
+
 #[path = "project_library_object.rs"]
 mod project_library_object;
 pub(crate) use project_library_object::{
@@ -671,24 +675,6 @@ pub(crate) struct ProjectSetPoolPartMetadataArgs {
     /// Lifecycle enum: Active, Nrnd, Eol, Obsolete, or Unknown
     #[arg(long)]
     pub(crate) lifecycle: Option<String>,
-}
-
-#[derive(clap::Args)]
-pub(crate) struct ProjectSetPoolPartParametricArgs {
-    /// Project root directory
-    pub(crate) path: PathBuf,
-    /// Project-local pool path; defaults to pool
-    #[arg(long, default_value = "pool")]
-    pub(crate) pool: String,
-    /// Part UUID
-    #[arg(long = "part")]
-    pub(crate) part_uuid: Uuid,
-    /// Merge listed parameters or replace the full parametric map
-    #[arg(long, default_value = "merge")]
-    pub(crate) mode: String,
-    /// Parametric entry as key=value; repeat for multiple parameters
-    #[arg(long = "param", required = true)]
-    pub(crate) params: Vec<String>,
 }
 
 #[derive(clap::Args)]

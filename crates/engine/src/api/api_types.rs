@@ -243,7 +243,7 @@ pub struct PartDetail {
     pub datasheet: String,
     pub entity: PartEntityDetail,
     pub package: PartPackageDetail,
-    pub parametric: BTreeMap<String, String>,
+    pub parametric: BTreeMap<String, crate::pool::parametric::PartParameter>,
     pub lifecycle: PartLifecycle,
 }
 
