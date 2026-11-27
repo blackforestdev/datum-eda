@@ -127,7 +127,7 @@ def refuse_open_output(roots: list[Path], *, check_mappings: bool = False, build
             if check_mappings:
                 for line in (process / "maps").read_text().splitlines():
                     fields = line.split(maxsplit=5)
-                    if len(fields) == 6 and "x" in fields[1] and fields[5].startswith("/"):
+                    if len(fields) == 6 and fields[5].startswith("/"):
                         opened = Path(fields[5].removesuffix(" (deleted)"))
                         if selected_path(opened):
                             raise guard.ResourcePolicyError(f"active output mapping: PID{process.name} {opened}")
@@ -196,10 +196,63 @@ def retained_dependency_records(runtime: Path, destinations: list[Path]) -> list
             and not path.with_suffix(".d").is_symlink()]
 
 
-def compiler_path(root: Path, relative: str) -> Path:
+def compiler_roots(root: Path, task_target: str | None) -> tuple[str, ...]:
+    if task_target is None:
+        return COMPILER_ROOTS
+    if not isinstance(task_target, str) or not re.fullmatch(r"target/[a-zA-Z0-9][a-zA-Z0-9_.-]*", task_target):
+        raise guard.ResourcePolicyError("expected one repository-relative task target")
+    tree = root / task_target
+    if (tree.resolve() != tree or not tree.is_dir()
+            or tree.name in cache.rotation.PROTECTED_NAMES or tree.name in cache.rotation.TASK_GROUPS):
+        raise guard.ResourcePolicyError("not a standalone task target")
+    stamp = tree / cache.rotation.STAMP_NAME
+    layout = {"debug", "release", "tmp", ".rustc_info.json", "CACHEDIR.TAG", stamp.name}
+    if (any(entry.name not in layout or entry.is_symlink() for entry in tree.iterdir())
+            or not stamp.is_file() or stamp.stat().st_size > 4096
+            or not (tree / ".rustc_info.json").is_file()):
+        raise guard.ResourcePolicyError("mixed or unrecognized stamped target")
+    metadata = cache.rotation.read_stamp(tree)
+    if not (type(metadata.get("uses")) is int and metadata["uses"] > 0
+            and cache.rotation._parse(metadata.get("created")) and cache.rotation._parse(metadata.get("last_used"))
+            and metadata.get("workload") in ("proof", "interactive")
+            and str(metadata.get("command", "")).startswith("cargo ")):
+        raise guard.ResourcePolicyError("invalid Cargo guard stamp")
+    profiles = tuple(profile for profile in ("debug", "release")
+                     if (tree / profile / ".cargo-lock").is_file()
+                     and not (tree / profile / ".cargo-lock").is_symlink())
+    if not profiles:
+        raise guard.ResourcePolicyError("missing Cargo profile lock")
+    return tuple(f"{task_target}/{profile}/deps" for profile in profiles)
+
+
+def task_stamp_basis(root: Path, task_target: str) -> dict:
+    descriptor = os.open(root / task_target / cache.rotation.STAMP_NAME,
+                         os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        status = os.fstat(descriptor)
+        if not stat.S_ISREG(status.st_mode) or status.st_size > 4096 or status.st_uid != os.getuid():
+            raise guard.ResourcePolicyError("invalid Cargo guard stamp")
+        return bound.snapshot(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def task_dependency_output(path: Path, kind: str | None) -> bool:
+    if kind == "program":
+        unit = path.name
+    elif kind in ("archive", "metadata") and path.name.startswith("lib") and path.suffix in (".rlib", ".rmeta"):
+        unit = path.stem[3:]
+    else:
+        return False
+    dep_info = path.with_name(unit + ".d")
+    return (bool(re.fullmatch(r"[A-Za-z0-9_]+-[0-9a-f]{16}", unit))
+            and dep_info.is_file() and not dep_info.is_symlink())
+
+
+def compiler_path(root: Path, relative: str, roots: tuple[str, ...]) -> Path:
     path = Path(relative)
     if path.is_absolute() or ".." in path.parts or not any(
-            path.is_relative_to(Path(base)) and path != Path(base) for base in COMPILER_ROOTS):
+            path.is_relative_to(Path(base)) and path != Path(base) for base in roots):
         raise guard.ResourcePolicyError("compiler selection escapes the fixed cache roots")
     return root / path
 
@@ -238,7 +291,7 @@ def compiler_kind(fd: int, relative: str) -> str | None:
     return None
 
 
-def compiler_plan(root: Path, keep: list[str]) -> dict:
+def compiler_plan(root: Path, keep: list[str], task_target: str | None = None) -> dict:
     root = root.resolve()
     protected, absent = {}, []
     for relative in [*NORMAL_RUNTIMES, *keep]:
@@ -260,7 +313,9 @@ def compiler_plan(root: Path, keep: list[str]) -> dict:
     with guard.acquire_lock(guard.load_policy().lock_path, 0):
         if cache.active_processes(builds_only=True):
             raise guard.ResourcePolicyError("Cargo/rustc must be idle before compiler-cache planning")
-        for base in COMPILER_ROOTS:
+        roots = compiler_roots(root, task_target)
+        stamp_basis = task_stamp_basis(root, task_target) if task_target else None
+        for base in roots:
             directory = root / base
             if not directory.exists():
                 continue
@@ -286,7 +341,9 @@ def compiler_plan(root: Path, keep: list[str]) -> dict:
                     with path.open("rb") as source:
                         kind = compiler_kind(source.fileno(), relative)
                     native = any(path.is_relative_to(project) for project in projects)
-                    if name.endswith(".d") or native or (info.st_dev, info.st_ino) in held or kind is None:
+                    if (name.endswith(".d") or native or (info.st_dev, info.st_ino) in held or kind is None
+                            or (task_target and (parent != directory or info.st_nlink != 1
+                                                 or not task_dependency_output(path, kind)))):
                         preserved.append(record)
                     else:
                         candidates.append({**record, "kind": kind})
@@ -297,7 +354,7 @@ def compiler_plan(root: Path, keep: list[str]) -> dict:
         unique = {(x["device"], x["inode"]): x for x in selected}
         reclaimed = sum(x["allocated"] for key, x in unique.items() if links[key] == x["nlink"])
         before = guard.retained_cache_size(root, root / "target")
-    return {"operation": "compiler_cache", "root": str(root), "roots": list(COMPILER_ROOTS),
+    return {"operation": "compiler_cache", "root": str(root), "roots": list(roots), "task_target": task_target, "stamp_basis": stamp_basis,
             "protected": protected, "absent_normal_runtimes": absent,
             "preserved": preserved, "selected": selected,
             "expected_reclaimed_bytes": reclaimed, "retained_before_bytes": before,
@@ -306,7 +363,7 @@ def compiler_plan(root: Path, keep: list[str]) -> dict:
 
 def apply_compiler_plan(root: Path, plan: dict) -> dict:
     root = root.resolve()
-    if plan.get("operation") != "compiler_cache" or plan.get("root") != str(root) or plan.get("roots") != list(COMPILER_ROOTS):
+    if plan.get("operation") != "compiler_cache" or plan.get("root") != str(root):
         raise guard.ResourcePolicyError("not this repository's fixed compiler-cache plan")
     absent = plan.get("absent_normal_runtimes", [])
     receipt = {"operation": "compiler_cache", "completed": [], "status": "preflight"}
@@ -314,6 +371,8 @@ def apply_compiler_plan(root: Path, plan: dict) -> dict:
         if bound.info(path.lstat()) != {key: expected[key] for key in bound.FIELDS}:
             raise guard.ResourcePolicyError(f"compiler plan input changed: {path}")
     def protected():
+        if plan.get("task_target") and task_stamp_basis(root, plan["task_target"]) != plan.get("stamp_basis"):
+            raise guard.ResourcePolicyError("task target reused or stamp changed after release inventory")
         for relative in absent:
             if os.path.lexists(root / relative):
                 raise guard.ResourcePolicyError("previously absent normal runtime appeared")
@@ -329,8 +388,12 @@ def apply_compiler_plan(root: Path, plan: dict) -> dict:
         with guard.acquire_lock(guard.load_policy().lock_path, 0), ExitStack() as stack:
             if cache.active_processes(builds_only=True):
                 raise guard.ResourcePolicyError("Cargo/rustc must be idle before compiler-cache cleanup")
+            task_target = plan.get("task_target")
+            roots = compiler_roots(root, task_target)
+            if plan.get("roots") != list(roots):
+                raise guard.ResourcePolicyError("compiler plan roots differ from admitted cache")
             selected = plan["selected"]
-            paths = [compiler_path(root, x["path"]) for x in selected]
+            paths = [compiler_path(root, x["path"], roots) for x in selected]
             if len(set(paths)) != len(paths):
                 raise guard.ResourcePolicyError("duplicate compiler-cache selection")
             required = set(NORMAL_RUNTIMES)
@@ -342,16 +405,19 @@ def apply_compiler_plan(root: Path, plan: dict) -> dict:
                 raise guard.ResourcePolicyError("plan omits current normal runtimes")
             kept_inodes = {(x["device"], x["inode"]) for x in [*plan["protected"].values(), *plan["preserved"]]}
             for path, info in zip(paths, selected):
+                if task_target and (str(path.parent.relative_to(root)) not in roots or info["nlink"] != 1
+                                    or not task_dependency_output(path, info["kind"])):
+                    raise guard.ResourcePolicyError("task target admission requires single-link direct compiler files")
                 if (info["device"], info["inode"]) in kept_inodes or path.name.endswith(".d"):
                     raise guard.ResourcePolicyError("plan selects protected runtime/evidence")
                 if any((parent / "project.json").exists() for parent in path.parents if parent.is_relative_to(root / "target")):
                     raise guard.ResourcePolicyError("plan selects native project data")
-            tracked = subprocess.check_output(["git", "ls-files", "-z", "--", *COMPILER_ROOTS], cwd=root)
+            tracked = subprocess.check_output(["git", "ls-files", "-z", "--", *roots], cwd=root)
             if tracked:
                 raise guard.ResourcePolicyError("compiler cache contains tracked input")
             protected()
             for info in plan["preserved"]:
-                path = compiler_path(root, info["path"])
+                path = compiler_path(root, info["path"], roots)
                 if path.is_symlink() or path.resolve() != path:
                     raise guard.ResourcePolicyError("preserved compiler input path changed")
                 verify(path, info)
@@ -386,7 +452,7 @@ def apply_compiler_plan(root: Path, plan: dict) -> dict:
                     alias.update(bound.info(os.fstat(fd)))
             protected()
             for info in plan["preserved"]:
-                verify(compiler_path(root, info["path"]), info)
+                verify(compiler_path(root, info["path"], roots), info)
         receipt["status"] = "complete_current_runtime_and_evidence_retained"
         receipt["retained_after_bytes"] = guard.retained_cache_size(root, root / "target")
         return receipt
@@ -403,6 +469,7 @@ def main() -> int:
     parser.add_argument("--build-only", action="store_true", help="retain all .datum task output; prune only released target output")
     parser.add_argument("--runtime-from", default="target/debug", metavar="PATH")
     parser.add_argument("--compiler-cache", action="store_true", help="plan only generated files in the eight compiler-cache roots")
+    parser.add_argument("--task-target", help="plan only direct dependency outputs of one released stamped Cargo target")
     parser.add_argument("--keep-runtime", action="append", default=[], metavar="PATH")
     parser.add_argument("--plan-file", type=Path)
     parser.add_argument("--plan-sha256")
@@ -412,7 +479,7 @@ def main() -> int:
     try:
         if args.compiler_cache:
             if args.apply:
-                if not args.plan_file or not args.plan_sha256 or args.keep_runtime:
+                if not args.plan_file or not args.plan_sha256 or args.keep_runtime or args.task_target:
                     raise guard.ResourcePolicyError("compiler apply requires the reviewed plan file/SHA and no new selection")
                 payload = args.plan_file.read_bytes()
                 if hashlib.sha256(payload).hexdigest() != args.plan_sha256:
@@ -421,9 +488,9 @@ def main() -> int:
             else:
                 if args.plan_file or args.plan_sha256:
                     raise guard.ResourcePolicyError("redirect the compiler preview JSON to its frozen plan file")
-                print(json.dumps(compiler_plan(ROOT, args.keep_runtime), sort_keys=True))
+                print(json.dumps(compiler_plan(ROOT, args.keep_runtime, args.task_target), sort_keys=True))
             return 0
-        if args.keep_runtime or args.plan_file or args.plan_sha256:
+        if args.keep_runtime or args.plan_file or args.plan_sha256 or args.task_target:
             raise guard.ResourcePolicyError("compiler options require --compiler-cache")
         runtime = ROOT / args.runtime_from
         if runtime.is_symlink() or runtime.resolve() != runtime or not runtime.is_relative_to(ROOT / "target"):

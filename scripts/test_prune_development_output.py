@@ -256,6 +256,44 @@ class CompilerCachePruneTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), data)
         self.assertEqual(self.alias.stat().st_ino, (self.root / "target/debug/datum-gui").stat().st_ino)
 
+    def test_stamped_target_retires_only_direct_hashed_dependencies(self):
+        tree = self.root / "target/dbv2-fixture"
+        deps = tree / "debug/deps"
+        deps.mkdir(parents=True)
+        (tree / ".rustc_info.json").write_text("{}")
+        (tree / "debug/.cargo-lock").touch()
+        prune.cache.rotation.touch_stamp(tree, workload="proof", command="cargo build")
+        lib = deps / self.old.name
+        shutil.copyfile(self.old, lib)
+        dep_info = deps / "obsolete-0123456789abcdef.d"
+        dep_info.write_text("cargo dep info")
+        receipt = deps / "measurement.json"
+        receipt.write_text("{}")
+        unbound = deps / "libproof-0000000000000001.rlib"
+        shutil.copyfile(self.old, unbound)
+        def plan():
+            with patch.object(prune.guard, "load_policy", return_value=SimpleNamespace(lock_path=self.root / "lock")), \
+                    patch.object(prune.cache, "active_processes", return_value=[]):
+                return prune.compiler_plan(self.root, self.keep, "target/dbv2-fixture")
+        expected = plan()
+        self.assertEqual([x["path"] for x in expected["selected"]], [str(lib.relative_to(self.root))])
+        extra = tree / "evidence.sqlite"
+        extra.touch()
+        with self.assertRaisesRegex(guard.ResourcePolicyError, "mixed"):
+            self.apply(expected)
+        extra.unlink()
+        prune.cache.rotation.touch_stamp(tree, workload="proof", command="cargo test")
+        with self.assertRaisesRegex(guard.ResourcePolicyError, "reused"):
+            self.apply(expected)
+        self.assertTrue(lib.exists())
+        self.apply(plan())
+        self.assertFalse(lib.exists())
+        for preserved in [self.old, dep_info, receipt, unbound, tree / prune.cache.rotation.STAMP_NAME]:
+            self.assertTrue(preserved.is_file())
+        (tree / prune.cache.rotation.STAMP_NAME).write_text("{}")
+        with self.assertRaisesRegex(guard.ResourcePolicyError, "invalid Cargo guard stamp"):
+            plan()
+
     def missing_debug_gui_plan(self):
         self.alias.unlink()
         path = self.root / "target/debug/datum-gui"
@@ -379,6 +417,21 @@ class CompilerCachePruneTests(unittest.TestCase):
         with self.assertRaisesRegex(guard.ResourcePolicyError, "changed"):
             self.apply(plan)
         self.assertTrue(self.old.exists())
+
+    def test_read_only_mapping_blocks_release_after_descriptor_closes(self):
+        child = subprocess.Popen([sys.executable, "-c",
+            "import ctypes,mmap,os,sys; f=os.open(sys.argv[1],os.O_RDONLY); "
+            "lib=ctypes.CDLL(None); lib.mmap.restype=ctypes.c_void_p; "
+            "assert lib.mmap(None,4096,mmap.PROT_READ,mmap.MAP_PRIVATE,f,0)!=ctypes.c_void_p(-1).value; "
+            "os.close(f); print('mapped',flush=True); sys.stdin.read()", str(self.old)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(), "mapped")
+            with self.assertRaisesRegex(guard.ResourcePolicyError, "active output mapping"):
+                prune.refuse_open_output([self.old], check_mappings=True, builds_only=True)
+        finally:
+            child.communicate(timeout=5)
+        self.assertTrue(self.old.is_file())
 
     def test_real_running_and_held_program_admission(self):
         image = self.deps / "obsolete-0123456789abcdef"
