@@ -7,6 +7,7 @@ use crate::{
         release::{self, LibraryReleaseSnapshot},
     },
 };
+use rusqlite::OptionalExtension;
 
 pub(crate) fn snapshot(
     conn: &Connection,
@@ -47,14 +48,11 @@ pub(super) fn read(
     total: usize,
 ) -> Result<Vec<u8>, EngineError> {
     let sql = if table == "records" {
-        "SELECT c.byte_length,length(c.bytes) FROM records r JOIN content c ON c.digest=r.raw_content_digest WHERE r.digest=?1"
+        "SELECT c.byte_length FROM records r JOIN content c ON c.digest=r.raw_content_digest WHERE r.digest=?1"
     } else {
-        "SELECT byte_length,length(bytes) FROM content WHERE digest=?1"
+        "SELECT byte_length FROM content WHERE digest=?1"
     };
-    let (len, actual): (u64, u64) = conn.query_row(sql, [key], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    if len != actual {
-        return Err(refusal("SQL content length metadata is corrupt"));
-    }
+    let len: u64 = conn.query_row(sql, [key], |r| r.get(0))?;
     let len = usize::try_from(len).map_err(|_| refusal("library content length overflow"))?;
     let next = used
         .checked_add(len)
@@ -62,12 +60,17 @@ pub(super) fn read(
     if len > limit || next > total {
         return Err(refusal("library read exceeds host resource policy"));
     }
+    // main.content is the physical representation even on a packed installation.
+    // Check its BLOB header before materializing bytes from the logical view.
     let sql = if table == "records" {
-        "SELECT c.bytes FROM records r JOIN content c ON c.digest=r.raw_content_digest WHERE r.digest=?1"
+        "SELECT c.bytes FROM records r JOIN content c ON c.digest=r.raw_content_digest JOIN main.content raw ON raw.digest=c.digest WHERE r.digest=?1 AND length(raw.bytes)<=?2"
     } else {
-        "SELECT bytes FROM content WHERE digest=?1"
+        "SELECT c.bytes FROM content c JOIN main.content raw ON raw.digest=c.digest WHERE c.digest=?1 AND length(raw.bytes)<=?2"
     };
-    let bytes: Vec<u8> = conn.query_row(sql, [key], |r| r.get(0))?;
+    let bytes: Vec<u8> = conn
+        .query_row(sql, rusqlite::params![key, len as i64], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| refusal("SQL content length metadata is corrupt"))?;
     if bytes.len() != len {
         return Err(refusal("library content length changed"));
     }

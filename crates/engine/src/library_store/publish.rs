@@ -24,6 +24,7 @@ pub(super) fn publish(
     generation_pin: u64,
     roots: &[AssetRevisionRef],
     destination: &Path,
+    compress_kinds: &[crate::library_assets::AssetKind],
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     let read = conn.transaction()?;
@@ -102,7 +103,7 @@ pub(super) fn publish(
             snapshot.manifest.collection_id,
             Some(1),
         )?;
-        populate(&read, &stage, id, &snapshot, limits)?;
+        populate(&read, &stage, id, &snapshot, compress_kinds, limits)?;
         read.commit()?;
         let mut verify = open(&stage, id, false)?;
         let check = verify.transaction()?;
@@ -145,6 +146,7 @@ fn populate(
     path: &Path,
     id: Uuid,
     release: &LibraryReleaseSnapshot,
+    compress_kinds: &[crate::library_assets::AssetKind],
     limits: LibraryAssetLimits,
 ) -> Result<(), EngineError> {
     let mut conn = open(path, id, true)?;
@@ -205,6 +207,12 @@ fn populate(
     schema_v2::seal_heads(&tx, 1)?;
     tx.pragma_update(None, "user_version", 2)?;
     tx.execute("UPDATE store_metadata SET role='installed'", [])?;
+    super::packed_payloads::pack(&tx, release, compress_kinds)?;
     tx.commit()?;
+    if !compress_kinds.is_empty() {
+        // Repack the private stage so the former uncompressed pages do not
+        // remain in its freelist or contribute to the shipped file size.
+        conn.execute_batch("VACUUM")?;
+    }
     Ok(())
 }

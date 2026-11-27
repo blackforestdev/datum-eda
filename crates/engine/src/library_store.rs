@@ -19,6 +19,7 @@ mod footprint_metadata;
 mod footprint_query;
 mod migration;
 mod package_metadata;
+mod packed_payloads;
 mod padstack_metadata;
 mod padstack_query;
 mod part_metadata;
@@ -51,6 +52,8 @@ enum Request {
         expected_generation: u64,
         roots: Vec<AssetRevisionRef>,
         destination: PathBuf,
+        #[serde(default)]
+        compress_kinds: Vec<crate::library_assets::AssetKind>,
     },
     RefreshSearchMetadata {
         store_id: Uuid,
@@ -368,10 +371,18 @@ pub(crate) fn request_with_source(
         expected_generation,
         roots,
         destination,
+        compress_kinds,
         ..
     } = &request
     {
-        return publish::publish(&mut conn, *expected_generation, roots, destination, limits);
+        return publish::publish(
+            &mut conn,
+            *expected_generation,
+            roots,
+            destination,
+            compress_kinds,
+            limits,
+        );
     }
     if let Request::RefreshSearchMetadata {
         expected_generation,
@@ -564,6 +575,7 @@ pub(crate) fn open(path: &Path, id: Uuid, write: bool) -> Result<Connection, Eng
     // Fail-fast locking is cancellable by the caller; never sleep on a viewport.
     conn.busy_timeout(std::time::Duration::ZERO)?;
     schema::verify(&conn, id, write)?;
+    packed_payloads::install_reader(&conn)?;
     footprint_metadata::register_search(&conn)?;
     Ok(conn)
 }
