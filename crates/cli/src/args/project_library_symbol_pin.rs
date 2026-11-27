@@ -25,7 +25,7 @@ pub(crate) struct ProjectSetPoolSymbolPinAnchorArgs {
     /// Pin line length in nanometers; omit to use the renderer default
     #[arg(long = "length-nm")]
     pub(crate) length_nm: Option<i64>,
-    /// Pin anchor decoration: none, inverted, clock, or inverted_clock
+    /// Pin anchor decoration: none, inverted, clock, inverted_clock, active_low, edge_triggered, or differential
     #[arg(long, default_value = "none")]
     pub(crate) decoration: String,
 }

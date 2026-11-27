@@ -229,6 +229,7 @@ impl LibraryDraft {
                     | "pin_type"
                     | "anchor_pin"
                     | "anchor_orientation"
+                    | "anchor_decoration"
                     | "gate_unit"
                     | "gate_symbol"
                     | "part_entity"

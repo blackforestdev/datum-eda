@@ -165,6 +165,7 @@ impl LibraryDraft {
                 "anchor_y",
                 "anchor_orientation",
                 "anchor_length",
+                "anchor_decoration",
             ]
             .iter()
             .any(|k| !self.value(k).is_empty())
@@ -235,6 +236,7 @@ impl LibraryDraft {
         for (field, key) in [
             ("anchor_orientation", "orientation"),
             ("anchor_length", "length_nm"),
+            ("anchor_decoration", "decoration"),
         ] {
             let original = anchor
                 .get(key)

@@ -517,12 +517,30 @@ fn validate_anchors(previous: &Value, next: &Value) -> Result<(), EngineError> {
         if !identities.insert(id) {
             return Err(refusal("Saved anchor pin identity is ambiguous"));
         }
-        if without_fields(before, &["position", "style", "orientation", "length_nm"])
-            != without_fields(after, &["position", "style", "orientation", "length_nm"])
-            || without_fields(&before["position"], &["x", "y"])
-                != without_fields(&after["position"], &["x", "y"])
-            || without_fields(&before["style"], &["orientation", "length_nm"])
-                != without_fields(&after["style"], &["orientation", "length_nm"])
+        if without_fields(
+            before,
+            &[
+                "position",
+                "style",
+                "orientation",
+                "length_nm",
+                "decoration",
+            ],
+        ) != without_fields(
+            after,
+            &[
+                "position",
+                "style",
+                "orientation",
+                "length_nm",
+                "decoration",
+            ],
+        ) || without_fields(&before["position"], &["x", "y"])
+            != without_fields(&after["position"], &["x", "y"])
+            || without_fields(
+                &before["style"],
+                &["orientation", "length_nm", "decoration"],
+            ) != without_fields(&after["style"], &["orientation", "length_nm", "decoration"])
         {
             return Err(refusal(
                 "Saved anchor editing preserves pin links and unrelated geometry data",

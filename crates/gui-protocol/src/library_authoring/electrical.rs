@@ -154,6 +154,20 @@ impl LibraryDraft {
             ]),
         );
         self.field("anchor_length", "Pin stub length (nm)", None, vec![]);
+        self.field(
+            "anchor_decoration",
+            "Pin decoration",
+            None,
+            choices(&[
+                ("none", "None"),
+                ("inverted", "Inverted"),
+                ("clock", "Clock"),
+                ("inverted_clock", "Inverted clock"),
+                ("active_low", "Active low"),
+                ("edge_triggered", "Edge triggered"),
+                ("differential", "Differential"),
+            ]),
+        );
     }
 
     pub(super) fn refresh_unit_pin_choices(&mut self) {
@@ -241,7 +255,7 @@ impl LibraryDraft {
                     "pin":pin,
                     "position":{"x":self.length("anchor_x")?,"y":self.length("anchor_y")?},
                     "style":{"orientation":self.value("anchor_orientation"),
-                        "length_nm":self.length("anchor_length")?,"decoration":"none"}
+                        "length_nm":self.length("anchor_length")?,"decoration":if self.value("anchor_decoration").is_empty() {"none"} else {self.value("anchor_decoration")}}
                 }),
             );
         } else if (!self.create && self.electrical.new_anchor)
@@ -251,6 +265,7 @@ impl LibraryDraft {
                 "anchor_y",
                 "anchor_orientation",
                 "anchor_length",
+                "anchor_decoration",
             ]
             .into_iter()
             .any(|key| !self.value(key).is_empty())
@@ -457,11 +472,13 @@ impl LibraryDraft {
             ("anchor_y", "/position/y"),
             ("anchor_orientation", "/style/orientation"),
             ("anchor_length", "/style/length_nm"),
+            ("anchor_decoration", "/style/decoration"),
         ] {
             let value = raw.as_ref().and_then(|r| {
                 let flat = match key {
                     "anchor_orientation" => r.get("orientation"),
                     "anchor_length" => r.get("length_nm"),
+                    "anchor_decoration" => r.get("decoration"),
                     _ => None,
                 };
                 flat.filter(|v| !v.is_null()).or_else(|| r.pointer(pointer))

@@ -10,14 +10,24 @@ pub(super) fn project(
     placed: &PlacedSymbol,
     symbol: &Symbol,
 ) -> Result<()> {
+    let prefix = format!("schematic-symbol-pin:{}:", placed.uuid);
+    graphics.retain(|graphic| {
+        !graphic
+            .object_id
+            .strip_prefix(&prefix)
+            .and_then(|suffix| suffix.split_once(':'))
+            .is_some_and(|(_, kind)| {
+                matches!(
+                    kind,
+                    "inversion" | "clock" | "differential-first" | "differential-second"
+                )
+            })
+    });
     for (index, pin) in placed.pins.iter().enumerate() {
         let Some((from, to, _, anchor)) = declared_stub(placed, pin, symbol)? else {
             continue;
         };
         let id = format!("schematic-symbol-pin:{}:{index}", placed.uuid);
-        let inversion = format!("{id}:inversion");
-        let clock = format!("{id}:clock");
-        graphics.retain(|g| g.object_id != inversion && g.object_id != clock);
         let stop = decoration::append(graphics, &id, placed, pin.uuid, anchor)?.unwrap_or(to);
         if from == to || from == stop {
             graphics.retain(|g| g.object_id != id);

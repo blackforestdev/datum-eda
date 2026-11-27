@@ -346,9 +346,8 @@ pub(crate) fn set_native_project_pool_symbol_pin_anchor(
         .get("pins")
         .and_then(serde_json::Value::as_object)
         .ok_or_else(|| anyhow::anyhow!("pool unit {unit_id} has no pins map"))?;
-    if !unit_pins.contains_key(&pin_id.to_string()) {
-        bail!("pool unit {unit_id} has no pin {pin_id}");
-    }
+    eda_engine::api::native_write::schematic_library::unit_pin(unit_pins, pin_id)
+        .with_context(|| format!("pool unit {unit_id} has no pin uniquely matching {pin_id}"))?;
     let relative_path = pool_library_relative_path(pool_path, "symbols", symbol_id);
     let previous_object = read_project_pool_object_payload(root, &relative_path, symbol_id)?;
     let mut object = previous_object.clone();
@@ -442,18 +441,54 @@ fn set_symbol_pin_anchor(
     let anchors = anchors
         .as_array_mut()
         .context("pool symbol pin_anchors field must be an array")?;
-    anchors.retain(|anchor| {
-        anchor.get("pin").and_then(serde_json::Value::as_str) != Some(pin_id.to_string().as_str())
+    let mut matches = anchors.iter_mut().filter(|row| {
+        row.get("pin")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+            == Some(pin_id)
     });
-    anchors.push(serde_json::json!({
-        "pin": pin_id,
-        "position": {"x": x_nm, "y": y_nm},
-        "style": {
-            "orientation": orientation,
-            "length_nm": length_nm,
-            "decoration": decoration
+    let anchor = match matches.next() {
+        Some(row) => {
+            if matches.next().is_some() {
+                bail!("pin {pin_id} has multiple anchors; cannot identify a unique anchor to edit");
+            }
+            row
         }
-    }));
+        None => {
+            anchors.push(serde_json::json!({"pin":pin_id}));
+            anchors.last_mut().unwrap()
+        }
+    };
+    let row = anchor
+        .as_object_mut()
+        .context("pin anchor must be an object")?;
+    let position = row
+        .entry("position")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .context("anchor position must be an object")?;
+    position.insert("x".into(), x_nm.into());
+    position.insert("y".into(), y_nm.into());
+    for (key, value) in [
+        ("orientation", serde_json::json!(orientation)),
+        ("length_nm", serde_json::json!(length_nm)),
+        ("decoration", serde_json::json!(decoration)),
+    ] {
+        if let Some(flat) = row.get_mut(key) {
+            *flat = value.clone();
+            if row.get("style").and_then(|s| s.get(key)).is_none() {
+                continue;
+            }
+        }
+        let style = row.entry("style").or_insert_with(|| serde_json::json!({}));
+        if style.is_null() {
+            *style = serde_json::json!({});
+        }
+        style
+            .as_object_mut()
+            .context("anchor style must be an object")?
+            .insert(key.into(), value);
+    }
     Ok(())
 }
 
@@ -467,12 +502,11 @@ fn validate_symbol_pin_orientation(orientation: String) -> Result<String> {
 }
 
 fn validate_symbol_pin_decoration(decoration: String) -> Result<String> {
-    match decoration.as_str() {
-        "none" | "inverted" | "clock" | "inverted_clock" => Ok(decoration),
-        other => bail!(
-            "unsupported symbol pin decoration {other}; expected none, inverted, clock, or inverted_clock"
-        ),
-    }
+    serde_json::from_value::<eda_engine::pool::SymbolPinDecoration>(serde_json::Value::String(
+        decoration.clone(),
+    ))
+    .with_context(|| format!("unsupported symbol pin decoration {decoration}"))?;
+    Ok(decoration)
 }
 
 fn append_symbol_drawing(object: &mut serde_json::Value, drawing: serde_json::Value) -> Result<()> {

@@ -123,8 +123,8 @@ pub(super) fn materialize_with_part_definition(
     Ok(pins)
 }
 
-// Logical references use parsed UUID membership, independent of retained key spelling.
-pub(super) fn unit_pin(
+/// Resolve one logical Unit pin independent of the retained key spelling.
+pub fn unit_pin(
     pins: &serde_json::Map<String, serde_json::Value>,
     id: Uuid,
 ) -> Result<&serde_json::Value> {

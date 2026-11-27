@@ -139,4 +139,7 @@ pub enum SymbolPinDecoration {
     Inverted,
     Clock,
     InvertedClock,
+    ActiveLow,
+    EdgeTriggered,
+    Differential,
 }

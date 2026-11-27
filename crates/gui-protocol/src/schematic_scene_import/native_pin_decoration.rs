@@ -44,7 +44,7 @@ pub(super) fn append(
     };
     let inverted = matches!(
         anchor.style.decoration,
-        Mark::Inverted | Mark::InvertedClock
+        Mark::Inverted | Mark::InvertedClock | Mark::ActiveLow
     );
     let mut stop = None;
     if inverted {
@@ -67,13 +67,26 @@ pub(super) fn append(
         add("inversion", path);
         stop = Some(transform(local(-2 * radius, 0)?)?);
     }
-    if matches!(anchor.style.decoration, Mark::Clock | Mark::InvertedClock) {
+    if matches!(
+        anchor.style.decoration,
+        Mark::Clock | Mark::InvertedClock | Mark::EdgeTriggered
+    ) {
         let side = 3 * PIN_STROKE_NM;
         let path = [local(0, -side)?, local(side, 0)?, local(0, side)?]
             .into_iter()
             .map(transform)
             .collect::<Result<Vec<_>>>()?;
         add("clock", path);
+    }
+    if anchor.style.decoration == Mark::Differential {
+        let step = PIN_STROKE_NM;
+        for (kind, along) in [("differential-first", 0), ("differential-second", 3 * step)] {
+            let path = [local(along, step)?, local(along + 2 * step, -step)?]
+                .into_iter()
+                .map(transform)
+                .collect::<Result<Vec<_>>>()?;
+            add(kind, path);
+        }
     }
     Ok(stop)
 }

@@ -250,6 +250,8 @@ fn native_pin_marks_project_at_the_body_and_leave_the_connection_fixed() {
         (Inverted, true, false),
         (Clock, false, true),
         (InvertedClock, true, true),
+        (ActiveLow, true, false),
+        (EdgeTriggered, false, true),
     ] {
         let mut symbol = definition();
         symbol.pin_anchors[0].style.decoration = mark;
@@ -288,6 +290,35 @@ fn native_pin_marks_project_at_the_body_and_leave_the_connection_fixed() {
             assert!(wedge.path[1].x > body.x);
         }
     }
+}
+
+#[test]
+fn differential_mark_tracks_its_pin_and_disappears_when_its_anchor_is_removed() {
+    let mut symbol = definition();
+    symbol.pin_anchors[0].style.decoration = eda_engine::pool::SymbolPinDecoration::Differential;
+    let placed = placed(0, false, (8_000_000, 20_000_000));
+    let mut graphics = old_graphics(&placed);
+    let terminal = graphics[1].clone();
+    project(&mut graphics, &placed, &symbol).unwrap();
+    let marks: Vec<_> = graphics
+        .iter()
+        .filter(|g| g.object_id.contains(":differential-"))
+        .collect();
+    assert_eq!(marks.len(), 2);
+    assert_ne!(marks[0].path, marks[1].path);
+    assert!(
+        marks
+            .iter()
+            .all(|g| g.source_object_uuid == placed.pins[0].uuid.to_string())
+    );
+    assert_eq!(graphics[1], terminal);
+    symbol.pin_anchors.clear();
+    project(&mut graphics, &placed, &symbol).unwrap();
+    assert!(
+        graphics
+            .iter()
+            .all(|g| !g.object_id.contains(":differential-"))
+    );
 }
 
 #[test]
