@@ -8,8 +8,8 @@ use crate::{
     NativeProjectPnpInspectionView, NativeProjectPnpValidationView,
 };
 use anyhow::{Context, Result, bail};
-use eda_engine::board::PlacedPackage;
 use eda_engine::substrate::{DerivedVariantPopulation, DesignModel, PanelProjection};
+use eda_engine::{board::PlacedPackage, pool::footprint_constraints::AssemblyExclusions};
 use uuid::Uuid;
 
 #[path = "rows.rs"]
@@ -390,38 +390,42 @@ fn inventory_rows(
 ) -> Result<Vec<NativeBomRow>> {
     let component_instances_by_package = component_instances_by_package(model);
     let variant_population = variant_population(&model, variant)?;
-    Ok(resolved_board_components(&project.board.packages)?
-        .into_iter()
-        .filter_map(|component| {
-            let component_instance_uuid = component_instances_by_package
-                .get(&component.uuid)
-                .map(|entry| entry.0);
-            let role = component_instances_by_package
-                .get(&component.uuid)
-                .and_then(|entry| entry.1.as_ref());
-            let row = component_to_bom_row(component, component_instance_uuid, role);
-            fitted_for_variant(&row, variant_population).then_some(row)
-        })
-        .collect())
+    Ok(
+        resolved_board_components(project, model, |policy| policy.exclude_from_bom)?
+            .into_iter()
+            .filter_map(|component| {
+                let component_instance_uuid = component_instances_by_package
+                    .get(&component.uuid)
+                    .map(|entry| entry.0);
+                let role = component_instances_by_package
+                    .get(&component.uuid)
+                    .and_then(|entry| entry.1.as_ref());
+                let row = component_to_bom_row(component, component_instance_uuid, role);
+                fitted_for_variant(&row, variant_population).then_some(row)
+            })
+            .collect(),
+    )
 }
 
 fn native_inventory_pnp_rows(root: &Path, variant: Option<Uuid>) -> Result<Vec<NativePnpRow>> {
     let (project, model) = load_native_project_with_resolved_board_and_model(root)?;
     let component_instances_by_package = component_instances_by_package(&model);
     let variant_population = variant_population(&model, variant)?;
-    Ok(resolved_board_components(&project.board.packages)?
-        .into_iter()
-        .filter_map(|component| {
-            let component_instance_uuid = component_instances_by_package
-                .get(&component.uuid)
-                .map(|entry| entry.0);
-            let role = component_instances_by_package
-                .get(&component.uuid)
-                .and_then(|entry| entry.1.as_ref());
-            let row = component_to_pnp_row(component, component_instance_uuid, role);
-            fitted_for_variant(&row, variant_population).then_some(row)
-        })
-        .collect())
+    Ok(
+        resolved_board_components(&project, &model, |policy| policy.exclude_from_pos_files)?
+            .into_iter()
+            .filter_map(|component| {
+                let component_instance_uuid = component_instances_by_package
+                    .get(&component.uuid)
+                    .map(|entry| entry.0);
+                let role = component_instances_by_package
+                    .get(&component.uuid)
+                    .and_then(|entry| entry.1.as_ref());
+                let row = component_to_pnp_row(component, component_instance_uuid, role);
+                fitted_for_variant(&row, variant_population).then_some(row)
+            })
+            .collect(),
+    )
 }
 
 fn native_inventory_panel_pnp_rows(
@@ -432,19 +436,20 @@ fn native_inventory_panel_pnp_rows(
     let (project, model) = load_native_project_with_resolved_board_and_model(root)?;
     let component_instances_by_package = component_instances_by_package(&model);
     let variant_population = variant_population(&model, variant)?;
-    let base_rows = resolved_board_components(&project.board.packages)?
-        .into_iter()
-        .filter_map(|component| {
-            let component_instance_uuid = component_instances_by_package
-                .get(&component.uuid)
-                .map(|entry| entry.0);
-            let role = component_instances_by_package
-                .get(&component.uuid)
-                .and_then(|entry| entry.1.as_ref());
-            let row = component_to_pnp_row(component, component_instance_uuid, role);
-            fitted_for_variant(&row, variant_population).then_some(row)
-        })
-        .collect::<Vec<_>>();
+    let base_rows =
+        resolved_board_components(&project, &model, |policy| policy.exclude_from_pos_files)?
+            .into_iter()
+            .filter_map(|component| {
+                let component_instance_uuid = component_instances_by_package
+                    .get(&component.uuid)
+                    .map(|entry| entry.0);
+                let role = component_instances_by_package
+                    .get(&component.uuid)
+                    .and_then(|entry| entry.1.as_ref());
+                let row = component_to_pnp_row(component, component_instance_uuid, role);
+                fitted_for_variant(&row, variant_population).then_some(row)
+            })
+            .collect::<Vec<_>>();
     let instances = panel_projection
         .board_instances
         .iter()
@@ -511,13 +516,31 @@ fn fitted_for_variant(
 }
 
 fn resolved_board_components(
-    packages: &BTreeMap<String, serde_json::Value>,
+    project: &LoadedNativeProject,
+    model: &DesignModel,
+    excluded: fn(AssemblyExclusions) -> bool,
 ) -> Result<Vec<PlacedPackage>> {
-    let mut components = packages
-        .values()
-        .cloned()
-        .map(|value| serde_json::from_value(value).context("failed to parse board component"))
-        .collect::<Result<Vec<PlacedPackage>>>()?;
+    let mut components = Vec::new();
+    for (id, value) in &project.board.packages {
+        let component: PlacedPackage =
+            serde_json::from_value(value.clone()).context("failed to parse board component")?;
+        let bindings = project
+            .board
+            .component_pads
+            .get(id)
+            .into_iter()
+            .flatten()
+            .filter_map(|pad| pad.source_binding.as_ref());
+        let policy = AssemblyExclusions::from_placement(
+            model,
+            component.uuid,
+            project.board.component_footprint_sources.get(id),
+            bindings,
+        )?;
+        if !excluded(policy) {
+            components.push(component);
+        }
+    }
     components.sort_by(|a, b| {
         a.reference
             .cmp(&b.reference)

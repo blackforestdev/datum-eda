@@ -153,7 +153,11 @@ pub(super) fn run(
         match components.contacts {
             Ok(contacts) => {
                 for contact in contacts {
+                    if contact.intentional_net_tie {
+                        continue;
+                    }
                     let mut ids = vec![contact.left.source_id, contact.right.source_id];
+                    ids.extend(contact.through_footprint_copper);
                     ids.sort();
                     ids.dedup();
                     shorts.insert(ids);

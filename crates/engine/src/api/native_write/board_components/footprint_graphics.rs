@@ -84,7 +84,7 @@ pub fn materialize(
         "component_mechanical_polygons":courtyard,"component_models_3d":models});
     if has_features {
         let stackup = crate::board::Stackup { layers };
-        if !footprint.fabrication.is_empty() {
+        if footprint.fabrication.has_placement_geometry() {
             let process = crate::substrate::process_operations::capability_from_board(&board)?;
             footprint
                 .fabrication

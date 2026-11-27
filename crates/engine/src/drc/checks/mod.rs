@@ -124,6 +124,7 @@ pub(super) fn run_connectivity_checks(board: &Board) -> Vec<DrcViolation> {
     super::fingerprint::legacy_connectivity(board, violations)
 }
 
+pub(super) mod footprint_copper_clearance;
 mod nominal_clearance;
 pub(super) use nominal_clearance::run_clearance_checks;
 pub(super) use nominal_clearance::run_clearance_checks_with_zone_copper;

@@ -121,6 +121,10 @@ pub(crate) fn zone_fill_copper_context(
         .packages
         .values()
         .any(|p| p.get("footprint_overrides").is_some())
+        || board
+            .component_footprint_sources
+            .values()
+            .any(|s| s.get("copper_shapes").is_some())
     {
         let raw = model
             .materialized_source_shard_value(eda_engine::substrate::SourceShardKind::BoardRoot)?;

@@ -183,6 +183,7 @@ impl super::Footprint {
                 Ok(())
             }
         };
+        self.fabrication.copper.validate(&self.pads, &mut reserve)?;
         self.fabrication.validate(&mut reserve)?;
         for drawing in &self.drawings {
             reserve(drawing.uuid)?;

@@ -278,7 +278,7 @@ pub fn placed_drawings(
     let part: PlacedPackage = serde_json::from_value(raw_package.clone())?;
     let changes = selected(raw_package)?;
     let drawings = footprint.fabrication_drawings();
-    if changes.is_empty() {
+    if changes.is_empty() && footprint.fabrication.copper.copper_shapes.is_empty() {
         return super::placed_footprint_drawings(&drawings, &part, stack);
     }
     let mut unchanged = Vec::new();
@@ -301,6 +301,9 @@ pub fn placed_drawings(
     }
     let mut result = super::placed_footprint_drawings(&unchanged, &part, stack)?;
     result.graphics.extend(modified);
+    result
+        .graphics
+        .extend(footprint.fabrication.copper.placed(&part, stack)?);
     Ok(result)
 }
 

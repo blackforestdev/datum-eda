@@ -233,6 +233,8 @@ pub fn add_fill_obstacles(
     board: &Value,
     context: &mut crate::substrate::ZoneFillCopperContext,
 ) -> Result<(), EngineError> {
+    let conductors = crate::connectivity::FootprintConductors::capture(board)?;
+    context.mark_regions.extend(conductors.into_fill_regions());
     for mark in occurrences(board)? {
         for shape in mark.shapes {
             match shape {

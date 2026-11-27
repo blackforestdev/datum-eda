@@ -542,7 +542,7 @@ fn validate_materialization(
             &placement,
             &stackup,
         )?;
-        if !footprint.fabrication.is_empty() {
+        if footprint.fabrication.has_placement_geometry() {
             let process = crate::substrate::process_operations::capability_from_board(board)?;
             footprint
                 .fabrication

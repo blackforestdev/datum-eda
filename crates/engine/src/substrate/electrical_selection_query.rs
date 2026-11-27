@@ -269,6 +269,11 @@ impl ElectricalSelectionSnapshot {
                     reason: e.to_string(),
                 }
             })?;
+        source.footprint_copper = crate::connectivity::FootprintConductors::capture(&value)
+            .map_err(|e| ElectricalQueryFailure::UnavailableBasis {
+                sources: vec![roots[0].shard_id],
+                reason: e.to_string(),
+            })?;
         source.query_pads = self
             .basis
             .query_pads(roots[0].shard_id)

@@ -213,7 +213,7 @@ impl Footprint {
         !self.mounting_holes.is_empty()
             || !self.drawings.is_empty()
             || !self.dimensions.is_empty()
-            || !self.fabrication.is_empty()
+            || self.fabrication.has_placement_geometry()
             || !self.pour_keepouts.is_empty()
     }
 
@@ -228,6 +228,8 @@ impl Footprint {
                 .is_some_and(|v| !v.is_null())
             || [
                 "courtyard_boundaries",
+                "net_tie_pad_groups",
+                "copper_shapes",
                 "keepouts",
                 "body_features",
                 "drawings",
