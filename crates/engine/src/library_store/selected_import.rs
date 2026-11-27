@@ -29,6 +29,7 @@ impl Selection {
         if self.roots.is_empty() || self.roots.len() > limits.files {
             return Err(refusal("selected import needs bounded explicit roots"));
         }
+        v2::query::verify_heads(&tx)?;
         for root in &self.roots {
             if v2::current(&tx, root.asset_id)?.as_ref() != Some(root) {
                 return Err(refusal(

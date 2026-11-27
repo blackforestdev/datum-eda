@@ -11,6 +11,7 @@ mod legacy;
 mod prospective;
 pub(crate) mod query;
 mod search;
+mod upstream;
 mod write;
 
 pub(crate) use context::owner as contextual_owner;

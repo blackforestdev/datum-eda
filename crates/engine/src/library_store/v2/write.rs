@@ -26,7 +26,12 @@ pub(super) fn request(
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     let (id, expected) = match &request {
-        Request::Import {
+        Request::RetainUpstream {
+            request_id,
+            expected_generation,
+            ..
+        }
+        | Request::Import {
             request_id,
             expected_generation,
             ..
@@ -65,6 +70,20 @@ pub(super) fn request(
         return Err(refusal("stale SQL library generation"));
     }
     match request {
+        Request::RetainUpstream {
+            candidate,
+            selection,
+            previous,
+            ..
+        } => super::upstream::retain(
+            conn,
+            id,
+            expected,
+            value,
+            selection.read(&candidate, limits)?,
+            &previous,
+            limits,
+        ),
         Request::CommitDefinition {
             base,
             definition,
@@ -436,6 +455,45 @@ fn compare_heads(conn: &Connection, required: &Heads, scope: &[Uuid]) -> Result<
     Ok(())
 }
 
+pub(super) fn retain_content(
+    tx: &Connection,
+    snapshot: &LibraryReleaseSnapshot,
+    limits: LibraryAssetLimits,
+) -> Result<(), EngineError> {
+    for (digest, bytes) in &snapshot.blobs {
+        super::super::writer::retain_content(
+            tx,
+            digest.as_str(),
+            "application/octet-stream",
+            bytes,
+        )?;
+    }
+    for entry in &snapshot.manifest.objects {
+        super::super::writer::retain_record(
+            tx,
+            entry.digest.as_str(),
+            serde_json::to_value(entry.kind)?.as_str().unwrap(),
+            &snapshot.objects[&entry.digest],
+        )?;
+        if entry.kind == crate::library_assets::manifest::ObjectKind::Review {
+            let review: crate::library_assets::review::AssetReview =
+                crate::library_assets::decode_metadata(
+                    &snapshot.objects[&entry.digest],
+                    limits.metadata_bytes,
+                )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO review_subjects VALUES(?1,?2,?3)",
+                params![
+                    entry.digest.as_str(),
+                    review.subject.asset_id.to_string(),
+                    review.subject.revision_id.as_str()
+                ],
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn commit(
     conn: &mut Connection,
     id: Uuid,
@@ -458,37 +516,7 @@ pub(super) fn commit(
         .into_iter()
         .collect();
     let before = before(&tx, &scope)?;
-    for (digest, bytes) in &snapshot.blobs {
-        super::super::writer::retain_content(
-            &tx,
-            digest.as_str(),
-            "application/octet-stream",
-            bytes,
-        )?;
-    }
-    for entry in &snapshot.manifest.objects {
-        super::super::writer::retain_record(
-            &tx,
-            entry.digest.as_str(),
-            serde_json::to_value(entry.kind)?.as_str().unwrap(),
-            &snapshot.objects[&entry.digest],
-        )?;
-        if entry.kind == crate::library_assets::manifest::ObjectKind::Review {
-            let review: crate::library_assets::review::AssetReview =
-                crate::library_assets::decode_metadata(
-                    &snapshot.objects[&entry.digest],
-                    limits.metadata_bytes,
-                )?;
-            tx.execute(
-                "INSERT OR IGNORE INTO review_subjects VALUES(?1,?2,?3)",
-                params![
-                    entry.digest.as_str(),
-                    review.subject.asset_id.to_string(),
-                    review.subject.revision_id.as_str()
-                ],
-            )?;
-        }
-    }
+    retain_content(&tx, &snapshot, limits)?;
     // Read only the changed exact definitions after staging, using the shared
     // verifier. No current global manifest or unrelated payload is needed.
     let mut changed = BTreeMap::<AssetRevisionRef, VerifiedAsset>::new();

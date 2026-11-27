@@ -139,6 +139,14 @@ enum Request {
         roots: Vec<AssetRevisionRef>,
         expected_generation: u64,
     },
+    RetainUpstream {
+        request_id: Uuid,
+        store_id: Uuid,
+        expected_generation: u64,
+        candidate: PathBuf,
+        selection: selected_import::Selection,
+        previous: Vec<AssetRevisionRef>,
+    },
     Import {
         request_id: Uuid,
         store_id: Uuid,
@@ -323,6 +331,7 @@ pub(crate) fn request_with_source(
             | Request::MigrationStep { .. }
             | Request::MigrationFinish { .. }
             | Request::Upgrade { .. }
+            | Request::RetainUpstream { .. }
             | Request::Import { .. }
             | Request::Revise { .. }
             | Request::Undo { .. }
@@ -358,6 +367,7 @@ pub(crate) fn request_with_source(
         | Request::MigrationBegin { store_id, .. }
         | Request::MigrationStep { store_id, .. }
         | Request::MigrationFinish { store_id, .. }
+        | Request::RetainUpstream { store_id, .. }
         | Request::Import { store_id, .. }
         | Request::Revise { store_id, .. }
         | Request::Undo { store_id, .. }
@@ -466,6 +476,9 @@ pub(crate) fn request_with_source(
             expected_generation,
             ..
         } => v2::resolve(&mut conn, &roots, expected_generation, limits),
+        Request::RetainUpstream { .. } => {
+            Err(refusal("Retaining upstream revisions requires schema2"))
+        }
         Request::Import {
             selection: Some(_), ..
         } => Err(refusal(
