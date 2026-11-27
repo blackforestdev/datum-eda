@@ -126,7 +126,7 @@ pub fn derive_board_package_from_symbol_id(project_id: &Uuid, symbol_id: Uuid) -
 fn check_component_part(model: &DesignModel, part: Uuid) -> Result<(), EngineError> {
     if let Some(object) = model.objects.get(&part)
         && object.domain == "pool"
-        && matches!(object.kind.as_str(), "graphics" | "sheet_frames")
+        && crate::pool::artwork_kind::ArtworkKind::from_pool(&object.kind).is_some()
     {
         return Err(EngineError::Validation(format!(
             "{} is a non-component asset and cannot be included as a Part in BOM or position outputs",

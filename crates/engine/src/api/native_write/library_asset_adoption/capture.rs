@@ -217,21 +217,8 @@ impl Builder<'_> {
             .get(&id)
             .filter(|o| o.domain == "pool")
             .ok_or_else(|| refusal("native capture needs an unambiguous pool object"))?;
-        [
-            AssetKind::Unit,
-            AssetKind::Symbol,
-            AssetKind::Entity,
-            AssetKind::Package,
-            AssetKind::Padstack,
-            AssetKind::Footprint,
-            AssetKind::Part,
-            AssetKind::PinPadMap,
-            AssetKind::Graphic,
-            AssetKind::SheetFrame,
-        ]
-        .into_iter()
-        .find(|k| k.pool_kind() == Some(source.kind.as_str()))
-        .ok_or_else(|| refusal("unsupported native library kind"))
+        AssetKind::from_pool(source.kind.as_str())
+            .ok_or_else(|| refusal("unsupported native library kind"))
     }
 
     fn build(&mut self, id: Uuid, kind: AssetKind) -> Result<AssetRevisionRef, EngineError> {

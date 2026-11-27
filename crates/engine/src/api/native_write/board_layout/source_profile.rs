@@ -14,6 +14,7 @@ pub fn build_adopt_board_source_profile(
         .find(|s| s.kind == SourceShardKind::BoardRoot)
         .ok_or_else(|| EngineError::Validation("missing authoritative BoardRoot".into()))?;
     let preimage = std::fs::read_to_string(&shard.path)?;
+    crate::substrate::validate_board_profile_adoption(&serde_json::from_str(&preimage)?)?;
     BatchComposer::compose(model, provenance)
         .push_op(Operation::AdoptBoardSourceProfile { board_id, preimage })
         .primary_object(board_id)

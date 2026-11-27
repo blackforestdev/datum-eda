@@ -12,7 +12,7 @@ fn ordinary_library_browse_author_preview_cancel_history_save_reopen() {
         .unwrap();
     let browser =
         datum_gui_protocol::library_browser::LibraryBrowser::capture(std::sync::Arc::new(model));
-    for (kind, _) in KINDS {
+    for &(kind, _) in KINDS.iter() {
         assert!(
             browser.entries.iter().any(|e| e.kind == kind),
             "ordinary project contains {kind}"

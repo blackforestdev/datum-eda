@@ -100,7 +100,7 @@ pub(super) fn render(p: &mut Painter<'_>) {
             rect: r,
         });
     }
-    p.y += row_height * 2.;
+    p.y += row_height * KINDS.len().div_ceil(4) as f32;
     p.line("Search");
     acquisition_panel::field(
         p,

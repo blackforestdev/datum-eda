@@ -619,4 +619,5 @@ pub(crate) mod panel_intent;
 pub mod part_qualification;
 pub mod simulation;
 
+pub mod artwork_kind;
 pub mod library_artwork;

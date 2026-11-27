@@ -403,7 +403,7 @@ fn known_paths(
         AssetKind::Footprint => footprint_review_shape(payload)?,
         AssetKind::Padstack => shape!(crate::pool::Padstack),
         AssetKind::PinPadMap => shape!(crate::pool::PinPadMap),
-        AssetKind::Graphic | AssetKind::SheetFrame => {
+        AssetKind::Artwork(_) => {
             shape!(crate::pool::library_artwork::LibraryArtwork)
         }
         AssetKind::ModelAttachment => shape!(crate::pool::ModelAttachment),

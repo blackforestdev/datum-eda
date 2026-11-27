@@ -656,6 +656,9 @@ impl Runtime {
 }
 
 fn sql_kind(kind: &str) -> &str {
+    if let Some(artwork) = eda_engine::pool::artwork_kind::ArtworkKind::from_pool(kind) {
+        return artwork.wire;
+    }
     match kind {
         "entities" => "entity",
         "pin_pad_maps" => "pin_pad_map",

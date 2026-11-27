@@ -594,9 +594,10 @@ fn read_pool_ref_shards(
             "footprints",
             "padstacks",
             "pin_pad_maps",
-            "graphics",
-            "sheet_frames",
-        ] {
+        ]
+        .into_iter()
+        .chain(crate::pool::artwork_kind::KINDS.iter().map(|k| k.pool))
+        {
             read_pool_directory_shards(
                 project_root,
                 &path.join(subdir),

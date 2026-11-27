@@ -27,21 +27,7 @@ pub(crate) struct DefinitionPlan {
 }
 
 fn kind(name: &str) -> Result<AssetKind, EngineError> {
-    [
-        AssetKind::Unit,
-        AssetKind::Symbol,
-        AssetKind::Entity,
-        AssetKind::Package,
-        AssetKind::Padstack,
-        AssetKind::Footprint,
-        AssetKind::Part,
-        AssetKind::PinPadMap,
-        AssetKind::Graphic,
-        AssetKind::SheetFrame,
-    ]
-    .into_iter()
-    .find(|kind| kind.pool_kind() == Some(name))
-    .ok_or_else(|| refusal("unsupported native library authoring kind"))
+    AssetKind::from_pool(name).ok_or_else(|| refusal("unsupported native library authoring kind"))
 }
 
 struct Sources<'a> {

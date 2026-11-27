@@ -21,18 +21,26 @@ pub mod revision_workflow;
 #[path = "library_symbol_geometry.rs"]
 pub mod symbol_geometry;
 
-pub const KINDS: [(&str, &str); 10] = [
-    ("units", "Unit"),
-    ("symbols", "Symbol"),
-    ("entities", "Entity"),
-    ("parts", "Part"),
-    ("packages", "Package"),
-    ("footprints", "Footprint"),
-    ("padstacks", "Padstack"),
-    ("pin_pad_maps", "PinPadMap"),
-    ("graphics", "Graphic"),
-    ("sheet_frames", "Sheet frame"),
-];
+pub static KINDS: std::sync::LazyLock<Vec<(&'static str, &'static str)>> =
+    std::sync::LazyLock::new(|| {
+        [
+            ("units", "Unit"),
+            ("symbols", "Symbol"),
+            ("entities", "Entity"),
+            ("parts", "Part"),
+            ("packages", "Package"),
+            ("footprints", "Footprint"),
+            ("padstacks", "Padstack"),
+            ("pin_pad_maps", "PinPadMap"),
+        ]
+        .into_iter()
+        .chain(
+            eda_engine::pool::artwork_kind::KINDS
+                .iter()
+                .map(|k| (k.pool, k.label)),
+        )
+        .collect()
+    });
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LibraryControl {
@@ -283,8 +291,14 @@ impl LibraryBrowser {
                 Some(SourceShardTaxon::PoolPackage) => "packages",
                 Some(SourceShardTaxon::PoolFootprint) => "footprints",
                 Some(SourceShardTaxon::PoolPadstack) => "padstacks",
-                Some(SourceShardTaxon::PoolGraphic) => "graphics",
-                Some(SourceShardTaxon::PoolSheetFrame) => "sheet_frames",
+                Some(SourceShardTaxon::PoolGraphic | SourceShardTaxon::PoolSheetFrame) => {
+                    std::path::Path::new(&shard.relative_path)
+                        .parent()
+                        .and_then(|p| p.file_name())
+                        .and_then(|n| n.to_str())
+                        .and_then(eda_engine::pool::artwork_kind::ArtworkKind::from_pool)
+                        .map_or("", |k| k.pool)
+                }
                 Some(SourceShardTaxon::PoolPinPadMap) => "pin_pad_maps",
                 _ => model
                     .objects

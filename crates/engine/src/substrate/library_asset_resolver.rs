@@ -277,7 +277,7 @@ pub(crate) fn counter_policy(
             object_revision: true,
             model_revision: false,
         },
-        AssetKind::Graphic | AssetKind::SheetFrame => LocalCounters {
+        AssetKind::Artwork(_) => LocalCounters {
             object_revision: true,
             model_revision: false,
         },

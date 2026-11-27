@@ -111,11 +111,17 @@ pub(super) fn enumerate(
                 ("padstacks", AssetKind::Padstack),
                 ("packages", AssetKind::Package),
                 ("footprints", AssetKind::Footprint),
-                ("graphics", AssetKind::Graphic),
-                ("sheet_frames", AssetKind::SheetFrame),
+            ]
+            .into_iter()
+            .chain(
+                crate::pool::artwork_kind::KINDS
+                    .iter()
+                    .map(|k| (k.pool, AssetKind::Artwork(*k))),
+            )
+            .chain([
                 ("pin_pad_maps", AssetKind::PinPadMap),
                 ("parts", AssetKind::Part),
-            ] {
+            ]) {
                 let directory = pool.join(directory);
                 if !directory.exists() {
                     continue;

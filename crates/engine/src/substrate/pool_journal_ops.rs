@@ -397,19 +397,7 @@ pub(in crate::substrate) fn validate_pool_library_object(
             "pool library object must be a JSON object".to_string(),
         ));
     };
-    const ALLOWED_KINDS: &[&str] = &[
-        "units",
-        "symbols",
-        "entities",
-        "parts",
-        "packages",
-        "footprints",
-        "padstacks",
-        "graphics",
-        "sheet_frames",
-        "pin_pad_maps",
-    ];
-    if !ALLOWED_KINDS.contains(&object_kind) {
+    if crate::library_assets::AssetKind::from_pool(object_kind).is_none() {
         return Err(EngineError::Validation(format!(
             "unsupported pool library object kind {object_kind}"
         )));
@@ -472,6 +460,9 @@ fn validate_pool_library_object_shape(
     object: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<(), EngineError> {
     let value = serde_json::Value::Object(object.clone());
+    if let Some(kind) = crate::pool::artwork_kind::ArtworkKind::from_pool(object_kind) {
+        return crate::pool::library_artwork::LibraryArtwork::validate(&value, kind.context);
+    }
     match object_kind {
         "units" => validate_typed_pool_object::<Unit>(object_kind, value),
         "symbols" => validate_typed_pool_object::<Symbol>(object_kind, value),
@@ -482,17 +473,6 @@ fn validate_pool_library_object_shape(
             EngineError::Validation(format!("invalid pool library {object_kind} object: {e}"))
         }),
         "padstacks" => validate_typed_pool_object::<Padstack>(object_kind, value),
-        "graphics" | "sheet_frames" => {
-            use crate::pool::library_artwork::{LibraryArtwork, PlacementContext};
-            LibraryArtwork::validate(
-                &value,
-                if object_kind == "graphics" {
-                    PlacementContext::Board
-                } else {
-                    PlacementContext::Sheet
-                },
-            )
-        }
         "pin_pad_maps" => validate_typed_pool_object::<PinPadMap>(object_kind, value),
         _ => Ok(()),
     }

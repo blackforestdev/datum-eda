@@ -53,8 +53,7 @@ impl Request {
             .get(&self.asset)
             .ok_or_else(|| refusal("Selected artwork is missing"))?;
         let context = match asset.revision().kind {
-            AssetKind::Graphic => PlacementContext::Board,
-            AssetKind::SheetFrame => PlacementContext::Sheet,
+            AssetKind::Artwork(declaration) => declaration.context,
             _ => return Err(refusal("Placement requires a Graphic or SheetFrame")),
         };
         let raw = asset.payload().value();

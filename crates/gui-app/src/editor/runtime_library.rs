@@ -146,7 +146,7 @@ impl Runtime {
                 let state = self.session.workspace_mut();
                 let browser = &mut state.library;
                 if browser.draft.is_none() {
-                    browser.kind = index.min(7);
+                    browser.kind = index.min(KINDS.len() - 1);
                     browser.result_offset = 0;
                     browser.detail_offset = 0;
                     browser.replace_search(String::new());
@@ -556,7 +556,7 @@ impl Runtime {
                     if s.library.resolution.is_some() {
                         controls.push(C::Cancel);
                     }
-                    controls.extend((0..8).map(C::Kind));
+                    controls.extend((0..KINDS.len()).map(C::Kind));
                     controls.push(C::Search);
                     controls.extend(s.library.results().into_iter().map(C::Result));
                     if LibraryDraft::can_create(KINDS[s.library.kind].0) {

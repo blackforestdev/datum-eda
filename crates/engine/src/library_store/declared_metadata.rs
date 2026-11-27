@@ -6,46 +6,11 @@ use std::collections::BTreeMap;
 
 pub(super) type Filter = BTreeMap<String, String>;
 
-/// Names and domains are product declarations. Request strings never enter SQL.
-struct Column {
-    name: &'static str,
-    choices: &'static [&'static str],
-}
+use crate::pool::artwork_kind::{ArtworkKind, KINDS};
 
-pub(super) struct Declaration {
-    kind: &'static str,
-    columns: &'static [Column],
-}
-
-const SURFACES: &[Column] = &[
-    Column {
-        name: "target_surface",
-        choices: &["silkscreen", "copper", "mask", "paste", "documentation"],
-    },
-    Column {
-        name: "placement_context",
-        choices: &["board", "sheet"],
-    },
-];
-
-const DECLARATIONS: &[Declaration] = &[
-    Declaration {
-        kind: "graphic",
-        columns: SURFACES,
-    },
-    Declaration {
-        kind: "sheet_frame",
-        columns: SURFACES,
-    },
-];
-
-pub(super) fn lookup(kind: &str) -> Option<&'static Declaration> {
-    DECLARATIONS.iter().find(|entry| entry.kind == kind)
-}
-
-impl Declaration {
+impl ArtworkKind {
     fn table(&self) -> String {
-        format!("{}_meta", self.kind)
+        format!("{}_meta", self.wire)
     }
 
     fn source(&self) -> String {
@@ -56,7 +21,7 @@ impl Declaration {
             .join(",");
         format!(
             "SELECT r.asset_uuid,r.revision_digest,{fields} FROM revisions r JOIN assets a USING(asset_uuid) JOIN content c ON c.digest=r.payload_digest WHERE a.kind='{}'",
-            self.kind
+            self.wire
         )
     }
 
@@ -75,7 +40,7 @@ impl Declaration {
         limits: LibraryAssetLimits,
     ) -> Result<String, EngineError> {
         let table = self.table();
-        let kind = self.kind;
+        let kind = self.wire;
         let state = format!("{table}_state");
         let installed: usize = conn.query_row(
             "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN (?1,?2)",
@@ -129,7 +94,7 @@ impl Declaration {
 
     fn install(&self, conn: &Connection) -> Result<(), EngineError> {
         let table = self.table();
-        let kind = self.kind;
+        let kind = self.wire;
         let source = self.source();
         let mut columns = String::new();
         let mut indexes = String::new();
@@ -159,6 +124,7 @@ impl Declaration {
             CREATE TABLE {table}(
             asset_uuid TEXT NOT NULL, revision_digest TEXT NOT NULL, name TEXT NOT NULL {columns},
             PRIMARY KEY(asset_uuid,revision_digest), FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest)) WITHOUT ROWID;
+            CREATE INDEX {table}_name ON {table}(name COLLATE NOCASE,asset_uuid);
             {indexes}
             CREATE TABLE IF NOT EXISTS {table}_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1), valid INTEGER NOT NULL);
             INSERT OR REPLACE INTO {table}_state VALUES(1,1);
@@ -176,7 +142,7 @@ impl Declaration {
 }
 
 pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
-    for declaration in DECLARATIONS {
+    for declaration in KINDS {
         declaration.install(conn)?;
     }
     Ok(())
@@ -188,7 +154,7 @@ pub(super) fn query(
     page: electrical_query::Page<Filter>,
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
-    let declaration = lookup(kind)
+    let declaration = ArtworkKind::from_wire(kind)
         .ok_or_else(|| refusal("No native selection columns declared for this kind"))?;
     electrical_query::run_page(conn, page, limits, kind, |tx, filter| {
         let source = declaration.query_source(tx, limits)?;

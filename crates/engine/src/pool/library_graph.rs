@@ -113,6 +113,14 @@ impl LibraryGraph {
             });
         }
         self.subjects.insert(object_id, subject);
+        if let Some(declaration) = super::artwork_kind::ArtworkKind::from_pool(kind) {
+            let rows = match declaration.context {
+                super::library_artwork::PlacementContext::Board => &mut self.graphics,
+                super::library_artwork::PlacementContext::Sheet => &mut self.sheet_frames,
+            };
+            rows.insert(object_id, value);
+            return diagnostics;
+        }
         match kind {
             "units" => {
                 self.units.insert(object_id, value);
@@ -134,12 +142,6 @@ impl LibraryGraph {
             }
             "padstacks" => {
                 self.padstacks.insert(object_id, value);
-            }
-            "graphics" => {
-                self.graphics.insert(object_id, value);
-            }
-            "sheet_frames" => {
-                self.sheet_frames.insert(object_id, value);
             }
             "pin_pad_maps" => {
                 self.pin_pad_maps.insert(object_id, value);

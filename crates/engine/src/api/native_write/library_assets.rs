@@ -97,6 +97,7 @@ pub struct PreparedLibraryChange {
 )]
 enum LibraryChangeRequest {
     PlaceArtwork(artwork_placement::Request),
+    AdoptBoardGraphicProfile,
     AdoptProfile,
     SaveCandidate(CandidateRequest),
     Adopt {
@@ -225,6 +226,21 @@ pub fn prepare_library_change(
     let (prepared, mut summary) = match request {
         LibraryChangeRequest::PlaceArtwork(request) => {
             return request.prepare(context, provenance, limits);
+        }
+        LibraryChangeRequest::AdoptBoardGraphicProfile => {
+            let board = context
+                .model
+                .materialized_source_shard_value(crate::substrate::SourceShardKind::BoardRoot)?;
+            let board_id = serde_json::from_value(board["uuid"].clone())?;
+            let write = super::board_layout::source_profile::build_adopt_board_source_profile(
+                context.model,
+                provenance,
+                board_id,
+            )?;
+            return Ok(PreparedLibraryChange {
+                prepared: write,
+                summary: json!({"action":"adopt_board_graphic_profile","board":board_id,"previous_schema_version":board["schema_version"],"board_schema_version":4}),
+            });
         }
         LibraryChangeRequest::AdoptProfile => (
             prepare_profile_adoption(context, provenance, limits)?,

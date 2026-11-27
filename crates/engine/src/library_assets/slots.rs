@@ -67,8 +67,7 @@ pub(crate) fn slots(kind: AssetKind, value: &Value) -> Result<Vec<ReferenceSlot>
             }
         }
         AssetKind::PinPadMap => field(vec!["footprint".into()], AssetKind::Footprint, true)?,
-        AssetKind::Graphic
-        | AssetKind::SheetFrame
+        AssetKind::Artwork(_)
         | AssetKind::Unit
         | AssetKind::Padstack
         | AssetKind::ModelAttachment => {}

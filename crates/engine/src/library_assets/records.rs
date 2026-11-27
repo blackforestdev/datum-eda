@@ -29,11 +29,29 @@ pub(crate) enum AssetKind {
     PinPadMap,
     /// Existing owned detail content, not a ninth Pool kind.
     ModelAttachment,
-    Graphic,
-    SheetFrame,
+    #[serde(untagged)]
+    Artwork(crate::pool::artwork_kind::ArtworkKind),
 }
 
 impl AssetKind {
+    pub(crate) fn from_pool(name: &str) -> Option<Self> {
+        use crate::pool::artwork_kind::ArtworkKind;
+        ArtworkKind::from_pool(name).map(Self::Artwork).or_else(|| {
+            [
+                Self::Unit,
+                Self::Symbol,
+                Self::Entity,
+                Self::Package,
+                Self::Padstack,
+                Self::Footprint,
+                Self::Part,
+                Self::PinPadMap,
+            ]
+            .into_iter()
+            .find(|kind| kind.pool_kind() == Some(name))
+        })
+    }
+
     pub(crate) fn pool_kind(self) -> Option<&'static str> {
         match self {
             Self::Unit => Some("units"),
@@ -44,8 +62,7 @@ impl AssetKind {
             Self::Footprint => Some("footprints"),
             Self::Part => Some("parts"),
             Self::PinPadMap => Some("pin_pad_maps"),
-            Self::Graphic => Some("graphics"),
-            Self::SheetFrame => Some("sheet_frames"),
+            Self::Artwork(declaration) => Some(declaration.pool),
             Self::ModelAttachment => None,
         }
     }

@@ -28,9 +28,10 @@ pub(crate) fn validate_native_project_pools(
             "footprints",
             "padstacks",
             "pin_pad_maps",
-            "graphics",
-            "sheet_frames",
-        ] {
+        ]
+        .into_iter()
+        .chain(eda_engine::pool::artwork_kind::KINDS.iter().map(|k| k.pool))
+        {
             read_pool_kind(root, &pool_root, &pool.path, kind, &mut graph, issues)?;
         }
         read_pool_model_blobs(root, &pool_root, &mut graph, issues)?;

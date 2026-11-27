@@ -463,9 +463,10 @@ fn native_kind(kind: &str) -> Result<&'static str, String> {
         "package" => Ok("packages"),
         "footprint" => Ok("footprints"),
         "padstack" => Ok("padstacks"),
-        "graphic" => Ok("graphics"),
-        "sheet_frame" => Ok("sheet_frames"),
+
         "pin_pad_map" => Ok("pin_pad_maps"),
-        _ => Err(format!("Unsupported library editor kind: {kind}")),
+        _ => eda_engine::pool::artwork_kind::ArtworkKind::from_wire(kind)
+            .map(|k| k.pool)
+            .ok_or_else(|| format!("Unsupported library editor kind: {kind}")),
     }
 }

@@ -121,6 +121,23 @@ pub(super) fn validate_batch(
     Ok(())
 }
 
+pub(crate) fn validate_board_profile_adoption(
+    value: &serde_json::Value,
+) -> Result<(), EngineError> {
+    let profile = match value.get("schema_version") {
+        None => 1,
+        Some(value) => value
+            .as_u64()
+            .ok_or_else(|| refusal("explicit schema version must be a positive integer"))?,
+    };
+    if !(1..BOARD_SOURCE_PROFILE).contains(&profile) {
+        return Err(refusal(
+            "only supported historical profiles may adopt profile 4",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn apply(value: &mut serde_json::Value, op: &Operation) -> Result<bool, EngineError> {
     let Operation::AdoptBoardSourceProfile { board_id, preimage } = op else {
         return Ok(false);
@@ -132,15 +149,7 @@ pub(super) fn apply(value: &mut serde_json::Value, op: &Operation) -> Result<boo
     {
         return Err(refusal("source identity or original preimage mismatch"));
     }
-    let profile = value
-        .get("schema_version")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(1);
-    if !(1..BOARD_SOURCE_PROFILE).contains(&profile) {
-        return Err(refusal(
-            "only supported historical profiles may adopt profile 4",
-        ));
-    }
+    validate_board_profile_adoption(value)?;
     value
         .as_object_mut()
         .ok_or_else(|| refusal("source must be an object"))?
