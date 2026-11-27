@@ -5,6 +5,7 @@ use crate::{
 };
 
 pub(super) struct Graphics {
+    pub fabrication: crate::pool::footprint_constraints::FootprintConstraints,
     pub drawings: Vec<FootprintDrawing>,
     pub courtyard: Polygon,
     pub additional_courtyards: Vec<Polygon>,
@@ -15,6 +16,7 @@ pub(super) struct Graphics {
 
 pub(super) fn convert(root: &Node, source: &str, warnings: &mut Vec<String>) -> Result<Graphics> {
     let mut out = Graphics {
+        fabrication: Default::default(),
         drawings: vec![],
         courtyard: Polygon::new(vec![]),
         additional_courtyards: vec![],
@@ -155,6 +157,23 @@ pub(super) fn convert(root: &Node, source: &str, warnings: &mut Vec<String>) -> 
             let drawing = local_drawing(node, source, ordinal, layer, width, curve)?;
             if !drawing_ids.insert(drawing.uuid) {
                 return Err(refusal("duplicate footprint drawing identity"));
+            }
+            if matches!(layer, "F.Adhes" | "B.Adhes") {
+                let face = if layer == "F.Adhes" {
+                    crate::pool::FootprintFace::Front
+                } else {
+                    crate::pool::FootprintFace::Back
+                };
+                crate::pool::legacy_footprint::classify(
+                    drawing.uuid,
+                    face,
+                    drawing.width,
+                    drawing.curve,
+                    &mut out.fabrication.process_definition,
+                    &mut out.fabrication.body_features,
+                )
+                .map_err(|e| refusal(e.to_string()))?;
+                continue;
             }
             out.drawings.push(drawing);
             continue;
@@ -435,8 +454,8 @@ fn local_drawing(
         "B.CrtYd" => FootprintDrawingLayer::BackCourtyard,
         "F.CrtYd" => FootprintDrawingLayer::FrontCourtyard,
         "B.SilkS" => FootprintDrawingLayer::BackSilkscreen,
-        "F.Adhes" => FootprintDrawingLayer::FrontAdhesive,
-        "B.Adhes" => FootprintDrawingLayer::BackAdhesive,
+        "F.Adhes" => FootprintDrawingLayer::FrontFabrication,
+        "B.Adhes" => FootprintDrawingLayer::BackFabrication,
         "Dwgs.User" => FootprintDrawingLayer::UserDrawings,
         "Cmts.User" => FootprintDrawingLayer::UserComments,
         _ => return Err(refusal("unsupported footprint curve layer")),

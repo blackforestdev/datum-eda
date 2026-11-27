@@ -253,6 +253,12 @@ impl Builder<'_> {
             let (value, raw) = self.native_source(id, kind)?;
             (value, Some(raw))
         };
+        if edited && kind == AssetKind::Footprint {
+            crate::pool::legacy_footprint::validate_edit(
+                base_ref.as_ref().map(|r| self.assets[r].payload().value()),
+                &value,
+            )?;
+        }
         if edited && kind == AssetKind::Symbol {
             crate::pool::pin_numbers::validate_drawing_edit(
                 base_ref.as_ref().map(|b| self.assets[b].payload().value()),

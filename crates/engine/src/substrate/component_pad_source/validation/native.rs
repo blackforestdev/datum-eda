@@ -126,8 +126,11 @@ pub fn validated_pour_keepouts(board: &Value) -> Result<Vec<crate::board::Keepou
                         return Err(invalid("duplicate mounting hole identity"));
                     }
                 }
-                let artwork =
-                    crate::pool::placed_footprint_drawings(&local.drawings, &package, &stackup)?;
+                let artwork = crate::pool::placed_footprint_drawings(
+                    &local.fabrication_drawings(),
+                    &package,
+                    &stackup,
+                )?;
                 for item in artwork.unavailable {
                     if !ids.insert(uuid::Uuid::new_v5(&package.uuid, item.source.as_bytes())) {
                         return Err(invalid("duplicate placed source artwork identity"));

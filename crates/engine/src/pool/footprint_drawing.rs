@@ -8,8 +8,6 @@ use uuid::Uuid;
 pub enum FootprintDrawingLayer {
     FrontSilkscreen,
     FrontFabrication,
-    FrontAdhesive,
-    BackAdhesive,
     BackSilkscreen,
     FrontCourtyard,
     BackCourtyard,
@@ -221,8 +219,6 @@ pub fn placed_footprint_drawings(
                         | FootprintDrawingLayer::FrontCourtyard
                         | FootprintDrawingLayer::BackCourtyard
                         | FootprintDrawingLayer::UserDrawings
-                        | FootprintDrawingLayer::FrontAdhesive
-                        | FootprintDrawingLayer::BackAdhesive
                         | FootprintDrawingLayer::UserComments
                 ) =>
             {
@@ -282,15 +278,6 @@ impl FootprintDrawingLayer {
                     == Some(crate::board::ArtworkFunction::boundary(
                         back ^ (self == FootprintDrawingLayer::BackCourtyard),
                     ))
-            }
-            FootprintDrawingLayer::FrontAdhesive | FootprintDrawingLayer::BackAdhesive => {
-                let names = if back ^ (self == FootprintDrawingLayer::BackAdhesive) {
-                    ["B.Adhes", "B.Adhesive"]
-                } else {
-                    ["F.Adhes", "F.Adhesive"]
-                };
-                l.layer_type == T::Mechanical
-                    && names.iter().any(|name| l.name.eq_ignore_ascii_case(name))
             }
             FootprintDrawingLayer::UserComments | FootprintDrawingLayer::UserDrawings => {
                 let names = if self == FootprintDrawingLayer::UserComments {

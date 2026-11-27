@@ -2,6 +2,7 @@
 use super::{
     fabrication_constraint::BoardEdgeReference,
     footprint_annotation::FootprintDimension,
+    footprint_process::{AdhesiveDeposit, BodyFeature, ProcessDefinition},
     rule_area::{PlacedRuleArea, RuleArea},
 };
 use crate::{
@@ -15,6 +16,10 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct FootprintConstraints {
+    #[serde(default, skip_serializing_if = "ProcessDefinition::is_empty")]
+    pub process_definition: ProcessDefinition,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub body_features: Vec<BodyFeature>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[serde(rename = "keepouts")]
     pub rule_areas: Vec<RuleArea>,
@@ -30,6 +35,8 @@ pub struct EdgeReferenceView {
 }
 #[derive(Debug, Serialize)]
 pub struct ConstraintView {
+    pub adhesive_deposits: Vec<AdhesiveDeposit>,
+    pub body_features: Vec<super::footprint_process::PlacedBodyFeature>,
     pub dimension_measurements:
         std::collections::BTreeMap<Uuid, super::fabrication_constraint::Measurement>,
     pub component: Uuid,
@@ -39,12 +46,36 @@ pub struct ConstraintView {
 }
 impl FootprintConstraints {
     pub fn is_empty(&self) -> bool {
-        self.rule_areas.is_empty() && self.board_edge_reference.is_none()
+        self.process_definition.is_empty()
+            && self.body_features.is_empty()
+            && self.rule_areas.is_empty()
+            && self.board_edge_reference.is_none()
     }
     pub(crate) fn validate(
         &self,
         mut reserve: impl FnMut(Uuid) -> Result<(), EngineError>,
     ) -> Result<(), EngineError> {
+        for d in &self.process_definition.adhesive_deposits {
+            reserve(d.uuid)?;
+            if d.diameter_nm <= 0 {
+                return Err(EngineError::Validation(
+                    "Adhesive deposit needs a positive painted diameter".into(),
+                ));
+            }
+        }
+        for body in &self.body_features {
+            reserve(body.uuid)?;
+            for geometry in body.curve.projected_geometry(Ok)? {
+                geometry.validate().map_err(|e| {
+                    EngineError::Validation(format!("Invalid body feature contour: {e:?}"))
+                })?;
+                if body.width_nm < 0 || (body.width_nm == 0 && !geometry.filled()) {
+                    return Err(EngineError::Validation(
+                        "Body feature requires a visible contour".into(),
+                    ));
+                }
+            }
+        }
         for a in &self.rule_areas {
             reserve(a.uuid)?;
             a.validate()?;
@@ -92,6 +123,17 @@ impl FootprintConstraints {
             }
         }
         Ok(ConstraintView {
+            adhesive_deposits: self
+                .process_definition
+                .adhesive_deposits
+                .iter()
+                .map(|d| d.placed(part, back))
+                .collect::<Result<_, _>>()?,
+            body_features: self
+                .body_features
+                .iter()
+                .map(|b| b.placed(part, back))
+                .collect::<Result<_, _>>()?,
             dimension_measurements,
             component: part.uuid,
             dimensions: dimensions

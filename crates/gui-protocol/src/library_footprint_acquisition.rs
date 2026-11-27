@@ -84,6 +84,15 @@ impl FootprintAcquisitionPreview {
     }
 
     fn drawing_paths(raw: &Value) -> Vec<FootprintOutline> {
+        let mut raw = raw.clone();
+        if eda_engine::pool::legacy_footprint::decode(&mut raw).is_err() {
+            return vec![];
+        }
+        let bodies: Vec<eda_engine::pool::footprint_process::BodyFeature> = raw
+            .get("body_features")
+            .cloned()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
         raw.get("drawings")
             .and_then(Value::as_array)
             .into_iter()
@@ -91,6 +100,7 @@ impl FootprintAcquisitionPreview {
             .filter_map(|v| {
                 serde_json::from_value::<eda_engine::pool::FootprintDrawing>(v.clone()).ok()
             })
+            .chain(bodies.iter().map(|b| b.drawing()))
             .filter(|drawing| drawing.range_finding(false).is_none())
             .flat_map(|drawing| {
                 use eda_engine::pool::FootprintDrawingLayer as L;
@@ -101,8 +111,6 @@ impl FootprintAcquisitionPreview {
                     L::BackFabrication => "B.Fab",
                     L::UserDrawings => "Dwgs.User",
                     L::UserComments => "Cmts.User",
-                    L::FrontAdhesive => "F.Adhes",
-                    L::BackAdhesive => "B.Adhes",
                     L::FrontCourtyard => "F.CrtYd",
                     L::FrontFabrication => "F.Fab",
                 };

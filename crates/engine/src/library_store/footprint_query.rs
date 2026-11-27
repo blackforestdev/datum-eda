@@ -15,9 +15,21 @@ pub(super) enum Field {
     PackageCode,
     MountingTechnology,
     PadCount,
+    AdhesiveDeposits,
+    BodyFeatures,
+    Keepouts,
 }
 
 impl Field {
+    fn payload_path(self) -> Option<&'static str> {
+        match self {
+            Self::AdhesiveDeposits => Some("/process_definition/adhesive_deposits"),
+            Self::BodyFeatures => Some("/body_features"),
+            Self::Keepouts => Some("/keepouts"),
+            _ => None,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::AssetUuid => "asset_uuid",
@@ -28,6 +40,9 @@ impl Field {
             Self::PackageFamily => "package_family",
             Self::PackageCode => "package_code",
             Self::MountingTechnology => "mounting_technology",
+            Self::AdhesiveDeposits => "adhesive_deposits",
+            Self::BodyFeatures => "body_features",
+            Self::Keepouts => "keepouts",
             Self::PadCount => "pad_count",
         }
     }
@@ -56,7 +71,6 @@ pub(super) fn run(
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     if query.fields.is_empty()
-        || query.fields.len() > 9
         || query
             .fields
             .iter()
@@ -96,12 +110,18 @@ pub(super) fn run(
     }
     v2::query::verify(&tx)?;
     let source = footprint_metadata::physical_source(&tx)?;
-    let columns = query
+    let mut columns: Vec<_> = query
         .fields
         .iter()
+        .filter(|f| f.payload_path().is_none())
         .map(|f| format!("f.{}", f.name()))
-        .collect::<Vec<_>>()
-        .join(",");
+        .collect();
+    let metadata_count = columns.len();
+    let fetch_payload = metadata_count != query.fields.len();
+    if fetch_payload {
+        columns.extend(["f.asset_uuid".to_owned(), "f.revision_digest".to_owned()]);
+    }
+    let columns = columns.join(",");
     let heads = super::retirement::VISIBLE_HEADS;
     let mut sql = format!(
         "SELECT {columns} FROM {source} f JOIN {heads} h USING(asset_uuid,revision_digest)"
@@ -156,9 +176,30 @@ pub(super) fn run(
     let mut stmt = tx.prepare(&sql)?;
     let mut cursor = stmt.query(rusqlite::params_from_iter(values))?;
     let mut results = Vec::new();
+    let mut bytes_used = 0;
     while let Some(row) = cursor.next()? {
+        let exact = if fetch_payload {
+            let id: String = row.get(metadata_count)?;
+            let reference = AssetRevisionRef {
+                asset_id: Uuid::parse_str(&id)
+                    .map_err(|_| refusal("Invalid selected footprint identity"))?,
+                revision_id: AssetDigest::parse(row.get(metadata_count + 1)?)?,
+            };
+            let exact = super::closure::exact(&tx, &reference, limits, &mut bytes_used)?;
+            let mut payload = exact.asset.payload().value().clone();
+            crate::pool::legacy_footprint::decode(&mut payload)?;
+            Some(payload)
+        } else {
+            None
+        };
         let mut fields = serde_json::Map::new();
-        for (i, field) in query.fields.iter().enumerate() {
+        let mut i = 0;
+        for field in &query.fields {
+            if let (Some(exact), Some(path)) = (&exact, field.payload_path()) {
+                let v = exact.pointer(path).cloned().unwrap_or_else(|| json!([]));
+                fields.insert(field.name().to_owned(), v);
+                continue;
+            }
             let value = match row.get_ref(i)? {
                 ValueRef::Null => Value::Null,
                 ValueRef::Integer(n) => Value::from(n),
@@ -166,6 +207,7 @@ pub(super) fn run(
                 _ => return Err(refusal("invalid footprint metadata field type")),
             };
             fields.insert(field.name().to_owned(), value);
+            i += 1;
         }
         results.push(Value::Object(fields));
     }

@@ -511,7 +511,11 @@ fn validate_materialization(
         let footprint = serde_json::from_value::<crate::pool::Footprint>(drawings.clone())?;
         let placement = serde_json::from_value(board["packages"][package_id.to_string()].clone())?;
         let stackup: crate::board::Stackup = serde_json::from_value(board["stackup"].clone())?;
-        crate::pool::placed_footprint_drawings(&footprint.drawings, &placement, &stackup)?;
+        crate::pool::placed_footprint_drawings(
+            &footprint.fabrication_drawings(),
+            &placement,
+            &stackup,
+        )?;
         if !footprint.fabrication.is_empty() {
             let process = crate::substrate::process_operations::capability_from_board(board)?;
             footprint

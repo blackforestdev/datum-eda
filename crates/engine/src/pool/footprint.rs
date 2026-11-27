@@ -69,6 +69,7 @@ pub struct ProcessOpening {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct Footprint {
     pub uuid: Uuid,
     pub name: String,
@@ -127,6 +128,19 @@ pub struct Footprint {
     pub tags: HashSet<String>,
 }
 
+impl<'de> Deserialize<'de> for Footprint {
+    fn deserialize<D: serde::Deserializer<'de>>(reader: D) -> Result<Self, D::Error> {
+        let mut raw = serde_json::Value::deserialize(reader)?;
+        super::legacy_footprint::decode(&mut raw).map_err(serde::de::Error::custom)?;
+        Footprint::deserialize(raw).map_err(serde::de::Error::custom)
+    }
+}
+impl Serialize for Footprint {
+    fn serialize<S: serde::Serializer>(&self, writer: S) -> Result<S::Ok, S::Error> {
+        Footprint::serialize(self, writer)
+    }
+}
+
 impl Footprint {
     pub fn open_source_courtyards(&self) -> impl Iterator<Item = super::OpenCourtyard> + '_ {
         use super::FootprintDrawingLayer::{BackCourtyard, FrontCourtyard};
@@ -151,6 +165,16 @@ impl Footprint {
         self.silkscreen.iter().chain(layered_text)
     }
 
+    /// Body contours use documentation surfaces and cannot produce deposits.
+    pub fn fabrication_drawings(&self) -> std::borrow::Cow<'_, [super::FootprintDrawing]> {
+        if self.fabrication.body_features.is_empty() {
+            return std::borrow::Cow::Borrowed(&self.drawings);
+        }
+        let mut drawings = self.drawings.clone();
+        drawings.extend(self.fabrication.body_features.iter().map(|f| f.drawing()));
+        std::borrow::Cow::Owned(drawings)
+    }
+
     pub fn has_placement_features(&self) -> bool {
         !self.mounting_holes.is_empty()
             || !self.drawings.is_empty()
@@ -160,10 +184,15 @@ impl Footprint {
     }
 
     pub fn source_has_placement_features(raw: &serde_json::Value) -> bool {
-        raw.get("board_edge_reference")
+        raw.get("process_definition").is_some_and(|v| {
+            v.get("adhesive_deposits")
+                .is_some_and(|rows| rows.as_array().is_none_or(|rows| !rows.is_empty()))
+        }) || raw
+            .get("board_edge_reference")
             .is_some_and(|v| !v.is_null())
             || [
                 "keepouts",
+                "body_features",
                 "drawings",
                 "mounting_holes",
                 "pour_keepouts",

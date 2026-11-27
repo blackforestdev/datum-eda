@@ -35,6 +35,7 @@ pub fn materialize(
             EngineError::Validation("Footprint graphics require a board silkscreen layer".into())
         })?
         .id;
+    let drawings = footprint.fabrication_drawings().into_owned();
     let has_features = footprint.has_placement_features();
     let mut lines = vec![];
     let mut arcs = vec![];
@@ -101,7 +102,7 @@ pub fn materialize(
         for area in &footprint.pour_keepouts {
             area.placed(placement, &stackup)?;
         }
-        crate::pool::placed_footprint_drawings(&footprint.drawings, placement, &stackup)?;
+        crate::pool::placed_footprint_drawings(&drawings, placement, &stackup)?;
         payload["component_footprint_sources"] = raw_footprint;
     }
     Ok(payload)

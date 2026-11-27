@@ -19,7 +19,7 @@ pub(super) fn board_artwork(
                     d.emit_to_fabrication,
                 )
             });
-            let drawings = &footprint.drawings;
+            let drawings = footprint.fabrication_drawings();
             let source = project
                 .board
                 .packages
@@ -27,7 +27,7 @@ pub(super) fn board_artwork(
                 .context("footprint artwork has no placement")?;
             let package = serde_json::from_value(source.clone())?;
             let projection =
-                eda_engine::pool::placed_footprint_drawings(drawings, &package, &stackup)?;
+                eda_engine::pool::placed_footprint_drawings(&drawings, &package, &stackup)?;
             for finding in projection.unavailable {
                 if selected_layer.is_some_and(|id| {
                     !stackup
@@ -114,7 +114,7 @@ pub(crate) fn load_output_board_and_model(
                 .context("retained artwork has no placement")?;
             let package = serde_json::from_value(placed.clone())?;
             let projection = eda_engine::pool::placed_footprint_drawings(
-                &footprint.drawings,
+                &footprint.fabrication_drawings(),
                 &package,
                 &stackup,
             )?;

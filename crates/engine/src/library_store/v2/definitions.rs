@@ -200,6 +200,9 @@ fn create(
 ) -> Result<AssetRevisionRef, EngineError> {
     let mut raw: Value = crate::library_assets::reader_view::read(payload.as_bytes())?;
     crate::pool::panel_intent::validate_authoring(&raw)?;
+    if kind == AssetKind::Footprint {
+        crate::pool::legacy_footprint::validate_edit(None, &raw)?;
+    }
     if kind == AssetKind::Symbol {
         crate::pool::pin_numbers::validate_drawing_edit(None, &raw)?;
     }

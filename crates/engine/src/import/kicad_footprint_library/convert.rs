@@ -92,7 +92,7 @@ pub(super) fn convert(
         warnings.push("3D model paths/transforms are retained in source provenance; external models are not loaded or attached.".into());
     }
     let footprint = Footprint {
-        fabrication: Default::default(),
+        fabrication: graphics.fabrication,
         dimensions: Vec::new(),
         uuid: footprint_id,
         name,

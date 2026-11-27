@@ -2442,8 +2442,6 @@ fn standard_layer_name(id: i32) -> Option<&'static str> {
     match id {
         0 => Some("F.Cu"),
         31 => Some("B.Cu"),
-        32 => Some("B.Adhes"),
-        33 => Some("F.Adhes"),
         34 => Some("B.Paste"),
         35 => Some("F.Paste"),
         36 => Some("B.SilkS"),
