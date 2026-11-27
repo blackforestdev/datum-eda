@@ -32,6 +32,13 @@ pub(super) fn convert(root: &Node, source: &str, warnings: &mut Vec<String>) -> 
         let Some(tag) = node.tag() else {
             return Err(refusal("unsupported root flag"));
         };
+        if tag == "net_tie_pad_groups" {
+            if !out.fabrication.copper.net_tie_pad_groups.is_empty() || node.items().len() < 2 {
+                return Err(refusal("empty or repeated net tie declarations"));
+            }
+            out.fabrication.copper.net_tie_pad_groups = super::copper::groups(node)?;
+            continue;
+        }
         if !matches!(
             tag,
             "fp_line" | "fp_arc" | "fp_rect" | "fp_circle" | "fp_poly" | "fp_text" | "property"
@@ -62,6 +69,13 @@ pub(super) fn convert(root: &Node, source: &str, warnings: &mut Vec<String>) -> 
             continue;
         }
         let layer = node.required_child("layer")?.required_atom(1)?;
+        if matches!(layer, "F.Cu" | "B.Cu") {
+            out.fabrication
+                .copper
+                .copper_shapes
+                .push(super::copper::area(node, source, ordinal, layer)?);
+            continue;
+        }
         let target = match layer {
             "F.SilkS" => &mut out.silkscreen,
             "F.Fab" => &mut out.fab,

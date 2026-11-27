@@ -11,6 +11,7 @@ use crate::{
 };
 
 mod text;
+mod copper;
 mod convert;
 mod curved_courtyard;
 mod custom_pads;
