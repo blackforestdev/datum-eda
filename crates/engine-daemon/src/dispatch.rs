@@ -610,6 +610,7 @@ fn default_drc_rules() -> &'static [RuleType] {
         RuleType::ViaHole,
         RuleType::ViaAnnularRing,
         RuleType::SilkClearance,
+        RuleType::BoardEdge,
         RuleType::ProcessAperture,
     ]
 }

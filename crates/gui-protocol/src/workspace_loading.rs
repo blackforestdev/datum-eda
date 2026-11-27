@@ -197,15 +197,16 @@ pub(super) fn load_workspace(
         basis_started.elapsed().as_millis()
     ));
     let scene_started = std::time::Instant::now();
-    let (scene, board_path, unrouted_warning) = if let Some(board_file) = &request.board_file {
-        let (scene, path) = load_scene_from_kicad_import(board_file)?;
-        (scene, path, None)
-    } else {
-        project_scene(
-            request,
-            model.as_deref().context("Native scene basis unavailable")?,
-        )?
-    };
+    let (scene, board_path, unrouted_warning, edge_warnings) =
+        if let Some(board_file) = &request.board_file {
+            let (scene, path) = load_scene_from_kicad_import(board_file)?;
+            (scene, path, None, Vec::new())
+        } else {
+            project_scene(
+                request,
+                model.as_deref().context("Native scene basis unavailable")?,
+            )?
+        };
     trace_protocol_timing(format!(
         "workspace scene load {}ms",
         scene_started.elapsed().as_millis()
@@ -218,6 +219,7 @@ pub(super) fn load_workspace(
         review_attach_started.elapsed().as_millis()
     ));
     let mut state = ReviewWorkspaceState::new(scene, review);
+    state.board_edge_warnings = edge_warnings;
     if let Some(reason) = unrouted_warning {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -432,10 +434,14 @@ pub(super) fn load_gui_supervision_snapshot(
     Ok(snapshot)
 }
 
-fn project_scene(
-    request: &LiveReviewRequest,
-    model: &DesignModel,
-) -> Result<(BoardReviewSceneV1, PathBuf, Option<String>)> {
+type NativeScene = (
+    BoardReviewSceneV1,
+    PathBuf,
+    Option<String>,
+    Vec<eda_engine::drc::DrcViolation>,
+);
+
+fn project_scene(request: &LiveReviewRequest, model: &DesignModel) -> Result<NativeScene> {
     let root = &request.project_root;
     let board_shard = model
         .source_shards
@@ -468,6 +474,20 @@ fn project_scene(
 
     let exact_projection =
         eda_engine::substrate::component_pad_source::component_pad_projection(model, &board_value)?;
+    let edge_warnings = if exact_projection.pads.is_empty() || board_value["outline"].is_null() {
+        Vec::new()
+    } else {
+        let profile = serde_json::from_value(board_value["outline"].clone())?;
+        eda_engine::drc::component_edge_warnings(
+            &profile,
+            exact_projection.pads.values().filter_map(|pad| {
+                Some((
+                    pad,
+                    board_value["packages"].get(pad.package.to_string())?["reference"].as_str()?,
+                ))
+            }),
+        )
+    };
     let native_processes =
         placed_pad_projection::native_processes(&board_value, &exact_projection)?;
     board_value = placed_pad_projection::project(model, board_value)?;
@@ -568,7 +588,7 @@ fn project_scene(
     }
     notices.extend(unrouted_warning);
     let notice = (!notices.is_empty()).then(|| notices.join("\n"));
-    Ok((scene, board_path, notice))
+    Ok((scene, board_path, notice, edge_warnings))
 }
 
 // These collections are the canonical sources of the CLI projections. Empty
@@ -589,7 +609,7 @@ pub(super) fn load_scene_from_engine(
 ) -> Result<(BoardReviewSceneV1, PathBuf)> {
     let root = &request.project_root;
     let model = ProjectResolver::new(root).resolve()?;
-    project_scene(request, &model).map(|(scene, path, _)| (scene, path))
+    project_scene(request, &model).map(|(scene, path, _, _)| (scene, path))
 }
 
 #[cfg(test)]

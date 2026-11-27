@@ -371,6 +371,7 @@ impl Engine {
                     RuleType::ViaHole,
                     RuleType::ViaAnnularRing,
                     RuleType::SilkClearance,
+                    RuleType::BoardEdge,
                     RuleType::ProcessAperture,
                 ])?;
                 let violation = report.violations.get(index).ok_or_else(|| {

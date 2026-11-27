@@ -14,6 +14,8 @@ pub struct ReviewWorkspaceState {
     pub review: RouteProposalReviewPayload,
     pub production: ProductionStatus,
     pub source_shards: SourceShardStatusSummary,
+    /// Current placed-copper findings recomputed when the board scene changes.
+    pub board_edge_warnings: Vec<eda_engine::drc::DrcViolation>,
     pub checks: CheckRunReviewState,
     pub check_producer: crate::CheckProducerState,
     pub inspector_context: crate::inspector_context::InspectorNavigation,
@@ -56,6 +58,7 @@ impl ReviewWorkspaceState {
             review,
             production: ProductionStatus::default(),
             source_shards: SourceShardStatusSummary::default(),
+            board_edge_warnings: Vec::new(),
             checks: CheckRunReviewState::default(),
             check_producer: Default::default(),
             inspector_context: Default::default(),

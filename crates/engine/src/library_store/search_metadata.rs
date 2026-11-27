@@ -160,9 +160,11 @@ pub(super) fn description(conn: &Connection, id: &str, name: &str) -> Result<Str
     if !has_inventory {
         return Ok(String::new());
     }
+    // Start with this asset's members so an authored item without bundled metadata
+    // takes an indexed lookup even when the staged inventory is large.
     let entry: Option<String> = conn.query_row(
-        "SELECT i.entry FROM migration_members m JOIN migration_inventory i USING(source_index,ordinal) \
-         WHERE m.asset_uuid=?1 AND i.status='staged' AND json_extract(i.entry,'$.source_kind')='bundled_native' LIMIT 1",
+        "SELECT i.entry FROM migration_members m CROSS JOIN migration_inventory i USING(source_index,ordinal) \
+         WHERE m.asset_uuid=?1 AND i.status='staged' AND json_extract(i.entry,'$.source_kind')='bundled_native' ORDER BY m.source_index,m.ordinal LIMIT 1",
         [id], |r| r.get(0),
     ).optional()?;
     entry

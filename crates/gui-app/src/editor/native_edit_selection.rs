@@ -298,6 +298,7 @@ impl Runtime {
             acquire_succeeded,
         );
         workspace.library = library;
+        workspace.board_edge_warnings = next.board_edge_warnings;
         if !same_world {
             workspace.scene = next.scene;
             workspace.schematic_scene = next.schematic_scene;

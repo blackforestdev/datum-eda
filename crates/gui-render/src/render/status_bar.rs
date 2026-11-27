@@ -141,7 +141,18 @@ pub(crate) fn render_status_bar_logical(
     let version = "Datum EDA \u{2014} design pass";
     let short_rev: String = state.scene.source_revision.chars().take(6).collect();
     let findings = state.supervision.checks.finding_count;
-    let drc = if findings > 0 {
+    let edge_count = state.board_edge_warnings.len();
+    let drc = if edge_count > 0
+        && state.ui.layout.focused_content() == datum_gui_protocol::PaneContent::Board
+    {
+        let suffix = if edge_count == 1 { "" } else { "s" };
+        let label = format!("Board edge: {edge_count} warning{suffix}");
+        if findings == 0 {
+            label
+        } else {
+            format!("{label} · DRC {findings}")
+        }
+    } else if findings > 0 {
         format!("DRC {}", findings)
     } else {
         String::new()
@@ -195,7 +206,7 @@ pub(crate) fn render_status_bar_logical(
         );
     }
 
-    if findings > 0 && rx - findings_width >= x {
+    if !drc.is_empty() && rx - findings_width >= x {
         rx -= seg_pad + text_w(&drc, val_size);
         divider(panel_quads, rx - seg_pad * 0.5);
         draw_text(

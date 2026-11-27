@@ -43,6 +43,7 @@ pub enum RuleType {
     ProcessAperture,
     /// Source boundary integrity check on a frozen native footprint.
     CourtyardBoundary,
+    BoardEdge,
     SourceArtwork,
     Connectivity,
     // M5+: Impedance, LengthMatch, DiffpairGap, DiffpairSkew

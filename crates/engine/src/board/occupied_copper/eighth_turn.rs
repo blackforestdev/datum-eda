@@ -4,6 +4,10 @@
 use super::quadratic::*;
 use super::*;
 
+#[path = "eighth_edge.rs"]
+mod eighth_edge;
+pub(super) use eighth_edge::enters as segment_enters_pad;
+
 fn local(pad: &PlacedPad, p: P) -> Result<V> {
     let d = sub(p, point(pad.position))?;
     let (c, s) = match pad.rotation.rem_euclid(360) {

@@ -79,7 +79,8 @@ fn refresh_workspace_after_terminal_output(
             model,
         )?;
     }
-    if next.scene == before.scene
+    if next.board_edge_warnings == before.board_edge_warnings
+        && next.scene == before.scene
         && next.schematic_scene == before.schematic_scene
         && next.review == before.review
         && next.production == before.production
@@ -90,6 +91,7 @@ fn refresh_workspace_after_terminal_output(
         return Ok(ProductionStatusRefresh::Unchanged);
     }
     let workspace = session.workspace_mut();
+    workspace.board_edge_warnings = next.board_edge_warnings;
     workspace.scene = next.scene;
     workspace.schematic_scene = next.schematic_scene;
     workspace.schematic_documents = next.schematic_documents;

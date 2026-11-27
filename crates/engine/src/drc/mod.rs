@@ -2,6 +2,8 @@ use crate::board::Board;
 use crate::rules::ast::RuleType;
 use crate::schematic::{CheckDomain, CheckWaiver, WaiverTarget};
 
+mod board_edge;
+pub use board_edge::check_pads as component_edge_warnings;
 mod checks;
 mod fingerprint;
 mod native_process;
@@ -80,7 +82,8 @@ fn run_with_nominal_and_process_overrides(
     for rule in selected_rules {
         if !matches!(
             rule,
-            RuleType::Connectivity
+            RuleType::BoardEdge
+                | RuleType::Connectivity
                 | RuleType::ClearanceCopper
                 | RuleType::TrackWidth
                 | RuleType::ViaHole
@@ -117,6 +120,9 @@ fn run_with_nominal_and_process_overrides(
         violations.extend(process.unwrap_or_else(|| checks::run_process_aperture_checks(board)));
     }
 
+    if run_all || selected_rules.contains(&RuleType::BoardEdge) {
+        violations.extend(board_edge::check(board));
+    }
     let courtyard = courtyard.map(|findings| {
         findings
             .into_iter()
@@ -208,6 +214,7 @@ mod tests {
     #[path = "mod_tests_connectivity_and_clearance.rs"]
     mod connectivity_and_clearance;
 
+    mod board_edge_lifecycle;
     #[path = "track_width_rules.rs"]
     mod track_width_rules;
 

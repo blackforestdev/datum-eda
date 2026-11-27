@@ -6,9 +6,11 @@ mod integer_polygon;
 pub(crate) use certified_polygon::CertifiedPolygon;
 mod eighth_turn;
 mod mixed_field;
+mod pad_edge;
 pub(crate) mod quadratic;
 pub(crate) mod quadratic_sign;
 mod rotation_bounds;
+pub(crate) use pad_edge::pad_escapes_outline;
 pub(crate) mod source_relative;
 use super::nominal_geometry::{
     CertifiedArc, DistanceBoundary, GeometryError, Rational as R, Result, cross, norm,
