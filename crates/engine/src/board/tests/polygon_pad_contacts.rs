@@ -28,7 +28,9 @@ fn airwires_use_occupied_polygon_edges_and_respect_via_drill_voids() {
                 .map(|(x, y)| Point::new(x, y))
                 .into(),
         ),
-        anchor_diameter_nm: 2,
+        anchor_diameter_nm: Some(2),
+        anchor: None,
+        stroke_width_nm: None,
     });
     let target = make_pad(5, 8, -6, 1);
     let pins = |a: &PlacedPad, b: &PlacedPad| {

@@ -31,10 +31,7 @@ pub fn materialize(
         .iter()
         .filter(|l| l.layer_type == StackupLayerType::Silkscreen)
         .min_by_key(|l| ((i64::from(l.id) - i64::from(placement.layer)).abs(), l.id))
-        .ok_or_else(|| {
-            EngineError::Validation("Footprint graphics require a board silkscreen layer".into())
-        })?
-        .id;
+        .map(|layer| layer.id);
     let drawings = footprint.fabrication_drawings().into_owned();
     let has_features = footprint.has_placement_features();
     let mut lines = vec![];
@@ -48,6 +45,9 @@ pub fn materialize(
     let mut polygons = vec![];
     let mut polylines = vec![];
     for primitive in footprint.silkscreen_primitives().cloned() {
+        let layer = layer.ok_or_else(|| {
+            EngineError::Validation("Footprint graphics require a board silkscreen layer".into())
+        })?;
         match primitive {
             Primitive::Line { from, to, width } => lines.push(json!({"from":from,"to":to,"width_nm":width,"layer":layer})),
             Primitive::Rect { min, max, width } => polygons.push(json!({"vertices":[min,crate::ir::geometry::Point::new(max.x,min.y),max,crate::ir::geometry::Point::new(min.x,max.y)],"width_nm":width,"layer":layer})),

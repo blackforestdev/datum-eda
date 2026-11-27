@@ -50,19 +50,10 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
     let footprint =
         resolve_native_project_pool_footprint_for_component(project, &model, component)?;
     let layers = query_native_project_board_stackup(&project.root)?;
-    let Some(silkscreen_layer) = layers
+    let silkscreen_layer = layers
         .iter()
         .filter(|l| l.layer_type == StackupLayerType::Silkscreen)
-        .min_by_key(|l| ((i64::from(l.id) - i64::from(component.layer)).abs(), l.id))
-    else {
-        if footprint
-            .as_ref()
-            .is_some_and(|f| f.has_placement_features() || !f.stencil_windows.is_empty())
-        {
-            anyhow::bail!("Selected footprint needs source-bound graphics and process placement");
-        }
-        return Ok(None);
-    };
+        .min_by_key(|l| ((i64::from(l.id) - i64::from(component.layer)).abs(), l.id));
     let source = footprint.as_ref().map_or(eda_engine::api::native_write::board_components::pad_materialization::PadLandPatternSource::LegacyPackage,|f|eda_engine::api::native_write::board_components::pad_materialization::PadLandPatternSource::Footprint(f.uuid));
     // Match the existing qualified_payload boundary: incomplete historical
     // placements remain explicitly unadopted and retain their legacy projection.
@@ -134,6 +125,13 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
         .into_iter()
         .map(|pad| {
             let padstack = resolve_native_project_pool_padstack(project, &model, pad.padstack)?;
+            if !has_part_source
+                && padstack
+                    .as_ref()
+                    .is_some_and(|s| s.bore != Default::default())
+            {
+                anyhow::bail!("An authored bore requires a source-bound placement");
+            }
             Ok(native_component_pad(pad, padstack.as_ref()))
         })
         .collect::<Result<Vec<_>>>()?;
@@ -141,6 +139,8 @@ pub(crate) fn materialize_supported_pool_package_graphics_with_source(
     let models_3d = geometry.models_3d;
 
     for primitive in geometry.silkscreen {
+        let silkscreen_layer =
+            silkscreen_layer.context("Footprint graphics require a board silkscreen layer")?;
         match primitive {
             Primitive::Line { from, to, width } => {
                 silkscreen_lines.push(NativeComponentSilkscreenLine {

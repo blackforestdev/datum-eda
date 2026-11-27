@@ -12,6 +12,8 @@ pub enum PadstackMaskGeometry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Padstack {
+    #[serde(flatten)]
+    pub bore: super::padstack_bore::BoreDefinition,
     pub uuid: Uuid,
     pub name: String,
     #[serde(default)]
@@ -99,6 +101,7 @@ impl Padstack {
         Self {
             uuid,
             name,
+            bore: Default::default(),
             aperture: None,
             drill_nm: None,
             plated: None,

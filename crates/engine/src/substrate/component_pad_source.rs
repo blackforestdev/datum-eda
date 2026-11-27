@@ -49,6 +49,8 @@ pub struct PinnedPadLibrarySource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrozenPadGeometry {
+    #[serde(flatten)]
+    pub bore: crate::pool::padstack_bore::BoreDefinition,
     pub name: String,
     pub position: Point,
     pub layer: i32,
@@ -152,6 +154,7 @@ impl ComponentPadSource {
             .as_ref()
             .ok_or_else(|| invalid("explicit journaled adoption required"))?;
         let g = &b.frozen_geometry;
+        g.bore.diameter(g.drill_nm)?;
         g.explicit_routing_anchor()?;
         if let Some(snapshot) = &b.process_snapshot {
             snapshot.validate(self)?;
@@ -205,8 +208,7 @@ impl ComponentPadSource {
                 height_nm,
                 ref corner,
             } if corner.validate(width_nm, height_nm).is_ok() => {}
-            PadstackAperture::Polygon(ref land)
-                if land.validate().is_ok() && self.drill_nm.is_none() => {}
+            PadstackAperture::Polygon(ref land) if land.validate().is_ok() => {}
             PadstackAperture::Circle { diameter_nm } if diameter_nm > 0 => {}
             PadstackAperture::Rect {
                 width_nm,

@@ -386,6 +386,19 @@ pub(crate) fn compare_native_project_gerber_copper_layer(
         &context.zones,
         &context.vias,
     );
+    for pad in &context.pads {
+        if let eda_engine::board::PadShape::Polygon(land) = &pad.shape
+            && let Some(width) = land.stroke_width_nm.filter(|w| *w > 0)
+            && let Some(region) = context.source_bound.polygon_region(pad, layer)?
+        {
+            let mut path = region.vertices;
+            path.push(path[0]);
+            let signature = super::semantics::render_stroke_geometry(width, &path);
+            *expected_entries
+                .entry(("pad_boundary".into(), signature))
+                .or_default() += 1;
+        }
+    }
     let mut actual_entries = gerber_copper_actual_entries(&parsed, &expected_entries);
     super::artwork::include_graphics(&mut expected_entries, art_expected);
     super::artwork::include_graphics(&mut actual_entries, art_actual);

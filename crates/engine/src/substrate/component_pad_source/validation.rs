@@ -392,7 +392,8 @@ fn validate_materialization(
                 || lib_pad.layer != frozen.layer
                 || lib_pad.padstack != b.padstack.object_id
                 || padstack.aperture.as_ref() != Some(&frozen.aperture)
-                || padstack.drill_nm != frozen.drill_nm
+                || padstack.bore != frozen.bore
+                || padstack.bore.diameter(padstack.drill_nm)? != frozen.drill_nm
                 || padstack.layer_span != frozen.layer_span
                 || padstack.plated != frozen.plated
                 || padstack

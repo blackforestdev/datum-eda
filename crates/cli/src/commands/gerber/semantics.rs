@@ -226,10 +226,15 @@ pub(crate) fn gerber_copper_actual_entries(
             ParsedGerberGeometry::Stroke {
                 aperture_diameter_nm,
                 points,
-            } => (
-                "track".to_string(),
-                render_stroke_geometry(*aperture_diameter_nm, points),
-            ),
+            } => {
+                let signature = render_stroke_geometry(*aperture_diameter_nm, points);
+                let edge = ("pad_boundary".to_owned(), signature.clone());
+                if entries.get(&edge).unwrap_or(&0) < expected.get(&edge).unwrap_or(&0) {
+                    edge
+                } else {
+                    ("track".to_owned(), signature)
+                }
+            }
             ParsedGerberGeometry::Flash { aperture, position } => {
                 let signature = render_parsed_flash_geometry(aperture, position);
                 // Identical overlapping flashes have no physical label in basic Gerber.

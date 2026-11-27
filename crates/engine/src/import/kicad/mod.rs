@@ -217,6 +217,7 @@ fn import_footprint_pads(
             },
         });
         padstacks.push(Padstack {
+            bore: Default::default(),
             uuid: padstack_uuid,
             name: format!(
                 "{}_{}",

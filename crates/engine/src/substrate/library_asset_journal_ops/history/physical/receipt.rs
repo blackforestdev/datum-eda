@@ -557,7 +557,8 @@ pub(super) fn verify(
             if let Some(value) = pool.values.get(&binding.padstack.relative_path) {
                 let stack: crate::pool::Padstack = serde_json::from_value(value.clone())?;
                 if stack.aperture.as_ref() != Some(&binding.frozen_geometry.aperture)
-                    || stack.drill_nm != binding.frozen_geometry.drill_nm
+                    || stack.bore.diameter(stack.drill_nm)? != binding.frozen_geometry.drill_nm
+                    || stack.bore != binding.frozen_geometry.bore
                 {
                     return Err(invalid(
                         "physical receipt geometry differs from its Padstack",
@@ -565,6 +566,7 @@ pub(super) fn verify(
                 }
             } else if binding.frozen_geometry.aperture != old_binding.frozen_geometry.aperture
                 || binding.frozen_geometry.drill_nm != old_binding.frozen_geometry.drill_nm
+                || binding.frozen_geometry.bore != old_binding.frozen_geometry.bore
             {
                 return Err(invalid(
                     "physical receipt changes dimensions without an authenticated Padstack",

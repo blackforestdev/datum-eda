@@ -235,7 +235,7 @@ pub(super) fn validate_shape(
         AssetKind::Symbol => admit!(pool::Symbol),
         AssetKind::Entity => admit!(pool::Entity),
         AssetKind::Package => admit!(pool::Package, validate_stackup_requirement),
-        AssetKind::Padstack => admit!(pool::Padstack),
+        AssetKind::Padstack => admit!(pool::Padstack, validate_geometry),
         AssetKind::Footprint => admit!(pool::Footprint, validate_annotations),
         AssetKind::Part => admit!(pool::Part),
         AssetKind::PinPadMap => admit!(pool::PinPadMap),

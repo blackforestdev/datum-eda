@@ -433,6 +433,11 @@ pub(super) fn project_pad(
         land.boundary = land
             .oriented_boundary(Point::zero(), rotation, back)
             .map_err(|e| invalid(format!("placed polygon copper: {e:?}")))?;
+        if rotation.rem_euclid(180) == 90
+            && let Some(crate::pool::LandAnchor::Rect { size_nm }) = &mut land.anchor
+        {
+            std::mem::swap(&mut size_nm.x, &mut size_nm.y);
+        }
         rotation = 0;
     }
     let physical = PlacedPad {
@@ -457,8 +462,15 @@ pub(super) fn project_pad(
         solder_paste_margin_nm: 0,
         solder_paste_margin_ratio_ppm: 0,
     };
-    crate::board::occupied_copper::validate_pad(&physical)
-        .map_err(|e| invalid(format!("unavailable frozen Pad geometry: {e:?}")))?;
+    // A polygon and its cutter have independently usable manufacturing
+    // geometry. Contact predicates qualify the post-drill copper separately.
+    match &physical.shape {
+        PadShape::Polygon(land) => land
+            .oriented_boundary(physical.position, physical.rotation, false)
+            .map(|_| ()),
+        _ => crate::board::occupied_copper::validate_pad(&physical),
+    }
+    .map_err(|e| invalid(format!("unavailable frozen Pad geometry: {e:?}")))?;
     if exact {
         Ok(QueryPadGeometry::SourceRelative(
             SourceRelativePadGeometry::thirty(physical, package.position, back, b.clone())

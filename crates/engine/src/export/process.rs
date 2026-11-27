@@ -42,7 +42,7 @@ pub fn process_pad_for_layer(
             };
             let local = crate::pool::PolygonLand {
                 boundary: boundary.clone(),
-                anchor_diameter_nm: placed.anchor_diameter_nm,
+                ..placed.clone()
             };
             let expected = local
                 .oriented_boundary(Point::zero(), process.rotation, process.reflected)

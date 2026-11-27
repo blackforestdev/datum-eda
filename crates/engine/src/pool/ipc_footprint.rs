@@ -182,6 +182,7 @@ pub fn generate_ipc7351b_two_terminal_chip(
         + spec.density_level.courtyard_excess_nm();
 
     let padstack = Padstack {
+        bore: Default::default(),
         uuid: spec.padstack_uuid,
         name: format!(
             "{}_{}_chip_pad_{}x{}nm",
@@ -341,6 +342,7 @@ pub fn generate_ipc7351b_soic(spec: IpcSoicSpec) -> Result<GeneratedIpcFootprint
     }
 
     let padstack = Padstack {
+        bore: Default::default(),
         uuid: spec.padstack_uuid,
         name: format!(
             "{}_{}_soic_pad_{}x{}nm",

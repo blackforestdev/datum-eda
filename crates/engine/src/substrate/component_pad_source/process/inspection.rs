@@ -110,13 +110,14 @@ fn current(
     let stack: crate::pool::Padstack = serde_json::from_value(raw_padstack.clone())?;
     let mut candidate = pad.clone();
     candidate.source_binding.as_mut().unwrap().frozen_geometry = super::super::FrozenPadGeometry {
+        bore: stack.bore,
         name: library_pad.name,
         position: library_pad.position,
         layer: library_pad.layer,
         aperture: stack
             .aperture
             .ok_or_else(|| invalid("current Padstack aperture is absent"))?,
-        drill_nm: stack.drill_nm,
+        drill_nm: stack.bore.diameter(stack.drill_nm)?,
         layer_span: stack.layer_span,
         plated: stack.plated,
         pad_function: stack.pad_function,

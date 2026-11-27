@@ -283,6 +283,7 @@ fn sample_pool() -> Pool {
     pool.padstacks.insert(
         Uuid::from_u128(20),
         Padstack {
+            bore: Default::default(),
             uuid: Uuid::from_u128(20),
             name: "round-0.5mm".into(),
             aperture: Some(PadstackAperture::Circle {

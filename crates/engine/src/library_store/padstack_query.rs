@@ -84,7 +84,20 @@ pub(super) fn run(
     let hooks: usize=tx.query_row("SELECT count(*) FROM sqlite_schema WHERE name IN ('padstack_meta','project_native_padstack','protect_padstack_edit','protect_padstack_delete','validate_padstack_insert')",[],|r|r.get(0))?;
     let source = match hooks {
         0 => format!("({})", padstack_metadata::source()),
-        5 => "padstack_meta".into(),
+        5 => {
+            // An older disposable index only materializes legacy round drills.
+            // Immutable releases can still answer from their retained payloads.
+            let typed: bool = tx.query_row(
+                "SELECT instr(sql, '$.drill.slot.diameter_nm') > 0 FROM sqlite_schema WHERE name='project_native_padstack'",
+                [],
+                |r| r.get(0),
+            )?;
+            if typed {
+                "padstack_meta".into()
+            } else {
+                format!("({})", padstack_metadata::source())
+            }
+        }
         _ => {
             return Err(refusal(
                 "incomplete padstack projection; refresh search metadata",

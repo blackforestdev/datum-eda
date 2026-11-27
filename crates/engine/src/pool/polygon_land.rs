@@ -1,4 +1,4 @@
-//! Copper described by a pad-local filled polygon with a contained circular anchor.
+//! Copper described by a pad-local filled polygon with a contained electrical anchor.
 use crate::{
     board::{
         nominal_geometry::{DistanceBoundary, GeometryError, Rational},
@@ -9,11 +9,26 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+/// The anchor lies at the land-local origin. Earlier native revisions used
+/// a single diameter for a circular anchor.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LandAnchor {
+    Circle { diameter_nm: i64 },
+    Rect { size_nm: Point },
+}
+
 /// All vertices are relative to the electrical pad anchor, in nanometres.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct PolygonLand {
     pub boundary: Polygon,
-    pub anchor_diameter_nm: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_diameter_nm: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<LandAnchor>,
+    /// The stored boundary is the authored path. Ink extends half this width on either side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke_width_nm: Option<i64>,
 }
 
 impl PolygonLand {
@@ -73,10 +88,29 @@ impl PolygonLand {
     pub fn validate(&self) -> Result<(), GeometryError> {
         validate_polygon(&self.boundary)?;
         let anchor = Point::new(0, 0);
-        if self.anchor_diameter_nm <= 0 || !polygon_contains_point(&self.boundary, anchor)? {
+        if self.stroke_width_nm.is_some_and(|w| w < 0)
+            || !polygon_contains_point(&self.boundary, anchor)?
+        {
             return Err(GeometryError::UnsupportedPadGeometry);
         }
-        let radius = Rational::new(i128::from(self.anchor_diameter_nm), 2)?;
+        let diameter = match (self.anchor.as_ref().cloned(), self.anchor_diameter_nm) {
+            (None, Some(d)) | (Some(LandAnchor::Circle { diameter_nm: d }), None) if d > 0 => d,
+            (Some(LandAnchor::Rect { size_nm }), None) if size_nm.x > 0 && size_nm.y > 0 => {
+                for (a, b) in self
+                    .boundary
+                    .vertices
+                    .iter()
+                    .zip(self.boundary.vertices.iter().cycle().skip(1))
+                {
+                    if enters_rect(*a, *b, size_nm)? {
+                        return Err(GeometryError::UnsupportedPadGeometry);
+                    }
+                }
+                return Ok(());
+            }
+            _ => return Err(GeometryError::UnsupportedPadGeometry),
+        };
+        let radius = Rational::new(i128::from(diameter), 2)?;
         let points = &self.boundary.vertices;
         for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
             if point_segment_within_boundary(anchor, *a, *b, radius, DistanceBoundary::Strict)? {
@@ -85,4 +119,35 @@ impl PolygonLand {
         }
         Ok(())
     }
+}
+
+/// Clip the edge to the *open* interior of the centered anchor rectangle.
+/// Doubled coordinates retain half-nanometre sides. Touching a side is allowed.
+fn enters_rect(a: Point, b: Point, size: Point) -> Result<bool, GeometryError> {
+    use std::cmp::Ordering;
+    let mut start = Rational::integer(0);
+    let mut end = Rational::integer(1);
+    for (from, to, span) in [(a.x, b.x, size.x), (a.y, b.y, size.y)] {
+        let from = 2 * i128::from(from);
+        let delta = 2 * i128::from(to) - from;
+        let extent = i128::from(span);
+        if delta == 0 {
+            if from.abs() >= extent {
+                return Ok(false);
+            }
+            continue;
+        }
+        let mut low = Rational::new(-extent - from, delta)?;
+        let mut high = Rational::new(extent - from, delta)?;
+        if delta < 0 {
+            std::mem::swap(&mut low, &mut high);
+        }
+        if start.compare(low)? == Ordering::Less {
+            start = low;
+        }
+        if end.compare(high)? == Ordering::Greater {
+            end = high;
+        }
+    }
+    Ok(start.compare(end)? == Ordering::Less)
 }

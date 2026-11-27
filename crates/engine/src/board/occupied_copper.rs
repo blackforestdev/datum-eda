@@ -79,7 +79,7 @@ pub fn polygon_pad_boundary(pad: &PlacedPad) -> Result<Option<Polygon>> {
     let PadShape::Polygon(land) = &pad.shape else {
         return Ok(None);
     };
-    if pad.drill != 0 {
+    if pad.drill != 0 || land.stroke_width_nm.is_some_and(|width| width > 0) {
         return Err(GeometryError::UnsupportedPadGeometry);
     }
     Ok(Some(land.oriented_boundary(

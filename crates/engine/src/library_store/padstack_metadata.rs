@@ -20,7 +20,9 @@ pub(super) fn source() -> String {
       THEN json_object('blind',json_object('end_layer',json_extract(cast(c.bytes AS text),'$.layer_span.blind.end_layer'),
             'start_layer',json_extract(cast(c.bytes AS text),'$.layer_span.blind.start_layer')))
       ELSE coalesce(json_extract(cast(c.bytes AS text),'$.layer_span'),'pad_layer') END AS layer_span,
-    json_extract(cast(c.bytes AS text),'$.drill_nm') AS drill_diameter_nm,
+    coalesce(json_extract(cast(c.bytes AS text),'$.drill.slot.diameter_nm'),
+             json_extract(cast(c.bytes AS text),'$.drill.round.diameter_nm'),
+             json_extract(cast(c.bytes AS text),'$.drill_nm')) AS drill_diameter_nm,
     CASE aperture.key
       WHEN 'circle' THEN json_extract(aperture.value,'$.diameter_nm')
       WHEN 'polygon' THEN {width}

@@ -64,6 +64,7 @@ pub(super) fn validate_legacy(
                 && old.position == pad.position
                 && old.padstack == pad.padstack
                 && old.layer == pad.layer
+                && stack.bore == Default::default()
                 && old.drill_nm == stack.drill_nm
                 && old.shape.as_ref() == Some(&shape)
                 && old.diameter_nm == diameter

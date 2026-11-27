@@ -61,9 +61,9 @@ impl SourceCopperPads {
         pad: &PlacedPad,
         layer: LayerId,
     ) -> Result<Option<crate::ir::geometry::Polygon>, ExportError> {
-        if !matches!(pad.shape, PadShape::Polygon(_)) {
+        let PadShape::Polygon(land) = &pad.shape else {
             return Ok(None);
-        }
+        };
         let error = |reason: String| ExportError::InvalidSourceCopper {
             source_id: pad.uuid,
             reason,
@@ -73,14 +73,17 @@ impl SourceCopperPads {
                 "polygon land has no verified footprint placement".into(),
             ));
         }
-        let region = crate::board::occupied_copper::polygon_pad_boundary(pad)
+        // Copper artwork describes the land before drilling. The drill file
+        // carries the independent cutter location and shape.
+        let region = land
+            .oriented_boundary(pad.position, pad.rotation, false)
             .map_err(|reason| error(format!("invalid polygon copper: {reason:?}")))?;
-        if region.as_ref().is_some_and(|p| !region_in_range(p)) {
+        if !region_in_range(&region) {
             return Err(error(
                 "polygon vertex outside Gerber FS46 coordinate range".into(),
             ));
         }
-        Ok(region)
+        Ok(Some(region))
     }
     fn qualifies(&self, pad: &PlacedPad, layer: LayerId) -> Result<bool, ExportError> {
         let verified = match self.0.get(&pad.uuid) {
@@ -187,6 +190,11 @@ pub fn render_source_bound_copper_layer(
     let mut regions = BTreeMap::new();
     for pad in pads {
         if let Some(region) = source_bound.polygon_region(pad, layer_id)? {
+            if let PadShape::Polygon(land) = &pad.shape
+                && let Some(width) = land.stroke_width_nm.filter(|w| *w > 0)
+            {
+                pad_flashes.push(Flash::Circle(width));
+            }
             regions.insert(pad.uuid, region);
         } else {
             pad_flashes.push(source_bound.flash(pad, layer_id)?);
@@ -331,6 +339,13 @@ pub fn render_source_bound_copper_layer(
         if let Some(region) = regions.get(&pad.uuid) {
             lines.push(format!("G04 Pad {}*", pad.uuid));
             append_region(&mut lines, region);
+            if let PadShape::Polygon(land) = &pad.shape
+                && let Some(width) = land.stroke_width_nm.filter(|w| *w > 0)
+            {
+                let code = codes[&Flash::Circle(width)];
+                lines.push(format!("D{code}*"));
+                append_polygon_path(&mut lines, region);
+            }
             continue;
         }
         let d_code = codes[&source_bound.flash(&pad, layer_id)?];
@@ -369,8 +384,12 @@ pub(super) fn append_region(lines: &mut Vec<String>, polygon: &crate::ir::geomet
     if polygon.vertices.len() < 2 {
         return;
     }
-    let first = polygon.vertices[0];
     lines.push(String::from("G36*"));
+    append_polygon_path(lines, polygon);
+    lines.push(String::from("G37*"));
+}
+fn append_polygon_path(lines: &mut Vec<String>, polygon: &crate::ir::geometry::Polygon) {
+    let first = polygon.vertices[0];
     lines.push(format!(
         "X{}Y{}D02*",
         format_coord(first.x),
@@ -390,5 +409,4 @@ pub(super) fn append_region(lines: &mut Vec<String>, polygon: &crate::ir::geomet
             format_coord(first.y)
         ));
     }
-    lines.push(String::from("G37*"));
 }

@@ -54,6 +54,7 @@ fn project_query_board_component_pads_reads_persisted_component_pads() {
         tags: HashSet::new(),
     };
     let padstack = Padstack {
+        bore: Default::default(),
         uuid: padstack_uuid,
         name: "ROUND".to_string(),
         aperture: Some(PadstackAperture::Circle {

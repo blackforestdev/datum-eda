@@ -738,7 +738,9 @@ mod bounded_fill_tests {
         .unwrap();
         pad.shape = crate::board::PadShape::Polygon(PolygonLand {
             boundary: outline(&[(-10, -10), (10, -10), (10, 2), (2, 2), (2, 10), (-10, 10)]),
-            anchor_diameter_nm: 4,
+            anchor_diameter_nm: Some(4),
+            anchor: None,
+            stroke_width_nm: None,
         });
         let mut context = ZoneFillCopperContext {
             pads: vec![pad],

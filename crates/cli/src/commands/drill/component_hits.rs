@@ -23,6 +23,7 @@ pub(super) fn query_native_project_component_drill_hits(
         bail!("component drills have no declared copper stackup");
     };
     let mut hits = Vec::new();
+    let mut offsets = std::collections::HashMap::new();
     let mut placed_plating = std::collections::HashMap::new();
     for (owner, component_pads) in &project.board.component_pads {
         if project.board.packages.contains_key(owner) {
@@ -30,6 +31,18 @@ pub(super) fn query_native_project_component_drill_hits(
                 .iter()
                 .filter(|p| p.drill_nm.is_some_and(|d| d > 0))
             {
+                if let Some(binding) = &pad.source_binding {
+                    let geometry = &binding.frozen_geometry;
+                    if geometry.bore != Default::default() {
+                        let placement: eda_engine::board::PlacedPackage =
+                            serde_json::from_value(project.board.packages[owner].clone())?;
+                        let back = placement.layer != top_copper;
+                        offsets.insert(
+                            pad.uuid,
+                            geometry.bore.placed(geometry.position, &placement, back)?,
+                        );
+                    }
+                }
                 placed_plating.insert(
                     pad.uuid,
                     pad.source_binding
@@ -76,14 +89,18 @@ pub(super) fn query_native_project_component_drill_hits(
             else {
                 bail!("placed drill {} has no declared copper span", pad.uuid);
             };
+            let (position, slot_end) = offsets
+                .get(&pad.uuid)
+                .copied()
+                .unwrap_or((pad.position, None));
             hits.push(NativeDrillHit {
                 kind: NativeDrillHitKind::ComponentPad,
                 uuid: pad.uuid,
                 plated: *placed_plating
                     .get(&pad.uuid)
                     .context("placed drill missing its source row")?,
-                position: pad.position,
-                slot_end: None,
+                position,
+                slot_end,
                 drill_nm: pad.drill,
                 from_layer,
                 to_layer,

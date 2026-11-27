@@ -35,6 +35,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     write_pool_padstack(
         &pool_root,
         &Padstack {
+            bore: Default::default(),
             uuid: fallback_padstack_uuid,
             name: "fallback-padstack".to_string(),
             aperture: Some(PadstackAperture::Circle {
@@ -59,6 +60,7 @@ fn project_board_component_materialization_uses_part_default_footprint() {
     write_pool_padstack(
         &pool_root,
         &Padstack {
+            bore: Default::default(),
             uuid: default_padstack_uuid,
             name: "default-padstack".to_string(),
             aperture: Some(PadstackAperture::Rect {

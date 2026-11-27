@@ -72,7 +72,9 @@ pub(super) fn polygon_land(pad: &Node) -> Result<PolygonLand> {
         .collect::<Result<Vec<_>>>()?;
     let land = PolygonLand {
         boundary: Polygon::new(vertices),
-        anchor_diameter_nm: diameter,
+        anchor_diameter_nm: Some(diameter),
+        anchor: None,
+        stroke_width_nm: None,
     };
     land.validate()
         .map_err(|reason| refusal(format!("custom pad polygon and anchor union: {reason:?}")))?;
@@ -101,7 +103,7 @@ mod tests {
                 Point::new(1_000_000, 1_000_000),
             ]
         );
-        assert_eq!(land.anchor_diameter_nm, 1_000_000);
+        assert_eq!(land.anchor_diameter_nm, Some(1_000_000));
     }
 
     #[test]
@@ -244,7 +246,7 @@ mod tests {
         assert_eq!(pads.len(), 2);
         for pad in pads {
             let land = polygon_land(pad).unwrap();
-            assert_eq!(land.anchor_diameter_nm, 1_000_000);
+            assert_eq!(land.anchor_diameter_nm, Some(1_000_000));
             assert_eq!(land.boundary.vertices.len(), 6);
             let twice_area: i128 = land
                 .boundary
@@ -255,7 +257,7 @@ mod tests {
                 .sum();
             assert_eq!(twice_area.abs(), 7_630_000_000_000);
             let mut crossing = land.clone();
-            crossing.anchor_diameter_nm = 2_500_000;
+            crossing.anchor_diameter_nm = Some(2_500_000);
             assert!(crossing.validate().is_err());
             let mut outside = land;
             for p in &mut outside.boundary.vertices {

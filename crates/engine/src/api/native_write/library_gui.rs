@@ -297,7 +297,7 @@ fn validate_padstack(raw: &Value) -> Result<(), EngineError> {
         Some(PadstackAperture::Polygon(ref land)) => {
             land.validate()
                 .map_err(|e| refusal(&format!("Invalid polygon copper land: {e:?}")))?;
-            vec![land.anchor_diameter_nm]
+            Vec::new()
         }
         None => return Err(refusal("Choose a copper aperture")),
     };
