@@ -178,6 +178,7 @@ fn part() -> Part {
         package: PACKAGE_ID,
         default_footprint: None,
         qualification: Default::default(),
+        simulation: None,
         pin_number_overrides: Default::default(),
         default_pin_pad_map: None,
         pad_map: HashMap::new(),

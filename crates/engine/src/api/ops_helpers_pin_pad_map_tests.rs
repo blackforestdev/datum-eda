@@ -530,6 +530,7 @@ fn part(
         package,
         default_footprint: None,
         qualification: Default::default(),
+        simulation: None,
         pin_number_overrides: Default::default(),
         default_pin_pad_map: Some(default_pin_pad_map),
         pad_map: HashMap::from([(

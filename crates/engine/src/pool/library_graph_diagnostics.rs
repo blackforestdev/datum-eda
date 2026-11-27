@@ -111,6 +111,14 @@ impl LibraryGraph {
                     message: error.to_string(),
                 });
             }
+            if let Err(error) = super::simulation::validate_bindings(self, part) {
+                diagnostics.push(LibraryGraphDiagnostic {
+                    severity: "error",
+                    code: "invalid_simulation_binding",
+                    subject: subject.clone(),
+                    message: error.to_string(),
+                });
+            }
             self.validate_part_model_attachments(part, &subject, diagnostics);
         }
     }

@@ -54,7 +54,7 @@ fn validate_numbers(
     part: &crate::pool::Part,
 ) -> Result<(), EngineError> {
     let bindings = crate::pool::pin_numbers::read(raw)?;
-    if bindings.is_empty() {
+    if bindings.is_empty() && part.simulation.is_none() {
         return Ok(());
     }
     let mut graph = crate::pool::LibraryGraph::default();
@@ -64,6 +64,17 @@ fn validate_numbers(
         .insert(part.entity, read(model, part.entity, "entities")?);
     for unit in bindings.keys() {
         graph.units.insert(*unit, read(model, *unit, "units")?);
+    }
+    if let Some(sim) = &part.simulation {
+        for pin in &sim.positional_map {
+            let unit: uuid::Uuid = serde_json::from_value(
+                graph.entities[&part.entity]["gates"][pin.gate.to_string()]["unit"].clone(),
+            )?;
+            if !graph.units.contains_key(&unit) {
+                graph.units.insert(unit, read(model, unit, "units")?);
+            }
+        }
+        crate::pool::simulation::validate_bindings(&graph, raw)?;
     }
     crate::pool::pin_numbers::validate(&graph, raw)
 }

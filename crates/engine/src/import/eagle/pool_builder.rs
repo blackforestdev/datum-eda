@@ -279,6 +279,7 @@ pub(super) fn build_pool(
                     package: package_uuid,
                     default_footprint: Some(footprint_uuid),
                     qualification: Default::default(),
+                    simulation: None,
                     pin_number_overrides: Default::default(),
                     default_pin_pad_map: Some(pin_pad_map_uuid),
                     pad_map,

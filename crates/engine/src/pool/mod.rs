@@ -102,6 +102,8 @@ pub struct PadMapEntry {
 pub struct Part {
     #[serde(flatten, default)]
     pub qualification: part_qualification::PartQualification,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simulation: Option<simulation::SimulationModel>,
     pub uuid: Uuid,
     pub entity: Uuid,
     pub package: Uuid,
@@ -584,3 +586,4 @@ mod tests;
 pub(crate) mod panel_intent;
 
 pub mod part_qualification;
+pub mod simulation;

@@ -237,6 +237,13 @@ pub(crate) enum QueryCommands {
     /// Native schematic connectivity nets
     #[command(name = "schematic-nets")]
     SchematicNets(QueryPathArgs),
+    /// Export the placed schematic as a SPICE netlist using each Part's ordered node map
+    SpiceNetlist {
+        path: std::path::PathBuf,
+        /// Write the generated netlist to this file
+        #[arg(long)]
+        out: Option<std::path::PathBuf>,
+    },
     /// Native schematic connectivity diagnostics
     #[command(name = "connectivity-diagnostics")]
     ConnectivityDiagnostics(QueryPathArgs),

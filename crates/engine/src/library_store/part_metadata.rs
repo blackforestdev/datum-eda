@@ -50,8 +50,11 @@ fn source(has_triage: bool) -> String {
         qualification_basis AS qualification_state_basis, preference_rank,
         CASE WHEN qualification_basis='Nonpreferred' THEN 1 ELSE deprecated END AS deprecated_preference,
         CASE WHEN (qualification_grade='pass' AND qualification_basis='Conditional' AND json_type(condition)='object') OR (qualification_basis IS NULL AND authored_state='conditional')
-             THEN condition END AS qualification_condition
+             THEN condition END AS qualification_condition, has_simulation_model,has_node_map,has_pad_map
         FROM (SELECT r.asset_uuid,r.revision_digest,
+          coalesce(json_type(p.bytes,'$.simulation')='object',0) AS has_simulation_model,
+          coalesce(json_array_length(p.bytes,'$.simulation.positional_map')>0,0) AS has_node_map,
+          (json_type(p.bytes,'$.default_pin_pad_map')='text' OR EXISTS(SELECT 1 FROM json_each(p.bytes,'$.pad_map'))) IS TRUE AS has_pad_map,
           p.bytes ->> '$.mpn' AS raw_mpn,p.bytes -> '$.mpn_basis' AS mpn_basis,
           p.bytes ->> '$.manufacturer' AS raw_manufacturer,p.bytes -> '$.manufacturer_basis' AS manufacturer_basis,
           p.bytes ->> '$.datasheet' AS raw_datasheet,p.bytes -> '$.datasheet_basis' AS datasheet_basis,
@@ -90,7 +93,7 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
         entity_ref TEXT,package_ref TEXT,tags TEXT NOT NULL,base_part_ref TEXT,
         name TEXT,qualification_state TEXT NOT NULL CHECK(qualification_state IN ('approved','conditional','candidate','unqualified','disqualified','obsolete','unrecognized')),
         qualification_state_basis TEXT,preference_rank INTEGER CHECK(preference_rank>0),
-        deprecated_preference INTEGER NOT NULL CHECK(deprecated_preference IN (0,1)),qualification_condition TEXT,
+        deprecated_preference INTEGER NOT NULL CHECK(deprecated_preference IN (0,1)),qualification_condition TEXT,has_simulation_model INTEGER NOT NULL,has_node_map INTEGER NOT NULL,has_pad_map INTEGER NOT NULL,
         PRIMARY KEY(asset_uuid,revision_digest),
         CHECK(mpn IS NULL OR {mpn}), CHECK(manufacturer IS NULL OR {manufacturer}),
         CHECK(datasheet IS NULL OR {datasheet})
@@ -125,7 +128,7 @@ pub(super) fn rebuild(conn: &Connection) -> Result<(), EngineError> {
 
 pub(super) fn get(conn: &Connection, reference: &AssetRevisionRef) -> Result<Value, EngineError> {
     let object = object();
-    let current:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('part_meta') WHERE name='qualification_state')",[],|r|r.get(0))?;
+    let current:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('part_meta') WHERE name='has_simulation_model')",[],|r|r.get(0))?;
     let has_triage = super::triage::exists(conn)?;
     if !has_triage && super::triage::authority_expected(conn)? {
         return Err(refusal(
@@ -204,7 +207,10 @@ fn object() -> String {
         'tags',json(tags),'base_part_ref',base_part_ref,'name',name,
         'qualification_state',qualification_state,'qualification_state_basis',qualification_state_basis,
         'preference_rank',preference_rank,'deprecated_preference',json(CASE deprecated_preference WHEN 1 THEN 'true' ELSE 'false' END),
-        'qualification_condition',json(qualification_condition))",
+        'qualification_condition',json(qualification_condition),
+        'has_simulation_model',json(CASE has_simulation_model WHEN 1 THEN 'true' ELSE 'false' END),
+        'has_node_map',json(CASE has_node_map WHEN 1 THEN 'true' ELSE 'false' END),
+        'has_pad_map',json(CASE has_pad_map WHEN 1 THEN 'true' ELSE 'false' END))",
         confirmed("datasheet", "datasheet")
     )
 }
@@ -220,6 +226,9 @@ pub(super) struct Filter {
     qualification_state: Option<crate::pool::part_qualification::QualificationState>,
     preference_rank: Option<i64>,
     deprecated_preference: Option<bool>,
+    has_simulation_model: Option<bool>,
+    has_node_map: Option<bool>,
+    has_pad_map: Option<bool>,
 }
 impl super::electrical_query::ElectricalFilter for Filter {
     const KIND: &'static str = "part";
@@ -227,7 +236,7 @@ impl super::electrical_query::ElectricalFilter for Filter {
         object().into()
     }
     fn source(conn: &Connection) -> Result<String, EngineError> {
-        let current:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('part_meta') WHERE name='qualification_state')",[],|r|r.get(0))?;
+        let current:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('part_meta') WHERE name='has_simulation_model')",[],|r|r.get(0))?;
         let triage = super::triage::exists(conn)?;
         if !triage && super::triage::authority_expected(conn)? {
             return Err(refusal("authoritative triage records missing"));
@@ -241,6 +250,19 @@ impl super::electrical_query::ElectricalFilter for Filter {
     fn bindings(self) -> Vec<(&'static str, rusqlite::types::Value)> {
         use rusqlite::types::Value as Bind;
         [
+            (
+                "has_simulation_model",
+                self.has_simulation_model
+                    .map(|v| Bind::Integer(i64::from(v))),
+            ),
+            (
+                "has_node_map",
+                self.has_node_map.map(|v| Bind::Integer(i64::from(v))),
+            ),
+            (
+                "has_pad_map",
+                self.has_pad_map.map(|v| Bind::Integer(i64::from(v))),
+            ),
             ("mpn", self.mpn.map(Bind::Text)),
             ("manufacturer", self.manufacturer.map(Bind::Text)),
             (

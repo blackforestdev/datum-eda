@@ -182,6 +182,7 @@ fn sample_part() -> Part {
         package: Uuid::from_u128(2),
         default_footprint: Some(Uuid::from_u128(21)),
         qualification: Default::default(),
+        simulation: None,
         pin_number_overrides: Default::default(),
         default_pin_pad_map: Some(Uuid::from_u128(22)),
         pad_map,

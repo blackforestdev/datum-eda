@@ -33,6 +33,7 @@ mod electrical_identity_store;
 mod electrical_identity_validation;
 mod electrical_net_membership;
 mod electrical_topology_source;
+pub(crate) use electrical_topology_source::schematic as materialized_electrical_schematic;
 mod electrical_transaction;
 mod electrical_transaction_bindings;
 mod electrical_transition;

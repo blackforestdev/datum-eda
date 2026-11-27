@@ -4,7 +4,7 @@ use crate::schematic::{Schematic, Sheet, SheetDefinition, SheetInstance};
 use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
-pub(super) fn schematic(
+pub(crate) fn schematic(
     model: &DesignModel,
     operations: &[Operation],
 ) -> Result<Schematic, EngineError> {

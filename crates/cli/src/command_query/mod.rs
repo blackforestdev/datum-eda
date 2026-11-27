@@ -93,6 +93,30 @@ pub(crate) fn execute_query_command(
             render_output(format, &query_native_project_hierarchy(&path)?),
             0,
         )),
+        QueryCommands::SpiceNetlist { path, out } => {
+            let model = eda_engine::substrate::ProjectResolver::new(&path).resolve()?;
+            let netlist = eda_engine::export::spice_netlist::export(&model)?;
+            if let Some(out) = out {
+                std::fs::write(&out, &netlist)?;
+                Ok((
+                    render_output(
+                        format,
+                        &serde_json::json!({"out":out,"bytes":netlist.len()}),
+                    ),
+                    0,
+                ))
+            } else {
+                Ok((
+                    match format {
+                        OutputFormat::Text => netlist,
+                        OutputFormat::Json => {
+                            render_output(format, &serde_json::json!({"netlist":netlist}))
+                        }
+                    },
+                    0,
+                ))
+            }
+        }
         QueryCommands::SchematicNets(QueryPathArgs { path }) => {
             Ok((render_output(format, &query_native_project_nets(&path)?), 0))
         }

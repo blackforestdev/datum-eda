@@ -27,3 +27,5 @@ mod arc_manufacturing_tests;
 pub mod purchasing_bom;
 
 mod commercial_cache;
+
+pub mod spice_netlist;
