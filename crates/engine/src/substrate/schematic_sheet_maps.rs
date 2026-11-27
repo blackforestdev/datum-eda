@@ -21,13 +21,20 @@ pub(super) fn insert_sheet_map_value(
     sheet_value: &mut serde_json::Value,
     map_name: &str,
     object_id: Uuid,
-    value: serde_json::Value,
+    mut value: serde_json::Value,
 ) -> Result<(), EngineError> {
     validate_payload_uuid(map_name, object_id, &value)?;
     if map_name == "bus_entries" {
         validate_bus_entry_refs(sheet_value, object_id, &value)?;
     }
-    sheet_map_mut(sheet_value, map_name)?.insert(object_id.to_string(), value);
+    let key = object_id.to_string();
+    let map = sheet_map_mut(sheet_value, map_name)?;
+    if matches!(map_name, "texts" | "drawings")
+        && let Some(old) = map.get(&key)
+    {
+        retain_frame_source(old, &mut value, map_name == "drawings")?;
+    }
+    map.insert(key, value);
     Ok(())
 }
 
@@ -136,4 +143,36 @@ fn sheet_map_mut<'a>(
         .get_mut(map_name)
         .and_then(serde_json::Value::as_object_mut)
         .ok_or_else(|| EngineError::Validation(format!("schematic sheet missing {map_name} map")))
+}
+
+fn retain_frame_source(
+    prior: &serde_json::Value,
+    updated: &mut serde_json::Value,
+    tagged: bool,
+) -> Result<(), EngineError> {
+    let (old, new) = if tagged {
+        let old = prior.as_object().and_then(|v| v.values().next());
+        let new = updated.as_object_mut().and_then(|v| v.values_mut().next());
+        (old, new)
+    } else {
+        (Some(prior), Some(updated))
+    };
+    if let (Some(old), Some(new)) = (old, new)
+        && let Some(origin) = old.get("artwork_origin")
+    {
+        if new.get("artwork_origin").is_some_and(|v| v != origin) {
+            return Err(EngineError::Validation(
+                "Sheet edit cannot replace the placed frame source".into(),
+            ));
+        }
+        new["artwork_origin"] = origin.clone();
+        for field in ["width_nm", "height_nm", "filled"] {
+            if new.get(field).is_none()
+                && let Some(value) = old.get(field)
+            {
+                new[field] = value.clone();
+            }
+        }
+    }
+    Ok(())
 }

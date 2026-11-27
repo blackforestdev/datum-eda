@@ -12,17 +12,28 @@ pub(super) fn push_drawing_graphic(
 ) {
     // Free graphic drawings are symbol-body geometry: colour them `--sym` grey.
     match drawing {
-        SchematicPrimitive::Line { uuid, from, to } => push_line_graphic(
+        SchematicPrimitive::Line {
+            uuid,
+            from,
+            to,
+            width_nm,
+        } => push_line_graphic(
             graphics,
             points,
             format!("schematic-drawing-line:{uuid}"),
             *uuid,
             *from,
             *to,
-            SCHEMATIC_STROKE_NM,
+            width_nm.unwrap_or(SCHEMATIC_STROKE_NM),
             SCHEMATIC_SYMBOL_LAYER,
         ),
-        SchematicPrimitive::Rect { uuid, min, max } => {
+        SchematicPrimitive::Rect {
+            uuid,
+            min,
+            max,
+            width_nm,
+            filled,
+        } => {
             let center = Point {
                 x: (min.x + max.x) / 2,
                 y: (min.y + max.y) / 2,
@@ -40,20 +51,43 @@ pub(super) fn push_drawing_graphic(
                 SCHEMATIC_SYMBOL_LAYER,
                 SCHEMATIC_ANNOTATION_TEXT_LAYER_INT,
             );
+            if let Some(rect) = graphics.last_mut() {
+                rect.width_nm = width_nm.or(rect.width_nm);
+                if *filled == Some(true) {
+                    rect.primitive_kind = "polygon".into();
+                }
+            }
         }
         SchematicPrimitive::Circle {
             uuid,
             center,
             radius,
-        } => push_circle_graphic(
-            graphics,
-            points,
-            format!("schematic-drawing-circle:{uuid}"),
-            *uuid,
-            *center,
-            (*radius).max(SCHEMATIC_STROKE_NM),
-            SCHEMATIC_SYMBOL_LAYER,
-        ),
+            width_nm,
+            filled,
+        } => {
+            push_circle_graphic(
+                graphics,
+                points,
+                format!("schematic-drawing-circle:{uuid}"),
+                *uuid,
+                *center,
+                if filled.is_some() {
+                    *radius
+                } else {
+                    (*radius).max(SCHEMATIC_STROKE_NM)
+                },
+                SCHEMATIC_SYMBOL_LAYER,
+            );
+            if let Some(circle) = graphics.last_mut() {
+                circle.width_nm = width_nm.or(circle.width_nm);
+                if *filled == Some(false) {
+                    circle.primitive_kind = "polyline".into();
+                    if let Some(first) = circle.path.first().copied() {
+                        circle.path.push(first);
+                    }
+                }
+            }
+        }
         SchematicPrimitive::Arc { uuid, arc } => {
             let path = arc_path_points(*arc);
             points.extend(path.iter().copied());

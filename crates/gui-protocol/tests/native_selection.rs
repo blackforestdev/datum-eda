@@ -292,6 +292,7 @@ fn native_bus_owned_entries_are_projection_not_extra_subject_members_or_scalar_w
 fn native_shared_identity_preserves_repeated_sheet_paths_and_source_domains() {
     let mut f = Fixture::new("native-source-occurrences");
     let text = eda_engine::schematic::SchematicText {
+        height_nm: None,
         uuid: id(1),
         text: "same".into(),
         position: Point::zero(),

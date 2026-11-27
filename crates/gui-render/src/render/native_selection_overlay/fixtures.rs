@@ -340,6 +340,7 @@ pub(crate) fn selected_schematic_text_state() -> (Fixture, ReviewWorkspaceState)
         .unwrap()
         .uuid;
     let text = SchematicText {
+        height_nm: None,
         uuid: uuid::Uuid::new_v4(),
         text: "8".into(),
         position: Point::new(2_000_000, 0),

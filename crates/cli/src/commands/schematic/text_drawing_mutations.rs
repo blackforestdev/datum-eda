@@ -20,6 +20,7 @@ pub(crate) fn place_native_project_text(
         })?;
     let text_uuid = Uuid::new_v4();
     let text_object = SchematicText {
+        height_nm: None,
         uuid: text_uuid,
         text: text.clone(),
         position,
@@ -152,6 +153,7 @@ pub(crate) fn place_native_project_drawing_line(
     let sheet_path = schematic_sheet_path(&project, sheet_uuid)?;
     let drawing_uuid = Uuid::new_v4();
     let drawing = SchematicPrimitive::Line {
+        width_nm: None,
         uuid: drawing_uuid,
         from,
         to,
@@ -182,6 +184,8 @@ pub(crate) fn place_native_project_drawing_rect(
     let sheet_path = schematic_sheet_path(&project, sheet_uuid)?;
     let drawing_uuid = Uuid::new_v4();
     let drawing = SchematicPrimitive::Rect {
+        width_nm: None,
+        filled: None,
         uuid: drawing_uuid,
         min,
         max,
@@ -211,6 +215,8 @@ pub(crate) fn place_native_project_drawing_circle(
     let sheet_path = schematic_sheet_path(&project, sheet_uuid)?;
     let drawing_uuid = Uuid::new_v4();
     let drawing = SchematicPrimitive::Circle {
+        width_nm: None,
+        filled: None,
         uuid: drawing_uuid,
         center,
         radius,
@@ -281,6 +287,7 @@ pub(crate) fn edit_native_project_drawing_line(
     let from = from.unwrap_or(current_from);
     let to = to.unwrap_or(current_to);
     let drawing = SchematicPrimitive::Line {
+        width_nm: None,
         uuid: drawing_uuid,
         from,
         to,
@@ -317,6 +324,8 @@ pub(crate) fn edit_native_project_drawing_rect(
     let min = min.unwrap_or(current_min);
     let max = max.unwrap_or(current_max);
     let drawing = SchematicPrimitive::Rect {
+        width_nm: None,
+        filled: None,
         uuid: drawing_uuid,
         min,
         max,
@@ -352,6 +361,8 @@ pub(crate) fn edit_native_project_drawing_circle(
     let center = center.unwrap_or(current_center);
     let radius = radius.unwrap_or(current_radius);
     let drawing = SchematicPrimitive::Circle {
+        width_nm: None,
+        filled: None,
         uuid: drawing_uuid,
         center,
         radius,

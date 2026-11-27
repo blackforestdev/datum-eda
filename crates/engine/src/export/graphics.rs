@@ -209,6 +209,13 @@ fn graphic(g: &BoardGraphic, code: &mut usize, lines: &mut Vec<String>) -> Resul
             lines.push(format!("D{d}*"));
             path(g, &[*from, *to], false, lines)?;
         }
+        G::Strokes { segments } => {
+            let d = aperture(g, code, g.width, None, lines)?;
+            lines.push(format!("D{d}*"));
+            for segment in segments {
+                path(g, segment, false, lines)?;
+            }
+        }
         G::Polyline { points } => {
             let d = aperture(g, code, g.width, None, lines)?;
             lines.push(format!("D{d}*"));

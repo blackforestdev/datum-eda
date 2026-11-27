@@ -169,6 +169,7 @@ fn place_text(
         id = Uuid::new_v4();
     }
     let text = SchematicText {
+        height_nm: None,
         uuid: id,
         text: params
             .value

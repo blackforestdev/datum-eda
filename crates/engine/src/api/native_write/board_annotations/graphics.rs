@@ -34,6 +34,9 @@ pub fn build_set_board_graphic(
         .and_then(|v| v.get(graphic.uuid.to_string()))
         .ok_or_else(|| EngineError::Validation("missing graphic source preimage".into()))?;
     let mut payload = serde_json::to_value(graphic)?;
+    if let Some(origin) = previous.get("artwork_origin") {
+        payload["artwork_origin"] = origin.clone();
+    }
     if graphic.import_key.is_none()
         && let Some(key) = previous.get("import_key")
     {

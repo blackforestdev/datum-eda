@@ -592,6 +592,8 @@ fn read_pool_ref_shards(
             "footprints",
             "padstacks",
             "pin_pad_maps",
+            "graphics",
+            "sheet_frames",
         ] {
             read_pool_directory_shards(
                 project_root,

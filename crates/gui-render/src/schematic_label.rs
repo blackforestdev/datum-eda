@@ -332,6 +332,7 @@ mod tests {
             },
             tip: None,
             original: eda_engine::schematic::SchematicText {
+                height_nm: None,
                 uuid: id,
                 text: "  literal R X Y  ".into(),
                 position: eda_engine::ir::geometry::Point::new(1, 2),

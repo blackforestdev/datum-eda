@@ -21,7 +21,7 @@ pub mod revision_workflow;
 #[path = "library_symbol_geometry.rs"]
 pub mod symbol_geometry;
 
-pub const KINDS: [(&str, &str); 8] = [
+pub const KINDS: [(&str, &str); 10] = [
     ("units", "Unit"),
     ("symbols", "Symbol"),
     ("entities", "Entity"),
@@ -30,6 +30,8 @@ pub const KINDS: [(&str, &str); 8] = [
     ("footprints", "Footprint"),
     ("padstacks", "Padstack"),
     ("pin_pad_maps", "PinPadMap"),
+    ("graphics", "Graphic"),
+    ("sheet_frames", "Sheet frame"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -280,6 +282,8 @@ impl LibraryBrowser {
                 Some(SourceShardTaxon::PoolPackage) => "packages",
                 Some(SourceShardTaxon::PoolFootprint) => "footprints",
                 Some(SourceShardTaxon::PoolPadstack) => "padstacks",
+                Some(SourceShardTaxon::PoolGraphic) => "graphics",
+                Some(SourceShardTaxon::PoolSheetFrame) => "sheet_frames",
                 Some(SourceShardTaxon::PoolPinPadMap) => "pin_pad_maps",
                 _ => model
                     .objects

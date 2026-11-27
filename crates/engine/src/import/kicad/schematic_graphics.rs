@@ -39,6 +39,7 @@ pub(super) fn parse_schematic_texts(
         texts.insert(
             uuid,
             SchematicText {
+                height_nm: None,
                 uuid,
                 text,
                 position,
@@ -72,6 +73,7 @@ pub(super) fn parse_schematic_drawings(
             drawings.insert(
                 uuid,
                 SchematicPrimitive::Line {
+                    width_nm: None,
                     uuid,
                     from: pair[0],
                     to: pair[1],
@@ -92,7 +94,16 @@ pub(super) fn parse_schematic_drawings(
             import_map,
             import_identities.as_deref_mut(),
         );
-        drawings.insert(uuid, SchematicPrimitive::Rect { uuid, min, max });
+        drawings.insert(
+            uuid,
+            SchematicPrimitive::Rect {
+                width_nm: None,
+                filled: None,
+                uuid,
+                min,
+                max,
+            },
+        );
     }
     for block in top_level_blocks(contents, "circle") {
         let Some(center) = xy_like_anywhere(&block, "center") else {
@@ -114,6 +125,8 @@ pub(super) fn parse_schematic_drawings(
         drawings.insert(
             uuid,
             SchematicPrimitive::Circle {
+                width_nm: None,
+                filled: None,
                 uuid,
                 center,
                 radius,

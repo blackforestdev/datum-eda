@@ -119,12 +119,26 @@ pub fn derive_board_package_from_symbol_id(project_id: &Uuid, symbol_id: Uuid) -
     )
 }
 
+fn check_component_part(model: &DesignModel, part: Uuid) -> Result<(), EngineError> {
+    if let Some(object) = model.objects.get(&part)
+        && object.domain == "pool"
+        && matches!(object.kind.as_str(), "graphics" | "sheet_frames")
+    {
+        return Err(EngineError::Validation(format!(
+            "{} is a non-component asset and cannot be included as a Part in BOM or position outputs",
+            object.kind
+        )));
+    }
+    Ok(())
+}
+
 /// Build the batch that places one new board package.
 pub fn build_place_board_package(
     model: &DesignModel,
     provenance: WriteProvenance,
     placement: &BoardPackagePlacement,
 ) -> Result<PreparedWrite, EngineError> {
+    check_component_part(model, placement.package.part)?;
     BatchComposer::compose(model, provenance)
         .push_op(create_board_package_operation(placement)?)
         .primary_object(placement.package.uuid)
@@ -140,7 +154,10 @@ pub fn build_place_board_packages(
 ) -> Result<PreparedWrite, EngineError> {
     let operations = placements
         .iter()
-        .map(create_board_package_operation)
+        .map(|p| {
+            check_component_part(model, p.package.part)?;
+            create_board_package_operation(p)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     BatchComposer::compose(model, provenance)
         .push_ops(operations)
@@ -178,10 +195,13 @@ pub fn build_edit_board_package(
         BoardPackageEdit::Locked { locked } => {
             Operation::SetBoardPackageLocked { package_id, locked }
         }
-        BoardPackageEdit::Part { part_id } => Operation::SetBoardPackagePart {
-            package_id,
-            part_id,
-        },
+        BoardPackageEdit::Part { part_id } => {
+            check_component_part(model, part_id)?;
+            Operation::SetBoardPackagePart {
+                package_id,
+                part_id,
+            }
+        }
         BoardPackageEdit::Package {
             package_ref_id,
             previous_materialized,

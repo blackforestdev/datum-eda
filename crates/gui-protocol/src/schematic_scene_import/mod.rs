@@ -261,7 +261,9 @@ fn push_root_sheet_graphics(
             "schematic-text",
             &schematic_text.text,
             point_nm(schematic_text.position),
-            STANDALONE_TEXT_HEIGHT_NM,
+            schematic_text
+                .height_nm
+                .unwrap_or(STANDALONE_TEXT_HEIGHT_NM),
             TextHAlign::Left,
             TextVAlign::Center,
             SCHEMATIC_ANNOTATION_TEXT_LAYER_INT,

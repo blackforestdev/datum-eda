@@ -1,6 +1,7 @@
 use super::*;
 fn source(id: u128, geometry: G, width: i64) -> BoardGraphic {
     BoardGraphic {
+        artwork_origin: None,
         uuid: uuid::Uuid::from_u128(id),
         layer: 37,
         width,

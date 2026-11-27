@@ -125,3 +125,46 @@ pub(crate) fn load_output_board_and_model(
     }
     Ok((project, model))
 }
+
+pub(super) fn fabrication_graphics(project: &LoadedNativeProject, layer: i32) -> Vec<BoardGraphic> {
+    project
+        .board
+        .graphics
+        .values()
+        .filter(|g| g.layer == layer && g.artwork_origin.is_some())
+        .cloned()
+        .collect()
+}
+
+/// Remove each physically matched artwork primitive once, so ordinary conductors
+/// and process openings retain their own counts even with coincident outlines.
+pub(super) fn separate_graphics(
+    actual: &mut super::semantics::ParsedGerber,
+    layer: i32,
+    graphics: &[BoardGraphic],
+) -> Result<(GeometryEntries, GeometryEntries)> {
+    if graphics.is_empty() {
+        return Ok((Default::default(), Default::default()));
+    }
+    let base = render_rs274x_silkscreen_layer(layer, &[], &[])?;
+    let only = eda_engine::export::append_rs274x_board_graphics(&base, layer, graphics)?;
+    let expected =
+        super::semantics::gerber_silkscreen_expected_entries(&parse_rs274x_subset(&only)?);
+    let mut matched = GeometryEntries::new();
+    actual.geometries.retain(|g| {
+        let key = super::semantics::geometry_entry(g);
+        if matched.get(&key).copied().unwrap_or(0) < expected.get(&key).copied().unwrap_or(0) {
+            *matched.entry(key).or_default() += 1;
+            false
+        } else {
+            true
+        }
+    });
+    Ok((expected, matched))
+}
+pub(super) type GeometryEntries = std::collections::BTreeMap<(String, String), usize>;
+pub(super) fn include_graphics(ordinary: &mut GeometryEntries, artwork: GeometryEntries) {
+    for ((kind, signature), count) in artwork {
+        ordinary.insert((format!("artwork_{kind}"), signature), count);
+    }
+}

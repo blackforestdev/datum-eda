@@ -39,6 +39,7 @@ pub(super) fn build(root: &Path) -> Result<()> {
         rules: Some(id(0x13)),
     };
     let graphic = BoardGraphic {
+        artwork_origin: None,
         uuid: id(1),
         layer: 37,
         width: 0,

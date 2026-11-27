@@ -216,12 +216,13 @@ pub(super) fn resolve(
 }
 
 pub(super) fn render(
+    project: &LoadedNativeProject,
     layer: i32,
     pads: &[PlacedPad],
     paste: bool,
     windows: Option<&StencilWindows>,
 ) -> Result<String> {
-    Ok(if let Some(windows) = windows {
+    let base = if let Some(windows) = windows {
         if paste {
             eda_engine::export::render_paste_with_windows(layer, pads, windows)?
         } else {
@@ -229,7 +230,11 @@ pub(super) fn render(
         }
     } else {
         eda_engine::export::render_legacy_process_layer(layer, pads, paste)?
-    })
+    };
+    let graphics = super::super::artwork::fabrication_graphics(project, layer);
+    Ok(eda_engine::export::append_rs274x_board_graphics(
+        &base, layer, &graphics,
+    )?)
 }
 
 pub(super) fn flash_count(

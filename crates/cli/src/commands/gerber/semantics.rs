@@ -325,29 +325,32 @@ pub(crate) fn gerber_silkscreen_expected_entries(
 ) -> BTreeMap<(String, String), usize> {
     let mut entries = BTreeMap::new();
     for geometry in &gerber.geometries {
-        let (kind, signature) = match geometry {
-            ParsedGerberGeometry::Stroke {
-                aperture_diameter_nm,
-                points,
-            } => (
-                "stroke".to_string(),
-                render_stroke_geometry(*aperture_diameter_nm, points),
-            ),
-            ParsedGerberGeometry::Flash { aperture, position } => (
-                "flash".to_string(),
-                render_parsed_flash_geometry(aperture, position),
-            ),
-            ParsedGerberGeometry::Arc { .. } => (
-                "arc".to_string(),
-                graphic_semantics::arc_signature(geometry),
-            ),
-            ParsedGerberGeometry::Region { points } => {
-                ("region".to_string(), render_region_geometry(points))
-            }
-        };
+        let (kind, signature) = geometry_entry(geometry);
         *entries.entry((kind, signature)).or_insert(0) += 1;
     }
     entries
+}
+pub(super) fn geometry_entry(geometry: &ParsedGerberGeometry) -> (String, String) {
+    match geometry {
+        ParsedGerberGeometry::Stroke {
+            aperture_diameter_nm,
+            points,
+        } => (
+            "stroke".to_string(),
+            render_stroke_geometry(*aperture_diameter_nm, points),
+        ),
+        ParsedGerberGeometry::Flash { aperture, position } => (
+            "flash".to_string(),
+            render_parsed_flash_geometry(aperture, position),
+        ),
+        ParsedGerberGeometry::Arc { .. } => (
+            "arc".to_string(),
+            graphic_semantics::arc_signature(geometry),
+        ),
+        ParsedGerberGeometry::Region { points } => {
+            ("region".to_string(), render_region_geometry(points))
+        }
+    }
 }
 pub(crate) fn render_stroke_geometry(aperture_diameter_nm: i64, points: &[Point]) -> String {
     let points = canonicalize_path_points(points);

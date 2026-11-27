@@ -333,6 +333,7 @@ fn standalone_text_configuration_keeps_form_input_and_electrical_snap_separate()
         },
         tip: None,
         original: eda_engine::schematic::SchematicText {
+            height_nm: None,
             uuid: target.id,
             text: "Imported".into(),
             position: eda_engine::ir::geometry::Point::new(1, 2),

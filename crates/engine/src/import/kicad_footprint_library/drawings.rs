@@ -463,6 +463,7 @@ fn local_drawing(
         .map_err(|e| refusal(e.to_string()))?
     {
         let graphic = crate::board::graphics::BoardGraphic {
+            artwork_origin: None,
             uuid,
             layer: 0,
             width,

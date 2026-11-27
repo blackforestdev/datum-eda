@@ -36,6 +36,8 @@ fn kind(name: &str) -> Result<AssetKind, EngineError> {
         AssetKind::Footprint,
         AssetKind::Part,
         AssetKind::PinPadMap,
+        AssetKind::Graphic,
+        AssetKind::SheetFrame,
     ]
     .into_iter()
     .find(|kind| kind.pool_kind() == Some(name))

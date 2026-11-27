@@ -211,6 +211,8 @@ impl Builder<'_> {
             AssetKind::Footprint,
             AssetKind::Part,
             AssetKind::PinPadMap,
+            AssetKind::Graphic,
+            AssetKind::SheetFrame,
         ]
         .into_iter()
         .find(|k| k.pool_kind() == Some(source.kind.as_str()))

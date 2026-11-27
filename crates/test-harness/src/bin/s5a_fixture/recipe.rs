@@ -150,6 +150,7 @@ pub(super) fn build_with_project_group(
     let mut expected_text = BTreeSet::new();
     for ordinal in 0..count {
         let text = SchematicText {
+            height_nm: None,
             uuid: id(0x50000000, 0x1000 + ordinal as u128),
             text: "I".into(),
             position: Point::new(

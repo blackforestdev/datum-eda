@@ -239,6 +239,7 @@ pub fn placed_footprint_drawings(
         let first_id = Uuid::new_v5(&package.uuid, drawing.uuid.as_bytes());
         for (ordinal, geometry) in geometries.into_iter().enumerate() {
             let graphic = BoardGraphic {
+                artwork_origin: None,
                 uuid: if ordinal == 0 {
                     first_id
                 } else {

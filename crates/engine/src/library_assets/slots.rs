@@ -67,7 +67,11 @@ pub(crate) fn slots(kind: AssetKind, value: &Value) -> Result<Vec<ReferenceSlot>
             }
         }
         AssetKind::PinPadMap => field(vec!["footprint".into()], AssetKind::Footprint, true)?,
-        AssetKind::Unit | AssetKind::Padstack | AssetKind::ModelAttachment => {}
+        AssetKind::Graphic
+        | AssetKind::SheetFrame
+        | AssetKind::Unit
+        | AssetKind::Padstack
+        | AssetKind::ModelAttachment => {}
     }
     slots.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(slots)

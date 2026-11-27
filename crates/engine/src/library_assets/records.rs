@@ -29,6 +29,8 @@ pub(crate) enum AssetKind {
     PinPadMap,
     /// Existing owned detail content, not a ninth Pool kind.
     ModelAttachment,
+    Graphic,
+    SheetFrame,
 }
 
 impl AssetKind {
@@ -42,6 +44,8 @@ impl AssetKind {
             Self::Footprint => Some("footprints"),
             Self::Part => Some("parts"),
             Self::PinPadMap => Some("pin_pad_maps"),
+            Self::Graphic => Some("graphics"),
+            Self::SheetFrame => Some("sheet_frames"),
             Self::ModelAttachment => None,
         }
     }

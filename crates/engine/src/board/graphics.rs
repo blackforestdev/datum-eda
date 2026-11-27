@@ -14,6 +14,8 @@ pub struct BoardGraphic {
     pub geometry: GraphicGeometry,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork_origin: Option<crate::pool::library_artwork::ArtworkOrigin>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +24,9 @@ pub enum GraphicGeometry {
     Line {
         from: Point,
         to: Point,
+    },
+    Strokes {
+        segments: Vec<[Point; 2]>,
     },
     Polyline {
         points: Vec<Point>,
@@ -61,6 +66,11 @@ impl GraphicGeometry {
         let invalid = || GeometryError::InvalidPolygon;
         match self {
             Self::Line { from, to } if from == to => return Err(invalid()),
+            Self::Strokes { segments }
+                if segments.is_empty() || segments.iter().any(|[a, b]| a == b) =>
+            {
+                return Err(invalid());
+            }
             Self::Polyline { points }
                 if points.len() < 2
                     || points.first() == points.last()

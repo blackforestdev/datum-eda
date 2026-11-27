@@ -263,6 +263,7 @@ fn native_text_class_tables_use_engine_defaults_and_missing_schematic_style_is_u
     let mut f = Fixture::new("typed-text-inspection");
     let board_text:eda_engine::board::BoardText=serde_json::from_value(serde_json::json!({"uuid":id(1),"text":"B","position":{"x":10,"y":20},"rotation":90,"layer":3,"height_nm":1234567,"stroke_width_nm":4567})).unwrap();
     let schematic_text = eda_engine::schematic::SchematicText {
+        height_nm: None,
         uuid: id(2),
         text: "S".into(),
         position: Point::new(30, 40),

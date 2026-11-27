@@ -28,6 +28,8 @@ pub(crate) fn validate_native_project_pools(
             "footprints",
             "padstacks",
             "pin_pad_maps",
+            "graphics",
+            "sheet_frames",
         ] {
             read_pool_kind(root, &pool_root, &pool.path, kind, &mut graph, issues)?;
         }

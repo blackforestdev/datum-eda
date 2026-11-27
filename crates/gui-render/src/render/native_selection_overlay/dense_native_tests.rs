@@ -32,6 +32,7 @@ fn complete_native_schematic_population_survives_reopen_and_inspection_without_w
     let mut members = std::collections::BTreeSet::new();
     for ordinal in 0..COUNT {
         let text = SchematicText {
+            height_nm: None,
             uuid: uuid::Uuid::from_u128(0x10000000000040008000000000000000 + ordinal as u128),
             text: "I".into(),
             position: Point::new(

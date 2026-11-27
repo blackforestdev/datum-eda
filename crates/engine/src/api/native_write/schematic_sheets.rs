@@ -512,6 +512,7 @@ mod tests {
             resolved_model_with_board_package("schematic_sheets_text");
         let sheet_id = fixture_sheet_id(&model);
         let text = SchematicText {
+            height_nm: None,
             uuid: Uuid::new_v4(),
             text: "note".to_string(),
             position: Point { x: 1, y: 2 },
@@ -570,6 +571,7 @@ mod tests {
         let sheet_id = fixture_sheet_id(&model);
         let drawing_id = Uuid::new_v4();
         let drawing = SchematicPrimitive::Line {
+            width_nm: None,
             uuid: drawing_id,
             from: Point { x: 0, y: 0 },
             to: Point { x: 5, y: 5 },

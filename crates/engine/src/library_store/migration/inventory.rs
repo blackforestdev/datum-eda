@@ -102,6 +102,8 @@ pub(super) fn enumerate(
                 ("padstacks", AssetKind::Padstack),
                 ("packages", AssetKind::Package),
                 ("footprints", AssetKind::Footprint),
+                ("graphics", AssetKind::Graphic),
+                ("sheet_frames", AssetKind::SheetFrame),
                 ("pin_pad_maps", AssetKind::PinPadMap),
                 ("parts", AssetKind::Part),
             ] {

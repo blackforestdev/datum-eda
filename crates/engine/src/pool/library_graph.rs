@@ -11,6 +11,8 @@ pub struct LibraryGraph {
     pub packages: BTreeMap<Uuid, serde_json::Value>,
     pub footprints: BTreeMap<Uuid, serde_json::Value>,
     pub padstacks: BTreeMap<Uuid, serde_json::Value>,
+    pub graphics: BTreeMap<Uuid, serde_json::Value>,
+    pub sheet_frames: BTreeMap<Uuid, serde_json::Value>,
     pub pin_pad_maps: BTreeMap<Uuid, serde_json::Value>,
     pub model_blobs: BTreeMap<String, LibraryModelBlob>,
     pub seen: BTreeMap<Uuid, String>,
@@ -82,7 +84,7 @@ impl LibraryGraphDiagnostic {
     pub fn tier(&self) -> LibraryGraphValidationTier {
         match self.code {
             "duplicate_uuid" | "unknown_pool_kind" => LibraryGraphValidationTier::Registration,
-            "invalid_uuid" | "invalid_uuid_key" | "missing_required_field" => {
+            "invalid_uuid" | "invalid_uuid_key" | "missing_required_field" | "invalid_artwork" => {
                 LibraryGraphValidationTier::Shape
             }
             _ => LibraryGraphValidationTier::Dependency,
@@ -133,6 +135,12 @@ impl LibraryGraph {
             "padstacks" => {
                 self.padstacks.insert(object_id, value);
             }
+            "graphics" => {
+                self.graphics.insert(object_id, value);
+            }
+            "sheet_frames" => {
+                self.sheet_frames.insert(object_id, value);
+            }
             "pin_pad_maps" => {
                 self.pin_pad_maps.insert(object_id, value);
             }
@@ -161,6 +169,26 @@ impl LibraryGraph {
 
     pub fn validation_report(&self) -> LibraryGraphValidationReport {
         let mut diagnostics = self.registration_diagnostics.clone();
+        use super::library_artwork::{LibraryArtwork, PlacementContext};
+        for (artwork, context) in [
+            (&self.graphics, PlacementContext::Board),
+            (&self.sheet_frames, PlacementContext::Sheet),
+        ] {
+            for (id, raw) in artwork {
+                if let Err(err) = LibraryArtwork::validate(raw, context) {
+                    diagnostics.push(LibraryGraphDiagnostic {
+                        severity: "error",
+                        code: "invalid_artwork",
+                        subject: self
+                            .subjects
+                            .get(id)
+                            .cloned()
+                            .unwrap_or_else(|| id.to_string()),
+                        message: err.to_string(),
+                    });
+                }
+            }
+        }
         diagnostics.extend(self.dependency_diagnostics());
         let legacy_pin_pad_map_migration = self.legacy_pin_pad_map_migration_report();
         diagnostics.extend(legacy_pin_pad_map_migration.diagnostics());

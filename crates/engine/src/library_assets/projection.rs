@@ -183,6 +183,17 @@ fn validate_shape(kind: AssetKind, value: &Value, bytes: Option<&[u8]>) -> Resul
         AssetKind::Footprint => admit!(pool::Footprint, validate_annotations),
         AssetKind::Part => admit!(pool::Part),
         AssetKind::PinPadMap => admit!(pool::PinPadMap),
+        AssetKind::Graphic | AssetKind::SheetFrame => {
+            use pool::library_artwork::{LibraryArtwork, PlacementContext};
+            LibraryArtwork::validate(
+                value,
+                if kind == AssetKind::Graphic {
+                    PlacementContext::Board
+                } else {
+                    PlacementContext::Sheet
+                },
+            )
+        }
         AssetKind::ModelAttachment => admit!(pool::ModelAttachment),
     }
 }

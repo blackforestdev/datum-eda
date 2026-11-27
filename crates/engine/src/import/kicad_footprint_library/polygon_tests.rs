@@ -367,6 +367,7 @@ fn diagonal_rim_circle_preserves_source_center_and_exact_gerber_offsets() {
         .into_iter()
         .enumerate()
         .map(|(i, geometry)| BoardGraphic {
+            artwork_origin: None,
             uuid: uuid::Uuid::from_u128(1 + i as u128),
             layer: 42,
             width: drawing.width,

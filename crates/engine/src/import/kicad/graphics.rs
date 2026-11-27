@@ -189,6 +189,7 @@ fn parse(
             }
             let allocation = allocate_import_identity(map, key.clone());
             let graphic = BoardGraphic {
+                artwork_origin: None,
                 uuid: allocation.object_id,
                 layer: layers[0].id,
                 width: width(block)?,

@@ -64,7 +64,7 @@ pub(crate) fn export_native_project_gerber_soldermask_layer(
     let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let (_mask_layer, source_copper_layer, pads, windows) =
         resolve_native_project_mask_context(&project, layer)?;
-    let gerber = process_context::render(layer, &pads, false, windows.as_ref())
+    let gerber = process_context::render(&project, layer, &pads, false, windows.as_ref())
         .context("failed to render native board soldermask layer as RS-274X")?;
     std::fs::write(output_path, gerber)
         .with_context(|| format!("failed to write {}", output_path.display()))?;
@@ -140,7 +140,7 @@ pub(crate) fn export_native_project_gerber_paste_layer(
     let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let (_paste_layer, source_copper_layer, pads, windows) =
         resolve_native_project_paste_context(&project, layer)?;
-    let gerber = process_context::render(layer, &pads, true, windows.as_ref())
+    let gerber = process_context::render(&project, layer, &pads, true, windows.as_ref())
         .context("failed to render native board paste layer as RS-274X")?;
     std::fs::write(output_path, gerber)
         .with_context(|| format!("failed to write {}", output_path.display()))?;
@@ -217,7 +217,7 @@ pub(crate) fn validate_native_project_gerber_soldermask_layer(
     let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let (_mask_layer, source_copper_layer, pads, windows) =
         resolve_native_project_mask_context(&project, layer)?;
-    let expected = process_context::render(layer, &pads, false, windows.as_ref())
+    let expected = process_context::render(&project, layer, &pads, false, windows.as_ref())
         .context("failed to render expected native board soldermask layer as RS-274X")?;
     let actual = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
@@ -299,7 +299,7 @@ pub(crate) fn validate_native_project_gerber_paste_layer(
     let project = crate::commands::gerber::artwork::load_output_board(root)?;
     let (_paste_layer, source_copper_layer, pads, windows) =
         resolve_native_project_paste_context(&project, layer)?;
-    let expected = process_context::render(layer, &pads, true, windows.as_ref())
+    let expected = process_context::render(&project, layer, &pads, true, windows.as_ref())
         .context("failed to render expected native board paste layer as RS-274X")?;
     let actual = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
@@ -360,8 +360,10 @@ pub(crate) fn compare_native_project_gerber_copper_layer(
     let context = resolve_native_project_copper_layer_context(&project, Some(&model), layer)?;
     let actual_gerber = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
-    let parsed = parse_rs274x_subset(&actual_gerber)
+    let mut parsed = parse_rs274x_subset(&actual_gerber)
         .context("failed to parse Gerber copper layer for semantic comparison")?;
+    let (art_expected, art_actual) =
+        super::artwork::separate_graphics(&mut parsed, layer, &context.graphics)?;
 
     let expected_pad_signatures = context
         .pads
@@ -378,13 +380,15 @@ pub(crate) fn compare_native_project_gerber_copper_layer(
             ))
         })
         .collect::<Result<Vec<_>>>()?;
-    let expected_entries = gerber_copper_expected_entries(
+    let mut expected_entries = gerber_copper_expected_entries(
         &expected_pad_signatures,
         &context.tracks,
         &context.zones,
         &context.vias,
     );
-    let actual_entries = gerber_copper_actual_entries(&parsed, &expected_entries);
+    let mut actual_entries = gerber_copper_actual_entries(&parsed, &expected_entries);
+    super::artwork::include_graphics(&mut expected_entries, art_expected);
+    super::artwork::include_graphics(&mut actual_entries, art_actual);
     let actual_pad_count = actual_entries
         .iter()
         .filter(|((kind, _), _)| kind == "pad")
@@ -443,16 +447,23 @@ pub(crate) fn compare_native_project_gerber_soldermask_layer(
         resolve_native_project_mask_context(&project, layer)?;
     let actual_gerber = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
-    let parsed = parse_rs274x_subset(&actual_gerber)
+    let mut parsed = parse_rs274x_subset(&actual_gerber)
         .context("failed to parse Gerber soldermask layer for semantic comparison")?;
+    let (art_expected, art_actual) = super::artwork::separate_graphics(
+        &mut parsed,
+        layer,
+        &super::artwork::fabrication_graphics(&project, layer),
+    )?;
 
     let pads = if windows.is_some() {
         pads
     } else {
         legacy_process_outlines(pads)
     };
-    let expected_entries = process_context::expected(&pads, windows.as_ref())?;
-    let actual_entries = gerber_soldermask_actual_entries(&parsed, &expected_entries);
+    let mut expected_entries = process_context::expected(&pads, windows.as_ref())?;
+    let mut actual_entries = gerber_soldermask_actual_entries(&parsed, &expected_entries);
+    super::artwork::include_graphics(&mut expected_entries, art_expected);
+    super::artwork::include_graphics(&mut actual_entries, art_actual);
     let actual_pad_count = actual_entries
         .iter()
         .filter(|((kind, _), _)| kind == "pad")
@@ -563,16 +574,23 @@ pub(crate) fn compare_native_project_gerber_paste_layer(
         resolve_native_project_paste_context(&project, layer)?;
     let actual_gerber = std::fs::read_to_string(gerber_path)
         .with_context(|| format!("failed to read {}", gerber_path.display()))?;
-    let parsed = parse_rs274x_subset(&actual_gerber)
+    let mut parsed = parse_rs274x_subset(&actual_gerber)
         .context("failed to parse Gerber paste layer for semantic comparison")?;
+    let (art_expected, art_actual) = super::artwork::separate_graphics(
+        &mut parsed,
+        layer,
+        &super::artwork::fabrication_graphics(&project, layer),
+    )?;
 
     let pads = if windows.is_some() {
         pads
     } else {
         legacy_process_outlines(pads)
     };
-    let expected_entries = process_context::expected(&pads, windows.as_ref())?;
-    let actual_entries = gerber_soldermask_actual_entries(&parsed, &expected_entries);
+    let mut expected_entries = process_context::expected(&pads, windows.as_ref())?;
+    let mut actual_entries = gerber_soldermask_actual_entries(&parsed, &expected_entries);
+    super::artwork::include_graphics(&mut expected_entries, art_expected);
+    super::artwork::include_graphics(&mut actual_entries, art_actual);
     let actual_pad_count = actual_entries
         .iter()
         .filter(|((kind, _), _)| kind == "pad")
@@ -626,12 +644,18 @@ pub(crate) fn preflight_process_set(
     plan: &crate::NativeProjectGerberPlanView,
 ) -> Result<()> {
     let (project, model) = crate::commands::gerber::artwork::load_output_board_and_model(root)?;
-    if !project.board.component_footprint_sources.is_empty() {
+    if !project.board.component_footprint_sources.is_empty()
+        || project
+            .board
+            .graphics
+            .values()
+            .any(|g| g.artwork_origin.is_some())
+    {
         let artwork = super::artwork::board_artwork(&project, true, None)?;
         let base = render_rs274x_silkscreen_layer(0, &[], &[])?;
         for layer in artwork
             .iter()
-            .filter(|g| !project.board.graphics.contains_key(&g.uuid))
+            .filter(|g| !project.board.graphics.contains_key(&g.uuid) || g.artwork_origin.is_some())
             .map(|g| g.layer)
             .collect::<BTreeSet<_>>()
         {

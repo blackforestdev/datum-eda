@@ -186,14 +186,14 @@ pub(crate) fn render_drawing_query_view(
     drawing: SchematicPrimitive,
 ) -> Option<serde_json::Value> {
     match drawing {
-        SchematicPrimitive::Line { uuid, from, to } => Some(serde_json::json!({
+        SchematicPrimitive::Line { uuid, from, to, .. } => Some(serde_json::json!({
             "uuid": uuid,
             "sheet": sheet_uuid,
             "kind": "line",
             "from": from,
             "to": to,
         })),
-        SchematicPrimitive::Rect { uuid, min, max } => Some(serde_json::json!({
+        SchematicPrimitive::Rect { uuid, min, max, .. } => Some(serde_json::json!({
             "uuid": uuid,
             "sheet": sheet_uuid,
             "kind": "rect",
@@ -204,6 +204,7 @@ pub(crate) fn render_drawing_query_view(
             uuid,
             center,
             radius,
+            ..
         } => Some(serde_json::json!({
             "uuid": uuid,
             "sheet": sheet_uuid,

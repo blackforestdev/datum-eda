@@ -73,6 +73,8 @@ pub enum SourceShardTaxon {
     PoolFootprint,
     PoolPadstack,
     PoolPinPadMap,
+    PoolGraphic,
+    PoolSheetFrame,
     ManufacturingPlan,
     PanelProjection,
     OutputJob,
@@ -292,6 +294,8 @@ pub(super) fn source_shard_taxon_for_path(
             Some("packages") => Some(SourceShardTaxon::PoolPackage),
             Some("footprints") => Some(SourceShardTaxon::PoolFootprint),
             Some("padstacks") => Some(SourceShardTaxon::PoolPadstack),
+            Some("graphics") => Some(SourceShardTaxon::PoolGraphic),
+            Some("sheet_frames") => Some(SourceShardTaxon::PoolSheetFrame),
             Some("pin_pad_maps") => Some(SourceShardTaxon::PoolPinPadMap),
             _ => None,
         },
@@ -478,7 +482,7 @@ fn pool_source_shard_subdir(relative_path: &str) -> Option<&str> {
     match relative_path.split('/').nth(1) {
         Some(
             subdir @ ("units" | "symbols" | "entities" | "parts" | "packages" | "footprints"
-            | "padstacks" | "pin_pad_maps"),
+            | "padstacks" | "pin_pad_maps" | "graphics" | "sheet_frames"),
         ) => Some(subdir),
         _ => None,
     }

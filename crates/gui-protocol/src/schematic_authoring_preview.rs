@@ -142,6 +142,7 @@ impl SchematicAuthoring {
                     selected.texts.insert(
                         Uuid::nil(),
                         eda_engine::schematic::SchematicText {
+                            height_nm: None,
                             uuid: Uuid::nil(),
                             text: label.name.clone(),
                             position: Point { x: at.x, y: at.y },

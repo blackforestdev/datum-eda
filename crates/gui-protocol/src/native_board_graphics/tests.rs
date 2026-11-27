@@ -88,6 +88,7 @@ fn recorded_graphics_reopen_as_source_qualified_native_scene_without_selection_w
     variants.extend(unfilled);
     for (i, geometry) in variants.into_iter().enumerate() {
         let graphic = BoardGraphic {
+            artwork_origin: None,
             uuid: id(100 + i as u128),
             layer: 37,
             width: if geometry.filled() { 0 } else { 2 },

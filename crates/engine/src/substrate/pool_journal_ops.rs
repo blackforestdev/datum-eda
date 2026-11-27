@@ -405,6 +405,8 @@ pub(in crate::substrate) fn validate_pool_library_object(
         "packages",
         "footprints",
         "padstacks",
+        "graphics",
+        "sheet_frames",
         "pin_pad_maps",
     ];
     if !ALLOWED_KINDS.contains(&object_kind) {
@@ -478,6 +480,17 @@ fn validate_pool_library_object_shape(
         "packages" => validate_typed_pool_object::<Package>(object_kind, value),
         "footprints" => validate_typed_pool_object::<Footprint>(object_kind, value),
         "padstacks" => validate_typed_pool_object::<Padstack>(object_kind, value),
+        "graphics" | "sheet_frames" => {
+            use crate::pool::library_artwork::{LibraryArtwork, PlacementContext};
+            LibraryArtwork::validate(
+                &value,
+                if object_kind == "graphics" {
+                    PlacementContext::Board
+                } else {
+                    PlacementContext::Sheet
+                },
+            )
+        }
         "pin_pad_maps" => validate_typed_pool_object::<PinPadMap>(object_kind, value),
         _ => Ok(()),
     }

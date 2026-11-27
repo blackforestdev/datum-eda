@@ -96,6 +96,7 @@ pub struct PreparedLibraryChange {
     deny_unknown_fields
 )]
 enum LibraryChangeRequest {
+    PlaceArtwork(artwork_placement::Request),
     AdoptProfile,
     SaveCandidate(CandidateRequest),
     Adopt {
@@ -222,6 +223,9 @@ pub fn prepare_library_change(
     let request: LibraryChangeRequest = serde_json::from_value(request)?;
     let limits = server_policy()?;
     let (prepared, mut summary) = match request {
+        LibraryChangeRequest::PlaceArtwork(request) => {
+            return request.prepare(context, provenance, limits);
+        }
         LibraryChangeRequest::AdoptProfile => (
             prepare_profile_adoption(context, provenance, limits)?,
             json!({"action":"adopt_profile","project_schema_version":2,
@@ -606,3 +610,6 @@ mod tests {
 #[cfg(test)]
 #[path = "library_host_policy_tests.rs"]
 mod host_policy_tests;
+
+#[path = "artwork_placement.rs"]
+mod artwork_placement;

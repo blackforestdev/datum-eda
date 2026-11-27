@@ -231,6 +231,8 @@ pub struct NoConnectMarker {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SchematicText {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_nm: Option<i64>,
     pub uuid: Uuid,
     pub text: String,
     pub position: Point,
@@ -240,16 +242,26 @@ pub struct SchematicText {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SchematicPrimitive {
     Line {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width_nm: Option<i64>,
         uuid: Uuid,
         from: Point,
         to: Point,
     },
     Rect {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width_nm: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filled: Option<bool>,
         uuid: Uuid,
         min: Point,
         max: Point,
     },
     Circle {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width_nm: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filled: Option<bool>,
         uuid: Uuid,
         center: Point,
         radius: i64,

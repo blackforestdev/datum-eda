@@ -463,6 +463,8 @@ fn native_kind(kind: &str) -> Result<&'static str, String> {
         "package" => Ok("packages"),
         "footprint" => Ok("footprints"),
         "padstack" => Ok("padstacks"),
+        "graphic" => Ok("graphics"),
+        "sheet_frame" => Ok("sheet_frames"),
         "pin_pad_map" => Ok("pin_pad_maps"),
         _ => Err(format!("Unsupported library editor kind: {kind}")),
     }

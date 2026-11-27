@@ -74,6 +74,7 @@ fn native_graphic_manufacturing_preserves_holes_arcs_and_source_bytes() {
     let w = build_set_board_graphic(&model, provenance(), id, &polygon).unwrap();
     commit_prepared(&mut model, &root.0, w).unwrap();
     let line = BoardGraphic {
+        artwork_origin: None,
         uuid: Uuid::from_u128(999),
         layer: 37,
         width: 100001,

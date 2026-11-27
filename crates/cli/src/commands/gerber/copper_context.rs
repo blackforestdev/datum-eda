@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct NativeCopperLayerContext {
+    pub(super) graphics: Vec<eda_engine::board::graphics::BoardGraphic>,
     pub(super) source_bound: eda_engine::export::SourceCopperPads,
     pub(super) pads: Vec<PlacedPad>,
     pub(super) tracks: Vec<Track>,
@@ -128,6 +129,7 @@ pub(super) fn resolve_native_project_copper_layer_context(
     });
     vias.sort_by_key(|a| a.uuid);
     Ok(NativeCopperLayerContext {
+        graphics: super::super::artwork::fabrication_graphics(project, layer),
         source_bound,
         pads,
         tracks,

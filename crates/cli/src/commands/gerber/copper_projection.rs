@@ -60,5 +60,8 @@ pub(super) fn render_copper_context(
         &context.vias,
         &context.source_bound,
     )
+    .and_then(|base| {
+        eda_engine::export::append_rs274x_board_graphics(&base, layer, &context.graphics)
+    })
     .context("failed to render native board copper layer as RS-274X")
 }

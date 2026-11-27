@@ -194,6 +194,7 @@ fn validate_promoted_journal_tip(
             &mut adjusted_shards,
             journal,
         )?;
+        super::sort_source_shards(&mut adjusted_shards);
         let adjusted_revision =
             compute_model_revision(project_id, &adjusted_shards, &adjusted_objects);
         if tip.after_model_revision == adjusted_revision {

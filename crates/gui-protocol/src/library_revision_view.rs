@@ -209,6 +209,8 @@ fn record_kind(entry: &LibraryEntry) -> Option<&'static str> {
         "footprints" => "footprint",
         "padstacks" => "padstack",
         "pin_pad_maps" => "pin_pad_map",
+        "graphics" => "graphic",
+        "sheet_frames" => "sheet_frame",
         _ => return None,
     })
 }

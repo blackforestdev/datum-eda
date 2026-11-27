@@ -123,16 +123,21 @@ pub(super) fn build(root: &Path) -> Result<serde_json::Value> {
     );
     let drawings = [
         SchematicPrimitive::Line {
+            width_nm: None,
             uuid: id(6),
             from: Point::new(0, 10_000_000),
             to: Point::new(10_000_000, 10_000_000),
         },
         SchematicPrimitive::Rect {
+            width_nm: None,
+            filled: None,
             uuid: id(7),
             min: Point::new(20_000_000, 10_000_000),
             max: Point::new(25_000_000, 15_000_000),
         },
         SchematicPrimitive::Circle {
+            width_nm: None,
+            filled: None,
             uuid: id(8),
             center: Point::new(35_000_000, 12_500_000),
             radius: 2_500_000,

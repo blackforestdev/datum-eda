@@ -33,6 +33,18 @@ pub(super) fn identity(op: &Operation) -> Option<(Uuid, Uuid, &Value)> {
 
 fn validate_payload(value: &Value, id: Uuid, board: &Value) -> Result<(), EngineError> {
     let graphic: BoardGraphic = serde_json::from_value(value.clone())?;
+    if let Some(origin) = &graphic.artwork_origin {
+        if origin.asset.asset_id.is_nil()
+            || origin.mark.is_nil()
+            || origin.placement.is_nil()
+            || origin.object_id() != id
+            || graphic.import_key.is_some()
+        {
+            return Err(refusal(
+                "Invalid Graphic placement and source mark identity",
+            ));
+        }
+    }
     if graphic.uuid != id {
         return Err(refusal("map/operation UUID mismatch"));
     }
@@ -51,7 +63,10 @@ fn validate_payload(value: &Value, id: Uuid, board: &Value) -> Result<(), Engine
         || !serde_json::from_value::<crate::board::StackupLayerType>(
             matching[0]["layer_type"].clone(),
         )
-        .is_ok_and(|ty| ty == crate::board::StackupLayerType::Silkscreen || ty.is_mechanical())
+        .is_ok_and(|ty| match &graphic.artwork_origin {
+            Some(origin) => origin.target_surface.accepts(&ty),
+            None => ty == crate::board::StackupLayerType::Silkscreen || ty.is_mechanical(),
+        })
     {
         return Err(refusal(
             "layer must be a uniquely declared nonconductive documentation layer",
@@ -150,6 +165,11 @@ pub(super) fn apply(board: &mut Value, op: &Operation) -> Result<Option<bool>, E
                 .and_then(Value::as_object_mut)
                 .and_then(|map| map.get_mut(&key))
                 .ok_or_else(|| refusal("graphic does not exist"))?;
+            if slot.get("artwork_origin") != graphic.get("artwork_origin") {
+                return Err(refusal(
+                    "graphic edits must retain the placed artwork source",
+                ));
+            }
             if slot.get("import_key") != graphic.get("import_key") {
                 return Err(refusal(
                     "graphic edits cannot replace recorded import provenance",

@@ -44,6 +44,7 @@ fn fixture(present: bool) -> (std::path::PathBuf, DesignModel, Uuid) {
 }
 fn graphic(geometry: GraphicGeometry) -> BoardGraphic {
     BoardGraphic {
+        artwork_origin: None,
         uuid: Uuid::new_v4(),
         layer: 37,
         width: 2,

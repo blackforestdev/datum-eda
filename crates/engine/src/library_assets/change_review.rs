@@ -366,6 +366,9 @@ fn known_paths(
         AssetKind::Footprint => shape!(crate::pool::Footprint),
         AssetKind::Padstack => shape!(crate::pool::Padstack),
         AssetKind::PinPadMap => shape!(crate::pool::PinPadMap),
+        AssetKind::Graphic | AssetKind::SheetFrame => {
+            shape!(crate::pool::library_artwork::LibraryArtwork)
+        }
         AssetKind::ModelAttachment => shape!(crate::pool::ModelAttachment),
     };
     fn walk(value: &serde_json::Value, path: &mut Vec<String>, out: &mut BTreeSet<Vec<String>>) {

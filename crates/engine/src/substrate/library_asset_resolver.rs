@@ -277,6 +277,10 @@ pub(crate) fn counter_policy(
             object_revision: true,
             model_revision: false,
         },
+        AssetKind::Graphic | AssetKind::SheetFrame => LocalCounters {
+            object_revision: true,
+            model_revision: false,
+        },
         AssetKind::ModelAttachment => LocalCounters::default(),
     })
 }

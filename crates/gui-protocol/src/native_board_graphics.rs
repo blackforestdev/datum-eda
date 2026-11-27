@@ -41,17 +41,29 @@ pub(super) fn project(board: &Value) -> anyhow::Result<(Vec<BoardGraphicPrimitiv
             key == &graphic.uuid.to_string(),
             "Graphic key/source mismatch"
         );
-        let (kind, path, holes) = display_geometry(&graphic.geometry)?;
-        result.push(BoardGraphicPrimitive {
-            object_id: format!("board-graphic:{}", graphic.uuid),
-            object_kind: "board_graphic".into(),
-            primitive_kind: kind.into(),
-            source_object_uuid: graphic.uuid.to_string(),
-            layer_id: layer_id(graphic.layer),
-            path,
-            holes,
-            width_nm: (graphic.width > 0).then_some(graphic.width),
-        });
+        let paths = match &graphic.geometry {
+            G::Strokes { segments } => segments
+                .iter()
+                .map(|pair| ("line", ring(pair), vec![]))
+                .collect(),
+            geometry => vec![display_geometry(geometry)?],
+        };
+        for (index, (kind, path, holes)) in paths.into_iter().enumerate() {
+            result.push(BoardGraphicPrimitive {
+                object_id: if index == 0 {
+                    format!("board-graphic:{}", graphic.uuid)
+                } else {
+                    format!("board-graphic:{}:{index}", graphic.uuid)
+                },
+                object_kind: "board_graphic".into(),
+                primitive_kind: kind.into(),
+                source_object_uuid: graphic.uuid.to_string(),
+                layer_id: layer_id(graphic.layer),
+                path,
+                holes,
+                width_nm: (graphic.width > 0).then_some(graphic.width),
+            });
+        }
     }
     if let Some(drawings) = board
         .get("component_footprint_sources")
@@ -145,6 +157,7 @@ pub(super) fn qualification(value: &Value) -> Option<Q> {
     graphic.validate().ok()?;
     Some(match graphic.geometry {
         G::Line { from, to } => Q::Anchors(ring(&[from, to])),
+        G::Strokes { segments } => Q::Anchors(segments.into_iter().flatten().map(point).collect()),
         G::Polyline { points } => Q::Anchors(ring(&points)),
         G::Arc { from, midpoint, to } => Q::Anchors(ring(&[from, midpoint, to])),
         G::Rectangle { from, to, filled } => {
@@ -186,6 +199,7 @@ pub(crate) fn display_geometry(
 ) -> anyhow::Result<(&'static str, Vec<PointNm>, Vec<Vec<PointNm>>)> {
     let filled = geometry.filled();
     Ok(match geometry {
+        G::Strokes { .. } => anyhow::bail!("Disconnected strokes require separate display paths"),
         G::Line { from, to } => ("line", ring(&[*from, *to]), vec![]),
         G::Polyline { points } => ("polyline", ring(points), vec![]),
         G::Arc { from, midpoint, to } => (
