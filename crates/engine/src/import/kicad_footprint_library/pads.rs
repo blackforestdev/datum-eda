@@ -288,18 +288,11 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
         } else {
             surface_land(node, anchor, angle)?
         };
-        let drill_nm = if through {
-            let drill = node.required_child("drill")?;
-            if drill.items().len() != 2 {
-                return Err(refusal("slotted or offset drills are unsupported"));
-            }
-            let diameter = length(drill, 1)?;
-            if diameter <= 0 || diameter > w.min(h) {
-                return Err(refusal("invalid plated drill diameter"));
-            }
-            Some(diameter)
+        let (drill_nm, bore) = if through {
+            let (diameter, bore) = super::slots::plated(node.required_child("drill")?, at, w, h)?;
+            (Some(diameter), bore)
         } else {
-            None
+            (None, Default::default())
         };
         let margin = |tag| -> Result<Option<i64>> {
             node.child(tag)
@@ -373,6 +366,7 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
         stack.pad_function = pad_function;
         stack.aperture = Some(aperture);
         stack.drill_nm = drill_nm;
+        stack.bore = bore;
         stack.plated = Some(through);
         stack.layer_span = if through {
             S::Through

@@ -48,3 +48,44 @@ pub(super) fn centred_slot(drill: &Node, at: &Node) -> Result<CentredSlot> {
         half_span_nm: span,
     })
 }
+
+/// Circular or centred slotted plated bore, in the same footprint axes as the copper.
+pub(super) fn plated(
+    node: &Node,
+    at: &Node,
+    width: i64,
+    height: i64,
+) -> Result<(i64, crate::pool::padstack_bore::BoreDefinition)> {
+    use crate::pool::padstack_bore::{BoreDefinition, PadstackBore};
+    let mut bore = BoreDefinition::default();
+    let diameter = if node.atom(1) == Some("oval") {
+        let slot = centred_slot(node, at)?;
+        let (x, y) = slot.source_dimensions_nm;
+        let diameter_nm = x.min(y);
+        let horizontal = slot.half_span_nm.x != 0;
+        let (bore_width, bore_height) = if horizontal {
+            (x.max(y), diameter_nm)
+        } else {
+            (diameter_nm, x.max(y))
+        };
+        if bore_width > width || bore_height > height {
+            return Err(refusal("centred slot exceeds the plated land dimensions"));
+        }
+        bore.drill = Some(PadstackBore::Slot {
+            diameter_nm,
+            half_span_nm: slot.half_span_nm,
+        });
+        diameter_nm
+    } else {
+        if node.items().len() != 2 {
+            return Err(refusal(
+                "offset plated drill requires separate land and bore anchors",
+            ));
+        }
+        length(node, 1)?
+    };
+    if diameter <= 0 || diameter > width.min(height) {
+        return Err(refusal("invalid plated drill diameter"));
+    }
+    Ok((diameter, bore))
+}
