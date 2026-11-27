@@ -6,6 +6,7 @@ use crate::substrate::RevisionedRef;
 
 pub(in crate::substrate) struct Proof<'a> {
     journal: &'a [TransactionRecord],
+    covered_projections: Option<(&'a BTreeSet<Uuid>, &'a BTreeSet<String>)>,
     transactions: BTreeSet<usize>,
     receipts: BTreeSet<usize>,
     packages: BTreeMap<(usize, Uuid, u64), (Value, ObjectRevision)>,
@@ -19,6 +20,7 @@ impl<'a> Proof<'a> {
     pub(in crate::substrate) fn new(journal: &'a [TransactionRecord]) -> Self {
         Self {
             journal,
+            covered_projections: None,
             transactions: BTreeSet::new(),
             receipts: BTreeSet::new(),
             packages: BTreeMap::new(),
@@ -27,6 +29,25 @@ impl<'a> Proof<'a> {
             #[cfg(test)]
             package_evaluations: BTreeMap::new(),
         }
+    }
+
+    pub(in crate::substrate) fn for_replay(
+        journal: &'a [TransactionRecord],
+        transactions: &'a BTreeSet<Uuid>,
+        covered: &'a BTreeSet<String>,
+    ) -> Self {
+        Self {
+            covered_projections: Some((transactions, covered)),
+            ..Self::new(journal)
+        }
+    }
+
+    pub(super) fn covers_projection(&self, receipt: Option<usize>, digest: &str) -> bool {
+        let Some((transactions, hashes)) = self.covered_projections else {
+            return false;
+        };
+        receipt.is_some_and(|i| transactions.contains(&self.journal[i].transaction_id))
+            && hashes.contains(digest)
     }
 
     fn prefix(&self, prior: &[TransactionRecord]) -> bool {

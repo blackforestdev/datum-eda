@@ -68,11 +68,28 @@ fn compensation(
 /// Fold only this package's real source operations using the canonical board
 /// owner. The declared epoch is an anchor: earlier authored metadata is retained,
 /// but every subsequent package mutation must be a proved binding-preserving edit.
+#[cfg(test)]
 fn qualifies(
     current: &Value,
     journal: &[TransactionRecord],
     reference: &RevisionedRef,
     revision: ObjectRevision,
+) -> Result<bool, EngineError> {
+    qualifies_with_proof(
+        current,
+        journal,
+        reference,
+        revision,
+        &mut Proof::new(journal),
+    )
+}
+
+fn qualifies_with_proof(
+    current: &Value,
+    journal: &[TransactionRecord],
+    reference: &RevisionedRef,
+    revision: ObjectRevision,
+    proof: &mut Proof,
 ) -> Result<bool, EngineError> {
     let id = reference.object_id;
     if revision.0 <= reference.object_revision.0 {
@@ -83,7 +100,7 @@ fn qualifies(
         return Err(invalid("current source package identity differs"));
     }
     serde_json::from_value::<crate::board::PlacedPackage>(raw.clone())?;
-    let (recorded, epoch) = recorded_package(journal, reference)?;
+    let (recorded, epoch) = proof.package(journal, reference)?;
     Ok(epoch == revision && recorded == raw)
 }
 
@@ -285,6 +302,7 @@ pub(in crate::substrate) fn matches(
     history: &PoolHistory<'_>,
     object: &DomainObject,
     reference: &RevisionedRef,
+    proof: &mut Proof,
 ) -> Result<bool, EngineError> {
     // Map entries are registered with pointer-derived kinds (their UUID key).
     // Class authority comes from the actual BoardRoot packages map below.
@@ -305,11 +323,12 @@ pub(in crate::substrate) fn matches(
     if crate::substrate::sha256_hex(&bytes) != owner.content_hash {
         return Err(invalid("board source changed during resolution"));
     }
-    qualifies(
+    qualifies_with_proof(
         &serde_json::from_slice(&bytes)?,
         history.journal,
         reference,
         object.object_revision,
+        proof,
     )
 }
 

@@ -1,11 +1,13 @@
 //! Validate ComponentInstance projections against the accepted final object graph.
 //! Provisional load errors are never substituted for this current-state result.
 use super::*;
+use crate::substrate::library_asset_journal_ops::history::Proof;
 pub(in crate::substrate) fn resolve_component_instance_sources(
     sources: ComponentInstanceSources,
     objects: &mut BTreeMap<ObjectId, DomainObject>,
     diagnostics: &mut Vec<ResolveDiagnostic>,
     history: &super::pool_history::PoolHistory<'_>,
+    proof: &mut Proof,
 ) -> BTreeMap<ComponentInstanceId, ComponentInstance> {
     let mut instances = BTreeMap::new();
     for (_, (shard, input)) in sources {
@@ -15,8 +17,7 @@ pub(in crate::substrate) fn resolve_component_instance_sources(
             objects,
             &mut instances,
             diagnostics,
-            true,
-            Some(history),
+            Some((history, proof)),
         );
     }
     instances
@@ -27,9 +28,10 @@ pub(super) fn insert_component_instance(
     objects: &mut BTreeMap<ObjectId, DomainObject>,
     instances: &mut BTreeMap<ComponentInstanceId, ComponentInstance>,
     diagnostics: &mut Vec<ResolveDiagnostic>,
-    final_state: bool,
-    history: Option<&super::pool_history::PoolHistory<'_>>,
+    history: Option<(&super::pool_history::PoolHistory<'_>, &mut Proof)>,
 ) {
+    let final_state = history.is_some();
+    let (history, mut proof) = history.unzip();
     let Some(filename_id) = shard
         .path
         .file_stem()
@@ -89,12 +91,16 @@ pub(super) fn insert_component_instance(
                     || (final_state
                         && input.placed_symbol_refs.len() == 1
                         && input.placed_package_refs.len() == 1
-                        && history.is_some_and(|history| {
-                            objects.get(&reference.object_id).is_some_and(|object| {
-                                super::placed_package_history::matches(history, object, reference)
+                        && history
+                            .zip(proof.as_deref_mut())
+                            .is_some_and(|(history, proof)| {
+                                objects.get(&reference.object_id).is_some_and(|object| {
+                                    super::placed_package_history::matches(
+                                        history, object, reference, proof,
+                                    )
                                     .unwrap_or(false)
-                            })
-                        }))
+                                })
+                            }))
             }))
     {
         diagnostics.push(ResolveDiagnostic {

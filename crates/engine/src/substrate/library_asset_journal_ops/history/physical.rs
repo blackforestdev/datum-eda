@@ -588,15 +588,7 @@ pub(super) fn prepare(
     Ok(true)
 }
 
-pub(super) fn matches(
-    tx: &TransactionRecord,
-    target: &TransactionRecord,
-    prior: &[TransactionRecord],
-) -> bool {
-    matches_with_proof(tx, target, prior, &mut Proof::new(prior))
-}
-
-fn matches_with_proof(
+pub(super) fn matches_with_proof(
     tx: &TransactionRecord,
     target: &TransactionRecord,
     prior: &[TransactionRecord],

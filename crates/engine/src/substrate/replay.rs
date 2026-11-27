@@ -3,6 +3,7 @@ use std::path::Path;
 
 use uuid::Uuid;
 
+use super::library_asset_journal_ops::history::Proof;
 use super::production_journal_ops::{production_operation_write, production_relative_path};
 use super::replay_authored_context::replay_authored_context_shards;
 use super::replay_forward_annotation::replay_forward_annotation_review_shard;
@@ -16,7 +17,7 @@ use super::replay_schematic::{
     add_missing_journal_schematic_sheet_shards, replay_schematic_shards,
 };
 use super::source_shard_ref_builders::source_shard_ref_for_value;
-use super::transaction_links::validate_transaction_links;
+use super::transaction_links::validate_transaction_links_with_proof;
 use super::{
     CommitDiff, DesignModel, DomainObject, EngineError, JournalCursor, ObjectId,
     ProjectManifestSummary, ResolveDiagnostic, SourceShardKind, SourceShardRef, TransactionRecord,
@@ -32,6 +33,7 @@ pub(super) fn validate_and_replay_journal(
     objects: &mut BTreeMap<ObjectId, DomainObject>,
     journal: &[TransactionRecord],
     diagnostics: &mut Vec<ResolveDiagnostic>,
+    proof: &mut Proof,
 ) -> Result<Vec<TransactionRecord>, EngineError> {
     let mut valid = Vec::new();
     let mut current_revision = compute_model_revision(project_id, shards, objects);
@@ -45,11 +47,14 @@ pub(super) fn validate_and_replay_journal(
             objects,
             journal,
             diagnostics,
+            proof,
         );
     }
 
     for (index, transaction) in journal.iter().enumerate() {
-        if let Err(message) = validate_transaction_links(transaction, &valid) {
+        if let Err(message) =
+            validate_transaction_links_with_proof(transaction, &journal[..index], proof)
+        {
             diagnostics.push(ResolveDiagnostic {
                 code: "journal_link_mismatch".to_string(),
                 message: format!(
@@ -172,11 +177,12 @@ fn validate_promoted_journal_tip(
     objects: &mut BTreeMap<ObjectId, DomainObject>,
     journal: &[TransactionRecord],
     diagnostics: &mut Vec<ResolveDiagnostic>,
+    proof: &mut Proof,
 ) -> Result<Vec<TransactionRecord>, EngineError> {
     if let Some(tip) = journal.last() {
         let current_revision = compute_model_revision(project_id, shards, objects);
         if tip.after_model_revision == current_revision {
-            let valid = validate_promoted_journal_links(project_root, journal, diagnostics)?;
+            let valid = validate_promoted_journal_links(project_root, journal, diagnostics, proof)?;
             if valid.len() == journal.len() {
                 install_promoted_journal_state(project_root, shards, objects, journal)?;
             }
@@ -198,7 +204,7 @@ fn validate_promoted_journal_tip(
         let adjusted_revision =
             compute_model_revision(project_id, &adjusted_shards, &adjusted_objects);
         if tip.after_model_revision == adjusted_revision {
-            let valid = validate_promoted_journal_links(project_root, journal, diagnostics)?;
+            let valid = validate_promoted_journal_links(project_root, journal, diagnostics, proof)?;
             if valid.len() == journal.len() {
                 objects.clear();
                 objects.extend(adjusted_objects);
@@ -210,7 +216,9 @@ fn validate_promoted_journal_tip(
 
     if promoted_production_journal_matches_files(project_root, journal)? {
         for (index, transaction) in journal.iter().enumerate() {
-            if let Err(message) = validate_transaction_links(transaction, &journal[..index]) {
+            if let Err(message) =
+                validate_transaction_links_with_proof(transaction, &journal[..index], proof)
+            {
                 diagnostics.push(ResolveDiagnostic {
                     code: "journal_link_mismatch".to_string(),
                     message: format!(
@@ -246,7 +254,9 @@ fn validate_promoted_journal_tip(
     let mut candidate_shards = shards.to_vec();
     let mut valid = Vec::new();
     for (index, transaction) in journal.iter().enumerate() {
-        if let Err(message) = validate_transaction_links(transaction, &valid) {
+        if let Err(message) =
+            validate_transaction_links_with_proof(transaction, &journal[..index], proof)
+        {
             diagnostics.push(ResolveDiagnostic {
                 code: "journal_link_mismatch".to_string(),
                 message: format!(
@@ -284,7 +294,8 @@ fn validate_promoted_journal_tip(
             &candidate_journal,
         ) {
             if is_promoted_replay_idempotency_error(&error) {
-                let valid = validate_promoted_journal_links(project_root, journal, diagnostics)?;
+                let valid =
+                    validate_promoted_journal_links(project_root, journal, diagnostics, proof)?;
                 if valid.len() == journal.len() {
                     install_promoted_journal_state(project_root, shards, objects, journal)?;
                 }
@@ -306,7 +317,8 @@ fn validate_promoted_journal_tip(
             &candidate_journal,
         ) {
             if is_promoted_replay_idempotency_error(&error) {
-                let valid = validate_promoted_journal_links(project_root, journal, diagnostics)?;
+                let valid =
+                    validate_promoted_journal_links(project_root, journal, diagnostics, proof)?;
                 if valid.len() == journal.len() {
                     install_promoted_journal_state(project_root, shards, objects, journal)?;
                 }
@@ -369,9 +381,12 @@ fn validate_promoted_journal_links(
     project_root: &Path,
     journal: &[TransactionRecord],
     diagnostics: &mut Vec<ResolveDiagnostic>,
+    proof: &mut Proof,
 ) -> Result<Vec<TransactionRecord>, EngineError> {
     for (index, transaction) in journal.iter().enumerate() {
-        if let Err(message) = validate_transaction_links(transaction, &journal[..index]) {
+        if let Err(message) =
+            validate_transaction_links_with_proof(transaction, &journal[..index], proof)
+        {
             diagnostics.push(ResolveDiagnostic {
                 code: "journal_link_mismatch".to_string(),
                 message: format!(

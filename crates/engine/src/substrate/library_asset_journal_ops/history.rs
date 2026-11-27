@@ -199,7 +199,8 @@ pub(in crate::substrate) fn component_adoption(
                     let target = targets
                         .target(tx.transaction_kind)
                         .ok_or_else(|| invalid("compensation target missing"))?;
-                    if !matches(tx, target, &model.journal[..index]) {
+                    let prior = &model.journal[..index];
+                    if !matches(tx, target, prior, &mut Proof::new(prior)) {
                         return Err(invalid("unproved library compensation"));
                     }
                 }
@@ -674,9 +675,10 @@ pub(in crate::substrate) fn matches(
     tx: &TransactionRecord,
     target: &TransactionRecord,
     prior: &[TransactionRecord],
+    proof: &mut Proof,
 ) -> bool {
     if physical::family(target) {
-        return physical::matches(tx, target, prior);
+        return physical::matches_with_proof(tx, target, prior, proof);
     }
     super::super::journal_history::selected_target(prior, target, tx.transaction_kind)
         && normalized(target, prior).is_ok_and(|operations| {

@@ -340,6 +340,11 @@ impl ProjectResolver {
             );
             phase = std::time::Instant::now();
         }
+        let projection_hashes =
+            super::component_pad_source::courtyard_projection::covered_projection_hashes(
+                &journal_records,
+                &authenticated_projections,
+            )?;
         let journal = validate_and_replay_journal(
             &self.project_root,
             &manifest.uuid,
@@ -347,6 +352,11 @@ impl ProjectResolver {
             &mut objects,
             &journal_records,
             &mut diagnostics,
+            &mut super::library_asset_journal_ops::history::Proof::for_replay(
+                &journal_records,
+                &authenticated_projections,
+                &projection_hashes,
+            ),
         )?;
         // Replay returned its own accepted journal. Release the parsed preimage
         // before component joins and derived validation materialize more sources.
@@ -438,6 +448,11 @@ impl ProjectResolver {
                 shards: &shards,
                 journal: &journal,
             },
+            &mut super::library_asset_journal_ops::history::Proof::for_replay(
+                &journal,
+                &authenticated_projections,
+                &projection_hashes,
+            ),
         );
         apply_import_map_journal_to_map(&journal, &mut import_map)?;
         let mut persisted_zone_fills = persisted_zone_fills;

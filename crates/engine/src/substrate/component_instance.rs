@@ -278,7 +278,6 @@ pub(super) fn read_component_instance_shards(
                     objects,
                     &mut instances,
                     &mut provisional_diagnostics,
-                    false,
                     None,
                 );
                 sources.insert(

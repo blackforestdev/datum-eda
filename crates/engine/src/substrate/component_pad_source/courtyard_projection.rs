@@ -274,3 +274,33 @@ pub(super) fn check_migration_batch(
     }
     Ok(())
 }
+
+/// A projection digest covers its source hash, schema version and complete patch.
+/// Only installed outputs from covered normal transactions supply this evidence.
+pub(crate) fn covered_projection_hashes(
+    journal: &[crate::substrate::TransactionRecord],
+    covered: &BTreeSet<Uuid>,
+) -> Result<BTreeSet<String>, EngineError> {
+    let mut hashes = BTreeSet::new();
+    for tx in journal.iter().filter(|tx| {
+        tx.transaction_kind == crate::substrate::TransactionKind::Normal
+            && covered.contains(&tx.transaction_id)
+    }) {
+        for op in &tx.operations {
+            let row = match op {
+                Operation::MigratePlacedCourtyard {
+                    projection,
+                    install: true,
+                    ..
+                } => Some(projection),
+                Operation::CreateBoardPackage { materialized, .. }
+                | Operation::SetBoardPackagePackage { materialized, .. } => materialized.get(FIELD),
+                _ => None,
+            };
+            if let Some(row) = row {
+                hashes.insert(hash_value(row)?);
+            }
+        }
+    }
+    Ok(hashes)
+}

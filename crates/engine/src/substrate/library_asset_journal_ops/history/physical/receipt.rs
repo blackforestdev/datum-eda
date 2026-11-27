@@ -379,21 +379,20 @@ pub(super) fn verify(
                 let raw = fields
                     .get("component_footprint_sources")
                     .ok_or_else(|| invalid("missing courtyard footprint in physical receipt"))?;
+                let digest = crate::substrate::component_pad_source::hash_value(&projection)?;
                 if projection["version"] != 1
                     || projection["source_hash"].as_str()
                         != Some(&crate::substrate::component_pad_source::hash_value(raw)?)
-                    || crate::library_assets::CourtyardUpgrade::for_placement(raw)?
-                        != Some(serde_json::from_value(projection["upgrade"].clone())?)
+                    || (!proof.covers_projection(memo, &digest)
+                        && crate::library_assets::CourtyardUpgrade::for_placement(raw)?
+                            != Some(serde_json::from_value(projection["upgrade"].clone())?))
                 {
                     return Err(invalid(
                         "physical receipt courtyard projection differs from footprint",
                     ));
                 }
                 if let Some(transition) = fields.get("pad_source_transition")
-                    && transition["courtyard_projection_hash"].as_str()
-                        != Some(&crate::substrate::component_pad_source::hash_value(
-                            &projection,
-                        )?)
+                    && transition["courtyard_projection_hash"].as_str() != Some(&digest)
                 {
                     return Err(invalid(
                         "physical receipt courtyard projection commitment mismatch",
