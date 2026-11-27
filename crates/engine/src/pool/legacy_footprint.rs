@@ -182,7 +182,7 @@ mod tests {
         assert!(validate_edit(None, &raw).is_err());
         assert!(validate_edit(Some(&raw), &raw).is_ok());
         let mut decoded = raw.clone();
-        decode(&mut decoded).unwrap();
+        decode_body_features(&mut decoded).unwrap();
         assert_eq!(decoded["drawings"], json!([]));
         assert_eq!(
             decoded["process_definition"]["adhesive_deposits"],
@@ -194,7 +194,7 @@ mod tests {
         );
         assert_eq!(raw["drawings"].as_array().unwrap().len(), 2);
         let once = decoded.clone();
-        decode(&mut decoded).unwrap();
+        decode_body_features(&mut decoded).unwrap();
         assert_eq!(decoded, once);
     }
 }

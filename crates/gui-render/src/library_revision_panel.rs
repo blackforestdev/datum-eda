@@ -84,6 +84,30 @@ pub(super) fn render(p: &mut Painter<'_>) {
     p.line(title);
     match review.action() {
         "adopt_profile" => {
+            if let Some(acquisition) = p.state.library.component_review_acquisition() {
+                let configuration = acquisition.sql.as_ref().and_then(|s| s.configuration.as_ref());
+                if let Some(draft) = configuration {
+                    p.line(&format!("Pending component: {}", draft.symbol_preview.name));
+                    let footprint = if acquisition.footprints() {
+                        acquisition.preview.as_ref()
+                    } else {
+                        draft.footprint_preview.as_ref()
+                    };
+                    if let Some(footprint) = footprint {
+                        p.line(&format!("Pending footprint: {}", footprint.name));
+                    }
+                } else if let Some(symbol) = &acquisition.preview {
+                    p.line(&format!("Pending component: {}", symbol.name));
+                }
+                p.line("This project needs the new format to retain the exact library revisions used for placement.");
+                p.line(if acquisition.footprints() {
+                    "Cancel returns to the selected footprint without upgrading. Apply upgrades the project and returns to this footprint choice."
+                } else if configuration.is_none() {
+                    "Cancel returns to the schematic without upgrading. Apply upgrades the project and returns to the component picker."
+                } else {
+                    "Cancel returns to component setup without upgrading. Apply upgrades the project and returns to component setup."
+                });
+            }
             p.line("This separate forward-only change creates an empty managed library baseline.");
             p.line("Existing definitions remain native. Historical authorship, approval and rights are not inferred. Undo does not return to the old format.");
         }

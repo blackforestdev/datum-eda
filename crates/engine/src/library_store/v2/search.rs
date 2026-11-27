@@ -38,29 +38,11 @@ pub(super) fn page(
             .map(str::to_uppercase)
             .collect::<Vec<_>>(),
     )?;
-    let symbols = super::super::symbol_metadata::selected_source(conn)?;
-    let footprints = super::super::footprint_metadata::discovery_source(conn)?;
-    let heads = super::super::retirement::VISIBLE_HEADS;
-    let mut union = format!("SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
-        NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key
-        FROM search_documents s JOIN assets a USING(asset_uuid)
-        JOIN {heads} h USING(asset_uuid,revision_digest)
-        WHERE (?1 IS NULL OR a.kind=?1)
-        AND CASE WHEN a.kind='footprint' THEN (SELECT NOT EXISTS (
-            SELECT 1 FROM json_each(?3) term
-            WHERE instr(datum_search_upper(coalesce(f.name,s.name)),term.value)=0
-              AND instr(datum_search_upper(coalesce(f.description,s.description)),term.value)=0
-              AND instr(datum_search_upper(coalesce(f.library_family,'')),term.value)=0
-              AND NOT EXISTS (SELECT 1 FROM json_each(f.tags) tag
-                              WHERE instr(datum_search_upper(tag.value),term.value)>0)
-        ) FROM {footprints} f WHERE f.asset_uuid=h.asset_uuid AND f.revision_digest=h.revision_digest)
-        WHEN a.kind='symbol' THEN (instr(lower(s.text),lower(?2))>0 OR EXISTS(
-            SELECT 1 FROM {symbols} m WHERE m.asset_uuid=h.asset_uuid AND m.revision_digest=h.revision_digest
-            AND NOT EXISTS(SELECT 1 FROM json_each(?3) term WHERE
-              instr(datum_search_upper(coalesce(m.name,'')||' '||coalesce(m.description,'')||' '||
-               coalesce(m.keywords,'')||' '||coalesce(m.datasheet,'')||' '||
-               coalesce(m.footprint_filters,'')||' '||coalesce(m.source_footprint_ref,'')),term.value)=0)))
-        ELSE instr(lower(s.text),lower(?2))>0 END");
+    let mut union = match kind {
+        Some("part" | "symbol") => component_rows(conn, kind == Some("symbol"))?,
+        Some("footprint") => footprint_rows(conn)?,
+        _ => all_kinds(conn)?,
+    };
     if completed && include_unavailable {
         // A repair adds a normal library revision and leaves the original
         // migration ledger intact. In the picker, hide the historical refusal
@@ -140,4 +122,102 @@ pub(super) fn page(
     };
     let total = usize::try_from(total).map_err(|_| refusal("SQL match count exceeds this host"))?;
     Ok((entries, total))
+}
+
+const SYMBOL_TERMS: &str =
+    "datum_search_upper(coalesce(m.name,'')||' '||coalesce(m.description,'')||' '||
+               coalesce(m.keywords,'')||' '||coalesce(m.datasheet,'')||' '||
+               coalesce(m.footprint_filters,'')||' '||coalesce(m.source_footprint_ref,''))";
+
+fn all_kinds(conn: &Connection) -> Result<String, EngineError> {
+    let symbols = super::super::symbol_metadata::selected_source(conn)?;
+    let footprints = super::super::footprint_metadata::discovery_source(conn)?;
+    let heads = super::super::retirement::VISIBLE_HEADS;
+    Ok(format!("SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
+        NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key
+        FROM search_documents s JOIN assets a USING(asset_uuid)
+        JOIN {heads} h USING(asset_uuid,revision_digest)
+        WHERE (?1 IS NULL OR a.kind=?1)
+        AND CASE WHEN a.kind='footprint' THEN (SELECT NOT EXISTS (
+            SELECT 1 FROM json_each(?3) term
+            WHERE instr(datum_search_upper(coalesce(f.name,s.name)),term.value)=0
+              AND instr(datum_search_upper(coalesce(f.description,s.description)),term.value)=0
+              AND instr(datum_search_upper(coalesce(f.library_family,'')),term.value)=0
+              AND NOT EXISTS (SELECT 1 FROM json_each(f.tags) tag
+                              WHERE instr(datum_search_upper(tag.value),term.value)>0)
+        ) FROM {footprints} f WHERE f.asset_uuid=h.asset_uuid AND f.revision_digest=h.revision_digest)
+        WHEN a.kind='symbol' THEN (instr(lower(s.text),lower(?2))>0 OR EXISTS(
+            SELECT 1 FROM {symbols} m WHERE m.asset_uuid=h.asset_uuid AND m.revision_digest=h.revision_digest
+            AND NOT EXISTS(SELECT 1 FROM json_each(?3) term WHERE
+              instr({SYMBOL_TERMS},term.value)=0)))
+        ELSE instr(lower(s.text),lower(?2))>0 END"))
+}
+
+// A scoped table belongs to this read connection and verified snapshot. Store
+// only search keys and result columns, never geometry or resolved definitions.
+fn component_rows(conn: &Connection, symbol: bool) -> Result<String, EngineError> {
+    let (table, kind) = if symbol {
+        ("picker_symbols", "symbol")
+    } else {
+        ("picker_parts", "part")
+    };
+    if !picker_table_exists(conn, table)? {
+        let heads = super::super::retirement::VISIBLE_HEADS;
+        let (extra, join) = if symbol {
+            let source = super::super::symbol_metadata::picker_source(conn)?;
+            (
+                format!("CASE WHEN m.asset_uuid IS NOT NULL THEN {SYMBOL_TERMS} END"),
+                format!("LEFT JOIN {source} m USING(asset_uuid,revision_digest)"),
+            )
+        } else {
+            ("NULL".to_owned(), String::new())
+        };
+        conn.execute_batch(&format!(
+            "CREATE TEMP TABLE {table} AS
+            SELECT s.asset_uuid,s.revision_digest,s.name,s.description,lower(s.text) AS literal,
+                   {extra} AS terms
+            FROM search_documents s JOIN assets a USING(asset_uuid)
+            JOIN {heads} h USING(asset_uuid,revision_digest) {join} WHERE a.kind='{kind}'"
+        ))?;
+    }
+    Ok(format!(
+        "SELECT asset_uuid,revision_digest,?1 AS kind,name,description,
+        NULL AS source_key,NULL AS reason,'asset:'||asset_uuid AS sort_key
+        FROM temp.{table} WHERE instr(literal,lower(?2))>0 OR
+        (terms IS NOT NULL AND NOT EXISTS(SELECT 1 FROM json_each(?3) t
+                                         WHERE instr(terms,t.value)=0))"
+    ))
+}
+
+// Keep the same per-field, per-tag substring predicate as all-kinds search.
+// A term cannot span a field boundary; whitespace separates query terms.
+fn footprint_rows(conn: &Connection) -> Result<String, EngineError> {
+    if !picker_table_exists(conn, "picker_footprints")? {
+        let source = super::super::footprint_metadata::discovery_source(conn)?;
+        let heads = super::super::retirement::VISIBLE_HEADS;
+        conn.execute_batch(&format!(
+            "CREATE TEMP TABLE picker_footprints AS
+             SELECT s.asset_uuid,s.revision_digest,s.name,s.description,
+               datum_search_upper(coalesce(f.name,s.name)||' '||coalesce(f.description,s.description)
+               ||' '||coalesce(f.library_family,'')||' '||coalesce((
+                   SELECT group_concat(tag.value,' ') FROM json_each(f.tags) tag),'')) AS terms
+             FROM search_documents s JOIN {heads} h USING(asset_uuid,revision_digest)
+             JOIN {source} f USING(asset_uuid,revision_digest)"
+        ))?;
+    }
+    Ok(
+        "SELECT asset_uuid,revision_digest,?1 AS kind,name,description,
+        NULL AS source_key,NULL AS reason,'asset:'||asset_uuid AS sort_key
+        FROM temp.picker_footprints WHERE NOT EXISTS(
+            SELECT 1 FROM json_each(?3) term WHERE instr(terms,term.value)=0)"
+            .into(),
+    )
+}
+
+fn picker_table_exists(conn: &Connection, table: &str) -> Result<bool, EngineError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM temp.sqlite_schema WHERE type='table' AND name=?1)",
+        [table],
+        |row| row.get(0),
+    )?)
 }

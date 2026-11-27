@@ -174,13 +174,13 @@ fn real_object_collector_map_kinds_use_source_membership_for_pose_authority() {
         shards: std::slice::from_ref(&shard),
         journal: &journal,
     };
-    assert!(matches(&history, object, &reference).unwrap());
+    assert!(matches(&history, object, &reference, &mut Proof::new(&journal)).unwrap());
     let mut foreign = object.clone();
     foreign.domain = "schematic".into();
-    assert!(!matches(&history, &foreign, &reference).unwrap());
+    assert!(!matches(&history, &foreign, &reference, &mut Proof::new(&journal)).unwrap());
     foreign = object.clone();
     foreign.source_shard_id = Uuid::new_v4();
-    assert!(matches(&history, &foreign, &reference).is_err());
+    assert!(matches(&history, &foreign, &reference, &mut Proof::new(&journal)).is_err());
     let mut unrelated = board;
     unrelated["packages"].as_object_mut().unwrap().clear();
     let bytes = serde_json::to_vec(&unrelated).unwrap();
@@ -191,7 +191,7 @@ fn real_object_collector_map_kinds_use_source_membership_for_pose_authority() {
         shards: std::slice::from_ref(&changed),
         journal: &journal,
     };
-    assert!(matches(&history, object, &reference).is_err());
+    assert!(matches(&history, object, &reference, &mut Proof::new(&journal)).is_err());
     std::fs::remove_file(path).unwrap();
 }
 

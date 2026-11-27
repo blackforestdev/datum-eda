@@ -147,6 +147,9 @@ pub(crate) fn search_snapshot(
     }
     if verify_required {
         verify(tx)?;
+        tx.execute_batch(
+            "DROP TABLE IF EXISTS temp.picker_symbols; DROP TABLE IF EXISTS temp.picker_parts; DROP TABLE IF EXISTS temp.picker_footprints;",
+        )?;
     }
     let (entries, total) = super::search::page(tx, text, offset, limit, kind, include_unavailable)?;
     let next = if offset.saturating_add(entries.len()) < total && !entries.is_empty() {

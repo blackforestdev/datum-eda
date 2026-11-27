@@ -2,13 +2,25 @@
 use super::*;
 use rusqlite::types::Value as Bind;
 
-fn source() -> String {
-    let property = |column: &str, key: &str| {
-        format!(
-        "coalesce(nullif(json_extract(cast(c.bytes AS text),'$.{column}'),''),
-        (SELECT json_extract(f.value,'$.value') FROM json_each(cast(c.bytes AS text),'$.fields') f
+const DISCOVERY_PROPERTIES: [(&str, &str); 5] = [
+    ("description", "Description"),
+    ("keywords", "ki_keywords"),
+    ("datasheet", "Datasheet"),
+    ("footprint_filters", "ki_fp_filters"),
+    ("source_footprint_ref", "Footprint"),
+];
+
+fn properties(payload: &str, compact: bool) -> String {
+    let fields = if compact { "$[6]" } else { "$.fields" };
+    DISCOVERY_PROPERTIES.iter().enumerate().map(|(i,(column,key))| {
+        let path = if compact { format!("$[{}]", i+1) } else { format!("$.{column}") };
+        format!("coalesce(nullif(json_extract({payload},'{path}'),''),
+        (SELECT json_extract(f.value,'$.value') FROM json_each({payload},'{fields}') f
          WHERE json_extract(f.value,'$.key')='{key}' AND nullif(json_extract(f.value,'$.value'),'') IS NOT NULL ORDER BY f.key LIMIT 1)) AS {column}")
-    };
+    }).collect::<Vec<_>>().join(",")
+}
+
+fn source() -> String {
     format!("SELECT r.asset_uuid,r.revision_digest,
       json_extract(cast(c.bytes AS text),'$.name') AS name,
       json_extract(cast(c.bytes AS text),'$.unit') AS unit_ref,
@@ -17,11 +29,10 @@ fn source() -> String {
       CASE json_type(cast(c.bytes AS text),'$.grid_pitch_conformant')
         WHEN 'true' THEN 1 WHEN 'false' THEN 0 END AS grid_pitch_conformant,
       coalesce(json_extract(cast(c.bytes AS text),'$.style_profile_assertions'),'[]') AS style_profile_assertions,
-      {},{},{},{},{}
+      {}
       FROM revisions r JOIN assets a USING(asset_uuid) JOIN content c ON c.digest=r.payload_digest
       WHERE a.kind='symbol'",
-      property("description","Description"),property("keywords","ki_keywords"),
-      property("datasheet","Datasheet"),property("footprint_filters","ki_fp_filters"),property("source_footprint_ref","Footprint"))
+      properties("cast(c.bytes AS text)", false))
 }
 
 const OBJECT:&str="json_object('name',name,'unit_ref',unit_ref,'standard_conformance',standard_conformance,
@@ -70,6 +81,29 @@ pub(super) fn selected_source(conn: &Connection) -> Result<String, EngineError> 
             "incomplete symbol projection; refresh search metadata",
         )),
     }
+}
+
+/// Legacy stores lack the typed projection. Parse each visible payload once,
+/// retaining only the small descriptive fields while resolving legacy keys.
+pub(super) fn picker_source(conn: &Connection) -> Result<String, EngineError> {
+    let selected = selected_source(conn)?;
+    if selected == "symbol_meta" {
+        return Ok(selected);
+    }
+    let paths = DISCOVERY_PROPERTIES
+        .iter()
+        .map(|(column, _)| format!("'$.{column}'"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let heads = super::retirement::VISIBLE_HEADS;
+    Ok(format!("(WITH compact AS MATERIALIZED (
+        SELECT h.asset_uuid,h.revision_digest,jsonb_extract(CAST(c.bytes AS TEXT),
+            '$.name',{paths},'$.fields') AS meta
+        FROM assets a JOIN {heads} h USING(asset_uuid)
+        JOIN revisions r USING(asset_uuid,revision_digest) JOIN content c ON c.digest=r.payload_digest
+        WHERE a.kind='symbol')
+        SELECT asset_uuid,revision_digest,json_extract(meta,'$[0]') AS name,{}
+        FROM compact)", properties("meta",true)))
 }
 
 pub(super) fn get(conn: &Connection, reference: &AssetRevisionRef) -> Result<Value, EngineError> {

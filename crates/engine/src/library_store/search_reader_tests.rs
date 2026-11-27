@@ -181,7 +181,7 @@ fn reopened_footprint_search_combines_terms_across_name_and_description() {
     assert_eq!(empty["total_matches"], 1);
     assert_eq!(empty["results"], json!([]));
 
-    let db = Connection::open(&f.db).unwrap();
+    let db = open(&f.db, f.store, true).unwrap();
     let search = json!({"action":"search","store_id":f.store,"query":"ÉTAGE IDC",
         "kind":"footprint","offset":0,"limit":1,"expected_generation":generation});
     let original = reader.request(&f.db, search.clone()).unwrap();
@@ -210,4 +210,72 @@ fn reopened_footprint_search_combines_terms_across_name_and_description() {
     assert_eq!(reader.request(&f.db, search.clone()).unwrap(), original);
     request(&f.db, refresh).unwrap();
     assert_eq!(reader.request(&f.db, search).unwrap(), original);
+}
+
+#[test]
+fn symbol_search_refreshes_cached_terms_after_an_intervening_other_kind() {
+    let f = fixture();
+    let pool = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../test-harness/testdata/library/native_authored_baseline_v1/pool");
+    let load = |kind: &str| -> Value {
+        let file = std::fs::read_dir(pool.join(kind))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        serde_json::from_slice(&std::fs::read(file.path()).unwrap()).unwrap()
+    };
+    let create = |kind: &str, payload: &Value, generation: u64| {
+        request(
+            &f.db,
+            json!({"action":"create","store_id":f.store,"request_id":Uuid::new_v4(),
+            "expected_generation":generation,"kind":kind,"payload_json":payload.to_string(),
+            "actor":"designer","purpose":"Author searchable component"}),
+        )
+        .unwrap()
+    };
+    let unit = create("unit", &load("units"), 1);
+    let mut symbol = load("symbols");
+    symbol["name"] = json!("Probe");
+    symbol["keywords"] = json!("Präzision");
+    symbol["fields"] = json!([
+        {"key":"ki_keywords","value":"shadowed","position":{"x":0,"y":0},"visible":false},
+        {"key":"ki_fp_filters","value":"Fixture_*","position":{"x":0,"y":0},"visible":false}
+    ]);
+    let authored = create("symbol", &symbol, unit["generation"].as_u64().unwrap());
+    let query = |kind, text| {
+        json!({"action":"search","store_id":f.store,
+        "kind":kind,"query":text,"offset":0,"limit":32,"include_unavailable":false})
+    };
+    let old = query("symbol", "PRÄZISION probe");
+    let mut reader = SearchReader::default();
+    let first = reader.request(&f.db, old.clone()).unwrap();
+    assert_eq!(first["results"][0]["asset"], authored["changed_assets"][0]);
+    assert_eq!(reader.request(&f.db, old.clone()).unwrap(), first);
+    symbol["keywords"] = json!("precision");
+    let revised = request(
+        &f.db,
+        json!({"action":"revise","store_id":f.store,
+        "base":authored["changed_assets"][0],"request_id":Uuid::new_v4(),
+        "expected_generation":authored["generation"],"payload_json":symbol.to_string(),
+        "actor":"designer","purpose":"Revise search terms"}),
+    )
+    .unwrap();
+    reader.request(&f.db, query("footprint", "probe")).unwrap();
+    assert_eq!(reader.request(&f.db, old).unwrap()["total_matches"], 0);
+    let current = query("symbol", "precision probe");
+    let result = reader.request(&f.db, current.clone()).unwrap();
+    assert_eq!(result["results"][0]["asset"], revised["changed_assets"][0]);
+
+    // An old-format store must return the same complete ranked page.
+    let db = Connection::open(&f.db).unwrap();
+    db.execute_batch("DROP TRIGGER project_native_symbol; DROP TABLE symbol_meta")
+        .unwrap();
+    assert_eq!(reader.request(&f.db, current).unwrap(), result);
+    let legacy = reader
+        .request(&f.db, query("symbol", "Fixture_* probe"))
+        .unwrap();
+    assert_eq!(legacy["results"], result["results"]);
+    let shadowed = reader.request(&f.db, query("symbol", "shadowed")).unwrap();
+    assert_eq!(shadowed["total_matches"], 0);
 }
