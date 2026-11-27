@@ -84,6 +84,12 @@ pub(super) fn convert(
             );
         }
     }
+    let attr = node.child("attr");
+    graphics.fabrication.assembly.exclude_from_bom = attr.is_some_and(|n| n.flag("exclude_from_bom"));
+    graphics.fabrication.assembly.exclude_from_pos_files = attr.is_some_and(|n| n.flag("exclude_from_pos_files"));
+    if attr.is_some_and(|n| n.flag("allow_missing_courtyard")) && graphics.fabrication.courtyard.courtyard_boundaries.is_empty() {
+        graphics.fabrication.courtyard.courtyard_state = Some(crate::pool::courtyard::CourtyardState::Waived);
+    }
     let package = Package {
         uuid: package_id,
         name: name.clone(),
