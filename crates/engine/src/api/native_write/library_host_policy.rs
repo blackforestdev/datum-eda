@@ -8,11 +8,11 @@ use crate::{
 };
 use std::path::PathBuf;
 
+const POLICY_FILE: &str = "datum/library-resource-policy.json";
+
 fn cached_path() -> Result<PathBuf, EngineError> {
     let locations = InstalledPreferenceLocationProvider.locations()?;
-    Ok(locations
-        .configuration_base
-        .join("datum/library-resource-policy.json"))
+    Ok(locations.configuration_base.join(POLICY_FILE))
 }
 
 pub(super) fn selected_path() -> Result<Option<PathBuf>, EngineError> {
@@ -21,12 +21,20 @@ pub(super) fn selected_path() -> Result<Option<PathBuf>, EngineError> {
     if let Some(path) = std::env::var_os("DATUM_LIBRARY_RESOURCE_POLICY_FILE") {
         return Ok(Some(path.into()));
     }
-    let path = cached_path()?;
-    if path.try_exists()? {
-        Ok(Some(path))
-    } else {
-        Ok(None)
+    let directories = std::env::var_os("XDG_CONFIG_DIRS")
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "/etc/xdg".into());
+    let system_paths = std::env::split_paths(&directories)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(POLICY_FILE));
+    for path in std::iter::once(cached_path()?).chain(system_paths) {
+        match std::fs::symlink_metadata(&path) {
+            Ok(_) => return Ok(Some(path)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.into()),
+        }
     }
+    Ok(None)
 }
 
 /// Local process bootstrap only. This is not a library request or publisher
@@ -52,6 +60,11 @@ pub(super) fn install_fresh(limits: LibraryAssetLimits) -> Result<PathBuf, Engin
         ));
     }
     let path = cached_path()?;
+    if selected_path()?.is_some_and(|selected| selected != path) {
+        return Err(refusal(
+            "a system host policy already exists; cached bootstrap never shadows it",
+        ));
+    }
     let parent = path
         .parent()
         .ok_or_else(|| refusal("cached host policy has no parent"))?;
