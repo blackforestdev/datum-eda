@@ -114,13 +114,19 @@ fn unsupported_physical_features_refuse_instead_of_silent_replacement() {
 }
 
 #[test]
-fn repeated_pad_numbers_have_distinct_physical_identities() {
+fn identical_lands_share_one_padstack_while_pad_uses_stay_distinct() {
     let root = std::env::temp_dir().join(format!(
         "datum-footprint-identities-{}",
         uuid::Uuid::new_v4()
     ));
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("repeated.kicad_mod");
+
+    // Two physically identical lands differing ONLY in position (a pad-use
+    // property, not a padstack property). Under content-addressed identity
+    // (PM068) they collapse to one shared padstack — the redundancy the DBV2
+    // migration removes — while the two pad USES keep distinct provenance
+    // identities.
     std::fs::write(
         &path,
         r#"(footprint "Repeated" (layer "F.Cu")
@@ -130,8 +136,40 @@ fn repeated_pad_numbers_have_distinct_physical_identities() {
     .unwrap();
     let converted = convert(&path).unwrap();
     assert_eq!(converted.footprint.pads.len(), 2);
-    assert_ne!(converted.padstacks[0].uuid, converted.padstacks[1].uuid);
+    let pad_use_ids: std::collections::BTreeSet<_> =
+        converted.footprint.pads.keys().copied().collect();
+    assert_eq!(
+        pad_use_ids.len(),
+        2,
+        "pad uses keep distinct provenance identities"
+    );
+    let padstack_ids: std::collections::BTreeSet<_> =
+        converted.padstacks.iter().map(|s| s.uuid).collect();
+    assert_eq!(
+        padstack_ids.len(),
+        1,
+        "physically identical lands collapse to one content-addressed padstack"
+    );
     assert_eq!(converted.package.terminals.len(), 1);
+
+    // Over-merge guard: physically DIFFERENT lands must keep DISTINCT padstack
+    // identities (content-addressing never fuses functionally-different lands).
+    std::fs::write(
+        &path,
+        r#"(footprint "Differing" (layer "F.Cu")
+      (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu"))
+      (pad "2" smd rect (at 1 0) (size 2 1) (layers "F.Cu")))"#,
+    )
+    .unwrap();
+    let converted = convert(&path).unwrap();
+    let padstack_ids: std::collections::BTreeSet<_> =
+        converted.padstacks.iter().map(|s| s.uuid).collect();
+    assert_eq!(
+        padstack_ids.len(),
+        2,
+        "physically distinct lands keep distinct padstack identities"
+    );
+
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -728,4 +766,59 @@ fn installed_origin_gps_pour_cutout_honours_foreign_copper_clearance() {
         compute_bounded_zone_fill(&zone, &context).0,
         ZoneFillState::Filled
     );
+}
+
+#[test]
+#[ignore = "real installed KiCad footprint source; U2 A4 identity proof, run explicitly"]
+fn real_resistor_padstack_identity_is_content_addressed_shared_and_deembedded() {
+    use crate::substrate::padstack_content_address::{
+        content_address, content_identity, content_uuid,
+    };
+
+    let converted = convert(Path::new(RESISTOR)).unwrap();
+
+    // The two identical SMD lands collapse to ONE shared padstack identity — the
+    // cross-footprint redundancy the DBV2 migration removes — and the composed
+    // per-instance name is de-embedded (PM068 D2(b)).
+    let ids: std::collections::BTreeSet<_> = converted.padstacks.iter().map(|s| s.uuid).collect();
+    assert_eq!(converted.footprint.pads.len(), 2);
+    assert_eq!(
+        ids.len(),
+        1,
+        "identical lands must share exactly one padstack identity"
+    );
+
+    for stack in &converted.padstacks {
+        assert!(
+            stack.name.is_empty(),
+            "the composed padstack name must be de-embedded (D2(b))"
+        );
+
+        // A4: the importer's minted identity equals the shared content-address
+        // primitive, computed the import (struct -> Value) way.
+        let value = serde_json::to_value(stack).unwrap();
+        let (address, survivor) = content_identity(&value).unwrap();
+        assert_eq!(
+            stack.uuid, survivor,
+            "the import mint must equal the shared content identity"
+        );
+        assert_eq!(content_uuid(&address), stack.uuid);
+
+        // A4 across the two lanes: a stored payload the Coalesce remap reads
+        // carries a schema_version sibling that this fresh mint's Value does not.
+        // Both hash the SAME address because schema_version is excluded, so the
+        // remap survivor and this re-import assign the identical identity.
+        let mut stored = value.clone();
+        stored["schema_version"] = serde_json::json!(1);
+        assert_eq!(address, content_address(&stored).unwrap());
+    }
+
+    // Every pad use references the single shared padstack.
+    let shared = *ids.iter().next().unwrap();
+    for pad in converted.footprint.pads.values() {
+        assert_eq!(
+            pad.padstack, shared,
+            "a pad use must reference the shared padstack"
+        );
+    }
 }

@@ -344,9 +344,13 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
             }
         };
         let uuid = identity(source, &format!("pad:{index}"));
-        let sid = identity(source, &format!("padstack:{index}"));
+        // Padstack identity is minted from content once every field is populated
+        // (below), so the seed here is a placeholder. The composed name is still
+        // built so an absent source footprint name still refuses exactly as
+        // before, then dropped (PM068 D2(b)) since identity no longer depends on
+        // it and the parent-footprint prefix is what blocks cross-footprint reuse.
         let mut stack = Padstack::new(
-            sid,
+            uuid::Uuid::nil(),
             format!("{} pad {} ({index})", root.required_atom(1)?, name),
         );
         let mut bridge_angles = node.children("thermal_bridge_angle");
@@ -386,6 +390,17 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
         };
         stack.mask_policy = mask_policy;
         stack.paste_policy = paste_policy;
+        // Mint the shared content-addressed identity over the fully-built
+        // padstack (the Coalesce remap and this import assign the SAME UUID for
+        // identical content, so a re-import is idempotent against the remapped
+        // store) and de-embed the composed name (PM068 D2(b)). The pad use keeps
+        // its provenance identity.
+        let (_address, padstack_uuid) =
+            crate::substrate::padstack_content_address::content_identity(&serde_json::to_value(
+                &stack,
+            )?)?;
+        stack.uuid = padstack_uuid;
+        stack.name = String::new();
         pads.insert(
             uuid,
             Pad {
@@ -393,7 +408,7 @@ pub(super) fn convert(root: &Node, source: &str) -> Result<ConvertedPads> {
                 uuid,
                 name,
                 position,
-                padstack: sid,
+                padstack: padstack_uuid,
                 layer,
             },
         );
