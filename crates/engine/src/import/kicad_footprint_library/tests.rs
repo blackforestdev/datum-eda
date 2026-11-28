@@ -652,8 +652,9 @@ fn installed_origin_gps_pour_cutout_honours_foreign_copper_clearance() {
         "/usr/share/kicad/footprints/RF_GPS.pretty/OriginGPS_ORG1510.kicad_mod",
     )
     .unwrap();
-    let areas =
+    let (areas, rules) =
         keepouts::convert(&sexpr::parse(&source).unwrap(), "RF_GPS:OriginGPS_ORG1510").unwrap();
+    assert!(rules.is_empty());
     assert_eq!(areas.len(), 1);
     let area = &areas[0];
     assert_eq!(area.boundary.vertices.len(), 31);
