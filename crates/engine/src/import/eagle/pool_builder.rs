@@ -102,13 +102,20 @@ pub(super) fn build_pool(
             );
             package_pad_by_name.insert((raw.name.clone(), pad.name.clone()), pad_uuid);
 
-            pool.padstacks.insert(
-                padstack_uuid,
-                Padstack {
-                    drill_nm: pad.drill_nm,
-                    ..Padstack::new(padstack_uuid, pad.padstack_name)
-                },
-            );
+            let mut padstack = Padstack {
+                drill_nm: pad.drill_nm,
+                ..Padstack::new(padstack_uuid, pad.padstack_name)
+            };
+            // Shared content-addressed identity + name de-embed (PM068 D2(b)), so
+            // identical padstack content across any import mints one identity and
+            // matches the Coalesce remap survivor.
+            let (_address, padstack_uuid) =
+                crate::substrate::padstack_content_address::content_identity(
+                    &serde_json::to_value(&padstack)?,
+                )?;
+            padstack.uuid = padstack_uuid;
+            padstack.name = String::new();
+            pool.padstacks.insert(padstack_uuid, padstack);
 
             pads.insert(
                 pad_uuid,

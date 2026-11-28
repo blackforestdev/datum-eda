@@ -15,7 +15,13 @@ fn imports_symbol_package_entity_and_part() {
     assert_eq!(pool.footprints.len(), 2);
     assert_eq!(pool.parts.len(), 2);
     assert_eq!(pool.pin_pad_maps.len(), 2);
-    assert_eq!(pool.padstacks.len(), 6);
+    // Padstack identity is content-addressed (PM068): the six pad USES remain
+    // distinct, but their padstacks collapse by content. The Eagle importer does
+    // not yet capture pad geometry (aperture/drill are None), so once the
+    // per-instance name is de-embedded (D2(b)) every land here is content-
+    // identical and shares ONE padstack. The aggressive collapse is a symptom of
+    // that pre-existing geometry-capture gap, not of the identity mechanism.
+    assert_eq!(pool.padstacks.len(), 1);
 
     let unit = pool.units.values().next().unwrap();
     assert_eq!(unit.name, "OPAMP");
@@ -100,13 +106,16 @@ fn imports_multi_gate_device_and_through_hole_pad() {
     assert_eq!(footprint.package, package.uuid);
     assert_eq!(footprint.pads.len(), 4);
 
+    // Padstack names are de-embedded under content-addressed identity (PM068
+    // D2(b)), so a through-hole land is identified by its drill, not a name
+    // prefix.
     let through_hole_count = footprint
         .pads
         .values()
         .filter(|pad| {
             pool.padstacks
                 .get(&pad.padstack)
-                .map(|stack| stack.name.starts_with("th:"))
+                .map(|stack| stack.drill_nm.is_some())
                 .unwrap_or(false)
         })
         .count();
