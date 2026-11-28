@@ -106,11 +106,14 @@ pub(crate) fn refs_digest(
     let sql = if roots {
         "SELECT asset_uuid,revision_digest FROM collection_members ORDER BY asset_uuid,revision_digest"
     } else {
-        "SELECT asset_uuid,revision_digest FROM workspace_heads ORDER BY asset_uuid,revision_digest"
+        // Heads have one revision per primary key. A sequential table read
+        // avoids a random page lookup for every UUID in a large imported store.
+        "SELECT asset_uuid,revision_digest FROM workspace_heads NOT INDEXED ORDER BY asset_uuid"
     };
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     let mut count = 0u64;
+    let mut bytes = Vec::new();
     for row in rows {
         let (asset_id, revision_id) = row?;
         let reference = AssetRevisionRef {
@@ -119,11 +122,14 @@ pub(crate) fn refs_digest(
                 .map_err(|_| refusal("invalid SQL asset identity"))?,
             revision_id: AssetDigest::parse(revision_id)?,
         };
-        let bytes = crate::library_assets::encode_metadata(&reference)?;
+        // AssetRevisionRef contains two validated strings, declared in canonical
+        // key order. Reuse its serialization buffer across the ordered stream.
+        bytes.clear();
+        serde_json::to_writer(&mut bytes, &reference)?;
         if count != 0 {
             hash.update(b",");
         }
-        hash.update(&bytes[..bytes.len() - 1]);
+        hash.update(&bytes);
         count += 1;
     }
     hash.update(b"]\n");

@@ -21,7 +21,7 @@ pub(super) fn page(
     let mut union = match kind {
         Some("part" | "symbol") => component_rows(conn, kind == Some("symbol"))?,
         Some("footprint") => footprint_rows(conn)?,
-        _ => all_kinds(conn)?,
+        _ => all_kinds(conn, kind.is_some())?,
     };
     if include_unavailable && let Some(inventory) = Inventory::read(conn)? {
         let refusals = inventory.refusals();
@@ -77,7 +77,11 @@ pub(super) fn page(
     let total = match total {
         Some(count) => count,
         None if offset == 0 => 0,
-        None => conn.query_row(&count_sql, params![kind, text, terms], |r| r.get(0))?,
+        None => {
+            let mut count = conn.prepare(&count_sql)?;
+            let bindings = params![kind, text, terms];
+            count.query_row(&bindings[..count.parameter_count()], |r| r.get(0))?
+        }
     };
     let total = usize::try_from(total).map_err(|_| refusal("SQL match count exceeds this host"))?;
     Ok((entries, total))
@@ -88,10 +92,21 @@ const SYMBOL_TERMS: &str =
                coalesce(m.keywords,'')||' '||coalesce(m.datasheet,'')||' '||
                coalesce(m.footprint_filters,'')||' '||coalesce(m.source_footprint_ref,''))";
 
-fn all_kinds(conn: &Connection) -> Result<String, EngineError> {
+fn all_kinds(conn: &Connection, literal_kind: bool) -> Result<String, EngineError> {
     let symbols = super::super::symbol_metadata::selected_source(conn)?;
     let footprints = super::super::footprint_metadata::discovery_source(conn)?;
     let heads = super::super::retirement::VISIBLE_HEADS;
+    if literal_kind {
+        // A scoped Unit/Package/etc. has literal metadata matching only. Start
+        // at asset kind so opening Unit never reads descriptions for every padstack.
+        return Ok(format!(
+            "SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
+            NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key
+            FROM assets a CROSS JOIN {heads} h USING(asset_uuid)
+            JOIN search_documents s USING(asset_uuid,revision_digest)
+            WHERE a.kind=?1 AND (?2='' OR instr(lower(s.text),lower(?2))>0)"
+        ));
+    }
     Ok(format!("SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
         NULL AS source_key,NULL AS reason,('asset:'||s.asset_uuid) AS sort_key
         FROM search_documents s JOIN assets a USING(asset_uuid)
