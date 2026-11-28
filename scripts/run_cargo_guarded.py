@@ -23,7 +23,14 @@ from typing import Iterator, Sequence
 GIB = 1024**3
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_POLICY = Path(__file__).with_name("cargo_resource_policy.json")
+#: Machine-local tightening/overrides; untracked, never travels with the repo
+#: (PRODUCT_MECHANICS_070: committed policy carries portable invariants only).
+LOCAL_POLICY_NAME = "cargo_resource_policy.local.json"
 ACTIVE_GUARD = "DATUM_CARGO_GUARD_ACTIVE"
+#: A tree whose root carries this file is declared mission evidence: excluded
+#: from cache accounting, protected from rotation and cache removal. Honored
+#: only outside the shared profile caches (PRODUCT_MECHANICS_070).
+EVIDENCE_MARKER = ".datum-retained-evidence.json"
 
 
 class ResourcePolicyError(RuntimeError):
@@ -37,11 +44,21 @@ class ResourcePolicy:
     minimum_tmp_free_bytes: int
     minimum_target_filesystem_free_bytes: int
     target_soft_limit_bytes: int
-    target_high_watermark_bytes: int
+    #: Optional absolute ceiling. The committed policy carries none; a machine
+    #: that wants one declares it in the untracked local override file.
+    target_high_watermark_bytes: int | None
     forbid_tmp_target: bool
     proof_incremental: bool
     #: Disposable per-task build trees kept by the rotation ring.
     task_target_retention: int = 3
+    #: Memory a build workload needs available at admission. A compile's
+    #: working set is a property of the workload, not the machine.
+    minimum_available_memory_bytes: int = 8 * GIB
+    #: Headroom kept outside the build's memory scope for the rest of the system.
+    memory_scope_reserve_bytes: int = 2 * GIB
+    #: Contain the build in a transient cgroup scope so exhaustion kills the
+    #: build cleanly instead of letting the kernel pick a victim.
+    memory_containment: bool = True
 
 
 @dataclass(frozen=True)
@@ -51,6 +68,7 @@ class ResourceSnapshot:
     target_filesystem_free_bytes: int
     tmp_free_bytes: int
     retained_cache_bytes: int = 0
+    available_memory_bytes: int = 0
 
 
 def _retention(value: object) -> int:
@@ -65,6 +83,10 @@ def _gib(value: object, field: str) -> int:
     return value * GIB
 
 
+def _gib_optional(value: object, field: str) -> int | None:
+    return None if value is None else _gib(value, field)
+
+
 def load_policy(path: Path = DEFAULT_POLICY) -> ResourcePolicy:
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -72,6 +94,17 @@ def load_policy(path: Path = DEFAULT_POLICY) -> ResourcePolicy:
         raise ResourcePolicyError(f"cannot load Cargo resource policy {path}: {exc}") from exc
     if document.get("schema_version") != 1:
         raise ResourcePolicyError("unsupported Cargo resource policy schema")
+    local = path.with_name(LOCAL_POLICY_NAME)
+    if local.is_file():
+        try:
+            overrides = json.loads(local.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ResourcePolicyError(f"cannot load local Cargo policy override {local}: {exc}") from exc
+        if not isinstance(overrides, dict) or "schema_version" in overrides:
+            raise ResourcePolicyError(
+                f"local Cargo policy override must be a key table without schema_version: {local}"
+            )
+        document.update(overrides)
     lock_path = document.get("lock_path")
     timeout = document.get("lock_timeout_seconds")
     if not isinstance(lock_path, str) or not lock_path.startswith("/"):
@@ -91,13 +124,32 @@ def load_policy(path: Path = DEFAULT_POLICY) -> ResourcePolicy:
         target_soft_limit_bytes=_gib(
             document.get("target_soft_limit_gib"), "target_soft_limit_gib"
         ),
-        target_high_watermark_bytes=_gib(
+        target_high_watermark_bytes=_gib_optional(
             document.get("target_high_watermark_gib"), "target_high_watermark_gib"
         ),
         task_target_retention=_retention(document.get("task_target_retention", 3)),
         forbid_tmp_target=document.get("forbid_tmp_target") is True,
         proof_incremental=document.get("proof_incremental") is True,
+        minimum_available_memory_bytes=_gib(
+            document.get("minimum_available_memory_gib", 8),
+            "minimum_available_memory_gib",
+        ),
+        memory_scope_reserve_bytes=_gib(
+            document.get("memory_scope_reserve_gib", 2), "memory_scope_reserve_gib"
+        ),
+        memory_containment=document.get("memory_containment", True) is True,
     )
+
+
+def available_memory_bytes() -> int:
+    """MemAvailable from the kernel: reclaim-aware, the admission authority."""
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
 
 
 _VANISHED_LINE = re.compile(r"^du: cannot access '[^\n]*': No such file or directory$")
@@ -144,6 +196,7 @@ def snapshot_resources(target_dir: Path) -> ResourceSnapshot:
         target_filesystem_free_bytes=shutil.disk_usage(target_probe).free,
         tmp_free_bytes=shutil.disk_usage("/tmp").free,
         retained_cache_bytes=retained_cache_size(ROOT, target_dir),
+        available_memory_bytes=available_memory_bytes(),
     )
 
 
@@ -238,6 +291,13 @@ def build_output_paths(path: Path) -> list[Path]:
 
     for parent, directories, files in os.walk(path, followlinks=False, onerror=walk_error):
         base = Path(parent)
+        if (EVIDENCE_MARKER in files and base != path
+                and base.name not in {"debug", "release"}):
+            # Declared mission evidence is not rebuildable cache. The marker is
+            # never honored on a walk root (an active build target is charged)
+            # or inside the shared profile caches.
+            directories[:] = []
+            continue
         if (base.name in {"debug", "release"}
                 or {"deps", ".fingerprint"} <= set(directories)
                 or compiler_archive and base.name in {"incremental", "deps", ".fingerprint", "build"}):
@@ -295,14 +355,24 @@ def evaluate_resources(
     # a remaining overage after safe rotation refuses the next build.
     errors: list[str] = []
     cache_bytes = max(snapshot.target_bytes, snapshot.retained_cache_bytes)
-    if cache_bytes > policy.target_high_watermark_bytes:
+    if (policy.target_high_watermark_bytes is not None
+            and cache_bytes > policy.target_high_watermark_bytes):
         errors.append(
             "retained Cargo build output exceeds hard ceiling: "
             f"{format_gib(cache_bytes)} retained; "
-            f"limit {format_gib(policy.target_high_watermark_bytes)}; "
+            f"limit {format_gib(policy.target_high_watermark_bytes)} "
+            f"(machine-local override {LOCAL_POLICY_NAME}); "
             "retire owned obsolete output at an idle boundary with "
             "python3 scripts/manage_cargo_cache.py before retrying; "
             "protected artifacts are not automatically deleted"
+        )
+    if snapshot.available_memory_bytes < policy.minimum_available_memory_bytes:
+        errors.append(
+            "insufficient available memory for a build workload: "
+            f"{format_gib(snapshot.available_memory_bytes)} available; "
+            f"requires {format_gib(policy.minimum_available_memory_bytes)}; "
+            "wait for an idle moment or stop memory-heavy processes; "
+            "the Cargo cache is not the cause and purging it will not help"
         )
     if workload == "proof" and policy.forbid_tmp_target:
         if _is_within(snapshot.target_dir, Path("/tmp")):
@@ -333,7 +403,8 @@ def resource_warnings(
     cache_bytes = max(snapshot.target_bytes, snapshot.retained_cache_bytes)
     if cache_bytes <= policy.target_soft_limit_bytes:
         return []
-    if cache_bytes > policy.target_high_watermark_bytes:
+    if (policy.target_high_watermark_bytes is not None
+            and cache_bytes > policy.target_high_watermark_bytes):
         return [
             "retained Cargo build output exceeds the high watermark: "
             f"{format_gib(cache_bytes)} retained; "
@@ -351,6 +422,36 @@ def resource_warnings(
 
 def format_gib(byte_count: int) -> str:
     return f"{byte_count / GIB:.1f} GiB"
+
+
+def memory_scope_command(
+    policy: ResourcePolicy, snapshot: ResourceSnapshot
+) -> tuple[list[str], int | None]:
+    """A transient-cgroup prefix bounding the build to the machine's spare memory.
+
+    The budget derives from MemAvailable at launch minus the system reserve,
+    never below the admission floor. Exhaustion then kills only the build's
+    scope with an attributable message instead of letting the kernel OOM
+    killer pick an arbitrary victim mid-compile. Without a usable user
+    manager the guard falls back to admission-only and says so.
+    """
+    if not policy.memory_containment or shutil.which("systemd-run") is None:
+        return [], None
+    probe = subprocess.run(
+        ["systemd-run", "--user", "--scope", "--quiet", "--collect", "true"],
+        capture_output=True,
+    )
+    if probe.returncode != 0:
+        return [], None
+    budget = max(
+        snapshot.available_memory_bytes - policy.memory_scope_reserve_bytes,
+        policy.minimum_available_memory_bytes,
+    )
+    return (
+        ["systemd-run", "--user", "--scope", "--quiet", "--collect",
+         f"--property=MemoryMax={budget}"],
+        budget,
+    )
 
 
 def command_environment(
@@ -591,12 +692,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"target={target_dir} size={format_gib(snapshot.target_bytes)} "
                 f"retained_caches={format_gib(snapshot.retained_cache_bytes)} "
                 f"target_free={format_gib(snapshot.target_filesystem_free_bytes)} "
-                f"tmp_free={format_gib(snapshot.tmp_free_bytes)}",
+                f"tmp_free={format_gib(snapshot.tmp_free_bytes)} "
+                f"mem_available={format_gib(snapshot.available_memory_bytes)}",
                 file=sys.stderr,
             )
             for warning in resource_warnings(policy, snapshot):
                 print(f"warning: {warning}", file=sys.stderr)
-            if max(snapshot.target_bytes, snapshot.retained_cache_bytes) > policy.target_high_watermark_bytes:
+            rotation_trigger = (policy.target_high_watermark_bytes
+                                if policy.target_high_watermark_bytes is not None
+                                else policy.target_soft_limit_bytes)
+            if max(snapshot.target_bytes, snapshot.retained_cache_bytes) > rotation_trigger:
                 rotated = rotate_for_headroom(policy, target_dir)
                 if rotated is not None:
                     print(f"Cargo resource ring: {rotated}", file=sys.stderr)
@@ -621,7 +726,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 rotation.touch_stamp(
                     target_dir, workload=args.workload, command=" ".join(args.command[:3])
                 )
-            return subprocess.run(args.command, env=environment, check=False).returncode
+            scope, budget = memory_scope_command(policy, snapshot)
+            if budget is not None:
+                print(
+                    f"Cargo memory scope: MemoryMax={format_gib(budget)} "
+                    "(derived from available memory at launch)",
+                    file=sys.stderr,
+                )
+            elif policy.memory_containment:
+                print(
+                    "Cargo memory scope unavailable; admission-only memory guard",
+                    file=sys.stderr,
+                )
+            completed = subprocess.run(
+                [*scope, *args.command], env=environment, check=False
+            )
+            if budget is not None and completed.returncode in (137, -9):
+                print(
+                    "Cargo guard: the build was terminated by its memory scope "
+                    f"(MemoryMax={format_gib(budget)}). The machine lacked spare "
+                    "memory for this workload; retry at a quieter moment. The "
+                    "Cargo cache is not the cause and purging it will not help.",
+                    file=sys.stderr,
+                )
+            return completed.returncode
     except (OSError, subprocess.SubprocessError, ResourcePolicyError) as exc:
         print(f"Cargo resource guard refused execution: {exc}", file=sys.stderr)
         return 75

@@ -75,13 +75,14 @@ def rotatable_trees(root: Path) -> list[Path]:
     for entry in sorted(target.iterdir()):
         if entry.is_symlink() or not entry.is_dir():
             continue
-        if entry.name in PROTECTED_NAMES:
+        if entry.name in PROTECTED_NAMES or (entry / guard.EVIDENCE_MARKER).is_file():
             continue
         if entry.name in TASK_GROUPS:
             trees.extend(
                 nested
                 for nested in sorted(entry.iterdir())
-                if _is_cargo_target(nested) or (nested / "build-info.json").is_file()
+                if (_is_cargo_target(nested) or (nested / "build-info.json").is_file())
+                and not (nested / guard.EVIDENCE_MARKER).is_file()
             )
         elif _is_cargo_target(entry):
             trees.append(entry)

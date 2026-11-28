@@ -5,7 +5,9 @@
   "minimum_tmp_free_gib": 6,
   "minimum_target_filesystem_free_gib": 20,
   "target_soft_limit_gib": 20,
-  "target_high_watermark_gib": 60,
+  "minimum_available_memory_gib": 8,
+  "memory_scope_reserve_gib": 2,
+  "memory_containment": true,
   "forbid_tmp_target": true,
   "proof_incremental": false,
   "task_target_retention": 3

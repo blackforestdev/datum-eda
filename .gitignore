@@ -90,3 +90,6 @@ scripts/run_gui_doa2526.sh
 # The register and Datum conformance notes in docs/standards/ ARE tracked.
 # Only the source documents are withheld, because this repo is public.
 docs/standards/source/
+
+# Machine-local Cargo resource policy override (PM070); committed policy is portable
+scripts/cargo_resource_policy.local.json

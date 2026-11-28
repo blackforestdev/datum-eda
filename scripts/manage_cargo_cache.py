@@ -47,6 +47,11 @@ def validate_cleanup_path(root: Path, relative: str) -> Path:
     path = root / lexical
     if path.is_symlink() or not path.is_dir() or path.resolve() != path:
         raise guard.ResourcePolicyError(f"cache must be an existing directory without symlink parents: {relative}")
+    if (path / guard.EVIDENCE_MARKER).is_file():
+        raise guard.ResourcePolicyError(
+            f"declared retained evidence ({relative}/{guard.EVIDENCE_MARKER}); "
+            "not removable by cache maintenance while the declaration stands"
+        )
     archived = path.parent == root / ".datum" and path.name.startswith("agent-cargo-archive-")
     incremental = path in {
         root / "target/debug/incremental", root / "target/release/incremental",
@@ -185,11 +190,14 @@ def report(root: Path) -> None:
         if not path.is_dir() or path.is_symlink():
             continue
         relative = str(path.relative_to(root))
-        try:
-            validate_cleanup_path(root, relative)
-            kind = "separate Cargo target; remove only after releasing task ownership"
-        except guard.ResourcePolicyError:
-            kind = "shared cache / fixtures / evidence; retained"
+        if (path / guard.EVIDENCE_MARKER).is_file():
+            kind = "declared retained evidence; excluded from cache accounting"
+        else:
+            try:
+                validate_cleanup_path(root, relative)
+                kind = "separate Cargo target; remove only after releasing task ownership"
+            except guard.ResourcePolicyError:
+                kind = "shared cache / fixtures / evidence; retained"
         rows.append((guard._tree_size(path), relative, kind))
         if path.name not in {"debug", "release"}:
             for output in path.glob("*.log"):

@@ -2776,6 +2776,11 @@
       "class": "governed",
       "notes": "Owner-directed decomposition of the 7,849-line DBV2 specification into fifteen bounded children under specs/dbv2/ with the original path retained as the canonical index. MOVE-ONLY: byte-faithful transfer, no normative rewording, original section numbers unrenumbered. Records two standing rules drawn from the salvage -- a cross-reference never carries normativity, and withdrawing a measurement is not withdrawing a mechanism. Ratifies no requirement, supplies no threshold and promotes no document; DBV2 remains pending. Number 069 because 067 is reserved in writing by LAYER_IDENTITY_REMAP_SPEC remediation and 068 is taken.",
       "progress_anchor": "DBV2 specification decomposition; dat-catalog-onboarding-requirements-9lr5"
+    },
+    "docs/decisions/PRODUCT_MECHANICS_070_PORTABLE_RESOURCE_GOVERNANCE.md": {
+      "class": "governed",
+      "notes": "Owner-directed 2026-11-28: committed resource governance carries portable invariants only; machine facts are discovered at launch and machine-specific absolutes live in the untracked scripts/cargo_resource_policy.local.json. Three mechanisms, each owner-approved: the committed absolute cache ceiling is removed (free-space floors and the rotation ring remain); builds are admitted against MemAvailable (floor 8 GiB, derived from the 2026-11-28 measured kernel OOM kills at 6.2 and 9.7 GiB anon-rss) and contained under systemd-run MemoryMax derived at launch; trees declaring .datum-retained-evidence.json are evidence, not rebuildable cache -- excluded from accounting, rotation and cache removal, never honored on walk roots or shared profile caches. Supersedes the interim 40-to-60 GiB ceiling raise b46e0e26. Governs the build environment only; product-side streaming bounds remain PM068 lane work.",
+      "progress_anchor": "Portable resource governance; dat-dbv2-library-delivery-lyco (surfaced by the 2026-11-28 owner QA refusal)"
     }
   },
   "tracked_docs": [
