@@ -586,11 +586,23 @@ fn real_buzzer_retains_unavailable_artwork_with_source_identity() {
         "/usr/share/kicad/footprints/Buzzer_Beeper.pretty/MagneticBuzzer_CUI_CST-931RP-A.kicad_mod",
     );
     let converted = super::convert(source).unwrap();
-    let findings: Vec<_> = converted
-        .footprint
+    let footprint = &converted.footprint;
+    let findings: Vec<_> = footprint
         .drawings
         .iter()
         .filter_map(|d| d.range_finding(false))
+        .chain(
+            footprint
+                .fabrication
+                .courtyard
+                .courtyard_boundaries
+                .iter()
+                .flat_map(|boundary| {
+                    boundary
+                        .strokes()
+                        .filter_map(|stroke| stroke.range_finding(boundary.face))
+                }),
+        )
         .collect();
     assert_eq!(findings.len(), 2);
     for role in [

@@ -45,10 +45,28 @@ fn real_resistor_preserves_rounded_copper_and_exact_courtyard() {
         );
         assert_eq!(stack.mask_policy, PadstackMaskPolicy::Inherit);
     }
-    assert_eq!(converted.footprint.courtyard.vertices.len(), 4);
-    let bounds = converted.footprint.courtyard.bounding_box().unwrap();
-    assert_eq!(bounds.min.x, -1_480_000);
-    assert_eq!(bounds.max.y, 730_000);
+    let [boundary] = converted
+        .footprint
+        .fabrication
+        .courtyard
+        .courtyard_boundaries
+        .as_slice()
+    else {
+        panic!("expected the original front courtyard");
+    };
+    assert_eq!(boundary.face, crate::pool::FootprintFace::Front);
+    assert!(boundary.holes.is_empty());
+    let [stroke] = boundary.outer.as_slice() else {
+        panic!("expected one rectangular courtyard stroke");
+    };
+    assert_eq!(stroke.width_nm, 50_000);
+    assert_eq!(
+        stroke.curve,
+        crate::pool::FootprintCurve::Rectangle {
+            from: crate::ir::geometry::Point::new(-1_480_000, -730_000),
+            to: crate::ir::geometry::Point::new(1_480_000, 730_000),
+        }
+    );
     assert!(!converted.footprint.fab.is_empty());
     assert!(converted.footprint.ipc_basis.is_none());
     assert!(converted.warnings.iter().any(|w| w.contains("not loaded")));
