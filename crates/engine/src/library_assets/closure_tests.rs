@@ -151,7 +151,7 @@ fn sealed_records_cannot_be_substituted_under_a_different_lookup_key() {
         .unwrap();
     assert!(error.to_string().contains("sealed verified revision"));
 
-    let (reference, verified) = unit("Unit");
+    let (reference, _verified) = unit("Unit");
     let (root, symbol_record) = symbol(&reference, true);
     let (_, replacement) = unit("Different contents");
     let available = BTreeMap::from([(reference, replacement), (root.clone(), symbol_record)]);
