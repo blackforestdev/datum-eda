@@ -112,7 +112,7 @@ pub(super) fn request(
                 ));
             }
             super::definitions::commit(
-                conn, id, expected, value, plan, actor, purpose, changed_at, None, limits,
+                conn, id, expected, value, plan, actor, purpose, changed_at, limits,
             )
         }
         Request::Create {
@@ -125,7 +125,7 @@ pub(super) fn request(
         } => {
             let plan = super::definitions::raw_plan(conn, kind, payload_json, limits)?;
             super::definitions::commit(
-                conn, id, expected, value, plan, actor, purpose, changed_at, None, limits,
+                conn, id, expected, value, plan, actor, purpose, changed_at, limits,
             )
         }
         Request::Coalesce {

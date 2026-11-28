@@ -76,7 +76,6 @@ pub(super) fn commit(
     actor: String,
     purpose: String,
     changed_at: Option<String>,
-    scope: Option<Vec<Uuid>>,
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     if actor.trim().is_empty() || purpose.trim().is_empty() {
@@ -184,15 +183,6 @@ pub(super) fn commit(
         .cloned()
         .collect();
     read.commit()?;
-    // Coalesce passes an explicit scope so the retired (vacated) padstack heads
-    // are dropped alongside the changed footprints; Create/CommitDefinition pass
-    // None and scope only the assets they change.
-    let scope = scope.map(|explicit| {
-        explicit
-            .into_iter()
-            .chain(heads.iter().map(|r| r.asset_id))
-            .collect()
-    });
     write::commit(
         conn,
         id,
@@ -200,7 +190,7 @@ pub(super) fn commit(
         value,
         snapshot,
         write::Heads { heads, roots },
-        scope,
+        None,
         limits,
     )
 }

@@ -147,15 +147,27 @@ fn coalesce_collapses_duplicates_retargets_footprints_and_undoes() {
             "expected_generation":after,"transaction_id":transaction}),
     )
     .unwrap();
-    let conn = open(&f.db, f.store, false).unwrap();
-    assert!(
-        v2::current(&conn, p1).unwrap().is_some(),
-        "undo restores P1"
-    );
-    assert!(
-        v2::current(&conn, survivor).unwrap().is_none(),
-        "undo removes the survivor"
-    );
+    {
+        let conn = open(&f.db, f.store, false).unwrap();
+        assert!(
+            v2::current(&conn, p1).unwrap().is_some(),
+            "undo restores P1"
+        );
+        assert!(
+            v2::current(&conn, survivor).unwrap().is_none(),
+            "undo removes the survivor"
+        );
+    }
+    // A3: the footprint edges repoint to their provenance padstack, not just the
+    // padstack head returning — the before-head footprint revision is restored.
+    let f1_payload = head_payload(&f.db, f.store, footprints[0]).unwrap();
+    for pad in f1_payload["pads"].as_object().unwrap().values() {
+        assert_eq!(
+            pad["padstack"].as_str().unwrap(),
+            p1.to_string(),
+            "undo repoints the footprint to its provenance padstack"
+        );
+    }
 }
 
 #[test]

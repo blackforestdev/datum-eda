@@ -139,11 +139,16 @@ pub(super) struct ApplyInputs {
     pub(super) retained_alias_count: usize,
 }
 
-fn head_payloads(
+/// Stream every head of `kind`, handing each payload Value to `visit` and
+/// dropping it before the next — so the whole-corpus pass never holds more than
+/// one payload resident (the apply over 282,596 padstacks must not materialize
+/// them all as Value trees at once; that alone reaches the memory-kill range).
+fn for_each_head(
     conn: &Connection,
     kind: &str,
     limits: LibraryAssetLimits,
-) -> Result<Vec<(AssetRevisionRef, Value)>, EngineError> {
+    mut visit: impl FnMut(AssetRevisionRef, Value) -> Result<(), EngineError>,
+) -> Result<(), EngineError> {
     let mut statement = conn.prepare(
         "SELECT h.asset_uuid, h.revision_digest, r.payload_digest \
          FROM workspace_heads h \
@@ -151,6 +156,7 @@ fn head_payloads(
          JOIN revisions r ON r.asset_uuid=h.asset_uuid AND r.revision_digest=h.revision_digest \
          WHERE a.kind=?1 ORDER BY h.asset_uuid",
     )?;
+    // Digest triples only (cheap strings), so the row set is not Value-expanded.
     let rows: Vec<(String, String, String)> = statement
         .query_map([kind], |row| {
             Ok((
@@ -160,7 +166,6 @@ fn head_payloads(
             ))
         })?
         .collect::<Result<_, _>>()?;
-    let mut out = Vec::with_capacity(rows.len());
     for (asset_uuid, revision_digest, payload_digest) in rows {
         let mut used = 0usize;
         let bytes = super::reader::read(
@@ -177,9 +182,9 @@ fn head_payloads(
                 .map_err(|_| refusal("invalid head asset uuid"))?,
             revision_id: AssetDigest::parse(revision_digest)?,
         };
-        out.push((reference, serde_json::from_slice(&bytes)?));
+        visit(reference, serde_json::from_slice(&bytes)?)?;
     }
-    Ok(out)
+    Ok(())
 }
 
 pub(super) fn apply_inputs(
@@ -196,32 +201,38 @@ pub(super) fn apply_inputs(
     let mut survivor_payload: BTreeMap<Uuid, String> = BTreeMap::new();
     let mut retire = Vec::new();
     let mut dependencies = Vec::new();
-    for (reference, payload) in head_payloads(conn, "padstack", limits)? {
+    // Pass 1: group padstacks. Keep only the compact outputs (uuid→survivor map,
+    // one de-embedded payload String per class, retire list, head refs); each
+    // payload Value is dropped as the closure returns.
+    for_each_head(conn, "padstack", limits, |reference, payload| {
         let (_address, survivor) = content_identity(&payload)?;
         survivor_of.insert(reference.asset_id, survivor);
         if !alias_set.contains(&reference.asset_id) {
             retire.push(reference.asset_id);
         }
         if let std::collections::btree_map::Entry::Vacant(slot) = survivor_payload.entry(survivor) {
-            let mut deembedded = payload.clone();
-            let object = deembedded
+            // Mutate the owned payload in place (no clone) into the survivor:
+            // EMPTY name (not absent — `Padstack.name` is a required String and
+            // library_gui authoring mints `"name":""`; the content address strips
+            // `name` either way so the survivor's address is unchanged — terminal
+            // identity lives on the pad use, C7/D2(b)) and the content UUID.
+            let mut payload = payload;
+            let object = payload
                 .as_object_mut()
                 .ok_or_else(|| refusal("padstack payload is not a JSON object"))?;
-            // De-embed to an EMPTY name, not an absent field: `Padstack.name` is a
-            // required String (library_gui authoring mints `"name":""`), and the
-            // content address strips `name` either way, so the survivor's address
-            // is unchanged. Terminal identity lives on the pad use (C7/D2(b)).
             object.insert("name".into(), json!(""));
             object.insert("uuid".into(), json!(survivor.to_string()));
-            slot.insert(serde_json::to_string(&deembedded)?);
+            slot.insert(serde_json::to_string(&payload)?);
         }
         dependencies.push(reference);
-    }
+        Ok(())
+    })?;
 
-    // Retarget every footprint pad.padstack edge onto its class survivor.
+    // Pass 2: retarget every footprint pad.padstack edge onto its class survivor,
+    // serializing each new payload to its compact String and dropping the Value.
     let mut footprint_edits = Vec::new();
     let mut selected_footprint = None;
-    for (reference, mut payload) in head_payloads(conn, "footprint", limits)? {
+    for_each_head(conn, "footprint", limits, |reference, mut payload| {
         if let Some(pads) = payload.get_mut("pads").and_then(Value::as_object_mut) {
             for pad in pads.values_mut() {
                 let Some(old) = pad
@@ -240,7 +251,8 @@ pub(super) fn apply_inputs(
         selected_footprint.get_or_insert(reference.asset_id);
         dependencies.push(reference.clone());
         footprint_edits.push((reference, serde_json::to_string(&payload)?));
-    }
+        Ok(())
+    })?;
 
     let selected_footprint =
         selected_footprint.ok_or_else(|| refusal("coalesce found no footprints to retarget"))?;
