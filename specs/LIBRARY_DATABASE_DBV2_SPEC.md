@@ -77,27 +77,41 @@ to lines 145–7,849 of that file byte-for-byte; verified with `cmp`, exit code 
 - **Checking a figure** → child **12** for the method, then the child that states it. A
   claim about an artifact's size, shape, existence or condition is a **measurement**.
 
-## KNOWN DEFECT in the front matter below, carried unfixed by move-only discipline
+## The front-matter revision index: a defect recorded, then fixed
 
-**The revision index in the front matter is STALE BY 18 REVISIONS.** It carries 26
-`**Revision N:**` lines and stops at **Revision 27**; the ledger children hold **46**
-revision subsections ending at **Revision 45**. Measured by count, not estimated.
+**At the split the revision index was STALE BY 18 REVISIONS** — 26 `**Revision N:**`
+lines ending at **Revision 27**, against **46** revision subsections in the ledger children
+ending at **Revision 45**. Measured by count, not estimated.
 
-This document has already corrected this exact defect once — child 14 contains
-**§12.36, "Revision 33 — the index was stale."** It re-acquired it within twelve
-revisions. **That is the strongest argument for this decomposition that exists:** a
-hand-maintained index inside a 7,849-line file goes stale faster than anyone re-reads the
-file. The defect is recorded here rather than fixed because **this change is move-only and
-a corrected index is normative editing.** It is fixed in the immediately following commit,
-whose sole content is the missing revision lines.
+This document had already corrected this exact defect once: child 14 contains **§12.36,
+"Revision 33 — the index was stale."** It re-acquired it within twelve revisions. **That is
+the strongest argument for this decomposition that exists** — a hand-maintained index
+inside a 7,849-line file goes stale faster than anyone re-reads the file.
+
+**FIXED.** The eighteen missing lines (Revisions 28–45) were added in the commit
+immediately following the move-only split, which could not carry them because a corrected
+index is normative editing. Verified by the two properties that detect staleness:
+**the index and the ledger children now list the same 45 revisions, and the highest
+number matches at 45** — zero missing in either direction. Each added line's date is
+**measured** from the commit that introduced that revision's §12 subsection, not inferred
+from position: Revisions 28–38 landed 2026-11-25 and Revisions 39–45 landed 2026-11-26.
+
+> **ONE DISCREPANCY FOUND WHILE FIXING THIS, FLAGGED AND NOT FIXED.** The
+> `**Revision 27:**` line claims **2026-11-27**, but §12.30 was introduced in commit
+> `6eb300ac` on **2026-11-25** — so the header's date for Revision 27 is two days later
+> than the change it describes, and later than the eighteen revisions that follow it. The
+> date is wrong, not the ordering. It is left as written because it is a pre-existing
+> defect outside the authorized scope of the index fix, and correcting a ratified date is
+> not a job for a session that found it in passing. Routed to the project manager.
 
 ---
 
-## Front matter, carried byte-faithfully from the pre-split specification
+## Front matter, carried from the pre-split specification
 
-*Transferred unchanged from lines 2–144 at commit `81a9afaf`. The revision index below is
-stale as recorded above. Where it says "this document", it means the specification as a
-whole — now this index plus its fifteen children.*
+*Transferred unchanged from lines 2–144 at commit `81a9afaf`, except that the revision
+index was completed with Revisions 28–45 in the commit following the split, as recorded
+above. Where it says "this document", it means the specification as a whole — now this
+index plus its fifteen children.*
 
 
 **Status:** DRAFT, unratified. Authorizes no implementation.
@@ -165,6 +179,24 @@ rather than left in messages, §12.29).
 contradicting §3.11; native and import acceptance split into two ordered stages; the
 search test given a named must-appear and must-exclude result; eligibility separated from
 preference rank, §12.30).
+**Revision 28:** 2026-11-25 (five owner findings, two of them conditions that contradicted each other, §12.31).
+**Revision 29:** 2026-11-25 (the native/catalog boundary drawn through the conditions themselves, §12.32).
+**Revision 30:** 2026-11-25 (native sign-off becomes possible, and a double subtraction, §12.33).
+**Revision 31:** 2026-11-25 (the native list becomes executable, §12.34).
+**Revision 32:** 2026-11-25 (the last four native/corpus leaks, and a native test for R33, §12.35).
+**Revision 33:** 2026-11-25 (the index was stale, and a first-refusal count had become a population, §12.36).
+**Revision 34:** 2026-11-25 (consistency pass, and one dependency closed from outside, §12.37).
+**Revision 35:** 2026-11-25 (two stale statements the previous pass left behind, §12.38).
+**Revision 36:** 2026-11-25 (the marker sweep proved coverage, not correctness, §12.39).
+**Revision 37:** 2026-11-25 (the edited tests, read as an implementer would run them, §12.40).
+**Revision 38:** 2026-11-25 (the benchmark does not get to shape the schema, §12.41).
+**Revision 39:** 2026-11-26 (the queries were reading revisions the workspace never selected, §12.42).
+**Revision 40:** 2026-11-26 (H-19's premise was false; the selector already exists, §12.43).
+**Revision 41:** 2026-11-26 (two questions I had merged into one, with different answers, §12.44).
+**Revision 42:** 2026-11-26 (the benchmark rule moves to the register that enforces it, §12.45).
+**Revision 43:** 2026-11-26 (a hole that was never a decision, and a count that was never a count, §12.46).
+**Revision 44:** 2026-11-26 (reuse real data, and keep the benchmark away from the delivery claim, §12.47).
+**Revision 45:** 2026-11-26 (three counts, three conditions, one attribution error, §12.48).
 **Owner:** bfadmin.
 **Governance status — CLASSIFIED `pending`, owner-decided 2026-11-25.** This document is
 **no longer an orphan.** `specs/spec_governance_manifest.json` carries an entry for it
