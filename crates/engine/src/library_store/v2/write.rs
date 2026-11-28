@@ -517,6 +517,9 @@ pub(super) fn commit(
         .collect();
     let before = before(&tx, &scope)?;
     retain_content(&tx, &snapshot, limits)?;
+    // An incoming legacy footprint needs its authenticated courtyard projection
+    // before the exact reader can verify it in this destination.
+    super::super::writer::projection::retain(&tx, &snapshot.assets)?;
     // Read only the changed exact definitions after staging, using the shared
     // verifier. No current global manifest or unrelated payload is needed.
     let mut changed = BTreeMap::<AssetRevisionRef, VerifiedAsset>::new();
@@ -527,7 +530,6 @@ pub(super) fn commit(
             super::super::closure::exact(&tx, reference, limits, &mut used)?.asset,
         );
     }
-    super::super::writer::projection::retain(&tx, &snapshot.assets)?;
     super::super::writer::projection::retain(&tx, &changed)?;
     if !after.heads.is_empty() {
         // Preserve the existing pool graph/mapping validator after a draft,
