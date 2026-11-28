@@ -22,6 +22,25 @@
 > rewording was performed in the split.** Section numbers below are the ORIGINAL numbers
 > and are deliberately unrenumbered so every existing citation still resolves.
 >
+> **THIS LEDGER IS INCOMPLETE AS A PROVENANCE RECORD, AND THE GAP IS MEASURED.** A
+> reconciliation sweep of all 46 entries against the operative children found **zero
+> stranded corrections** — no correction was recorded only here and lost — but it also
+> found that **four commits changed operative text and recorded no revision entry at
+> all**:
+>
+> | commit | what it changed |
+> |---|---|
+> | `affd31e4` | the workspace-claim scope rule, into §1 |
+> | `c706ff43` | the governance status |
+> | `d11fdb36` | the adopt-axis sweeps, recorded complete |
+> | `243b4ea7` | removal of the URL count, its justification living in Revision 21's entry (§12.24) rather than its own |
+>
+> **Those four changes are live in operative text precisely because operative text
+> governs** — which is the rule stated above, and these four are the reason it matters. A
+> reader of this ledger should therefore not treat it as the complete list of what changed.
+> Sweep record, including the extraction rule and its four instrument corrections:
+> `.datum/scratch/dat-catalog-onboarding-requirements-9lr5/DBV2_LEDGER_RECONCILIATION_SWEEP.md`.
+>
 > **A CROSS-REFERENCE NEVER CARRIES NORMATIVITY.** Every mechanism has exactly one
 > normative home. A citation into another document — including the §9.C citations in this
 > file — binds nothing here.

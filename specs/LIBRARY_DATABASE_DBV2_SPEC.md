@@ -96,13 +96,14 @@ number matches at 45** — zero missing in either direction. Each added line's d
 **measured** from the commit that introduced that revision's §12 subsection, not inferred
 from position: Revisions 28–38 landed 2026-11-25 and Revisions 39–45 landed 2026-11-26.
 
-> **ONE DISCREPANCY FOUND WHILE FIXING THIS, FLAGGED AND NOT FIXED.** The
-> `**Revision 27:**` line claims **2026-11-27**, but §12.30 was introduced in commit
-> `6eb300ac` on **2026-11-25** — so the header's date for Revision 27 is two days later
-> than the change it describes, and later than the eighteen revisions that follow it. The
-> date is wrong, not the ordering. It is left as written because it is a pre-existing
-> defect outside the authorized scope of the index fix, and correcting a ratified date is
-> not a job for a session that found it in passing. Routed to the project manager.
+> **EVERY DATE IN THIS INDEX IS NOW VERIFIED AGAINST ITS INTRODUCING COMMIT.** All 45
+> revisions were checked by locating the commit that introduced that revision's §12
+> subsection and comparing its author date to the claim here. **44 matched; one did not.**
+> The `**Revision 27:**` line claimed **2026-11-27**, but §12.30 was introduced in commit
+> `6eb300ac` on **2026-11-25** — two days earlier than claimed, and earlier than the
+> eighteen revisions that follow it. **Corrected to 2026-11-25.** The date was wrong, not
+> the ordering. Revision 11's entry (§12.14, `b56a3d7c`) carries no revision number in its
+> heading and was verified by section instead. No other date in this index is unverified.
 
 ---
 
@@ -175,7 +176,7 @@ three divergences, three different axes, none of them an error, §12.28).
 **Revision 26:** 2026-11-25 (what mutual verification cannot do — every
 architecture-changing correction came from outside the reviewing pair; recorded in rule 8
 rather than left in messages, §12.29).
-**Revision 27:** 2026-11-27 (owner: the resolver-merge instruction withdrawn as
+**Revision 27:** 2026-11-25 (owner: the resolver-merge instruction withdrawn as
 contradicting §3.11; native and import acceptance split into two ordered stages; the
 search test given a named must-appear and must-exclude result; eligibility separated from
 preference rank, §12.30).
