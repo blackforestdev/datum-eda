@@ -13,6 +13,7 @@ use uuid::Uuid;
 mod authoring;
 mod backup;
 mod closure;
+mod coalesce;
 mod courtyard_migration;
 mod declared_metadata;
 mod electrical_query;
@@ -203,6 +204,11 @@ enum Request {
         store_id: Uuid,
         query: padstack_query::Query,
     },
+    /// Read-only: group head padstacks by content address and report the
+    /// collapse the Coalesce/Remap mutation would perform (PM068 §3, A1).
+    CoalescePlan {
+        store_id: Uuid,
+    },
     QueryFootprints {
         store_id: Uuid,
         query: footprint_query::Query,
@@ -386,6 +392,7 @@ pub(crate) fn request_with_source(
         | Request::QuerySymbols { store_id, .. }
         | Request::QueryPadstacks { store_id, .. }
         | Request::QueryFootprints { store_id, .. }
+        | Request::CoalescePlan { store_id }
         | Request::Search { store_id, .. }
         | Request::Get { store_id, .. }
         | Request::History { store_id, .. }
@@ -578,6 +585,7 @@ pub(crate) fn request_with_source(
         }
         Request::QueryPadstacks { .. } => Err(refusal("typed padstack queries require schema2")),
         Request::QueryFootprints { .. } => Err(refusal("typed footprint queries require schema2")),
+        Request::CoalescePlan { .. } => Err(refusal("padstack coalesce requires a schema2 store")),
         Request::Search { .. } => Err(refusal(
             "kind-filtered search requires explicit SQL schema2 upgrade",
         )),

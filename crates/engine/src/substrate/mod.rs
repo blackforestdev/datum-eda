@@ -70,6 +70,7 @@ mod operation_application_schematic;
 mod operation_application_schematic_definition;
 mod operation_application_schematic_instance;
 mod operation_application_schematic_waiver;
+pub(crate) mod padstack_content_address;
 mod pool_journal_ops;
 pub mod process_operations;
 mod production_journal_ops;

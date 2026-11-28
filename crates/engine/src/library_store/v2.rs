@@ -65,6 +65,7 @@ pub(super) fn request(
         Request::QuerySymbols { query, .. } => super::electrical_query::run(conn, query, limits),
         Request::QueryPadstacks { query, .. } => super::padstack_query::run(conn, query, limits),
         Request::QueryFootprints { query, .. } => super::footprint_query::run(conn, query, limits),
+        Request::CoalescePlan { .. } => super::coalesce::plan(conn, limits),
         Request::Inspect { .. } => query::inspect(conn, limits),
         Request::Search {
             query,
