@@ -1,4 +1,6 @@
 //! Publish a read-only native store from a snapshot of reviewed, selected definitions.
+pub(super) mod source_inventory;
+
 use super::*;
 use crate::library_assets::{PROFILE, manifest::LibraryDiscovery};
 use crate::substrate::library_asset_resolver::{
@@ -204,6 +206,10 @@ fn populate(
             ],
         )?;
     }
+    let footprints = release.assets.iter().filter_map(|(reference, asset)| {
+        (asset.revision().kind == crate::library_assets::AssetKind::Footprint).then_some(reference)
+    });
+    source_inventory::copy(src, &tx, footprints)?;
     schema_v2::seal_heads(&tx, 1)?;
     tx.pragma_update(None, "user_version", 2)?;
     tx.execute("UPDATE store_metadata SET role='installed'", [])?;

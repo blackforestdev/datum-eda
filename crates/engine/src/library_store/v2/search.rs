@@ -1,7 +1,8 @@
 //! One generation-qualified page spans working definitions and retained source
 //! refusals. In-flight migration inventory never participates in public search.
 use super::*;
-use rusqlite::{OptionalExtension, params};
+use crate::library_store::publish::source_inventory::Inventory;
+use rusqlite::params;
 
 pub(super) fn page(
     conn: &Connection,
@@ -11,27 +12,6 @@ pub(super) fn page(
     kind: Option<&str>,
     include_unavailable: bool,
 ) -> Result<(Vec<Value>, usize), EngineError> {
-    let has_job: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='migration_job')",
-        [],
-        |r| r.get(0),
-    )?;
-    let compact = super::super::migration::receipt::exists(conn)?;
-    let completed = if compact {
-        true
-    } else if has_job {
-        conn.query_row(
-            "SELECT phase FROM migration_job WHERE singleton=1",
-            [],
-            |r| r.get::<_, String>(0),
-        )
-        .optional()?
-        .as_deref()
-            == Some("complete")
-            && generation(conn)? > 0
-    } else {
-        false
-    };
     let terms = serde_json::to_string(
         &text
             .split_whitespace()
@@ -43,35 +23,14 @@ pub(super) fn page(
         Some("footprint") => footprint_rows(conn)?,
         _ => all_kinds(conn)?,
     };
-    if completed && include_unavailable {
-        // A repair adds a normal library revision and leaves the original
-        // migration ledger intact. In the picker, hide the historical refusal
-        // only while a footprint from those exact source bytes is active.
-        // Cutover publishes its initial heads at generation 1. Only heads
-        // written afterwards can supersede a refusal in that same inventory.
-        let refusals = if compact {
-            "source_refusals"
-        } else {
-            "(SELECT entry,refusal FROM migration_inventory WHERE status='refused')"
-        };
+    if include_unavailable && let Some(inventory) = Inventory::read(conn)? {
+        let refusals = inventory.refusals();
+        let keys = inventory.picker_keys();
         union.push_str(&format!(" UNION ALL SELECT DISTINCT NULL,NULL,json_extract(entry,'$.kind'),json_extract(entry,'$.name'),' ',json_extract(entry,'$.source_key'),coalesce(refusal,'Unavailable source; no engineering substitute was created'),('source:'||json_extract(entry,'$.source_key')) FROM {refusals} WHERE (?1 IS NULL OR json_extract(entry,'$.kind')=?1) AND instr(lower(json_extract(entry,'$.name')||' '||json_extract(entry,'$.source_key')||' '||coalesce(refusal,'')),lower(?2))>0
             AND (json_extract(entry,'$.source_kind') IS NOT 'installed_footprints'
               OR json_type(entry,'$.locator') IS NOT 'text'
               OR json_type(entry,'$.source_fingerprint') IS NOT 'text'
-              OR json_array(json_extract(entry,'$.locator'),json_extract(entry,'$.source_fingerprint')) NOT IN (
-                WITH RECURSIVE active_lineage(asset_uuid,revision_digest) AS (
-                    SELECT h.asset_uuid,h.revision_digest FROM workspace_heads h
-                    JOIN assets a USING(asset_uuid) WHERE a.kind='footprint' AND h.generation>1
-                    UNION SELECT l.asset_uuid,p.parent_revision FROM active_lineage l
-                    JOIN revision_parents p ON p.owner_revision=l.revision_digest AND p.parent_asset=l.asset_uuid
-                )
-                SELECT json_array(json_extract(source.value,'$.locator'),json_extract(source.value,'$.retained_blob'))
-                FROM active_lineage l CROSS JOIN revisions r ON r.revision_digest=l.revision_digest
-                JOIN records p ON p.digest=r.provenance_digest
-                JOIN content c ON c.digest=p.raw_content_digest, json_each(c.bytes,'$.sources') source
-                WHERE json_extract(c.bytes,'$.origin_kind')='migration'
-                  AND json_type(source.value,'$.locator')='text'
-                  AND json_type(source.value,'$.retained_blob')='text'))"));
+              OR json_array(json_extract(entry,'$.locator'),json_extract(entry,'$.source_fingerprint')) NOT IN ({keys}))"));
     }
     // Count the same filtered candidate set in one scan, before ranking/paging.
     // Only an explicitly out-of-range offset needs a separate count fallback.
