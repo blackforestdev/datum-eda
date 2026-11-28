@@ -1,0 +1,2 @@
+# Preserve the upstream package notice byte for byte.
+KiCad-footprints-COPYRIGHT.txt -whitespace
