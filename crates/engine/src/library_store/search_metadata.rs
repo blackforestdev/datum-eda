@@ -74,9 +74,9 @@ pub(super) fn retain_descriptions(conn: &Connection) -> Result<(), EngineError> 
         JOIN revisions r USING(asset_uuid,revision_digest) JOIN content c ON c.digest=r.payload_digest
         LEFT JOIN source_descriptions d ON d.asset_uuid=h.asset_uuid AND d.name=s.name
         WHERE s.description<>'' AND coalesce(json_extract(CAST(c.bytes AS TEXT),'$.description'),'')=''
-        AND d.description IS NOT s.description AND EXISTS(
-           SELECT 1 FROM migration_members m JOIN migration_inventory i USING(source_index,ordinal)
-           WHERE m.asset_uuid=h.asset_uuid AND i.status='staged' AND json_extract(i.entry,'$.source_kind')='bundled_native'))",
+        AND d.description IS NOT s.description AND h.asset_uuid IN (
+           SELECT m.asset_uuid FROM migration_inventory i JOIN migration_members m USING(source_index,ordinal)
+           WHERE i.status='staged' AND json_extract(i.entry,'$.source_kind')='bundled_native'))",
         [],|row|row.get(0))?;
     if loss {
         return Err(refusal(
