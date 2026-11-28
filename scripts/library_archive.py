@@ -12,7 +12,7 @@ import tempfile
 
 
 PART_BYTES = 32 * 1024 * 1024
-RELEASE = Path(__file__).resolve().parents[1] / "library" / "release"
+LIBRARY = Path(__file__).resolve().parents[1] / "library"
 
 
 def inspect(connection):
@@ -55,7 +55,9 @@ def archive(source, directory):
             staged.rename(directory)
 
 
-def restore(directory, destination, install=False):
+def restore(directory, destination, expected_role=None):
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"library already exists: {destination}")
     manifest = json.loads((directory / "manifest.json").read_text())
     if manifest["format"] != 1 or not manifest["parts"]:
         raise ValueError("unsupported or empty library archive")
@@ -75,9 +77,9 @@ def restore(directory, destination, install=False):
         os.fsync(staged.fileno())
         with closing(sqlite3.connect(Path(staged.name).as_uri() + "?mode=ro", uri=True)) as db:
             role = inspect(db)
-            if role != manifest["role"] or (install and role != "installed"):
-                raise ValueError("installation requires a published Datum release")
-        if install:
+            if role != manifest["role"] or (expected_role and role != expected_role):
+                raise ValueError(f"unexpected library role: {role}")
+        if expected_role == "installed":
             os.fchmod(staged.fileno(), 0o644)
         os.link(staged.name, destination)
 
@@ -93,13 +95,21 @@ def main():
     unpack.add_argument("database", type=Path)
     install = commands.add_parser("install", help="install the tracked, published release into a data root")
     install.add_argument("data_root", type=Path, help="for example /usr/local/share")
+    development = commands.add_parser(
+        "install-development", help="install the selected development workspace into a fresh data root"
+    )
+    development.add_argument("data_root", type=Path, help="the development user's XDG data home")
     args = parser.parse_args()
     if args.action == "pack":
         archive(args.database, args.archive)
     elif args.action == "restore":
         restore(args.archive, args.database)
     else:
-        restore(RELEASE, args.data_root / "datum-eda/library/library.sqlite", install=True)
+        destination = args.data_root / "datum-eda/library/library.sqlite"
+        if args.action == "install-development":
+            restore(LIBRARY / "development/sealed-footprints", destination, "workspace")
+        else:
+            restore(LIBRARY / "release", destination, "installed")
 
 
 if __name__ == "__main__":
