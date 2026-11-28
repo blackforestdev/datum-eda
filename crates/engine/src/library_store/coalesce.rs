@@ -119,6 +119,142 @@ pub(super) fn plan(conn: &Connection, limits: LibraryAssetLimits) -> Result<Valu
     }))
 }
 
+/// The store-read inputs the Coalesce apply feeds to the commit path: survivor
+/// create payloads, per-footprint retargeted payloads, the retire set, and the
+/// closure roots. Grouping and retargeting live here (next to the plan) so both
+/// halves of the verb agree on survivors by the shared content address.
+pub(super) struct ApplyInputs {
+    /// New survivor padstack payloads (de-embedded name, uuid = content UUID),
+    /// one per content class — the create changes.
+    pub(super) survivor_payloads: Vec<String>,
+    /// (current footprint head, retargeted payload) — the revise group.
+    pub(super) footprint_edits: Vec<(AssetRevisionRef, String)>,
+    /// Old padstack asset ids to retire (every head padstack minus the aliases).
+    pub(super) retire: Vec<Uuid>,
+    /// Current footprint + padstack heads — the closure the commit resolves over.
+    pub(super) dependencies: Vec<AssetRevisionRef>,
+    /// A representative footprint id for the revise group's `selected`.
+    pub(super) selected_footprint: Uuid,
+    pub(super) survivor_count: usize,
+    pub(super) retained_alias_count: usize,
+}
+
+fn head_payloads(
+    conn: &Connection,
+    kind: &str,
+    limits: LibraryAssetLimits,
+) -> Result<Vec<(AssetRevisionRef, Value)>, EngineError> {
+    let mut statement = conn.prepare(
+        "SELECT h.asset_uuid, h.revision_digest, r.payload_digest \
+         FROM workspace_heads h \
+         JOIN assets a ON a.asset_uuid=h.asset_uuid \
+         JOIN revisions r ON r.asset_uuid=h.asset_uuid AND r.revision_digest=h.revision_digest \
+         WHERE a.kind=?1 ORDER BY h.asset_uuid",
+    )?;
+    let rows: Vec<(String, String, String)> = statement
+        .query_map([kind], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<Result<_, _>>()?;
+    let mut out = Vec::with_capacity(rows.len());
+    for (asset_uuid, revision_digest, payload_digest) in rows {
+        let mut used = 0usize;
+        let bytes = super::reader::read(
+            conn,
+            "content",
+            &payload_digest,
+            limits.blob_bytes,
+            &mut used,
+            limits.total_bytes,
+        )?;
+        let reference = AssetRevisionRef {
+            asset_id: asset_uuid
+                .parse()
+                .map_err(|_| refusal("invalid head asset uuid"))?,
+            revision_id: AssetDigest::parse(revision_digest)?,
+        };
+        out.push((reference, serde_json::from_slice(&bytes)?));
+    }
+    Ok(out)
+}
+
+pub(super) fn apply_inputs(
+    conn: &Connection,
+    aliases: &[Uuid],
+    limits: LibraryAssetLimits,
+) -> Result<ApplyInputs, EngineError> {
+    use std::collections::{BTreeMap, HashMap, HashSet};
+    let alias_set: HashSet<Uuid> = aliases.iter().copied().collect();
+
+    // Group head padstacks by content address → survivor id per old id, and one
+    // de-embedded survivor payload per class.
+    let mut survivor_of: HashMap<Uuid, Uuid> = HashMap::new();
+    let mut survivor_payload: BTreeMap<Uuid, String> = BTreeMap::new();
+    let mut retire = Vec::new();
+    let mut dependencies = Vec::new();
+    for (reference, payload) in head_payloads(conn, "padstack", limits)? {
+        let (_address, survivor) = content_identity(&payload)?;
+        survivor_of.insert(reference.asset_id, survivor);
+        if !alias_set.contains(&reference.asset_id) {
+            retire.push(reference.asset_id);
+        }
+        if let std::collections::btree_map::Entry::Vacant(slot) = survivor_payload.entry(survivor) {
+            let mut deembedded = payload.clone();
+            let object = deembedded
+                .as_object_mut()
+                .ok_or_else(|| refusal("padstack payload is not a JSON object"))?;
+            // De-embed to an EMPTY name, not an absent field: `Padstack.name` is a
+            // required String (library_gui authoring mints `"name":""`), and the
+            // content address strips `name` either way, so the survivor's address
+            // is unchanged. Terminal identity lives on the pad use (C7/D2(b)).
+            object.insert("name".into(), json!(""));
+            object.insert("uuid".into(), json!(survivor.to_string()));
+            slot.insert(serde_json::to_string(&deembedded)?);
+        }
+        dependencies.push(reference);
+    }
+
+    // Retarget every footprint pad.padstack edge onto its class survivor.
+    let mut footprint_edits = Vec::new();
+    let mut selected_footprint = None;
+    for (reference, mut payload) in head_payloads(conn, "footprint", limits)? {
+        if let Some(pads) = payload.get_mut("pads").and_then(Value::as_object_mut) {
+            for pad in pads.values_mut() {
+                let Some(old) = pad
+                    .get("padstack")
+                    .and_then(Value::as_str)
+                    .and_then(|s| s.parse::<Uuid>().ok())
+                else {
+                    continue;
+                };
+                let survivor = survivor_of
+                    .get(&old)
+                    .ok_or_else(|| refusal("footprint references a padstack with no survivor"))?;
+                pad["padstack"] = json!(survivor.to_string());
+            }
+        }
+        selected_footprint.get_or_insert(reference.asset_id);
+        dependencies.push(reference.clone());
+        footprint_edits.push((reference, serde_json::to_string(&payload)?));
+    }
+
+    let selected_footprint =
+        selected_footprint.ok_or_else(|| refusal("coalesce found no footprints to retarget"))?;
+    Ok(ApplyInputs {
+        survivor_count: survivor_payload.len(),
+        retained_alias_count: alias_set.len(),
+        survivor_payloads: survivor_payload.into_values().collect(),
+        footprint_edits,
+        retire,
+        dependencies,
+        selected_footprint,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

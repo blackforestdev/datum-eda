@@ -51,7 +51,7 @@ pub(crate) fn advance(conn: &Connection, id: Uuid, request: &Value) -> Result<()
                 [],
             )?;
         }
-        "import" | "revise" | "create" | "commit_definition" => {
+        "import" | "revise" | "create" | "commit_definition" | "coalesce" => {
             let cursor: i64 =
                 conn.query_row("SELECT cursor FROM library_history", [], |r| r.get(0))?;
             let next = cursor

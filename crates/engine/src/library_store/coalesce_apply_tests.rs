@@ -1,0 +1,196 @@
+//! End-to-end proof of the Coalesce apply on a small authored store: identical
+//! padstack content under different provenance UUIDs collapses to one survivor,
+//! footprints retarget, duplicates retire, the survivor is de-embedded, the
+//! board-pin alias is retained, and the single journal transaction undoes
+//! cleanly (PM068 A1/A2/A3 in miniature).
+use super::tests::{fixture, request};
+use super::*;
+use crate::substrate::padstack_content_address::content_identity;
+use serde_json::json;
+
+fn baseline(kind: &str) -> Value {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../test-harness/testdata/library/native_authored_baseline_v1/pool")
+        .join(kind);
+    let file = std::fs::read_dir(root)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+}
+
+fn generation_of(db: &Path, store: Uuid) -> u64 {
+    request(db, json!({"action":"inspect","store_id":store})).unwrap()["generation"]
+        .as_u64()
+        .unwrap()
+}
+
+fn create(db: &Path, store: Uuid, kind: &str, payload: &Value) -> Value {
+    let expected = generation_of(db, store);
+    request(
+        db,
+        json!({"action":"create","request_id":Uuid::new_v4(),"store_id":store,
+            "expected_generation":expected,"kind":kind,
+            "payload_json":serde_json::to_string(payload).unwrap(),
+            "actor":"coalesce-test","purpose":"seed","changed_at":null}),
+    )
+    .unwrap()
+}
+
+fn head_payload(db: &Path, store: Uuid, asset: Uuid) -> Option<Value> {
+    let conn = open(db, store, false).unwrap();
+    let head = v2::current(&conn, asset).unwrap()?;
+    drop(conn);
+    let got = request(db, json!({"action":"get","store_id":store,"asset":head})).unwrap();
+    Some(serde_json::from_str(got["payload_json"].as_str().unwrap()).unwrap())
+}
+
+/// Author package + two identical-content padstacks (distinct UUIDs) + two
+/// footprints that each reference one. Returns (store db, store id, p1, p2,
+/// footprint ids, survivor id).
+fn seed() -> (super::tests::Fixture, Uuid, Uuid, Vec<Uuid>) {
+    let f = fixture();
+    let package = baseline("packages");
+    let padstack = baseline("padstacks");
+    let footprint = baseline("footprints");
+
+    create(&f.db, f.store, "package", &package);
+
+    let p1: Uuid = padstack["uuid"].as_str().unwrap().parse().unwrap();
+    let p2 = Uuid::new_v4();
+    let mut padstack2 = padstack.clone();
+    padstack2["uuid"] = json!(p2); // identity differs
+    padstack2["name"] = json!("other footprint pad 2 (1)"); // name differs; CONTENT identical
+    create(&f.db, f.store, "padstack", &padstack);
+    create(&f.db, f.store, "padstack", &padstack2);
+
+    let package_id = package["uuid"].clone();
+    let f1: Uuid = footprint["uuid"].as_str().unwrap().parse().unwrap();
+    let f2 = Uuid::new_v4();
+    // Pin both footprints to the package and padstacks we actually created, so
+    // the test does not depend on read_dir ordering across the baseline pool.
+    let mut footprint1 = footprint.clone();
+    footprint1["package"] = package_id.clone();
+    for pad in footprint1["pads"].as_object_mut().unwrap().values_mut() {
+        pad["padstack"] = json!(p1);
+    }
+    let mut footprint2 = footprint.clone();
+    footprint2["uuid"] = json!(f2);
+    footprint2["package"] = package_id;
+    for pad in footprint2["pads"].as_object_mut().unwrap().values_mut() {
+        pad["padstack"] = json!(p2);
+    }
+    create(&f.db, f.store, "footprint", &footprint1);
+    create(&f.db, f.store, "footprint", &footprint2);
+
+    let survivor = content_identity(&padstack).unwrap().1;
+    // identical content under both identities maps to the same survivor
+    assert_eq!(survivor, content_identity(&padstack2).unwrap().1);
+    (f, survivor, p1, vec![f1, f2])
+}
+
+#[test]
+fn coalesce_collapses_duplicates_retargets_footprints_and_undoes() {
+    let (f, survivor, p1, footprints) = seed();
+    {
+        // Pre-coalesce: the provenance padstack is a live head.
+        let conn = open(&f.db, f.store, false).unwrap();
+        assert!(v2::current(&conn, p1).unwrap().is_some());
+    }
+
+    let before = generation_of(&f.db, f.store);
+    let out = request(
+        &f.db,
+        json!({"action":"coalesce","request_id":Uuid::new_v4(),"store_id":f.store,
+            "expected_generation":before,"actor":"coalesce-test","purpose":"collapse","changed_at":null}),
+    )
+    .unwrap();
+
+    // A1: one survivor, both provenance padstacks retired.
+    assert_eq!(out["coalesce"]["survivors"], json!(1));
+    assert_eq!(out["coalesce"]["retired_padstacks"], json!(2));
+    assert_eq!(out["coalesce"]["retained_aliases"], json!(0));
+    let transaction = out["transaction_id"].as_str().unwrap().to_owned();
+
+    {
+        let conn = open(&f.db, f.store, false).unwrap();
+        // old provenance padstacks are gone; the content survivor is a head.
+        assert!(v2::current(&conn, p1).unwrap().is_none());
+        assert!(v2::current(&conn, survivor).unwrap().is_some());
+    }
+    // A1: survivor carries no embedded parent-footprint name.
+    let survivor_payload = head_payload(&f.db, f.store, survivor).unwrap();
+    assert!(
+        survivor_payload
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .is_empty(),
+        "survivor must be de-embedded"
+    );
+    // A2: every footprint pad now resolves to the single survivor.
+    for fp in &footprints {
+        let payload = head_payload(&f.db, f.store, *fp).unwrap();
+        for pad in payload["pads"].as_object().unwrap().values() {
+            assert_eq!(pad["padstack"].as_str().unwrap(), survivor.to_string());
+        }
+    }
+
+    // A3: the single journal transaction undoes cleanly — the provenance
+    // padstacks return and the footprints point back at them.
+    let after = generation_of(&f.db, f.store);
+    request(
+        &f.db,
+        json!({"action":"undo","request_id":Uuid::new_v4(),"store_id":f.store,
+            "expected_generation":after,"transaction_id":transaction}),
+    )
+    .unwrap();
+    let conn = open(&f.db, f.store, false).unwrap();
+    assert!(
+        v2::current(&conn, p1).unwrap().is_some(),
+        "undo restores P1"
+    );
+    assert!(
+        v2::current(&conn, survivor).unwrap().is_none(),
+        "undo removes the survivor"
+    );
+}
+
+#[test]
+fn coalesce_retains_a_board_pinned_alias() {
+    let (f, survivor, p1, _footprints) = seed();
+    let before = generation_of(&f.db, f.store);
+    let out = request(
+        &f.db,
+        json!({"action":"coalesce","request_id":Uuid::new_v4(),"store_id":f.store,
+            "expected_generation":before,"actor":"coalesce-test","purpose":"collapse",
+            "changed_at":null,"aliases":[p1]}),
+    )
+    .unwrap();
+    // One padstack retired (P2); P1 retained as an alias; one survivor minted.
+    assert_eq!(out["coalesce"]["survivors"], json!(1));
+    assert_eq!(out["coalesce"]["retained_aliases"], json!(1));
+    assert_eq!(out["coalesce"]["retired_padstacks"], json!(1));
+
+    let conn = open(&f.db, f.store, false).unwrap();
+    // The alias keeps its ORIGINAL identity and head (board pins still resolve).
+    assert!(
+        v2::current(&conn, p1).unwrap().is_some(),
+        "alias P1 head retained"
+    );
+    assert!(v2::current(&conn, survivor).unwrap().is_some());
+    // The alias payload is unchanged — it still carries its original name, so a
+    // pinned owner_value_hash over that payload still revalidates.
+    drop(conn);
+    let alias_payload = head_payload(&f.db, f.store, p1).unwrap();
+    assert!(
+        !alias_payload
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .is_empty(),
+        "alias keeps its original name"
+    );
+}

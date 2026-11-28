@@ -46,6 +46,11 @@ pub(super) fn request(
             expected_generation,
             ..
         }
+        | Request::Coalesce {
+            request_id,
+            expected_generation,
+            ..
+        }
         | Request::Revise {
             request_id,
             expected_generation,
@@ -107,7 +112,7 @@ pub(super) fn request(
                 ));
             }
             super::definitions::commit(
-                conn, id, expected, value, plan, actor, purpose, changed_at, limits,
+                conn, id, expected, value, plan, actor, purpose, changed_at, None, limits,
             )
         }
         Request::Create {
@@ -120,9 +125,18 @@ pub(super) fn request(
         } => {
             let plan = super::definitions::raw_plan(conn, kind, payload_json, limits)?;
             super::definitions::commit(
-                conn, id, expected, value, plan, actor, purpose, changed_at, limits,
+                conn, id, expected, value, plan, actor, purpose, changed_at, None, limits,
             )
         }
+        Request::Coalesce {
+            actor,
+            purpose,
+            changed_at,
+            aliases,
+            ..
+        } => super::remap::apply(
+            conn, id, expected, aliases, actor, purpose, changed_at, value, limits,
+        ),
         Request::Import {
             candidate,
             selection,

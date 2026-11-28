@@ -94,6 +94,19 @@ enum Request {
         #[serde(rename = "revision_note")]
         _revision_note: Option<String>,
     },
+    /// Collapse provenance-keyed padstacks onto content-class survivors in one
+    /// journaled transaction (PM068 §3). `aliases` are the board-pinned padstack
+    /// ids retained with their original payload for placed-board pins.
+    Coalesce {
+        request_id: Uuid,
+        store_id: Uuid,
+        expected_generation: u64,
+        actor: String,
+        purpose: String,
+        changed_at: Option<String>,
+        #[serde(default)]
+        aliases: Vec<Uuid>,
+    },
     MigrationBegin {
         store_id: Uuid,
         job_id: Uuid,
@@ -333,6 +346,7 @@ pub(crate) fn request_with_source(
             | Request::RefreshSearchMetadata { .. }
             | Request::CommitDefinition { .. }
             | Request::Create { .. }
+            | Request::Coalesce { .. }
             | Request::MigrationBegin { .. }
             | Request::MigrationStep { .. }
             | Request::MigrationFinish { .. }
@@ -370,6 +384,7 @@ pub(crate) fn request_with_source(
         | Request::RecordTriage { store_id, .. }
         | Request::CommitDefinition { store_id, .. }
         | Request::Create { store_id, .. }
+        | Request::Coalesce { store_id, .. }
         | Request::MigrationBegin { store_id, .. }
         | Request::MigrationStep { store_id, .. }
         | Request::MigrationFinish { store_id, .. }
@@ -585,7 +600,9 @@ pub(crate) fn request_with_source(
         }
         Request::QueryPadstacks { .. } => Err(refusal("typed padstack queries require schema2")),
         Request::QueryFootprints { .. } => Err(refusal("typed footprint queries require schema2")),
-        Request::CoalescePlan { .. } => Err(refusal("padstack coalesce requires a schema2 store")),
+        Request::CoalescePlan { .. } | Request::Coalesce { .. } => {
+            Err(refusal("padstack coalesce requires a schema2 store"))
+        }
         Request::Search { .. } => Err(refusal(
             "kind-filtered search requires explicit SQL schema2 upgrade",
         )),
@@ -672,5 +689,7 @@ fn response(conn: &Connection) -> Result<Value, EngineError> {
     Ok(result)
 }
 
+#[cfg(test)]
+mod coalesce_apply_tests;
 #[cfg(test)]
 mod tests;

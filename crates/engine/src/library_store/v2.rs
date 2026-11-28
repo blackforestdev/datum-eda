@@ -10,6 +10,7 @@ pub(crate) mod identities;
 mod legacy;
 mod prospective;
 pub(crate) mod query;
+mod remap;
 mod search;
 mod upstream;
 mod write;
