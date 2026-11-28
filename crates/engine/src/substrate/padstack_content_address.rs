@@ -82,8 +82,16 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// A representative head padstack payload shaped like the integrated store's
-    /// (the exact key set observed across all 282,596 heads).
+    /// A real head padstack payload's shape, mirrored from an SMD land in the
+    /// integrated store: `skip_serializing_if = Option::is_none` fields are
+    /// OMITTED when unset (drill, mask_geometry, pad_function,
+    /// routing_anchor_offset_nm, zone_connection here), while serde(default)
+    /// fields are carried as explicit null (annular_ring_nm, antipad, drill_nm,
+    /// thermal). `content_address` is shape-agnostic — it hashes whatever Value
+    /// it is given — but the fixture tracks reality so a reader does not mistake
+    /// it for the on-disk shape. (The distinct top-level key SET across all
+    /// 282,596 heads is the union of present keys; no individual head carries
+    /// the omitted ones as null.)
     fn base() -> Value {
         json!({
             "uuid": "00000000-0000-0000-0000-000000000001",
@@ -92,17 +100,13 @@ mod tests {
             "annular_ring_nm": Value::Null,
             "antipad": Value::Null,
             "aperture": {"round_rect": {"height_nm": 1_400_000, "rratio_ppm": 243_902, "width_nm": 1_025_000}},
-            "drill": Value::Null,
             "drill_nm": Value::Null,
             "layer_span": "front_surface",
-            "mask_geometry": Value::Null,
             "mask_policy": "inherit",
-            "pad_function": Value::Null,
             "paste_policy": "inherit",
             "plated": false,
             "process_faces": {"mask": "front", "paste": "front"},
-            "thermal": Value::Null,
-            "zone_connection": Value::Null
+            "thermal": Value::Null
         })
     }
 
@@ -161,7 +165,7 @@ mod tests {
         // Determinism comes from recursive key sorting, not input order.
         let ordered = content_address(&base()).unwrap();
         let reordered: Value = serde_json::from_str(
-            r#"{"plated":false,"process_faces":{"paste":"front","mask":"front"},"name":"R_0805_2012Metric pad 2 (1)","aperture":{"round_rect":{"width_nm":1025000,"rratio_ppm":243902,"height_nm":1400000}},"schema_version":1,"uuid":"00000000-0000-0000-0000-000000000001","annular_ring_nm":null,"antipad":null,"drill":null,"drill_nm":null,"layer_span":"front_surface","mask_geometry":null,"mask_policy":"inherit","pad_function":null,"paste_policy":"inherit","thermal":null,"zone_connection":null}"#,
+            r#"{"plated":false,"process_faces":{"paste":"front","mask":"front"},"name":"R_0805_2012Metric pad 2 (1)","aperture":{"round_rect":{"width_nm":1025000,"rratio_ppm":243902,"height_nm":1400000}},"schema_version":1,"uuid":"00000000-0000-0000-0000-000000000001","annular_ring_nm":null,"antipad":null,"drill_nm":null,"layer_span":"front_surface","mask_policy":"inherit","paste_policy":"inherit","thermal":null}"#,
         )
         .unwrap();
         assert_eq!(ordered, content_address(&reordered).unwrap());

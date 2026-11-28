@@ -125,16 +125,25 @@ mod tests {
     use crate::substrate::padstack_content_address::content_uuid;
     use serde_json::{Value, json};
 
+    // Mirrors a real head padstack's shape (an SMD land in the integrated
+    // store): serde(default) fields carried as null, skip_serializing_if=None
+    // fields omitted. `mask` varies the process field so collapse tests can hold
+    // geometry constant and change only process.
     fn padstack(uuid: &str, name: &str, mask: &str) -> Value {
         json!({
             "uuid": uuid,
             "name": name,
             "schema_version": 1,
+            "annular_ring_nm": Value::Null,
+            "antipad": Value::Null,
             "aperture": {"round_rect": {"height_nm": 1_400_000, "rratio_ppm": 243_902, "width_nm": 1_025_000}},
+            "drill_nm": Value::Null,
+            "layer_span": "front_surface",
             "mask_policy": mask,
             "paste_policy": "inherit",
             "plated": false,
-            "layer_span": "front_surface"
+            "process_faces": {"mask": "front", "paste": "front"},
+            "thermal": Value::Null
         })
     }
 
