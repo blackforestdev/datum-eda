@@ -36,7 +36,7 @@ pub(crate) mod reader;
 mod retirement;
 mod revision_metadata;
 mod revision_sequence;
-mod schema;
+pub(crate) mod schema;
 mod schema_v2;
 mod search_metadata;
 pub(crate) mod search_reader;

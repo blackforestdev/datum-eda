@@ -54,6 +54,25 @@ pub(super) const SEARCH_DOCUMENT_SCHEMA: &str = r#"CREATE TABLE search_documents
  FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest));
 CREATE INDEX search_name ON search_documents(name);"#;
 
+/// Probe only the singleton identity when resolving a packaged catalog on startup.
+pub(crate) fn verify_installed_v2(path: &Path) -> Result<(), EngineError> {
+    if !std::fs::symlink_metadata(path)?.is_file() {
+        return Err(refusal("installed library must be a regular SQLite file"));
+    }
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.busy_timeout(std::time::Duration::ZERO)?;
+    let id: String = conn.query_row(
+        "SELECT substr(store_uuid,1,36) FROM store_metadata
+         WHERE singleton=1 AND role='installed' AND schema_version=2 AND length(store_uuid)=36",
+        [],
+        |row| row.get(0),
+    )?;
+    let id = id
+        .parse()
+        .map_err(|_| refusal("invalid SQL library UUID"))?;
+    verify(&conn, id, false)
+}
+
 pub(super) fn verify(conn: &Connection, id: Uuid, write: bool) -> Result<(), EngineError> {
     let app: i64 = conn.pragma_query_value(None, "application_id", |r| r.get(0))?;
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;

@@ -580,14 +580,7 @@ impl ExportBomArgs {
                     })
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let default_store = std::env::var_os("XDG_DATA_HOME")
-                .map(std::path::PathBuf::from)
-                .or_else(|| {
-                    std::env::var_os("HOME")
-                        .map(|h| std::path::PathBuf::from(h).join(".local/share"))
-                })
-                .map(|p| p.join("datum-eda/library/library.sqlite"))
-                .filter(|p| p.is_file());
+            let default_store = eda_engine::api::Engine::default_library_store_path();
             let encoding = match encoding {
                 BomEncoding::Grouped => bom::BomEncoding::Grouped,
                 BomEncoding::PerReference => bom::BomEncoding::PerReference,
@@ -597,7 +590,9 @@ impl ExportBomArgs {
                 &path,
                 &placements,
                 encoding,
-                library_store.as_deref().or(default_store.as_deref()),
+                library_store
+                    .as_deref()
+                    .or_else(|| default_store.is_file().then_some(default_store.as_path())),
                 commercial_cache.as_deref(),
             )?;
             std::fs::write(&out, xml)

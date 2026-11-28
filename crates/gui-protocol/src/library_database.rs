@@ -2,7 +2,7 @@
 use super::{LibraryBrowser, LibraryEntry};
 use crate::single_line_editor::SingleLineEditor;
 use serde_json::Value;
-use std::{collections::BTreeMap, path::PathBuf};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -56,12 +56,7 @@ impl LibraryDatabase {
     }
 
     pub fn new(project_entries: Vec<LibraryEntry>) -> Self {
-        let root = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))
-            .unwrap_or_default();
-        let path = root
-            .join("datum-eda/library/library.sqlite")
+        let path = eda_engine::api::Engine::default_library_store_path()
             .to_string_lossy()
             .into_owned();
         Self {
