@@ -2781,6 +2781,11 @@
       "class": "governed",
       "notes": "Owner-directed 2026-11-28: committed resource governance carries portable invariants only; machine facts are discovered at launch and machine-specific absolutes live in the untracked scripts/cargo_resource_policy.local.json. Three mechanisms, each owner-approved: the committed absolute cache ceiling is removed (free-space floors and the rotation ring remain); builds are admitted against MemAvailable (floor 8 GiB, derived from the 2026-11-28 measured kernel OOM kills at 6.2 and 9.7 GiB anon-rss) and contained under systemd-run MemoryMax derived at launch; trees declaring .datum-retained-evidence.json are evidence, not rebuildable cache -- excluded from accounting, rotation and cache removal, never honored on walk roots or shared profile caches. Supersedes the interim 40-to-60 GiB ceiling raise b46e0e26. Governs the build environment only; product-side streaming bounds remain PM068 lane work.",
       "progress_anchor": "Portable resource governance; dat-dbv2-library-delivery-lyco (surfaced by the 2026-11-28 owner QA refusal)"
+    },
+    "docs/decisions/PRODUCT_MECHANICS_071_WORKING_SET_MEMORY.md": {
+      "class": "governed",
+      "notes": "Owner-directed 2026-11-29 (directive conversation recorded verbatim on dat-dbv2-library-delivery-lyco): Datum's memory use is proportional to the operation's working set, never to database size -- the on-disk store is the authority, queried on demand, like Allegro/Altium/SolidWorks/Revit; no engine path may require whole-store residency. Whole-store materialization at commit/validation carried no requirement (verified absent from all specs/dbv2/ children) and is classified implementer-introduced; corrections are defect-class, first target the commit/validation re-resolve (measured: forward 11.8 G peak, undo OOM at 12 G, for ~155 MB of payload). Acceptance bars are scaling-shaped, fixed outside the work, numbers derived at unit start per PM051. Validation semantics unchanged; A4 raw-bytes authority stands; ratifies no new size threshold.",
+      "progress_anchor": "Working-set memory correction; dat-dbv2-library-delivery-lyco (owner directive 2026-11-29)"
     }
   },
   "tracked_docs": [
