@@ -66,6 +66,20 @@ not travel through Git.
    are declared under `dat-dbv2-library-delivery-lyco` and retire with the
    salvage close.
 
+## Amendment (2026-11-28, same day, after the first scope kill in service)
+
+A scope-killed rustc can leave corrupt incremental state whose signature is
+a later deterministic rust-lld undefined-hidden-symbol link failure; the
+first such kill cost a lane a diagnosis round-trip. Two guard changes:
+(1) the scope-kill message now names that failure mode and the exact
+governed recovery (`manage_cargo_cache.py --metadata-only --remove
+target/debug/incremental --apply`), nothing broader; (2) when the derived
+scope budget is below `parallel_build_minimum_budget_gib` (committed
+default 16, derived from the measured 4.3+5.9 GiB concurrent engine rustc
+pair of 2026-11-28), the guard sets `CARGO_BUILD_JOBS=1` unless the caller
+chose a job count, so a doomed parallel build is serialized instead of
+admitted and killed.
+
 ## Boundaries
 
 - The one-rustc-at-a-time serialization discipline between sessions is

@@ -59,6 +59,10 @@ class ResourcePolicy:
     #: Contain the build in a transient cgroup scope so exhaustion kills the
     #: build cleanly instead of letting the kernel pick a victim.
     memory_containment: bool = True
+    #: Below this scope budget, parallel codegen is set to one job: two
+    #: concurrent engine rustc processes measured 4.3+5.9 GiB side by side
+    #: (2026-11-28), so a tighter scope would admit a doomed parallel build.
+    parallel_build_minimum_budget_bytes: int = 16 * GIB
 
 
 @dataclass(frozen=True)
@@ -138,6 +142,10 @@ def load_policy(path: Path = DEFAULT_POLICY) -> ResourcePolicy:
             document.get("memory_scope_reserve_gib", 2), "memory_scope_reserve_gib"
         ),
         memory_containment=document.get("memory_containment", True) is True,
+        parallel_build_minimum_budget_bytes=_gib(
+            document.get("parallel_build_minimum_budget_gib", 16),
+            "parallel_build_minimum_budget_gib",
+        ),
     )
 
 
@@ -733,6 +741,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "(derived from available memory at launch)",
                     file=sys.stderr,
                 )
+                if (budget < policy.parallel_build_minimum_budget_bytes
+                        and "CARGO_BUILD_JOBS" not in environment
+                        and "--jobs" not in args.command
+                        and not any(a.startswith("-j") for a in args.command)):
+                    environment["CARGO_BUILD_JOBS"] = "1"
+                    print(
+                        "Cargo memory scope: serializing codegen (CARGO_BUILD_JOBS=1) "
+                        "because the scope budget is below "
+                        f"{format_gib(policy.parallel_build_minimum_budget_bytes)}",
+                        file=sys.stderr,
+                    )
             elif policy.memory_containment:
                 print(
                     "Cargo memory scope unavailable; admission-only memory guard",
@@ -746,7 +765,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "Cargo guard: the build was terminated by its memory scope "
                     f"(MemoryMax={format_gib(budget)}). The machine lacked spare "
                     "memory for this workload; retry at a quieter moment. The "
-                    "Cargo cache is not the cause and purging it will not help.",
+                    "Cargo cache is not the cause and purging it will not help. "
+                    "A kill during 'Compiling' can leave corrupt incremental "
+                    "state (later rust-lld undefined-symbol link failures); "
+                    "recover with python3 scripts/manage_cargo_cache.py "
+                    "--metadata-only --remove target/debug/incremental --apply "
+                    "(or the release path), nothing broader.",
                     file=sys.stderr,
                 )
             return completed.returncode
