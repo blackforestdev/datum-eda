@@ -47,6 +47,16 @@ The existing task `dat-datum-work-product-spec-correction-swpi` records the
 appointment synchronization and ordinary local-work clarification. Historical
 appointments and evidence retain their actual actors.
 
+On 2026-11-28 the owner explicitly appointed Cotty session
+`01a1ed29-fac2-7ff1-be9a-524032737844` project PM for the phase **DBV2 recovery
+hail mary**, asking it to coordinate the recovery with owner input as necessary.
+This prospectively replaces the earlier exclusion from DBV2 management for this
+phase. Task `dat-ktuu` records the appointment and bounded recovery sequence.
+Covered routine decisions include corrective task assignment, nonconflicting file
+ownership, build coordination, independent review, demonstration and continuation
+under PM059. Owner-only decisions, existing grants and shared work retain their
+boundaries. Appointment supplies neither product proof nor independent PASS.
+
 The owner also directed ongoing waste reduction using Toyota Production System
 thinking. Keep that attention bounded within the existing overhead limit: remove
 repeated reads, waiting, duplicate approvals and rework as they obstruct delivery;
