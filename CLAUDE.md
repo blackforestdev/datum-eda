@@ -292,7 +292,9 @@ campaign.
 - Every write uses the canonical engine mutation/journal route. Test against real
   designs; use governed fixtures, not invented product evidence.
 - Rust proof/Clippy/release/smoke uses the guarded runner; no proof artifacts in
-  `/tmp`, parallel proof builds or shared-cache cleanup while Cargo/rustc is active.
+  `/tmp` and no shared-cache cleanup while Cargo/rustc is active. Concurrent
+  guarded builds are permitted (owner revocation 2026-11-29, PM070 Amendment 2);
+  each runs admitted and contained on its own.
 - Scoped formatting uses `scripts/format_rust.py`; never mutating workspace-wide
   formatting or `cargo fmt -- <paths>` in the shared worktree.
 - Commit only owned work, explicitly staged, directly on main; substantive

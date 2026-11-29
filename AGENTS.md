@@ -178,8 +178,9 @@ retain required acceptance/gates. New sessions alone do not justify reruns.
 
 Run proof/full-workspace/Clippy/release/compatibility/smoke Cargo through
 `python3 scripts/run_cargo_guarded.py --workload proof -- cargo ...`. Interactive
-cycles may use `--workload interactive`. Disk-backed targets only; no parallel
-proof builds or cache cleanup while Cargo/rustc is active. New compiling shell
+cycles may use `--workload interactive`. Disk-backed targets only; no cache
+cleanup while Cargo/rustc is active. Concurrent guarded builds are permitted
+(PM070 Amendment 2, owner revocation 2026-11-29). New compiling shell
 runners must use the guard and pass `check_cargo_resource_policy.py`.
 
 For selected Rust files use `python3 scripts/format_rust.py <paths>`, inspecting
