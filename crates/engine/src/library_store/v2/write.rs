@@ -206,7 +206,16 @@ pub(super) fn request(
             }
             after.roots.sort();
             after.roots.dedup();
-            commit(conn, id, expected, value, snapshot, after, None, limits)
+            commit(
+                conn,
+                id,
+                expected,
+                value,
+                CommitStaging::Resident(snapshot),
+                after,
+                None,
+                limits,
+            )
         }
         Request::Revise {
             base,
@@ -315,7 +324,16 @@ pub(super) fn request(
                 }
             }
             read.commit()?;
-            commit(conn, id, expected, value, updated, after, None, limits)
+            commit(
+                conn,
+                id,
+                expected,
+                value,
+                CommitStaging::Resident(updated),
+                after,
+                None,
+                limits,
+            )
         }
         Request::Undo { transaction_id, .. } | Request::Redo { transaction_id, .. } => {
             let redo = value["action"] == json!("redo");
@@ -342,17 +360,21 @@ pub(super) fn request(
                 .collect();
             compare_heads(conn, &required, &scope)?;
             let roots: Vec<_> = target.heads.clone();
-            let snapshot = if roots.is_empty() {
-                empty_snapshot(conn)?
+            // Undo/redo restores retained history; stage it as StreamedRoots so
+            // commit() resolves+stages in bounded batches rather than building the
+            // whole ~8 GB closure up front (PM071). The empty case keeps the
+            // resident empty snapshot (nothing to stream).
+            let staging = if roots.is_empty() {
+                CommitStaging::Resident(empty_snapshot(conn)?)
             } else {
-                super::super::closure::resolve(conn, &roots, limits)?
+                CommitStaging::StreamedRoots(roots)
             };
             commit(
                 conn,
                 id,
                 expected,
                 value,
-                snapshot,
+                staging,
                 target,
                 Some(scope),
                 limits,
@@ -523,12 +545,46 @@ pub(super) fn retain_content(
     Ok(())
 }
 
+/// How commit() obtains the closure it stages into its single transaction.
+pub(super) enum CommitStaging {
+    /// A fully-built (possibly transformed) snapshot, staged as-is then released.
+    /// Every path that transforms the closure in memory (create/revise/import/
+    /// coalesce) uses this.
+    Resident(LibraryReleaseSnapshot),
+    /// Roots whose closure is a pure resolve+stage of retained content (undo/redo).
+    /// Staged in bounded batches so residency scales with the batch, not the store
+    /// (the measured ~8 GB undo `commit:entry` snapshot). validate_streaming
+    /// re-resolves each root's closure and re-pulls contextual owners, so the
+    /// validated graph matches the resident snapshot's expanded manifest roots.
+    StreamedRoots(Vec<AssetRevisionRef>),
+}
+
+/// Working-set-bounded resolve+stage for the undo/redo path (PM071). The restored
+/// generation's content/records already exist (DBV2 retains history), so staging
+/// is idempotent; resolve each bounded batch of roots and run the same
+/// retain_content + projection::retain as the resident path, releasing each batch
+/// instead of materialising the whole closure. Runs inside the caller's single
+/// transaction.
+fn stage_streaming(
+    tx: &Connection,
+    roots: &[AssetRevisionRef],
+    limits: LibraryAssetLimits,
+) -> Result<(), EngineError> {
+    const STAGE_BATCH: usize = 16;
+    for batch in roots.chunks(STAGE_BATCH) {
+        let snapshot = super::super::closure::resolve(tx, batch, limits)?;
+        retain_content(tx, &snapshot, limits)?;
+        super::super::writer::projection::retain(tx, &snapshot.assets)?;
+    }
+    Ok(())
+}
+
 pub(super) fn commit(
     conn: &mut Connection,
     id: Uuid,
     expected: u64,
     value: &Value,
-    mut snapshot: LibraryReleaseSnapshot,
+    staging: CommitStaging,
     after: Heads,
     scope: Option<Vec<Uuid>>,
     limits: LibraryAssetLimits,
@@ -546,22 +602,36 @@ pub(super) fn commit(
         .into_iter()
         .collect();
     let before = before(&tx, &scope)?;
-    retain_content(&tx, &snapshot, limits)?;
-    // An incoming legacy footprint needs its authenticated courtyard projection
-    // before the exact reader can verify it in this destination.
-    super::super::writer::projection::retain(&tx, &snapshot.assets)?;
-    phase_rss("commit:after-stage");
-    // The snapshot's expanded assets/payloads are now fully staged into the
-    // transaction; the changed-exact reads and the pool-graph validation below
-    // read from the transaction, and only `snapshot.manifest.roots` is consulted
-    // afterward. Release the resident closure here so a bulk coalesce does not
-    // hold the whole-library assets alongside the changed-exact map and the
-    // validation re-resolve. The one-transaction boundary and the full
-    // validation both stand; small Create/Revise snapshots are unaffected.
-    snapshot.assets = BTreeMap::new();
-    snapshot.objects = BTreeMap::new();
-    snapshot.blobs = BTreeMap::new();
-    phase_rss("commit:after-snapshot-release");
+    // Stage the operation's closure content/records/identities into the
+    // transaction, then expose the roots the post-commit validation consults.
+    // Resident: a fully-built (possibly transformed) snapshot staged as-is, then
+    // released (b0a40a13) so a bulk coalesce does not hold the whole-library
+    // assets alongside the changed-exact reads and the validation re-resolve.
+    // StreamedRoots (PM071): undo/redo is a pure resolve+stage of retained
+    // content, so resolve and stage it in bounded batches inside this one
+    // transaction rather than materialising the whole closure (the measured
+    // ~8 GB undo `commit:entry` snapshot). Both stay within the single Immediate
+    // transaction; only residency differs.
+    let validation_roots_source: Vec<AssetRevisionRef> = match staging {
+        CommitStaging::Resident(mut snapshot) => {
+            retain_content(&tx, &snapshot, limits)?;
+            // An incoming legacy footprint needs its authenticated courtyard
+            // projection before the exact reader can verify it in this destination.
+            super::super::writer::projection::retain(&tx, &snapshot.assets)?;
+            phase_rss("commit:after-stage");
+            snapshot.assets = BTreeMap::new();
+            snapshot.objects = BTreeMap::new();
+            snapshot.blobs = BTreeMap::new();
+            phase_rss("commit:after-snapshot-release");
+            snapshot.manifest.roots
+        }
+        CommitStaging::StreamedRoots(roots) => {
+            stage_streaming(&tx, &roots, limits)?;
+            phase_rss("commit:after-stage");
+            phase_rss("commit:after-snapshot-release");
+            roots
+        }
+    };
     // Read and project the changed exact definitions after staging, using the
     // shared verifier. No current global manifest or unrelated payload is needed.
     // Working-set-bounded (PM071): stream the changed heads in bounded batches so
@@ -598,9 +668,7 @@ pub(super) fn commit(
     if !after.heads.is_empty() {
         // Preserve the existing pool graph/mapping validator after a draft,
         // rather than treating matching SQL foreign keys as engineering proof.
-        let mut validation_roots: BTreeMap<_, _> = snapshot
-            .manifest
-            .roots
+        let mut validation_roots: BTreeMap<_, _> = validation_roots_source
             .iter()
             .filter(|reference| !scope.contains(&reference.asset_id))
             .map(|reference| (reference.asset_id, reference.clone()))

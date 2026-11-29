@@ -188,7 +188,7 @@ pub(super) fn commit(
         id,
         expected,
         value,
-        snapshot,
+        write::CommitStaging::Resident(snapshot),
         write::Heads { heads, roots },
         None,
         limits,
