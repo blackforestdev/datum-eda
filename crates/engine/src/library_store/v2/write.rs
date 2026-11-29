@@ -573,6 +573,16 @@ fn stage_streaming(
     const STAGE_BATCH: usize = 16;
     for batch in roots.chunks(STAGE_BATCH) {
         let snapshot = super::super::closure::resolve(tx, batch, limits)?;
+        // Per-batch interleave (retain_content, then this batch's identities and
+        // relationships) is intentional and safe — NOT Increment 2's stricter
+        // all-identities-then-all-relationships order. The only IMMEDIATE FK on
+        // dependencies/revision_parents is owner_revision -> records, and
+        // owner_revision is each asset's OWN revision, staged by this batch's
+        // retain_content before its projection::retain; the
+        // target -> revisions FK is DEFERRABLE INITIALLY DEFERRED (checked at
+        // commit, when every batch is staged). So the interleave cannot trip an FK
+        // mid-transaction, and INSERT OR IGNORE makes the final state
+        // order-independent.
         retain_content(tx, &snapshot, limits)?;
         super::super::writer::projection::retain(tx, &snapshot.assets)?;
     }
