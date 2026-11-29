@@ -108,32 +108,218 @@ pub(crate) fn resolve(
 /// `commit:after-validation-reresolve` peak that scaled with store size and
 /// OOM-killed the full-store coalesce/undo. Memory must scale with the operation,
 /// not the store, so validate the same roots in bounded batches: each batch
-/// resolves and validates its own closure through the identical `resolve` path
-/// and is released before the next, so resident memory is one batch, not the
-/// library.
+/// resolves and validates its own closure and is released before the next, so
+/// resident memory is one batch, not the library.
 ///
-/// Semantics are unchanged. Every root is validated in exactly one batch, and
-/// `resolve` already pulls each object's full forward dependency closure (and
-/// contextual owners), so no batch can reference an asset its own closure does
-/// not contain; the union of batches therefore validates exactly the reachable
-/// assets the single whole-set resolve did. Cross-batch consistency across the
-/// committed heads — no dangling target and no conflicting active revision of a
-/// shared dependency — is independently guaranteed by the caller's active-head
-/// dependency check, so splitting the roots across batches cannot admit a graph
-/// the whole-set resolve would have rejected.
+/// Two operation-wide invariants a single whole-set resolve enforced must be
+/// restored across the batches, or the split changes validation semantics:
+/// - Admission. limits.files/total_bytes/metadata_bytes bound the whole
+///   operation, not each batch. A shared `StreamAccount` counts distinct assets
+///   and bytes once (dedup for deps reached from multiple batches) and gates the
+///   operation-wide manifest once, so an operation that joint resolution would
+///   reject on size cannot slip through batch-wise.
+/// - Contextual owner selection. A Map's proposed owner Part may fall in another
+///   batch with no forward edge supplying it; resolving owners against installed
+///   heads would silently select the OLD owner. The `proposed` head map (the
+///   operation's complete changed-head set) is passed into the owner closure so
+///   every batch selects the proposed owner, matching joint resolution where the
+///   proposed owner is present and takes precedence.
 pub(crate) fn validate_streaming(
     conn: &Connection,
     roots: &[AssetRevisionRef],
+    proposed: &BTreeMap<Uuid, AssetRevisionRef>,
     limits: LibraryAssetLimits,
 ) -> Result<(), EngineError> {
-    // Bounded validation window: a resource bound on resident closure memory,
-    // not an acceptance/performance number. Resolve+validate each batch, then
-    // drop its snapshot before the next batch.
+    // Bounded validation window: resident closure memory is one batch. The shared
+    // account carries operation-wide admission across batches; the proposed-aware
+    // owner closure carries operation-wide owner selection.
     const VALIDATION_BATCH_ROOTS: usize = 16;
+    let mut account = StreamAccount::default();
     for batch in roots.chunks(VALIDATION_BATCH_ROOTS) {
-        resolve(conn, batch, limits)?;
+        resolve_accounted(
+            conn,
+            batch,
+            limits,
+            &mut account,
+            owner_closure(conn, proposed),
+        )?;
     }
+    account.finalize(conn, limits)?;
     Ok(())
+}
+
+/// Operation-wide admission accounting threaded across streamed resolution
+/// batches (PM071). A single whole-set resolve enforced limits.files/total_bytes/
+/// metadata_bytes over the entire closure; independent per-batch resolves reset
+/// those counters, so an operation could exceed a limit joint resolution rejects.
+/// This account counts distinct assets and blob bytes once (BTreeMap/BTreeSet
+/// dedup for deps reached from multiple batches) and accumulates the operation's
+/// manifest entries so the manifest size gate is applied once against the whole
+/// operation, not per batch.
+#[derive(Default)]
+pub(crate) struct StreamAccount {
+    assets: BTreeSet<AssetRevisionRef>,
+    objects: BTreeMap<AssetDigest, ObjectKind>,
+    blobs: BTreeMap<AssetDigest, u64>,
+    roots: BTreeSet<AssetRevisionRef>,
+}
+
+impl StreamAccount {
+    /// Fold one batch's resolved closure into the operation-wide totals and
+    /// enforce the node and aggregate-byte caps across all batches so far.
+    fn merge(
+        &mut self,
+        snapshot: &LibraryReleaseSnapshot,
+        limits: LibraryAssetLimits,
+    ) -> Result<(), EngineError> {
+        for reference in snapshot.assets.keys() {
+            self.assets.insert(reference.clone());
+        }
+        if self.assets.len() > limits.files {
+            return Err(refusal("selected dependency closure exceeds host policy"));
+        }
+        for object in &snapshot.manifest.objects {
+            self.objects
+                .entry(object.digest.clone())
+                .or_insert(object.kind);
+        }
+        for blob in &snapshot.manifest.blobs {
+            self.blobs
+                .entry(blob.digest.clone())
+                .or_insert(blob.byte_length);
+        }
+        self.roots.extend(snapshot.manifest.roots.iter().cloned());
+        let blob_bytes: u64 = self.blobs.values().copied().sum();
+        if usize::try_from(blob_bytes).is_err() || blob_bytes as usize > limits.total_bytes {
+            return Err(refusal("aggregate selected payload exceeds host policy"));
+        }
+        Ok(())
+    }
+
+    /// Gate the operation-wide manifest once: the same metadata_bytes / total_bytes
+    /// manifest check a single whole-set resolve applied, now over every batch's
+    /// deduplicated entries.
+    fn finalize(&self, conn: &Connection, limits: LibraryAssetLimits) -> Result<(), EngineError> {
+        let text: String = conn.query_row(
+            "SELECT catalog FROM store_metadata WHERE singleton=1",
+            [],
+            |r| r.get(0),
+        )?;
+        let catalog: LibraryDiscovery = decode_metadata(text.as_bytes(), limits.metadata_bytes)?;
+        let mut roots: Vec<AssetRevisionRef> = self.roots.iter().cloned().collect();
+        roots.sort();
+        roots.dedup();
+        let digest = AssetDigest::record(
+            crate::library_assets::RecordDomain::Closure,
+            &encode_metadata(&roots.iter().collect::<Vec<_>>())?,
+        );
+        let release_id = Uuid::parse_str(&digest.hex()[..32])
+            .map_err(|_| refusal("invalid operation closure digest"))?;
+        let objects: Vec<ObjectEntry> = self
+            .objects
+            .iter()
+            .map(|(digest, kind)| ObjectEntry {
+                digest: digest.clone(),
+                kind: *kind,
+            })
+            .collect();
+        let blobs: Vec<BlobEntry> = self
+            .blobs
+            .iter()
+            .map(|(digest, byte_length)| BlobEntry {
+                digest: digest.clone(),
+                byte_length: *byte_length,
+                media_type: "application/octet-stream".into(),
+            })
+            .collect();
+        let manifest = LibraryReleaseManifest {
+            schema_version: 1,
+            collection_id: catalog.collection_id,
+            release_id,
+            publisher: Actor {
+                recorded_id: None,
+                display_name: None,
+                verification_evidence: vec![],
+            },
+            profile: PROFILE.into(),
+            roots,
+            closure_digest: digest,
+            objects,
+            blobs,
+            publication_record_refs: vec![],
+            extensions: None,
+        };
+        let manifest_bytes = encode_metadata(&manifest)?;
+        let blob_bytes: u64 = self.blobs.values().copied().sum();
+        let fits_total = usize::try_from(blob_bytes)
+            .ok()
+            .and_then(|used| used.checked_add(text.len()))
+            .and_then(|used| used.checked_add(manifest_bytes.len()))
+            .is_some_and(|used| used <= limits.total_bytes);
+        if manifest_bytes.len() > limits.metadata_bytes || !fits_total {
+            return Err(refusal(
+                "operation closure metadata exceeds host resource policy",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Resolve one batch and fold it into the operation-wide admission account
+/// (PM071). resolve_with_owner itself is unchanged; the per-batch manifest gate
+/// it still applies is a (passing) subset of the operation-wide gate finalize
+/// enforces.
+fn resolve_accounted(
+    conn: &Connection,
+    roots: &[AssetRevisionRef],
+    limits: LibraryAssetLimits,
+    account: &mut StreamAccount,
+    owner: impl FnMut(Uuid) -> Result<Option<AssetRevisionRef>, EngineError>,
+) -> Result<LibraryReleaseSnapshot, EngineError> {
+    let snapshot = resolve_with_owner(conn, roots, limits, owner)?;
+    account.merge(&snapshot, limits)?;
+    Ok(snapshot)
+}
+
+/// Working-set-bounded resolve+stage (PM071 undo/redo). Resolve each bounded
+/// batch of roots with the proposed-aware owner closure and operation-wide
+/// admission account, hand the batch snapshot to `stage`, and release it before
+/// the next batch; the operation-wide manifest gate runs once at the end. The
+/// proposed map and shared account restore the two cross-batch invariants a
+/// single whole-set resolve had (owner selection + aggregate admission).
+pub(crate) fn stage_streaming(
+    conn: &Connection,
+    roots: &[AssetRevisionRef],
+    proposed: &BTreeMap<Uuid, AssetRevisionRef>,
+    limits: LibraryAssetLimits,
+    mut stage: impl FnMut(&LibraryReleaseSnapshot) -> Result<(), EngineError>,
+) -> Result<(), EngineError> {
+    const STAGE_BATCH: usize = 16;
+    let mut account = StreamAccount::default();
+    for batch in roots.chunks(STAGE_BATCH) {
+        let snapshot = resolve_accounted(
+            conn,
+            batch,
+            limits,
+            &mut account,
+            owner_closure(conn, proposed),
+        )?;
+        stage(&snapshot)?;
+    }
+    account.finalize(conn, limits)?;
+    Ok(())
+}
+
+/// Owner closure for streamed resolution: the operation's proposed heads win over
+/// installed heads so a proposed owner in another batch is visible (PM071).
+fn owner_closure<'a>(
+    conn: &'a Connection,
+    proposed: &'a BTreeMap<Uuid, AssetRevisionRef>,
+) -> impl Fn(Uuid) -> Result<Option<AssetRevisionRef>, EngineError> + 'a {
+    move |id| match proposed.get(&id) {
+        Some(reference) => Ok(Some(reference.clone())),
+        None => super::v2::current(conn, id),
+    }
 }
 
 pub(crate) fn resolve_with_owner(

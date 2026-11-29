@@ -568,11 +568,14 @@ pub(super) enum CommitStaging {
 fn stage_streaming(
     tx: &Connection,
     roots: &[AssetRevisionRef],
+    proposed: &BTreeMap<Uuid, AssetRevisionRef>,
     limits: LibraryAssetLimits,
 ) -> Result<(), EngineError> {
-    const STAGE_BATCH: usize = 16;
-    for batch in roots.chunks(STAGE_BATCH) {
-        let snapshot = super::super::closure::resolve(tx, batch, limits)?;
+    // closure::stage_streaming resolves each bounded batch with the proposed-aware
+    // owner closure and the operation-wide admission account (PM071 cross-batch
+    // fixes); per batch it hands us the snapshot to stage, then releases it.
+    super::super::closure::stage_streaming(tx, roots, proposed, limits, |snapshot| {
+        retain_content(tx, snapshot, limits)?;
         // Per-batch interleave (retain_content, then this batch's identities and
         // relationships) is intentional and safe — NOT Increment 2's stricter
         // all-identities-then-all-relationships order. The only IMMEDIATE FK on
@@ -583,10 +586,8 @@ fn stage_streaming(
         // commit, when every batch is staged). So the interleave cannot trip an FK
         // mid-transaction, and INSERT OR IGNORE makes the final state
         // order-independent.
-        retain_content(tx, &snapshot, limits)?;
-        super::super::writer::projection::retain(tx, &snapshot.assets)?;
-    }
-    Ok(())
+        super::super::writer::projection::retain(tx, &snapshot.assets)
+    })
 }
 
 pub(super) fn commit(
@@ -612,6 +613,16 @@ pub(super) fn commit(
         .into_iter()
         .collect();
     let before = before(&tx, &scope)?;
+    // The operation's complete proposed-head map: the changed heads this commit
+    // installs. Streamed resolution (undo staging + validation) consults it so a
+    // contextual owner proposed in another batch is selected instead of the stale
+    // installed head — the cross-batch owner fix a single whole-set resolve did not
+    // need because every proposed head was present in the one closure (PM071).
+    let proposed: BTreeMap<Uuid, AssetRevisionRef> = after
+        .heads
+        .iter()
+        .map(|reference| (reference.asset_id, reference.clone()))
+        .collect();
     // Stage the operation's closure content/records/identities into the
     // transaction, then expose the roots the post-commit validation consults.
     // Resident: a fully-built (possibly transformed) snapshot staged as-is, then
@@ -636,7 +647,7 @@ pub(super) fn commit(
             snapshot.manifest.roots
         }
         CommitStaging::StreamedRoots(roots) => {
-            stage_streaming(&tx, &roots, limits)?;
+            stage_streaming(&tx, &roots, &proposed, limits)?;
             phase_rss("commit:after-stage");
             phase_rss("commit:after-snapshot-release");
             roots
@@ -650,29 +661,37 @@ pub(super) fn commit(
     // retain() ran all identities before any relationship, and a changed asset
     // may reference another changed asset, so preserve that exact global order by
     // streaming identities across all batches first, then relationships. `exact`
-    // reads only immutable content/records, so each re-read is byte-identical and
-    // each batch's byte budget is independent (the batch is released before the
-    // next).
+    // reads only immutable content/records, so each re-read is byte-identical. The
+    // identities pass threads one operation-wide byte counter so the aggregate
+    // changed-head payload is admitted against total_bytes once (not per batch);
+    // payload residency stays one batch, released before the next.
     const CHANGED_EXACT_BATCH: usize = 16;
-    let read_batch = |batch: &[AssetRevisionRef]| -> Result<
-        BTreeMap<AssetRevisionRef, VerifiedAsset>,
-        EngineError,
-    > {
-        let mut used = 0;
+    let read_batch = |batch: &[AssetRevisionRef],
+                      used: &mut usize|
+     -> Result<BTreeMap<AssetRevisionRef, VerifiedAsset>, EngineError> {
         let mut staged = BTreeMap::new();
         for reference in batch {
             staged.insert(
                 reference.clone(),
-                super::super::closure::exact(&tx, reference, limits, &mut used)?.asset,
+                super::super::closure::exact(&tx, reference, limits, used)?.asset,
             );
         }
         Ok(staged)
     };
+    // Identities pass: one operation-wide byte counter across all batches so the
+    // aggregate changed-head payload is admitted against total_bytes exactly once.
+    let mut used = 0;
     for batch in after.heads.chunks(CHANGED_EXACT_BATCH) {
-        super::super::writer::projection::retain_identities(&tx, &read_batch(batch)?)?;
+        super::super::writer::projection::retain_identities(&tx, &read_batch(batch, &mut used)?)?;
     }
+    // Relationships re-read the same already-admitted heads; a per-batch counter is
+    // sufficient here because admission was enforced by the identities pass.
     for batch in after.heads.chunks(CHANGED_EXACT_BATCH) {
-        super::super::writer::projection::retain_relationships(&tx, &read_batch(batch)?)?;
+        let mut reread = 0;
+        super::super::writer::projection::retain_relationships(
+            &tx,
+            &read_batch(batch, &mut reread)?,
+        )?;
     }
     phase_rss("commit:after-changed-exact");
     if !after.heads.is_empty() {
@@ -693,6 +712,7 @@ pub(super) fn commit(
         super::super::closure::validate_streaming(
             &tx,
             &validation_roots.into_values().collect::<Vec<_>>(),
+            &proposed,
             limits,
         )?;
     }

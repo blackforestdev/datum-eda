@@ -5,6 +5,8 @@ use crate::library_store::tests::{Fixture, fixture};
 mod contextual;
 #[path = "authoring_identity_tests.rs"]
 mod identity;
+#[path = "streaming_batch_tests.rs"]
+mod streaming_batch;
 
 fn current(f: &Fixture, id: Uuid) -> AssetRevisionRef {
     v2::current(&open(&f.db, f.store, false).unwrap(), id)
