@@ -80,6 +80,22 @@ pair of 2026-11-28), the guard sets `CARGO_BUILD_JOBS=1` unless the caller
 chose a job count, so a doomed parallel build is serialized instead of
 admitted and killed.
 
+## Amendment 2 (2026-11-29, owner revocation of the serialization rules)
+
+Guard change (2) above is REVOKED on direct owner order ("get rid of the
+rule"), given after the owner observed a build running one core with memory
+to spare. The owner is correct on the authority question: the JOBS=1
+forcing was added by the coordinating session under this record's umbrella
+without separate owner ratification, and the companion "one heavy run at a
+time" discipline between sessions was likewise coordinator-imposed, never
+owner-ratified. Both are withdrawn: the guard no longer sets
+`CARGO_BUILD_JOBS`, `parallel_build_minimum_budget_gib` is removed from the
+policy and the loader, and sessions may run builds concurrently. Admission
+(the 8 GiB floor) and per-build containment (the derived MemoryMax scope)
+remain in force as the individually owner-approved mechanisms; a build that
+exceeds its scope is still killed attributably and recovered by the recipe
+in Amendment 1. Callers remain free to pass their own job count.
+
 ## Boundaries
 
 - The one-rustc-at-a-time serialization discipline between sessions is

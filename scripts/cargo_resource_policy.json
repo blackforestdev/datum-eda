@@ -8,7 +8,6 @@
   "minimum_available_memory_gib": 8,
   "memory_scope_reserve_gib": 2,
   "memory_containment": true,
-  "parallel_build_minimum_budget_gib": 16,
   "forbid_tmp_target": true,
   "proof_incremental": false,
   "task_target_retention": 3
