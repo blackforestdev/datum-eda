@@ -562,17 +562,38 @@ pub(super) fn commit(
     snapshot.objects = BTreeMap::new();
     snapshot.blobs = BTreeMap::new();
     phase_rss("commit:after-snapshot-release");
-    // Read only the changed exact definitions after staging, using the shared
-    // verifier. No current global manifest or unrelated payload is needed.
-    let mut changed = BTreeMap::<AssetRevisionRef, VerifiedAsset>::new();
-    let mut used = 0;
-    for reference in &after.heads {
-        changed.insert(
-            reference.clone(),
-            super::super::closure::exact(&tx, reference, limits, &mut used)?.asset,
-        );
+    // Read and project the changed exact definitions after staging, using the
+    // shared verifier. No current global manifest or unrelated payload is needed.
+    // Working-set-bounded (PM071): stream the changed heads in bounded batches so
+    // residency is one batch, not every changed VerifiedAsset at once (the
+    // ~7.75 GB `after-changed-exact` peak for a full-store coalesce). A single
+    // retain() ran all identities before any relationship, and a changed asset
+    // may reference another changed asset, so preserve that exact global order by
+    // streaming identities across all batches first, then relationships. `exact`
+    // reads only immutable content/records, so each re-read is byte-identical and
+    // each batch's byte budget is independent (the batch is released before the
+    // next).
+    const CHANGED_EXACT_BATCH: usize = 16;
+    let read_batch = |batch: &[AssetRevisionRef]| -> Result<
+        BTreeMap<AssetRevisionRef, VerifiedAsset>,
+        EngineError,
+    > {
+        let mut used = 0;
+        let mut staged = BTreeMap::new();
+        for reference in batch {
+            staged.insert(
+                reference.clone(),
+                super::super::closure::exact(&tx, reference, limits, &mut used)?.asset,
+            );
+        }
+        Ok(staged)
+    };
+    for batch in after.heads.chunks(CHANGED_EXACT_BATCH) {
+        super::super::writer::projection::retain_identities(&tx, &read_batch(batch)?)?;
     }
-    super::super::writer::projection::retain(&tx, &changed)?;
+    for batch in after.heads.chunks(CHANGED_EXACT_BATCH) {
+        super::super::writer::projection::retain_relationships(&tx, &read_batch(batch)?)?;
+    }
     phase_rss("commit:after-changed-exact");
     if !after.heads.is_empty() {
         // Preserve the existing pool graph/mapping validator after a draft,
@@ -623,16 +644,26 @@ pub(super) fn commit(
     let catalog: String = tx.query_row("SELECT catalog FROM store_metadata", [], |r| r.get(0))?;
     let discovery: crate::library_assets::manifest::LibraryDiscovery =
         crate::library_assets::decode_metadata(catalog.as_bytes(), limits.metadata_bytes)?;
-    for (reference, asset) in &changed {
-        tx.execute(
-            "INSERT INTO workspace_heads VALUES(?1,?2,?3)",
-            params![
-                reference.asset_id.to_string(),
-                reference.revision_id.as_str(),
-                next
-            ],
-        )?;
-        super::super::writer::projection::project(&tx, reference, asset, next)?;
+    // Insert the new heads and their projections, streaming the changed heads in
+    // bounded batches and re-reading each exact definition from the now-staged
+    // transaction (PM071): residency stays at one batch rather than holding every
+    // changed VerifiedAsset from staging through head insertion. `exact` reads
+    // only the immutable content/records rows, unaffected by the scope head and
+    // collection deletes above, so the re-read is byte-identical.
+    for batch in after.heads.chunks(CHANGED_EXACT_BATCH) {
+        let mut used = 0;
+        for reference in batch {
+            let asset = super::super::closure::exact(&tx, reference, limits, &mut used)?.asset;
+            tx.execute(
+                "INSERT INTO workspace_heads VALUES(?1,?2,?3)",
+                params![
+                    reference.asset_id.to_string(),
+                    reference.revision_id.as_str(),
+                    next
+                ],
+            )?;
+            super::super::writer::projection::project(&tx, reference, &asset, next)?;
+        }
     }
     for root in &after.roots {
         tx.execute(
