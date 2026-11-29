@@ -59,11 +59,14 @@ fn validate_numbers(
     }
     let mut graph = crate::pool::LibraryGraph::default();
     let read = super::super::schematic_library::materialized_pool_object;
-    graph
-        .entities
-        .insert(part.entity, read(model, part.entity, "entities")?);
+    graph.entities.insert(
+        part.entity,
+        std::sync::Arc::new(read(model, part.entity, "entities")?),
+    );
     for unit in bindings.keys() {
-        graph.units.insert(*unit, read(model, *unit, "units")?);
+        graph
+            .units
+            .insert(*unit, std::sync::Arc::new(read(model, *unit, "units")?));
     }
     if let Some(sim) = &part.simulation {
         for pin in &sim.positional_map {
@@ -71,7 +74,9 @@ fn validate_numbers(
                 graph.entities[&part.entity]["gates"][pin.gate.to_string()]["unit"].clone(),
             )?;
             if !graph.units.contains_key(&unit) {
-                graph.units.insert(unit, read(model, unit, "units")?);
+                graph
+                    .units
+                    .insert(unit, std::sync::Arc::new(read(model, unit, "units")?));
             }
         }
         crate::pool::simulation::validate_bindings(&graph, raw)?;

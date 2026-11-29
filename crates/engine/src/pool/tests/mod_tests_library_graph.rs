@@ -14,70 +14,71 @@ fn library_graph_reports_reference_diagnostics_in_engine() {
     let other_footprint_id = Uuid::from_u128(110);
 
     let mut graph = LibraryGraph::default();
-    graph
-        .units
-        .insert(unit_id, serde_json::json!({ "uuid": unit_id, "pins": {} }));
+    graph.units.insert(
+        unit_id,
+        std::sync::Arc::new(serde_json::json!({ "uuid": unit_id, "pins": {} })),
+    );
     graph.entities.insert(
         entity_id,
-        serde_json::json!({ "uuid": entity_id, "gates": {} }),
+        std::sync::Arc::new(serde_json::json!({ "uuid": entity_id, "gates": {} })),
     );
     graph.packages.insert(
         package_id,
-        serde_json::json!({ "uuid": package_id, "pads": {} }),
+        std::sync::Arc::new(serde_json::json!({ "uuid": package_id, "pads": {} })),
     );
     graph.packages.insert(
         other_package_id,
-        serde_json::json!({ "uuid": other_package_id, "pads": {} }),
+        std::sync::Arc::new(serde_json::json!({ "uuid": other_package_id, "pads": {} })),
     );
     graph.footprints.insert(
         footprint_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": footprint_id,
             "package": other_package_id,
             "pads": {}
-        }),
+        })),
     );
     graph.footprints.insert(
         other_footprint_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": other_footprint_id,
             "package": other_package_id,
             "pads": {}
-        }),
+        })),
     );
     graph.parts.insert(
         part_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": part_id,
             "entity": entity_id,
             "package": package_id,
             "default_footprint": footprint_id,
             "default_pin_pad_map": map_id
-        }),
+        })),
     );
     graph.parts.insert(
         other_part_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": other_part_id,
             "entity": entity_id,
             "package": package_id
-        }),
+        })),
     );
     graph.pin_pad_maps.insert(
         map_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": map_id,
             "part": other_part_id,
             "footprint": other_footprint_id,
             "mappings": {}
-        }),
+        })),
     );
     graph.symbols.insert(
         symbol_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": symbol_id,
             "unit": Uuid::from_u128(999)
-        }),
+        })),
     );
     for id in [
         unit_id,
@@ -235,14 +236,14 @@ fn library_graph_accepts_unambiguous_legacy_pin_pad_map_rows() {
     );
     graph.pin_pad_maps.insert(
         map_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": map_id,
             "part": part_id,
             "footprint": footprint_id,
             "mappings": {
                 pin_id: footprint_pad_id.to_string()
             }
-        }),
+        })),
     );
 
     let diagnostics = graph.dependency_diagnostics();
@@ -283,7 +284,7 @@ fn library_graph_rejects_ambiguous_legacy_pin_pad_map_rows() {
     );
     graph.pin_pad_maps.insert(
         map_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": map_id,
             "part": part_id,
             "footprint": footprint_id,
@@ -292,7 +293,7 @@ fn library_graph_rejects_ambiguous_legacy_pin_pad_map_rows() {
                     "pad": footprint_pad_id
                 }
             }
-        }),
+        })),
     );
 
     let codes = graph
@@ -311,7 +312,7 @@ fn library_graph_reports_migratable_legacy_part_pad_map_rows() {
     let mut graph = legacy_part_pad_map_graph(part_id, pad_id, &[("1", pad_id)]);
     graph.parts.insert(
         part_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": part_id,
             "entity": Uuid::from_u128(32),
             "package": Uuid::from_u128(33),
@@ -322,7 +323,7 @@ fn library_graph_reports_migratable_legacy_part_pad_map_rows() {
                     "pin": Uuid::from_u128(36)
                 }
             }
-        }),
+        })),
     );
     graph
         .subjects
@@ -353,7 +354,7 @@ fn library_graph_reports_shadowed_legacy_part_pad_map_rows() {
     let mut graph = legacy_part_pad_map_graph(part_id, pad_id, &[("1", pad_id)]);
     graph.parts.insert(
         part_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": part_id,
             "entity": Uuid::from_u128(32),
             "package": Uuid::from_u128(33),
@@ -364,15 +365,15 @@ fn library_graph_reports_shadowed_legacy_part_pad_map_rows() {
                     "pin": Uuid::from_u128(36)
                 }
             }
-        }),
+        })),
     );
     graph.pin_pad_maps.insert(
         map_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": map_id,
             "part": part_id,
             "mappings": {}
-        }),
+        })),
     );
     graph
         .subjects
@@ -401,7 +402,7 @@ fn library_graph_reports_ambiguous_legacy_part_pad_map_migration_rows() {
     );
     graph.parts.insert(
         part_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": part_id,
             "entity": Uuid::from_u128(32),
             "package": Uuid::from_u128(33),
@@ -412,7 +413,7 @@ fn library_graph_reports_ambiguous_legacy_part_pad_map_migration_rows() {
                     "pin": Uuid::from_u128(36)
                 }
             }
-        }),
+        })),
     );
     graph
         .subjects
@@ -451,7 +452,7 @@ fn legacy_pin_pad_map_graph(
     let mut graph = LibraryGraph::default();
     graph.units.insert(
         unit_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": unit_id,
             "pins": {
                 pin_id: {
@@ -459,18 +460,18 @@ fn legacy_pin_pad_map_graph(
                     "name": "A"
                 }
             }
-        }),
+        })),
     );
     graph.symbols.insert(
         symbol_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": symbol_id,
             "unit": unit_id
-        }),
+        })),
     );
     graph.entities.insert(
         entity_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": entity_id,
             "gates": gates.iter().map(|(gate_id, gate_unit_id, gate_symbol_id)| {
                 (
@@ -482,18 +483,18 @@ fn legacy_pin_pad_map_graph(
                     }),
                 )
             }).collect::<serde_json::Map<_, _>>()
-        }),
+        })),
     );
     graph.packages.insert(
         package_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": package_id,
             "pads": {}
-        }),
+        })),
     );
     graph.footprints.insert(
         footprint_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": footprint_id,
             "package": package_id,
             "pads": {
@@ -503,21 +504,21 @@ fn legacy_pin_pad_map_graph(
                     "padstack": padstack_id
                 }
             }
-        }),
+        })),
     );
     graph.padstacks.insert(
         padstack_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": padstack_id
-        }),
+        })),
     );
     graph.parts.insert(
         part_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": part_id,
             "entity": entity_id,
             "package": package_id
-        }),
+        })),
     );
     for id in [
         unit_id,
@@ -545,7 +546,7 @@ fn legacy_part_pad_map_graph(
     let mut graph = LibraryGraph::default();
     graph.packages.insert(
         package_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": package_id,
             "pads": {
                 package_pad_id: {
@@ -554,11 +555,11 @@ fn legacy_part_pad_map_graph(
                     "padstack": padstack_id
                 }
             }
-        }),
+        })),
     );
     graph.footprints.insert(
         footprint_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": footprint_id,
             "package": package_id,
             "pads": footprint_pads.iter().map(|(name, pad_id)| {
@@ -571,13 +572,13 @@ fn legacy_part_pad_map_graph(
                     }),
                 )
             }).collect::<serde_json::Map<_, _>>()
-        }),
+        })),
     );
     graph.padstacks.insert(
         padstack_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": padstack_id
-        }),
+        })),
     );
     for id in [package_id, footprint_id, padstack_id, part_id] {
         graph.subjects.insert(id, format!("fixture/{id}.json"));

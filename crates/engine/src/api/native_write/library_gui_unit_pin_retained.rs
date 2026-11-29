@@ -22,7 +22,7 @@ fn retained_part_scope(
         .map(|(_, value)| value)
         .collect();
     let sources = if captures.is_empty() {
-        vec![graph.entities.get(&entity)?]
+        vec![graph.entities.get(&entity)?.as_ref()]
     } else {
         captures
     };
@@ -50,7 +50,8 @@ fn check_part_context(
     // Every retained occurrence keeps its own Part payload, even equal UUIDs at
     // different revisions. Entity captures are independent contextual authority.
     let mut view = graph.clone();
-    view.parts.insert(part, payload.clone());
+    view.parts
+        .insert(part, std::sync::Arc::new(payload.clone()));
     let entity_id = uuid(&payload["entity"]);
     let contexts: Vec<_> = entities
         .iter()
@@ -61,7 +62,9 @@ fn check_part_context(
     }
     for (entity, value) in contexts {
         let mut frozen = view.clone();
-        frozen.entities.insert(*entity, value.clone());
+        frozen
+            .entities
+            .insert(*entity, std::sync::Arc::new(value.clone()));
         mappings(model, &frozen, part, rows, unit, removed, references)?;
     }
     Ok(())

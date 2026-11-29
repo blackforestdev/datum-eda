@@ -142,7 +142,7 @@ pub(crate) fn inspect_closure<'a>(
                 kind,
                 reference.asset_id,
                 reference.asset_id.to_string(),
-                asset.payload.engineering_view().clone(),
+                asset.payload.engineering_view_arc(),
             );
         }
     }

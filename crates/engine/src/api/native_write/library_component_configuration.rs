@@ -350,7 +350,12 @@ pub(super) fn build(
         ("parts", part_id, part.clone()),
         ("pin_pad_maps", map_id, map.clone()),
     ] {
-        let _ = graph.insert_pool_object(kind, id, format!("pool/{kind}/{id}.json"), raw);
+        let _ = graph.insert_pool_object(
+            kind,
+            id,
+            format!("pool/{kind}/{id}.json"),
+            std::sync::Arc::new(raw),
+        );
     }
     for pad in footprint.pads.values() {
         if !graph.padstacks.contains_key(&pad.padstack) {
@@ -359,7 +364,7 @@ pub(super) fn build(
                 "padstacks",
                 pad.padstack,
                 format!("pool/padstacks/{}.json", pad.padstack),
-                raw,
+                std::sync::Arc::new(raw),
             );
         }
     }

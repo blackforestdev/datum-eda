@@ -70,11 +70,11 @@ pub(super) fn validate_raw_relationships(
                 kind,
                 reference.asset_id,
                 format!("sql/{kind}/{}", reference.asset_id),
-                if reference.asset_id == base.asset_id {
+                std::sync::Arc::new(if reference.asset_id == base.asset_id {
                     raw.clone()
                 } else {
                     asset.payload().value().clone()
-                },
+                }),
             );
             counts.insert(reference.asset_id, 1);
             refs.insert(reference.asset_id, reference);
@@ -178,7 +178,12 @@ pub(crate) fn validate_definition_plan(
         }
         edges.insert(*id, targets);
         if let Some(name) = kind.pool_kind() {
-            graph.insert_pool_object(name, *id, format!("sql/{name}/{id}"), raw.clone());
+            graph.insert_pool_object(
+                name,
+                *id,
+                format!("sql/{name}/{id}"),
+                std::sync::Arc::new(raw.clone()),
+            );
         }
     }
     fn walk(

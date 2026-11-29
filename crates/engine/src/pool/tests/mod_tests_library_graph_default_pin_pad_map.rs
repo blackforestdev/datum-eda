@@ -29,7 +29,7 @@ fn library_graph_default_pin_pad_map_without_footprint_uses_part_default_footpri
     );
     graph.packages.insert(
         package_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": package_id,
             "pads": {
                 package_pad_id: {
@@ -38,11 +38,11 @@ fn library_graph_default_pin_pad_map_without_footprint_uses_part_default_footpri
                     "padstack": padstack_id
                 }
             }
-        }),
+        })),
     );
     graph.pin_pad_maps.insert(
         map_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": map_id,
             "part": part_id,
             "mappings": {
@@ -51,7 +51,7 @@ fn library_graph_default_pin_pad_map_without_footprint_uses_part_default_footpri
                     "pin": pin_id
                 }
             }
-        }),
+        })),
     );
 
     let diagnostics = graph.dependency_diagnostics();
@@ -95,7 +95,7 @@ fn library_graph_default_pin_pad_map_without_footprint_accepts_default_footprint
     );
     graph.pin_pad_maps.insert(
         map_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": map_id,
             "part": part_id,
             "mappings": {
@@ -104,7 +104,7 @@ fn library_graph_default_pin_pad_map_without_footprint_accepts_default_footprint
                     "pin": pin_id
                 }
             }
-        }),
+        })),
     );
 
     let diagnostics = graph.dependency_diagnostics();
@@ -132,7 +132,7 @@ fn default_pin_pad_map_default_footprint_graph(
     let mut graph = LibraryGraph::default();
     graph.units.insert(
         unit_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": unit_id,
             "pins": {
                 pin_id: {
@@ -140,18 +140,18 @@ fn default_pin_pad_map_default_footprint_graph(
                     "name": "A"
                 }
             }
-        }),
+        })),
     );
     graph.symbols.insert(
         symbol_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": symbol_id,
             "unit": unit_id
-        }),
+        })),
     );
     graph.entities.insert(
         entity_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": entity_id,
             "gates": {
                 gate_id: {
@@ -160,18 +160,18 @@ fn default_pin_pad_map_default_footprint_graph(
                     "symbol": symbol_id
                 }
             }
-        }),
+        })),
     );
     graph.packages.insert(
         package_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": package_id,
             "pads": {}
-        }),
+        })),
     );
     graph.footprints.insert(
         footprint_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": footprint_id,
             "package": package_id,
             "pads": {
@@ -181,20 +181,21 @@ fn default_pin_pad_map_default_footprint_graph(
                     "padstack": padstack_id
                 }
             }
-        }),
+        })),
     );
-    graph
-        .padstacks
-        .insert(padstack_id, serde_json::json!({ "uuid": padstack_id }));
+    graph.padstacks.insert(
+        padstack_id,
+        std::sync::Arc::new(serde_json::json!({ "uuid": padstack_id })),
+    );
     graph.parts.insert(
         part_id,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": part_id,
             "entity": entity_id,
             "package": package_id,
             "default_footprint": footprint_id,
             "default_pin_pad_map": map_id
-        }),
+        })),
     );
     for id in [
         unit_id,

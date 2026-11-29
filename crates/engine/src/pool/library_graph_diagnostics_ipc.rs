@@ -178,7 +178,8 @@ impl LibraryGraph {
                 continue;
             };
             let pad_subject = format!("{subject}#pads/{pad_id}");
-            let Ok(padstack) = serde_json::from_value::<Padstack>(padstack_value.clone()) else {
+            let Ok(padstack) = serde_json::from_value::<Padstack>(padstack_value.as_ref().clone())
+            else {
                 diagnostics.push(LibraryGraphDiagnostic {
                     severity: "error",
                     code: "invalid_ipc_footprint_basis",
@@ -273,7 +274,8 @@ impl LibraryGraph {
                 continue;
             };
             let pad_subject = format!("{subject}#pads/{pad_id}");
-            let Ok(padstack) = serde_json::from_value::<Padstack>(padstack_value.clone()) else {
+            let Ok(padstack) = serde_json::from_value::<Padstack>(padstack_value.as_ref().clone())
+            else {
                 diagnostics.push(LibraryGraphDiagnostic {
                     severity: "error",
                     code: "invalid_ipc_footprint_basis",

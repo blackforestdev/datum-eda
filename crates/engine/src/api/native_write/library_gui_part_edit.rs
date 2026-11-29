@@ -190,7 +190,7 @@ pub(crate) fn validate_relationships(
                 }
             }
         }
-        let package: crate::pool::Package = serde_json::from_value(package.clone())?;
+        let package: crate::pool::Package = serde_json::from_value(package.as_ref().clone())?;
         // Missing optional pads is empty membership, never a legacy-map exemption.
         if part
             .pad_map
@@ -229,7 +229,7 @@ pub(crate) fn validate_relationships(
                 references.insert((id, kind));
             }
             let symbol: crate::pool::Symbol =
-                serde_json::from_value(graph.symbols[&gate.symbol].clone())?;
+                serde_json::from_value(graph.symbols[&gate.symbol].as_ref().clone())?;
             if symbol.unit != gate.unit {
                 return Err(refusal(
                     "Entity Gate Symbol must belong to its declared Unit",
@@ -254,12 +254,13 @@ pub(crate) fn validate_relationships(
         qualified(map_id, "pin_pad_maps")?;
         references.insert((map_id, "pin_pad_maps"));
         let map: crate::pool::PinPadMap =
-            serde_json::from_value(graph.pin_pad_maps[&map_id].clone())?;
+            serde_json::from_value(graph.pin_pad_maps[&map_id].as_ref().clone())?;
         if let Some(footprint) = map.footprint {
             qualified(footprint, "footprints")?;
             references.insert((footprint, "footprints"));
-            let source =
-                crate::pool::Footprint::from_persisted(graph.footprints[&footprint].clone())?;
+            let source = crate::pool::Footprint::from_persisted(
+                graph.footprints[&footprint].as_ref().clone(),
+            )?;
             if package_edit && source.package != part.package {
                 return Err(refusal(
                     "Retained Map Footprint must belong to the selected Part Package",
@@ -298,7 +299,9 @@ pub(crate) fn validate_relationships(
     // Validate the actual candidate graph through existing effective default-map
     // rules. Entity corrections also qualify retained legacy and nondefault
     // mappings; unrelated objects remain outside this correction's authority.
-    graph.parts.insert(part.uuid, object.clone());
+    graph
+        .parts
+        .insert(part.uuid, std::sync::Arc::new(object.clone()));
     let part_subject = &graph.subjects[&part.uuid];
     let map_subject = part
         .default_pin_pad_map
@@ -370,7 +373,12 @@ pub(in crate::api::native_write::library_gui) fn graph(
             .get(&id)
             .filter(|o| o.domain == "pool" && o.source_shard_id == shard.shard_id)
         {
-            graph.insert_pool_object(&owner.kind, id, &shard.relative_path, raw);
+            graph.insert_pool_object(
+                &owner.kind,
+                id,
+                &shard.relative_path,
+                std::sync::Arc::new(raw),
+            );
         }
     }
     Ok((graph, counts))
@@ -413,25 +421,25 @@ pub(crate) fn qualify_graph(
     }
     match kind {
         "parts" => {
-            let _: crate::pool::Part = serde_json::from_value(raw.clone())?;
+            let _: crate::pool::Part = serde_json::from_value(raw.as_ref().clone())?;
         }
         "entities" => {
-            let _: crate::pool::Entity = serde_json::from_value(raw.clone())?;
+            let _: crate::pool::Entity = serde_json::from_value(raw.as_ref().clone())?;
         }
         "packages" => {
-            let _: crate::pool::Package = serde_json::from_value(raw.clone())?;
+            let _: crate::pool::Package = serde_json::from_value(raw.as_ref().clone())?;
         }
         "footprints" => {
-            let _ = crate::pool::Footprint::from_persisted(raw.clone())?;
+            let _ = crate::pool::Footprint::from_persisted(raw.as_ref().clone())?;
         }
         "pin_pad_maps" => {
-            let _: crate::pool::PinPadMap = serde_json::from_value(raw.clone())?;
+            let _: crate::pool::PinPadMap = serde_json::from_value(raw.as_ref().clone())?;
         }
         "units" => {
-            let _: crate::pool::Unit = serde_json::from_value(raw.clone())?;
+            let _: crate::pool::Unit = serde_json::from_value(raw.as_ref().clone())?;
         }
         "symbols" => {
-            let _: crate::pool::Symbol = serde_json::from_value(raw.clone())?;
+            let _: crate::pool::Symbol = serde_json::from_value(raw.as_ref().clone())?;
         }
         _ => unreachable!(),
     }

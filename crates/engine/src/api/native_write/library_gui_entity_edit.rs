@@ -378,7 +378,9 @@ fn validate_parts(
     references: &mut BTreeSet<Uuid>,
 ) -> Result<(), EngineError> {
     let (mut graph, counts) = super::super::part::graph(model)?;
-    graph.entities.insert(entity, candidate.clone());
+    graph
+        .entities
+        .insert(entity, std::sync::Arc::new(candidate.clone()));
     validate_parts_graph(&graph, entity, references, |id, kind| {
         super::super::part::qualify(model, &graph, &counts, id, kind)
     })
@@ -405,7 +407,7 @@ pub(crate) fn validate_parts_graph(
             continue;
         }
         qualify(*id, "parts")?;
-        let part: crate::pool::Part = serde_json::from_value(raw.clone())?;
+        let part: crate::pool::Part = serde_json::from_value(raw.as_ref().clone())?;
         qualify(part.package, "packages")?;
         subjects.insert(graph.subjects[id].clone());
         let mut maps: BTreeSet<_> = part.default_pin_pad_map.into_iter().collect();
@@ -432,7 +434,7 @@ pub(crate) fn validate_parts_graph(
             qualify(map_id, "pin_pad_maps")?;
             subjects.insert(graph.subjects[&map_id].clone());
             let map_raw = &graph.pin_pad_maps[&map_id];
-            let map: crate::pool::PinPadMap = serde_json::from_value(map_raw.clone())?;
+            let map: crate::pool::PinPadMap = serde_json::from_value(map_raw.as_ref().clone())?;
             if map.part != *id {
                 return Err(refusal("Retained Map belongs to another Part"));
             }

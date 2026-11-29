@@ -1,5 +1,6 @@
 //! Exact portable payload checks; local revision guards remain engine-owned.
 use serde_json::Value;
+use std::sync::Arc;
 
 use super::{
     AssetKind, AssetRevision, CourtyardUpgrade,
@@ -27,20 +28,34 @@ pub(crate) struct LocalCounters {
 }
 
 pub(crate) struct VerifiedPayload {
-    value: Value,
-    footprint_view: Option<Value>,
+    // Arc so the LibraryGraph (closure.rs) can share the pool geometry with a
+    // refcount bump instead of a deep per-asset clone — the whole-closure clone
+    // was the dominant bulk-coalesce peak term. Single materialization; value()
+    // still hands out &Value, so no consumer API changes.
+    value: Arc<Value>,
+    footprint_view: Option<Arc<Value>>,
     raw: Box<[u8]>,
 }
 
 impl VerifiedPayload {
     pub(crate) fn value(&self) -> &Value {
-        &self.value
+        self.value.as_ref()
     }
 
     /// Typed geometry for engineering queries. The captured projection and
     /// comparisons of immutable source bytes continue to use the original.
     pub(crate) fn engineering_view(&self) -> &Value {
-        self.footprint_view.as_ref().unwrap_or(&self.value)
+        self.footprint_view
+            .as_deref()
+            .unwrap_or_else(|| self.value.as_ref())
+    }
+
+    /// Shared handle to the engineering view for the graph builder — a cheap
+    /// Arc clone, not a deep Value copy.
+    pub(crate) fn engineering_view_arc(&self) -> Arc<Value> {
+        self.footprint_view
+            .clone()
+            .unwrap_or_else(|| Arc::clone(&self.value))
     }
 
     /// Original acquired bytes, retained only after the existing transport
@@ -151,8 +166,8 @@ impl VerifiedPayload {
             upgrade,
         )?;
         Ok(Self {
-            value,
-            footprint_view,
+            value: Arc::new(value),
+            footprint_view: footprint_view.map(Arc::new),
             raw: bytes.into(),
         })
     }

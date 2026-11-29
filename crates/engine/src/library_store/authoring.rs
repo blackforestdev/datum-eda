@@ -228,7 +228,12 @@ pub(crate) fn plan(
     let mut counts = BTreeMap::new();
     for (id, (kind, object)) in &prospective {
         if let Some(name) = kind.pool_kind() {
-            graph.insert_pool_object(name, *id, format!("sql/{name}/{id}"), object.clone());
+            graph.insert_pool_object(
+                name,
+                *id,
+                format!("sql/{name}/{id}"),
+                std::sync::Arc::new(object.clone()),
+            );
             counts.insert(*id, 1);
         }
     }

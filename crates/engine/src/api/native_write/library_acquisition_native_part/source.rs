@@ -203,7 +203,7 @@ pub(super) fn capture(
             &value.kind,
             value.id,
             &value.source_path,
-            value.object.clone(),
+            std::sync::Arc::new(value.object.clone()),
         );
     }
     if let Some(error) = graph

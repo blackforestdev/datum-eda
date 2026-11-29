@@ -1,19 +1,20 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LibraryGraph {
-    pub units: BTreeMap<Uuid, serde_json::Value>,
-    pub symbols: BTreeMap<Uuid, serde_json::Value>,
-    pub entities: BTreeMap<Uuid, serde_json::Value>,
-    pub parts: BTreeMap<Uuid, serde_json::Value>,
-    pub packages: BTreeMap<Uuid, serde_json::Value>,
-    pub footprints: BTreeMap<Uuid, serde_json::Value>,
-    pub padstacks: BTreeMap<Uuid, serde_json::Value>,
-    pub graphics: BTreeMap<Uuid, serde_json::Value>,
-    pub sheet_frames: BTreeMap<Uuid, serde_json::Value>,
-    pub pin_pad_maps: BTreeMap<Uuid, serde_json::Value>,
+    pub units: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub symbols: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub entities: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub parts: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub packages: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub footprints: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub padstacks: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub graphics: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub sheet_frames: BTreeMap<Uuid, Arc<serde_json::Value>>,
+    pub pin_pad_maps: BTreeMap<Uuid, Arc<serde_json::Value>>,
     pub model_blobs: BTreeMap<String, LibraryModelBlob>,
     pub seen: BTreeMap<Uuid, String>,
     pub subjects: BTreeMap<Uuid, String>,
@@ -98,9 +99,10 @@ impl LibraryGraph {
         kind: &str,
         object_id: Uuid,
         subject: impl Into<String>,
-        value: serde_json::Value,
+        value: impl Into<Arc<serde_json::Value>>,
     ) -> Vec<LibraryGraphDiagnostic> {
         let subject = subject.into();
+        let value = value.into();
         let mut diagnostics = Vec::new();
         if let Some(previous) = self.seen.insert(object_id, subject.clone()) {
             diagnostics.push(LibraryGraphDiagnostic {

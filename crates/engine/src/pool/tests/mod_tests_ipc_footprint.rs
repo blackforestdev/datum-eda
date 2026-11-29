@@ -156,10 +156,10 @@ fn ipc7351b_library_graph_reports_basis_and_process_policy_mismatch() {
     let mut graph = LibraryGraph::default();
     graph.packages.insert(
         generated.footprint.package,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": generated.footprint.package,
             "pads": {}
-        }),
+        })),
     );
     let mut bad_padstack =
         serde_json::to_value(&generated.padstack).expect("padstack should serialize");
@@ -172,7 +172,7 @@ fn ipc7351b_library_graph_reports_basis_and_process_policy_mismatch() {
         );
     graph
         .padstacks
-        .insert(generated.padstack.uuid, bad_padstack);
+        .insert(generated.padstack.uuid, std::sync::Arc::new(bad_padstack));
     let mut bad_footprint =
         serde_json::to_value(&generated.footprint).expect("footprint should serialize");
     bad_footprint
@@ -184,7 +184,7 @@ fn ipc7351b_library_graph_reports_basis_and_process_policy_mismatch() {
         );
     graph
         .footprints
-        .insert(generated.footprint.uuid, bad_footprint);
+        .insert(generated.footprint.uuid, std::sync::Arc::new(bad_footprint));
     graph.subjects.insert(
         generated.footprint.uuid,
         "pool/footprints/ipc.json".to_string(),
@@ -308,10 +308,10 @@ fn ipc7351b_library_graph_reports_soic_geometry_mismatch() {
     let mut graph = LibraryGraph::default();
     graph.packages.insert(
         generated.footprint.package,
-        serde_json::json!({
+        std::sync::Arc::new(serde_json::json!({
             "uuid": generated.footprint.package,
             "pads": {}
-        }),
+        })),
     );
     let mut bad_padstack =
         serde_json::to_value(&generated.padstack).expect("padstack should serialize");
@@ -324,7 +324,7 @@ fn ipc7351b_library_graph_reports_soic_geometry_mismatch() {
         );
     graph
         .padstacks
-        .insert(generated.padstack.uuid, bad_padstack);
+        .insert(generated.padstack.uuid, std::sync::Arc::new(bad_padstack));
     let mut bad_footprint =
         serde_json::to_value(&generated.footprint).expect("footprint should serialize");
     bad_footprint
@@ -337,7 +337,7 @@ fn ipc7351b_library_graph_reports_soic_geometry_mismatch() {
         .remove(&Uuid::from_u128(8).to_string());
     graph
         .footprints
-        .insert(generated.footprint.uuid, bad_footprint);
+        .insert(generated.footprint.uuid, std::sync::Arc::new(bad_footprint));
     graph.subjects.insert(
         generated.footprint.uuid,
         "pool/footprints/soic.json".to_string(),
