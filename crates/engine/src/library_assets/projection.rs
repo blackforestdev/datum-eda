@@ -29,7 +29,6 @@ pub(crate) struct LocalCounters {
 pub(crate) struct VerifiedPayload {
     value: Value,
     footprint_view: Option<Value>,
-    exact: ExactValue,
     raw: Box<[u8]>,
 }
 
@@ -59,7 +58,11 @@ impl VerifiedPayload {
         counters: LocalCounters,
         descriptive: &'static [&'static str],
     ) -> Result<bool, EngineError> {
-        let mut acquired = self.exact.clone();
+        // Reparse the exact projection from the authoritative stored bytes on
+        // demand rather than holding an ExactValue resident for every closure
+        // asset (the base-closure memory floor). Parsing the original bytes is
+        // byte-faithful — content addressing/field presence are unaffected.
+        let mut acquired = exact_json::parse(&self.raw)?.value;
         let mut current = exact_json::parse(&serde_json::to_vec(native)?)?.value;
         for value in [&mut acquired, &mut current] {
             let ExactValue::Object(fields) = value else {
@@ -150,7 +153,6 @@ impl VerifiedPayload {
         Ok(Self {
             value,
             footprint_view,
-            exact,
             raw: bytes.into(),
         })
     }
@@ -170,7 +172,7 @@ impl VerifiedPayload {
                 fields.remove(key);
             }
         }
-        if exact != self.exact {
+        if exact != exact_json::parse(&self.raw)?.value {
             return Err(invalid(
                 "materialization differs from the acquired engineering projection",
             ));
