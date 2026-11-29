@@ -98,8 +98,9 @@ in Amendment 1. Callers remain free to pass their own job count.
 
 ## Boundaries
 
-- The one-rustc-at-a-time serialization discipline between sessions is
-  unchanged; admission and containment bound damage, they do not schedule.
+- Inter-session build scheduling is unconstrained (the former
+  one-rustc-at-a-time discipline was revoked by Amendment 2); admission and
+  containment bound damage, they do not schedule.
 - Product-side memory behavior is governed separately: whole-store
   operations stream within host policy bounds (PM068 lane work); this record
   governs the build environment only.
