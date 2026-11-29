@@ -45,6 +45,7 @@ pub(super) fn apply(
     }
     let changed_at = super::super::revision_sequence::save_time(&read, changed_at)?;
     let mut snapshot = super::super::closure::resolve(&read, &inputs.dependencies, limits)?;
+    write::phase_rss("remap:after-closure-resolve");
     let source = serde_json::from_value(value["commit_source"].clone())?;
     let provenance = WriteProvenance::new(actor, source, purpose);
 
@@ -63,6 +64,7 @@ pub(super) fn apply(
         )?;
         changed.insert(reference.asset_id, reference);
     }
+    write::phase_rss("remap:after-survivor-creates");
     // Every footprint retarget in ONE revise group — a single closure pass, not
     // one per footprint (which would be O(footprints × catalog)).
     let request = CandidateRequest {
@@ -89,6 +91,7 @@ pub(super) fn apply(
         refresh(&mut snapshot, &reference, limits)?;
         changed.insert(reference.asset_id, reference);
     }
+    write::phase_rss("remap:after-revise-draft");
 
     let survivors = inputs.survivor_count;
     let retained_aliases = inputs.retained_alias_count;

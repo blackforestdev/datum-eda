@@ -19,6 +19,21 @@ pub(super) struct Heads {
     pub(super) roots: Vec<AssetRevisionRef>,
 }
 
+/// Emit the process resident set at a mutation phase boundary when
+/// `DATUM_COALESCE_PHASE_RSS` is set. Zero cost when unset. Used to attribute
+/// the bulk-coalesce peak across closure resolve, draft build, staging, the
+/// changed-exact reads and the validation re-resolve.
+pub(super) fn phase_rss(label: &str) {
+    if std::env::var_os("DATUM_COALESCE_PHASE_RSS").is_none() {
+        return;
+    }
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        if let Some(rss) = status.lines().find_map(|l| l.strip_prefix("VmRSS:")) {
+            eprintln!("[phase-rss] {label}: {}", rss.trim());
+        }
+    }
+}
+
 pub(super) fn request(
     conn: &mut Connection,
     request: Request,
@@ -513,12 +528,13 @@ pub(super) fn commit(
     id: Uuid,
     expected: u64,
     value: &Value,
-    snapshot: LibraryReleaseSnapshot,
+    mut snapshot: LibraryReleaseSnapshot,
     after: Heads,
     scope: Option<Vec<Uuid>>,
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    phase_rss("commit:entry");
     if let Some(result) = retry(&tx, id, value)? {
         return Ok(result);
     }
@@ -534,6 +550,18 @@ pub(super) fn commit(
     // An incoming legacy footprint needs its authenticated courtyard projection
     // before the exact reader can verify it in this destination.
     super::super::writer::projection::retain(&tx, &snapshot.assets)?;
+    phase_rss("commit:after-stage");
+    // The snapshot's expanded assets/payloads are now fully staged into the
+    // transaction; the changed-exact reads and the pool-graph validation below
+    // read from the transaction, and only `snapshot.manifest.roots` is consulted
+    // afterward. Release the resident closure here so a bulk coalesce does not
+    // hold the whole-library assets alongside the changed-exact map and the
+    // validation re-resolve. The one-transaction boundary and the full
+    // validation both stand; small Create/Revise snapshots are unaffected.
+    snapshot.assets = BTreeMap::new();
+    snapshot.objects = BTreeMap::new();
+    snapshot.blobs = BTreeMap::new();
+    phase_rss("commit:after-snapshot-release");
     // Read only the changed exact definitions after staging, using the shared
     // verifier. No current global manifest or unrelated payload is needed.
     let mut changed = BTreeMap::<AssetRevisionRef, VerifiedAsset>::new();
@@ -545,6 +573,7 @@ pub(super) fn commit(
         );
     }
     super::super::writer::projection::retain(&tx, &changed)?;
+    phase_rss("commit:after-changed-exact");
     if !after.heads.is_empty() {
         // Preserve the existing pool graph/mapping validator after a draft,
         // rather than treating matching SQL foreign keys as engineering proof.
@@ -564,6 +593,7 @@ pub(super) fn commit(
             limits,
         )?;
     }
+    phase_rss("commit:after-validation-reresolve");
     let next = expected
         .checked_add(1)
         .filter(|v| *v <= i64::MAX as u64)
