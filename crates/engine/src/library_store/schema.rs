@@ -54,6 +54,22 @@ pub(super) const SEARCH_DOCUMENT_SCHEMA: &str = r#"CREATE TABLE search_documents
  FOREIGN KEY(asset_uuid,revision_digest) REFERENCES revisions(asset_uuid,revision_digest));
 CREATE INDEX search_name ON search_documents(name);"#;
 
+/// Catalog read-acceleration indexes on core tables, created idempotently.
+///
+/// A kind-scoped catalog listing drives off `assets` filtered by `kind`
+/// (v2::search::all_kinds literal-kind branch, "start at asset kind"); without
+/// this index that is a full `assets` scan. PM071: a catalog read's cost must
+/// scale with its working set, not the store size, so the listing answers
+/// through an index. Applied from both `schema_v2::install_tables` (a fresh or
+/// upgraded schema2 store) and `search_metadata::refresh` (an existing schema2
+/// store, via the explicit RefreshSearchMetadata maintenance verb) — the same
+/// idempotent-at-install-and-refresh shape as the `*_meta` search indexes, never
+/// an implicit startup or search write.
+pub(super) fn ensure_catalog_indexes(conn: &Connection) -> Result<(), EngineError> {
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS asset_kind ON assets(kind);")?;
+    Ok(())
+}
+
 /// Probe only the singleton identity when resolving a packaged catalog on startup.
 pub(crate) fn verify_installed_v2(path: &Path) -> Result<(), EngineError> {
     if !std::fs::symlink_metadata(path)?.is_file() {

@@ -135,6 +135,11 @@ pub(super) fn refresh(
     super::entity_metadata::rebuild(&tx)?;
     super::symbol_metadata::rebuild(&tx)?;
     super::part_metadata::rebuild(&tx)?;
+    // Existing-store migration for the kind-listing index (PM071): an already
+    // schema2 store acquires asset_kind here, on explicit maintenance, rather
+    // than through an implicit startup write. Idempotent, so a store that
+    // already has it is unaffected.
+    super::schema::ensure_catalog_indexes(&tx)?;
     let updated = enrich_migrated(&tx)?;
     let mut result = response(&tx)?;
     result["search_metadata_updated"] = json!(updated);

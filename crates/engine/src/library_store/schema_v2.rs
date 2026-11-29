@@ -196,5 +196,6 @@ CREATE TABLE library_timeline(position INTEGER PRIMARY KEY,transaction_uuid TEXT
     super::unit_metadata::rebuild(conn)?;
     super::entity_metadata::rebuild(conn)?;
     super::symbol_metadata::rebuild(conn)?;
-    super::part_metadata::rebuild(conn)
+    super::part_metadata::rebuild(conn)?;
+    super::schema::ensure_catalog_indexes(conn)
 }

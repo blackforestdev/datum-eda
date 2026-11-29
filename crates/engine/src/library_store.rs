@@ -692,4 +692,6 @@ fn response(conn: &Connection) -> Result<Value, EngineError> {
 #[cfg(test)]
 mod coalesce_apply_tests;
 #[cfg(test)]
+mod kind_index_tests;
+#[cfg(test)]
 mod tests;
