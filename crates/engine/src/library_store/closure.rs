@@ -101,6 +101,41 @@ pub(crate) fn resolve(
     resolve_with_owner(conn, roots, limits, |id| super::v2::current(conn, id))
 }
 
+/// Working-set-bounded post-commit graph validation (PM071).
+///
+/// The commit path previously re-resolved every manifest root's closure into one
+/// resident snapshot purely to run the graph/integrity validation — the measured
+/// `commit:after-validation-reresolve` peak that scaled with store size and
+/// OOM-killed the full-store coalesce/undo. Memory must scale with the operation,
+/// not the store, so validate the same roots in bounded batches: each batch
+/// resolves and validates its own closure through the identical `resolve` path
+/// and is released before the next, so resident memory is one batch, not the
+/// library.
+///
+/// Semantics are unchanged. Every root is validated in exactly one batch, and
+/// `resolve` already pulls each object's full forward dependency closure (and
+/// contextual owners), so no batch can reference an asset its own closure does
+/// not contain; the union of batches therefore validates exactly the reachable
+/// assets the single whole-set resolve did. Cross-batch consistency across the
+/// committed heads — no dangling target and no conflicting active revision of a
+/// shared dependency — is independently guaranteed by the caller's active-head
+/// dependency check, so splitting the roots across batches cannot admit a graph
+/// the whole-set resolve would have rejected.
+pub(crate) fn validate_streaming(
+    conn: &Connection,
+    roots: &[AssetRevisionRef],
+    limits: LibraryAssetLimits,
+) -> Result<(), EngineError> {
+    // Bounded validation window: a resource bound on resident closure memory,
+    // not an acceptance/performance number. Resolve+validate each batch, then
+    // drop its snapshot before the next batch.
+    const VALIDATION_BATCH_ROOTS: usize = 16;
+    for batch in roots.chunks(VALIDATION_BATCH_ROOTS) {
+        resolve(conn, batch, limits)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn resolve_with_owner(
     conn: &Connection,
     roots: &[AssetRevisionRef],

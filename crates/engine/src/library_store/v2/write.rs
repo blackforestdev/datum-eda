@@ -587,7 +587,11 @@ pub(super) fn commit(
         for reference in &after.heads {
             validation_roots.insert(reference.asset_id, reference.clone());
         }
-        super::super::closure::resolve(
+        // Working-set-bounded validation (PM071): validate the same roots in
+        // bounded batches instead of materialising every root's closure into one
+        // resident snapshot. Residency scales with the batch, not the store; this
+        // is the measured `after-validation-reresolve` OOM for bulk commits.
+        super::super::closure::validate_streaming(
             &tx,
             &validation_roots.into_values().collect::<Vec<_>>(),
             limits,
