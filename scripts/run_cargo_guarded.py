@@ -770,7 +770,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "state (later rust-lld undefined-symbol link failures); "
                     "recover with python3 scripts/manage_cargo_cache.py "
                     "--metadata-only --remove target/debug/incremental --apply "
-                    "(or the release path), nothing broader.",
+                    "(or the release path), nothing broader. If the next link "
+                    "still fails with undefined hidden anon.*.llvm.* symbols, "
+                    "the kill corrupted emitted codegen objects: run "
+                    "'cargo clean -p <crate>' for the crate that was compiling "
+                    "and rebuild once with CARGO_INCREMENTAL=0, then resume "
+                    "ordinary incremental builds.",
                     file=sys.stderr,
                 )
             return completed.returncode
