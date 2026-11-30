@@ -201,6 +201,13 @@ fn schematic_symbol_label_and_port_lines_hit_visible_strokes_and_preserve_body_b
                 assert_eq!(hit(2_000_000, offset), None);
                 assert_eq!(hit(8_000_000 + offset, 2_000_000), None);
             }
+            // The port path starts at its electrical tip. A pointer can
+            // approach it from the wire side, outside the flag body.
+            assert_eq!(
+                hit(-4_000_000 - inside, 0),
+                (kind == "schematic_port").then_some("body"),
+            );
+            assert_eq!(hit(-4_000_000 - outside, 0), None);
             assert_eq!(
                 hit(-3_000_000, 1_000_000),
                 Some("body"),

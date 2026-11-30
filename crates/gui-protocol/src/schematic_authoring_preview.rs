@@ -399,6 +399,15 @@ impl SchematicAuthoring {
             y: position.y,
         })
     }
+    /// The wire terminal of a real Port on the captured source sheet.
+    pub fn port_point(&self, id: Uuid) -> Option<PointNm> {
+        let sheet = self.source.as_ref()?.sheets.get(&self.placement_sheet()?)?;
+        let position = sheet.ports.get(&id)?.position;
+        Some(PointNm {
+            x: position.x,
+            y: position.y,
+        })
+    }
     /// Source-pin-only pickup for No-Connect; Power labels are not pin identity.
     pub fn marker_pin_point(&self, source_uuid: &str) -> Option<PointNm> {
         let sheet = self.source.as_ref()?.sheets.get(&self.placement_sheet()?)?;

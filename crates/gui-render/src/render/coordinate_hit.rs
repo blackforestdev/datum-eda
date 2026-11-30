@@ -389,6 +389,18 @@ pub(crate) fn schematic_hit_regions(
                         shape: Shape::SymbolOutline(outline),
                     })?;
                 }
+                // The port body ends at the electrical tip. Admit its stroke
+                // envelope on the wire-facing side too, just as for a pin end.
+                if kind == datum_gui_protocol::SchematicHitKind::Port {
+                    emit(Region {
+                        target: &graphic.object_id,
+                        layer_id: None,
+                        shape: Shape::Circle {
+                            center: graphic.path[0],
+                            radius_nm: schematic_stroke_hit_radius(graphic.width_nm),
+                        },
+                    })?;
+                }
                 let shape = match kind {
                     datum_gui_protocol::SchematicHitKind::Symbol
                     | datum_gui_protocol::SchematicHitKind::Label

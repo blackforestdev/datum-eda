@@ -25,6 +25,7 @@ pub(super) fn push_net_label_graphic(
             label.position,
             &label.name,
             1,
+            LABEL_TEXT_HEIGHT_NM,
         ),
         LabelKind::Power => super::power::push_power_label_graphics(graphics, points, text, label),
         LabelKind::Local => push_rect_graphic(
@@ -65,8 +66,13 @@ pub(super) fn push_hierarchical_port_graphic(
         port.position,
         &port.name,
         dir_sign,
+        PORT_TEXT_HEIGHT_NM,
     );
 }
+
+// The schematic study gives port-style tags an 8.5-unit name beside a
+// 7-unit component reference. Both follow the same world-space zoom.
+const PORT_TEXT_HEIGHT_NM: i64 = REFDES_HEIGHT_NM * 17 / 14;
 
 /// A pointed pentagon net-label / port tag: a flat body with one pointed end at the
 /// net attach point (`position`). `dir_sign` = +1 extends the body +x (tip on the
@@ -82,12 +88,15 @@ fn push_pentagon_tag(
     position: Point,
     name: &str,
     dir_sign: i64,
+    text_height_nm: i64,
 ) {
     let anchor = point_nm(position);
-    let half_h = GLOBAL_LABEL_HALF_HEIGHT_NM;
+    let scaled = |dimension_nm| dimension_nm * text_height_nm / LABEL_TEXT_HEIGHT_NM;
+    let half_h = scaled(GLOBAL_LABEL_HALF_HEIGHT_NM);
     let char_count = name.trim().chars().count().max(1) as i64;
-    let body_w = GLOBAL_LABEL_NOTCH_NM + char_count * GLOBAL_LABEL_CHAR_NM + GLOBAL_LABEL_PAD_NM;
-    let notch_x = anchor.x + dir_sign * GLOBAL_LABEL_NOTCH_NM;
+    let notch = scaled(GLOBAL_LABEL_NOTCH_NM);
+    let body_w = notch + char_count * scaled(GLOBAL_LABEL_CHAR_NM) + scaled(GLOBAL_LABEL_PAD_NM);
+    let notch_x = anchor.x + dir_sign * notch;
     let body_x = anchor.x + dir_sign * body_w;
     let path = vec![
         anchor,
@@ -129,7 +138,7 @@ fn push_pentagon_tag(
             x: (notch_x + body_x) / 2,
             y: anchor.y,
         },
-        LABEL_TEXT_HEIGHT_NM,
+        text_height_nm,
         TextHAlign::Center,
         TextVAlign::Center,
         SCHEMATIC_ANNOTATION_TEXT_LAYER_INT,

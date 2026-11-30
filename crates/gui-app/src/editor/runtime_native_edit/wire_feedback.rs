@@ -99,7 +99,7 @@ impl Runtime {
                 return None;
             }
             let snap_target = if kind == MoveHandleKind::Endpoint {
-                self.schematic_pin_snap_point_in(position, basis.pane)
+                self.schematic_terminal_snap_point_in(position, basis.pane, true)
                     .ok()
                     .flatten()
                     .filter(|point| *point == position)
@@ -135,7 +135,7 @@ impl Runtime {
                 format!(
                     "Move {subject}{} · click applies · Esc cancels",
                     if feedback.snap_target.is_some() {
-                        " · exact pin contact"
+                        " · exact electrical contact"
                     } else {
                         ""
                     }

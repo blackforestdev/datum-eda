@@ -27,25 +27,12 @@ impl Runtime {
             .ok_or("Wait for the current schematic frame")?;
         Ok(())
     }
-    /// Pin contact selection is shared by placement and wire handle editing.
-    /// Candidate ink comes from the current pane; the returned point is the
-    /// exact captured electrical anchor, including off-grid pins.
-    pub(crate) fn schematic_pin_snap_point(
-        &self,
-        world: PointNm,
-        screen: (f32, f32),
-    ) -> Result<Option<PointNm>, String> {
-        let pane = self
-            .pane_at_screen(screen.0, screen.1)
-            .ok_or("Focus the schematic")?;
-        self.schematic_pin_snap_point_in(world, pane)
-    }
-
     /// A captured authoring pane can retain exact feedback while a form owns input.
-    pub(crate) fn schematic_pin_snap_point_in(
+    pub(crate) fn schematic_terminal_snap_point_in(
         &self,
         world: PointNm,
         pane: datum_gui_protocol::PaneId,
+        wire_terminal: bool,
     ) -> Result<Option<PointNm>, String> {
         let state = self.workspace();
         let scene = datum_gui_protocol::camera_scene_for_pane(state, pane)
@@ -72,12 +59,13 @@ impl Runtime {
                 return None;
             };
             let graphic = scene.board_graphics.iter().find(|g| &g.object_id == id)?;
-            source_pin_contact(
+            source_terminal_contact(
                 authoring,
                 bindings.bindings.get(id)?,
                 &state.ui.filters,
                 &graphic.source_object_uuid,
                 graphic.width_nm,
+                wire_terminal,
             )
         };
         let hits = retained.authored_overlap_world(world, state, |hit| source_pin(hit).is_some());
@@ -115,7 +103,8 @@ impl Runtime {
         let scene = datum_gui_protocol::camera_scene_for_pane(state, pane)
             .ok_or("Schematic source is unavailable")?;
         let authoring = &state.schematic_authoring;
-        if let Some(point) = self.schematic_pin_snap_point(world, screen)? {
+        let wire_terminal = endpoint_source.is_some() || (authoring.wire && !authoring.bus);
+        if let Some(point) = self.schematic_terminal_snap_point_in(world, pane, wire_terminal)? {
             return Ok(point);
         }
         let grid = datum_gui_protocol::checked_snap_authoring_point(world, state.authoring.snap)
@@ -214,21 +203,28 @@ impl Runtime {
     }
 }
 
-fn source_pin_contact(
+fn source_terminal_contact(
     authoring: &datum_gui_protocol::schematic_authoring::SchematicAuthoring,
     binding: &datum_gui_protocol::selection_scene::SceneSelectionBinding,
     filters: &datum_gui_protocol::WorkspaceFilterState,
     source_uuid: &str,
     width: Option<i64>,
+    wire_terminal: bool,
 ) -> Option<(PointNm, Option<i64>, String)> {
     if !binding.eligible(filters) {
         return None;
     }
-    Some((
-        authoring.pin_point(source_uuid)?,
-        width,
-        source_uuid.to_owned(),
-    ))
+    use datum_gui_protocol::AuthoredSelectionClass;
+    let point = match binding.projected.class {
+        AuthoredSelectionClass::Port if wire_terminal => {
+            authoring.port_point(binding.projected.id)?
+        }
+        AuthoredSelectionClass::Pin | AuthoredSelectionClass::Label => {
+            authoring.pin_point(source_uuid)?
+        }
+        _ => return None,
+    };
+    Some((point, width, source_uuid.to_owned()))
 }
 
 fn nearest_pin_contact(
@@ -269,6 +265,19 @@ mod tests {
                 position: eda_engine::ir::geometry::Point::new(100_000, 0),
             },
         );
+        let port_point = PointNm {
+            x: -27_901_019,
+            y: -13_602_023,
+        };
+        sheet.ports.insert(
+            id(5),
+            eda_engine::schematic::HierarchicalPort {
+                uuid: id(5),
+                name: "IN".into(),
+                direction: eda_engine::schematic::PortDirection::Input,
+                position: eda_engine::ir::geometry::Point::new(port_point.x, port_point.y),
+            },
+        );
         let mut authoring = SchematicAuthoring::default();
         authoring.sheet = Some(id(1));
         authoring.source = Some(Schematic {
@@ -305,6 +314,24 @@ mod tests {
             layer_visibility: Default::default(),
             layer_scroll_offset: 0,
         };
+        let port = binding(Class::Port, 5, Class::Port, 5);
+        let interface = binding(Class::SheetInterface, 5, Class::SheetInterface, 5);
+        let tip = |binding, filters: &_, wire_terminal| {
+            source_terminal_contact(
+                &authoring,
+                binding,
+                filters,
+                &id(5).to_string(),
+                None,
+                wire_terminal,
+            )
+        };
+        assert_eq!(tip(&port, &filters, true).unwrap().0, port_point);
+        assert!(tip(&port, &filters, false).is_none());
+        assert!(tip(&interface, &filters, true).is_none());
+        filters.excluded_selection_classes.insert(Class::Port);
+        assert!(tip(&port, &filters, true).is_none());
+        filters.excluded_selection_classes.clear();
         let cursor = PointNm { x: 0, y: 0 };
         let choose = |authoring: &SchematicAuthoring,
                       filters: &datum_gui_protocol::WorkspaceFilterState| {
@@ -313,7 +340,14 @@ mod tests {
                 [(id(3), &pin), (id(4), &power)]
                     .into_iter()
                     .filter_map(|(id, binding)| {
-                        source_pin_contact(authoring, binding, filters, &id.to_string(), None)
+                        source_terminal_contact(
+                            authoring,
+                            binding,
+                            filters,
+                            &id.to_string(),
+                            None,
+                            false,
+                        )
                     }),
             )
         };
@@ -331,7 +365,15 @@ mod tests {
         filters.excluded_selection_classes.clear();
         authoring.marker = Some(MarkerKind::NoConnect);
         assert!(
-            source_pin_contact(&authoring, &power, &filters, &id(4).to_string(), None).is_none()
+            source_terminal_contact(
+                &authoring,
+                &power,
+                &filters,
+                &id(4).to_string(),
+                None,
+                false
+            )
+            .is_none()
         );
         assert_eq!(
             choose(&authoring, &filters),

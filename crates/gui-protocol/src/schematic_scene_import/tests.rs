@@ -284,6 +284,43 @@ fn global_labels_project_the_pentagon_tag() {
 }
 
 #[test]
+fn hierarchical_port_names_are_legible_and_flags_point_to_exact_terminals() {
+    use eda_engine::ir::geometry::Point;
+    use eda_engine::schematic::{HierarchicalPort, PortDirection};
+
+    for (direction, side) in [
+        (PortDirection::Input, -1),
+        (PortDirection::Passive, -1),
+        (PortDirection::Output, 1),
+        (PortDirection::Bidirectional, 1),
+    ] {
+        let port = HierarchicalPort {
+            uuid: Uuid::new_v4(),
+            name: "IN".into(),
+            direction,
+            position: Point::new(-10_500_000, 710_000),
+        };
+        let mut graphics = Vec::new();
+        let mut points = Vec::new();
+        let mut text = SchematicTextSink::default();
+        super::labels::push_hierarchical_port_graphic(&mut graphics, &mut points, &mut text, &port);
+        let path = &graphics[0].path;
+        let anchor = point_nm(port.position);
+        assert_eq!(path.first(), Some(&anchor));
+        assert_eq!(path.last(), Some(&anchor));
+        let (texts, geometry, _) = text.into_parts();
+        let name = &texts[0];
+        assert_eq!(name.text, port.name);
+        assert!(name.height_nm >= REFDES_HEIGHT_NM);
+        assert!(path[3].y - path[2].y > name.height_nm);
+        assert_eq!(name.position.y, anchor.y);
+        assert_eq!((name.position.x - anchor.x).signum(), side);
+        assert_eq!(name.position.x, (path[1].x + path[2].x) / 2);
+        assert!(!geometry.is_empty());
+    }
+}
+
+#[test]
 fn native_power_labels_render_at_the_electrical_anchor_with_their_names() {
     use eda_engine::ir::geometry::Point;
     use eda_engine::schematic::{LabelKind, NetLabel};
