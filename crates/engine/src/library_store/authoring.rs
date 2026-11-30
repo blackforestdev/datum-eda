@@ -159,6 +159,9 @@ pub(crate) fn plan(
                 "the edited definition is no longer the current exact revision",
             ));
         }
+        if primary_kind == AssetKind::Padstack {
+            v2::admit_padstack_edit(conn, reference)?;
+        }
         sources.load(reference)?;
         Some(sources.read(reference.asset_id, &definition.kind)?)
     } else {

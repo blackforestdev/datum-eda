@@ -13,6 +13,10 @@ use crate::substrate::DesignModel;
 
 use super::library::pool_padstack_payload;
 
+mod padstack_edits;
+pub(super) use padstack_edits::admit_padstack_edits;
+pub(crate) use padstack_edits::shared_padstack_edit_refusal;
+
 /// Existing commercial identity, with an explicitly authored name as fallback.
 pub fn part_display_identity(value: &serde_json::Value) -> Option<String> {
     let text = |key: &str| {

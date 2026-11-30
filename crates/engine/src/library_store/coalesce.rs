@@ -97,12 +97,11 @@ pub(super) fn plan(conn: &Connection, limits: LibraryAssetLimits) -> Result<Valu
          JOIN revisions r ON r.asset_uuid=h.asset_uuid AND r.revision_digest=h.revision_digest \
          WHERE a.kind='padstack' ORDER BY h.asset_uuid",
     )?;
-    let digests: Vec<(String, String)> = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })?
-        .collect::<Result<_, _>>()?;
-    summarize(digests.into_iter().map(|(asset_uuid, payload_digest)| {
+    let digests = statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    summarize(digests.map(|row| {
+        let (asset_uuid, payload_digest) = row?;
         // One payload held at a time; a fresh counter bounds each read to the
         // per-blob policy without accumulating across the whole catalog.
         let mut used = 0usize;
@@ -114,157 +113,44 @@ pub(super) fn plan(conn: &Connection, limits: LibraryAssetLimits) -> Result<Valu
             &mut used,
             limits.total_bytes,
         )?;
-        let payload: Value = serde_json::from_slice(&bytes)?;
+        let payload = verified_padstack_value(&bytes)?;
         Ok((asset_uuid, payload))
     }))
 }
 
-/// The store-read inputs the Coalesce apply feeds to the commit path: survivor
-/// create payloads, per-footprint retargeted payloads, the retire set, and the
-/// closure roots. Grouping and retargeting live here (next to the plan) so both
-/// halves of the verb agree on survivors by the shared content address.
-pub(super) struct ApplyInputs {
-    /// New survivor padstack payloads (de-embedded name, uuid = content UUID),
-    /// one per content class — the create changes.
-    pub(super) survivor_payloads: Vec<String>,
-    /// (current footprint head, retargeted payload) — the revise group.
-    pub(super) footprint_edits: Vec<(AssetRevisionRef, String)>,
-    /// Old padstack asset ids to retire (every head padstack minus the aliases).
-    pub(super) retire: Vec<Uuid>,
-    /// Current footprint + padstack heads — the closure the commit resolves over.
-    pub(super) dependencies: Vec<AssetRevisionRef>,
-    /// A representative footprint id for the revise group's `selected`.
-    pub(super) selected_footprint: Uuid,
-    pub(super) survivor_count: usize,
-    pub(super) retained_alias_count: usize,
+/// Address V1 operates on a JSON Value. A lossy projection would merge
+/// distinct engineering numbers into one UUID, so check the retained tokens first.
+pub(super) fn verified_padstack_value(bytes: &[u8]) -> Result<Value, EngineError> {
+    let value = serde_json::from_slice(bytes)?;
+    crate::library_assets::verify_native_snapshot(bytes, &value)?;
+    Ok(value)
 }
 
-/// Stream every head of `kind`, handing each payload Value to `visit` and
-/// dropping it before the next — so the whole-corpus pass never holds more than
-/// one payload resident (the apply over 282,596 padstacks must not materialize
-/// them all as Value trees at once; that alone reaches the memory-kill range).
-fn for_each_head(
+/// Stream indexed head identities. The caller reads payload bytes only when its
+/// pass consumes them (footprint identity collection requires no payload).
+pub(super) fn for_each_head(
     conn: &Connection,
     kind: &str,
-    limits: LibraryAssetLimits,
-    mut visit: impl FnMut(AssetRevisionRef, Value) -> Result<(), EngineError>,
+    mut visit: impl FnMut(AssetRevisionRef, String) -> Result<(), EngineError>,
 ) -> Result<(), EngineError> {
-    let mut statement = conn.prepare(
-        "SELECT h.asset_uuid, h.revision_digest, r.payload_digest \
-         FROM workspace_heads h \
-         JOIN assets a ON a.asset_uuid=h.asset_uuid \
-         JOIN revisions r ON r.asset_uuid=h.asset_uuid AND r.revision_digest=h.revision_digest \
-         WHERE a.kind=?1 ORDER BY h.asset_uuid",
+    let mut stmt = conn.prepare(
+        "SELECT h.asset_uuid,h.revision_digest,r.payload_digest FROM workspace_heads h
+        JOIN assets a ON a.asset_uuid=h.asset_uuid
+        JOIN revisions r ON r.asset_uuid=h.asset_uuid AND r.revision_digest=h.revision_digest
+        WHERE a.kind=?1 ORDER BY h.asset_uuid",
     )?;
-    // Digest triples only (cheap strings), so the row set is not Value-expanded.
-    let rows: Vec<(String, String, String)> = statement
-        .query_map([kind], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })?
-        .collect::<Result<_, _>>()?;
-    for (asset_uuid, revision_digest, payload_digest) in rows {
-        let mut used = 0usize;
-        let bytes = super::reader::read(
-            conn,
-            "content",
-            &payload_digest,
-            limits.blob_bytes,
-            &mut used,
-            limits.total_bytes,
+    let mut rows = stmt.query([kind])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        visit(
+            AssetRevisionRef {
+                asset_id: id.parse().map_err(|_| refusal("invalid head UUID"))?,
+                revision_id: AssetDigest::parse(row.get(1)?)?,
+            },
+            row.get(2)?,
         )?;
-        let reference = AssetRevisionRef {
-            asset_id: asset_uuid
-                .parse()
-                .map_err(|_| refusal("invalid head asset uuid"))?,
-            revision_id: AssetDigest::parse(revision_digest)?,
-        };
-        visit(reference, serde_json::from_slice(&bytes)?)?;
     }
     Ok(())
-}
-
-pub(super) fn apply_inputs(
-    conn: &Connection,
-    aliases: &[Uuid],
-    limits: LibraryAssetLimits,
-) -> Result<ApplyInputs, EngineError> {
-    use std::collections::{BTreeMap, HashMap, HashSet};
-    let alias_set: HashSet<Uuid> = aliases.iter().copied().collect();
-
-    // Group head padstacks by content address → survivor id per old id, and one
-    // de-embedded survivor payload per class.
-    let mut survivor_of: HashMap<Uuid, Uuid> = HashMap::new();
-    let mut survivor_payload: BTreeMap<Uuid, String> = BTreeMap::new();
-    let mut retire = Vec::new();
-    let mut dependencies = Vec::new();
-    // Pass 1: group padstacks. Keep only the compact outputs (uuid→survivor map,
-    // one de-embedded payload String per class, retire list, head refs); each
-    // payload Value is dropped as the closure returns.
-    for_each_head(conn, "padstack", limits, |reference, payload| {
-        let (_address, survivor) = content_identity(&payload)?;
-        survivor_of.insert(reference.asset_id, survivor);
-        if !alias_set.contains(&reference.asset_id) {
-            retire.push(reference.asset_id);
-        }
-        if let std::collections::btree_map::Entry::Vacant(slot) = survivor_payload.entry(survivor) {
-            // Mutate the owned payload in place (no clone) into the survivor:
-            // EMPTY name (not absent — `Padstack.name` is a required String and
-            // library_gui authoring mints `"name":""`; the content address strips
-            // `name` either way so the survivor's address is unchanged — terminal
-            // identity lives on the pad use, C7/D2(b)) and the content UUID.
-            let mut payload = payload;
-            let object = payload
-                .as_object_mut()
-                .ok_or_else(|| refusal("padstack payload is not a JSON object"))?;
-            object.insert("name".into(), json!(""));
-            object.insert("uuid".into(), json!(survivor.to_string()));
-            slot.insert(serde_json::to_string(&payload)?);
-        }
-        dependencies.push(reference);
-        Ok(())
-    })?;
-
-    // Pass 2: retarget every footprint pad.padstack edge onto its class survivor,
-    // serializing each new payload to its compact String and dropping the Value.
-    let mut footprint_edits = Vec::new();
-    let mut selected_footprint = None;
-    for_each_head(conn, "footprint", limits, |reference, mut payload| {
-        if let Some(pads) = payload.get_mut("pads").and_then(Value::as_object_mut) {
-            for pad in pads.values_mut() {
-                let Some(old) = pad
-                    .get("padstack")
-                    .and_then(Value::as_str)
-                    .and_then(|s| s.parse::<Uuid>().ok())
-                else {
-                    continue;
-                };
-                let survivor = survivor_of
-                    .get(&old)
-                    .ok_or_else(|| refusal("footprint references a padstack with no survivor"))?;
-                pad["padstack"] = json!(survivor.to_string());
-            }
-        }
-        selected_footprint.get_or_insert(reference.asset_id);
-        dependencies.push(reference.clone());
-        footprint_edits.push((reference, serde_json::to_string(&payload)?));
-        Ok(())
-    })?;
-
-    let selected_footprint =
-        selected_footprint.ok_or_else(|| refusal("coalesce found no footprints to retarget"))?;
-    Ok(ApplyInputs {
-        survivor_count: survivor_payload.len(),
-        retained_alias_count: alias_set.len(),
-        survivor_payloads: survivor_payload.into_values().collect(),
-        footprint_edits,
-        retire,
-        dependencies,
-        selected_footprint,
-    })
 }
 
 #[cfg(test)]

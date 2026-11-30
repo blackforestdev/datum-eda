@@ -123,6 +123,7 @@ pub fn build_pool_library_write(
     ensure_pool_ref: Option<&str>,
     operations: Vec<PoolLibraryOperationSpec>,
 ) -> Result<PreparedWrite, EngineError> {
+    super::library_definition::admit_padstack_edits(model, &operations)?;
     let mut composer = BatchComposer::compose(model, provenance);
     if let Some(pool_path) = ensure_pool_ref
         && let Some(operation) = ensure_pool_ref_operation(model, pool_path)?
@@ -132,9 +133,7 @@ pub fn build_pool_library_write(
     let mut primary_object_id = None;
     for spec in operations {
         let (object_id, operation) = pool_library_operation(model, spec)?;
-        if primary_object_id.is_none() {
-            primary_object_id = Some(object_id);
-        }
+        primary_object_id.get_or_insert(object_id);
         composer = composer.push_op(operation);
     }
     if let Some(object_id) = primary_object_id {

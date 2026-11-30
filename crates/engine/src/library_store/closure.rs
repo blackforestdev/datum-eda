@@ -103,7 +103,7 @@ pub(crate) fn resolve(
 
 mod stream;
 use stream::Stream;
-pub(crate) use stream::{stage_streaming, validate_streaming};
+pub(crate) use stream::{stage_streaming, validate_streaming, validated_basis};
 
 pub(crate) fn resolve_with_owner(
     conn: &Connection,

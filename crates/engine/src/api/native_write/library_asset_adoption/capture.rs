@@ -1,6 +1,9 @@
 //! Capture one explicit edit and repin its catalog dependents without adoption.
 use super::*;
 use std::io::Read;
+mod staged;
+use staged::AssetSource;
+pub(crate) use staged::{StagedInventory, revise_staged};
 
 pub(crate) struct Draft {
     pub(crate) selected: AssetRevisionRef,
@@ -15,7 +18,7 @@ type OrdinalSource<'a> = &'a dyn Fn(Uuid) -> Result<(Option<u64>, Option<String>
 struct Builder<'a> {
     ordinal_source: Option<OrdinalSource<'a>>,
     context: Option<&'a NativeWriteContext<'a>>,
-    assets: &'a BTreeMap<AssetRevisionRef, VerifiedAsset>,
+    assets: AssetSource<'a>,
     provenance: &'a WriteProvenance,
     changed_at: Option<String>,
     metadata: Option<(Uuid, AssetProvenance)>,
@@ -28,6 +31,7 @@ struct Builder<'a> {
     changed: Vec<AssetRevisionRef>,
     limits: LibraryAssetLimits,
     raw_used: usize,
+    staged_count: usize,
     source_ids: Option<BTreeMap<Uuid, usize>>,
 }
 
@@ -161,7 +165,7 @@ fn build_inventory(
     let mut builder = Builder {
         ordinal_source,
         context,
-        assets,
+        assets: AssetSource::Resident(assets),
         provenance,
         changed_at: request.changed_at,
         metadata: request
@@ -176,6 +180,7 @@ fn build_inventory(
         changed: vec![],
         limits,
         raw_used: 0,
+        staged_count: 0,
         source_ids: None,
     };
     let selected_kind = builder.kind(selected)?;
@@ -206,8 +211,14 @@ fn build_inventory(
 
 impl Builder<'_> {
     fn kind(&self, id: Uuid) -> Result<AssetKind, EngineError> {
+        if let AssetSource::Staged(source) = self.assets {
+            return source
+                .base(id)?
+                .map(|(_, kind)| kind)
+                .ok_or_else(|| refusal("SQL authoring dependency is not retained"));
+        }
         if let Some(base) = self.bases.get(&id) {
-            return Ok(self.assets[base].revision().kind);
+            return Ok(self.assets.get(base)?.revision().kind);
         }
         let source = self
             .context
@@ -245,25 +256,33 @@ impl Builder<'_> {
             return Err(refusal("candidate dependency kind differs"));
         }
         self.visiting.insert(id);
-        let base_ref = self.bases.get(&id).cloned();
-        let edited = self.edits.contains_key(&id);
-        let (mut value, raw_source) = if edited {
-            (self.edits[&id].clone(), None)
-        } else if let Some(base) = &base_ref {
-            (self.assets[base].payload().value().clone(), None)
+        let base_ref = match self.assets {
+            AssetSource::Resident(_) => self.bases.get(&id).cloned(),
+            AssetSource::Staged(source) => source.base(id)?.map(|(reference, _)| reference),
+        };
+        let acquired = base_ref.as_ref().map(|r| self.assets.get(r)).transpose()?;
+        let edit = match (self.assets, &acquired) {
+            (AssetSource::Staged(source), Some(asset)) => source.edit(asset)?,
+            _ => self.edits.get(&id).cloned(),
+        };
+        let edited = edit.is_some();
+        let (mut value, raw_source) = if let Some(value) = edit {
+            (value, None)
+        } else if let Some(asset) = &acquired {
+            (asset.payload().value().clone(), None)
         } else {
             let (value, raw) = self.native_source(id, kind)?;
             (value, Some(raw))
         };
         if edited && kind == AssetKind::Footprint {
             crate::pool::legacy_footprint::validate_edit(
-                base_ref.as_ref().map(|r| self.assets[r].payload().value()),
+                acquired.as_ref().map(|asset| asset.payload().value()),
                 &value,
             )?;
         }
         if edited && kind == AssetKind::Symbol {
             crate::pool::pin_numbers::validate_drawing_edit(
-                base_ref.as_ref().map(|b| self.assets[b].payload().value()),
+                acquired.as_ref().map(|asset| asset.payload().value()),
                 &value,
             )?;
         }
@@ -303,8 +322,8 @@ impl Builder<'_> {
             .get(&id)
             .map(|raw| crate::library_assets::payload_edit::encode_edit(raw.as_bytes(), &value))
             .transpose()?;
-        let unchanged = if let Some(base) = &base_ref {
-            let acquired = self.assets[base].payload();
+        let unchanged = if let Some(asset) = &acquired {
+            let acquired = asset.payload();
             if let Some(raw) = &exact_edit {
                 crate::library_assets::payload_edit::same_payload(
                     acquired.raw_bytes(),
@@ -322,17 +341,24 @@ impl Builder<'_> {
                 .metadata
                 .as_ref()
                 .is_some_and(|(target, _)| *target == id)
-            && self.assets[base].revision().dependencies == dependencies
+            && acquired
+                .as_ref()
+                .is_some_and(|asset| asset.revision().dependencies == dependencies)
         {
+            if let (AssetSource::Staged(source), Some(staged::Loaded::Owned(asset))) =
+                (self.assets, acquired)
+            {
+                source.unchanged(*asset)?;
+            }
             self.visiting.remove(&id);
             self.built.insert(id, (base.clone(), kind));
             return Ok(base.clone());
         }
         crate::pool::panel_intent::validate_authoring(&value)?;
-        let payload = if let Some(base) = &base_ref
+        let payload = if let Some(base) = &acquired
             && unchanged
         {
-            self.assets[base].payload().raw_bytes().to_vec()
+            base.payload().raw_bytes().to_vec()
         } else if let Some(raw) = exact_edit {
             raw.into_bytes()
         } else {
@@ -347,7 +373,7 @@ impl Builder<'_> {
         {
             metadata.clone()
         } else if let Some(base) = &base_ref {
-            let mut prior = self.assets[base].provenance().clone();
+            let mut prior = acquired.as_ref().unwrap().provenance().clone();
             prior.origin_kind = OriginKind::Derived;
             prior.source_assets.push(base.clone());
             prior.source_assets.sort();
@@ -398,9 +424,9 @@ impl Builder<'_> {
         provenance.changed_at = self.changed_at.clone();
         provenance.change_summary = Some(self.provenance.reason.clone());
         let provenance_ref = provenance.fingerprint()?;
-        let mut extensions = base_ref
+        let mut extensions = acquired
             .as_ref()
-            .and_then(|base| self.assets[base].revision().extensions.clone());
+            .and_then(|asset| asset.revision().extensions.clone());
         if kind == AssetKind::Footprint {
             crate::pool::courtyard::legacy::mark_revision(&value, &mut extensions);
         }
@@ -427,7 +453,7 @@ impl Builder<'_> {
         let reference = revision.reference()?;
         let revision_bytes = encode_metadata(&revision)?;
         let provenance_bytes = encode_metadata(&provenance)?;
-        VerifiedAsset::read(
+        let verified = VerifiedAsset::read(
             &reference,
             &revision_bytes,
             &provenance_bytes,
@@ -449,6 +475,9 @@ impl Builder<'_> {
             fingerprint: reference.revision_id.as_str().into(),
             bytes: revision_bytes,
         })?;
+        if let AssetSource::Staged(source) = self.assets {
+            source.verified(&verified)?;
+        }
         self.visiting.remove(&id);
         self.built.insert(id, (reference.clone(), kind));
         self.changed.push(reference.clone());
@@ -464,14 +493,26 @@ impl Builder<'_> {
             }
             return Ok(());
         }
+        if let AssetSource::Staged(source) = self.assets {
+            if !source.retain(&path, &content)? {
+                return Ok(());
+            }
+        }
         self.raw_used = self
             .raw_used
             .checked_add(content.bytes().len())
             .ok_or_else(|| refusal("candidate size overflow"))?;
-        if self.raw_used > self.limits.total_bytes || self.content.len() >= self.limits.files {
+        if self.raw_used > self.limits.total_bytes
+            || self.content.len() + self.staged_count >= self.limits.files
+        {
             return Err(refusal("candidate content exceeds server policy"));
         }
-        self.content.insert(path, content);
+        match self.assets {
+            AssetSource::Resident(_) => {
+                self.content.insert(path, content);
+            }
+            AssetSource::Staged(_) => self.staged_count += 1,
+        }
         Ok(())
     }
 

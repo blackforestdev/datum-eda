@@ -8,6 +8,9 @@ use super::*;
 use crate::substrate::padstack_content_address::content_identity;
 use serde_json::json;
 
+#[path = "shared_padstack_edit_tests.rs"]
+mod shared_edit;
+
 fn baseline(kind: &str) -> Value {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../test-harness/testdata/library/native_authored_baseline_v1/pool")
@@ -51,10 +54,13 @@ fn head_payload(db: &Path, store: Uuid, asset: Uuid) -> Option<Value> {
 /// footprints that each reference one. Returns (store db, store id, p1, p2,
 /// footprint ids, survivor id).
 fn seed() -> (super::tests::Fixture, Uuid, Uuid, Vec<Uuid>) {
+    seed_with_footprint(baseline("footprints"))
+}
+
+fn seed_with_footprint(footprint: Value) -> (super::tests::Fixture, Uuid, Uuid, Vec<Uuid>) {
     let f = fixture();
     let package = baseline("packages");
     let padstack = baseline("padstacks");
-    let footprint = baseline("footprints");
 
     create(&f.db, f.store, "package", &package);
 
@@ -205,4 +211,94 @@ fn coalesce_retains_a_board_pinned_alias() {
             .is_empty(),
         "alias keeps its original name"
     );
+}
+
+#[test]
+fn pinned_survivor_keeps_named_head_and_coalesce_retry_returns_the_same_result() {
+    let (f, survivor, _, footprints) = seed();
+    let mut already_addressed = baseline("padstacks");
+    already_addressed["uuid"] = json!(survivor);
+    already_addressed["name"] = json!("pinned manufacturing pad");
+    create(&f.db, f.store, "padstack", &already_addressed);
+    let before = v2::current(&open(&f.db, f.store, false).unwrap(), survivor)
+        .unwrap()
+        .unwrap();
+    let input = json!({"action":"coalesce","request_id":Uuid::new_v4(),"store_id":f.store,
+        "expected_generation":generation_of(&f.db,f.store),"actor":"designer","purpose":"share geometry","aliases":[survivor]});
+    let result = request(&f.db, input.clone()).unwrap();
+    assert_eq!(
+        result["coalesce"],
+        json!({"survivors":1,"retired_padstacks":2,"retained_aliases":1})
+    );
+    assert_eq!(result["coalesce_aliases"], json!([before]));
+    assert_eq!(request(&f.db, input).unwrap(), result);
+    assert_eq!(
+        v2::current(&open(&f.db, f.store, false).unwrap(), survivor).unwrap(),
+        Some(before)
+    );
+    assert_eq!(
+        head_payload(&f.db, f.store, survivor).unwrap()["name"],
+        "pinned manufacturing pad"
+    );
+    for id in footprints {
+        let payload = head_payload(&f.db, f.store, id).unwrap();
+        assert!(
+            payload["pads"]
+                .as_object()
+                .unwrap()
+                .values()
+                .all(|p| p["padstack"] == json!(survivor))
+        );
+    }
+}
+
+#[test]
+fn coalesce_refuses_distinct_raw_numbers_with_the_same_value_projection() {
+    let (f, _, _, _) = seed();
+    for token in ["0.1", "0.10000000000000001"] {
+        let mut pad = baseline("padstacks");
+        pad["uuid"] = json!(Uuid::new_v4());
+        pad["vendor_fraction"] = json!("raw_number");
+        let payload = serde_json::to_string(&pad)
+            .unwrap()
+            .replace("\"raw_number\"", token);
+        request(&f.db,json!({"action":"create","request_id":Uuid::new_v4(),"store_id":f.store,
+            "expected_generation":generation_of(&f.db,f.store),"kind":"padstack","payload_json":payload,
+            "actor":"designer","purpose":"preserve process fraction"})).unwrap();
+    }
+    let before = generation_of(&f.db, f.store);
+    for action in ["coalesce_plan", "coalesce"] {
+        let input = if action == "coalesce" {
+            json!({"action":action,"request_id":Uuid::new_v4(),"store_id":f.store,"expected_generation":before,"actor":"designer","purpose":"share geometry"})
+        } else {
+            json!({"action":action,"store_id":f.store})
+        };
+        let err = request(&f.db, input).unwrap_err();
+        assert!(
+            err.to_string().contains("loses exact authored values"),
+            "{err}"
+        );
+        assert_eq!(generation_of(&f.db, f.store), before);
+    }
+}
+
+#[test]
+fn unknown_or_non_padstack_alias_refuses_without_journal_or_head_change() {
+    let (f, _, known, footprints) = seed();
+    let before = generation_of(&f.db, f.store);
+    let state = |conn: &Connection| {
+        conn.query_row("SELECT s.heads_digest,s.roots_digest,(SELECT count(*) FROM workspace_transactions),(SELECT count(*) FROM records),(SELECT count(*) FROM content) FROM head_state s",[],
+        |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?,r.get::<_,i64>(3)?,r.get::<_,i64>(4)?))).unwrap()
+    };
+    let original = state(&open(&f.db, f.store, false).unwrap());
+    for invalid in [Uuid::new_v4(), footprints[0]] {
+        let err=request(&f.db,json!({"action":"coalesce","request_id":Uuid::new_v4(),"store_id":f.store,
+            "expected_generation":before,"actor":"designer","purpose":"share geometry","aliases":[known,invalid]})).unwrap_err();
+        assert!(
+            err.to_string().contains("must be an active padstack head"),
+            "{err}"
+        );
+        assert_eq!(generation_of(&f.db, f.store), before);
+        assert_eq!(state(&open(&f.db, f.store, false).unwrap()), original);
+    }
 }

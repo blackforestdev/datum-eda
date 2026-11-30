@@ -1,16 +1,14 @@
 //! Bounded affected-head plans; retained unrelated payload/history stays on disk.
 use super::*;
-use crate::{
-    api::native_write::{
-        WriteProvenance,
-        library_asset_adoption::{self, CandidateChange, CandidateRequest},
-    },
-    library_assets::{VerifiedAsset, encode_metadata},
-    substrate::library_asset_resolver::release::LibraryReleaseSnapshot,
+use crate::api::native_write::{
+    WriteProvenance,
+    library_asset_adoption::{self, CandidateChange, CandidateRequest},
 };
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
+mod staging;
+pub(super) use staging::{CommitStaging, empty_snapshot, retain_content};
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -235,6 +233,7 @@ pub(super) fn request(
             if current(&read, base.asset_id)?.as_ref() != Some(&base) {
                 return Err(refusal("revision is not the selected current SQL head"));
             }
+            super::admit_padstack_edit(&read, &base)?;
             let affected = affected(&read, &base, limits.files)?;
             let mut snapshot = super::super::closure::resolve(&read, &affected, limits)?;
             let raw: Value = crate::library_assets::reader_view::read(payload_json.as_bytes())?;
@@ -506,59 +505,6 @@ fn compare_heads(conn: &Connection, required: &Heads, scope: &[Uuid]) -> Result<
     Ok(())
 }
 
-pub(super) fn retain_content(
-    tx: &Connection,
-    snapshot: &LibraryReleaseSnapshot,
-    limits: LibraryAssetLimits,
-) -> Result<(), EngineError> {
-    for (digest, bytes) in &snapshot.blobs {
-        super::super::writer::retain_content(
-            tx,
-            digest.as_str(),
-            "application/octet-stream",
-            bytes,
-        )?;
-    }
-    for entry in &snapshot.manifest.objects {
-        super::super::writer::retain_record(
-            tx,
-            entry.digest.as_str(),
-            serde_json::to_value(entry.kind)?.as_str().unwrap(),
-            &snapshot.objects[&entry.digest],
-        )?;
-        if entry.kind == crate::library_assets::manifest::ObjectKind::Review {
-            let review: crate::library_assets::review::AssetReview =
-                crate::library_assets::decode_metadata(
-                    &snapshot.objects[&entry.digest],
-                    limits.metadata_bytes,
-                )?;
-            tx.execute(
-                "INSERT OR IGNORE INTO review_subjects VALUES(?1,?2,?3)",
-                params![
-                    entry.digest.as_str(),
-                    review.subject.asset_id.to_string(),
-                    review.subject.revision_id.as_str()
-                ],
-            )?;
-        }
-    }
-    Ok(())
-}
-
-/// How commit() obtains the closure it stages into its single transaction.
-pub(super) enum CommitStaging {
-    /// A fully-built (possibly transformed) snapshot, staged as-is then released.
-    /// Every path that transforms the closure in memory (create/revise/import/
-    /// coalesce) uses this.
-    Resident(LibraryReleaseSnapshot),
-    /// Roots whose closure is a pure resolve+stage of retained content (undo/redo).
-    /// Staged in bounded batches so residency scales with the batch, not the store
-    /// (the measured ~8 GB undo `commit:entry` snapshot). validate_streaming
-    /// re-resolves each root's closure and re-pulls contextual owners, so the
-    /// validated graph matches the resident snapshot's expanded manifest roots.
-    StreamedRoots(Vec<AssetRevisionRef>),
-}
-
 pub(super) fn commit(
     conn: &mut Connection,
     id: Uuid,
@@ -570,6 +516,19 @@ pub(super) fn commit(
     limits: LibraryAssetLimits,
 ) -> Result<Value, EngineError> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    commit_in_transaction(tx, id, expected, value, staging, after, scope, limits)
+}
+
+pub(super) fn commit_in_transaction(
+    tx: rusqlite::Transaction<'_>,
+    id: Uuid,
+    expected: u64,
+    value: &Value,
+    staging: CommitStaging,
+    after: Heads,
+    scope: Option<Vec<Uuid>>,
+    limits: LibraryAssetLimits,
+) -> Result<Value, EngineError> {
     phase_rss("commit:entry");
     if let Some(result) = retry(&tx, id, value)? {
         return Ok(result);
@@ -582,110 +541,7 @@ pub(super) fn commit(
         .into_iter()
         .collect();
     let before = before(&tx, &scope)?;
-    // The operation's complete proposed-head map: the changed heads this commit
-    // installs. Streamed resolution (undo staging + validation) consults it so a
-    // contextual owner proposed in another batch is selected instead of the stale
-    // installed head — the cross-batch owner fix a single whole-set resolve did not
-    // need because every proposed head was present in the one closure (PM071).
-    let proposed: BTreeMap<Uuid, AssetRevisionRef> = after
-        .heads
-        .iter()
-        .map(|reference| (reference.asset_id, reference.clone()))
-        .collect();
-    // Stage the operation's closure content/records/identities into the
-    // transaction, then expose the roots the post-commit validation consults.
-    // Resident: a fully-built (possibly transformed) snapshot staged as-is, then
-    // released (b0a40a13) so a bulk coalesce does not hold the whole-library
-    // assets alongside the changed-exact reads and the validation re-resolve.
-    // StreamedRoots (PM071): undo/redo is a pure resolve+stage of retained
-    // content, so resolve and stage it in bounded batches inside this one
-    // transaction rather than materialising the whole closure (the measured
-    // ~8 GB undo `commit:entry` snapshot). Both stay within the single Immediate
-    // transaction; only residency differs.
-    let validation_roots_source: Vec<AssetRevisionRef> = match staging {
-        CommitStaging::Resident(mut snapshot) => {
-            retain_content(&tx, &snapshot, limits)?;
-            // An incoming legacy footprint needs its authenticated courtyard
-            // projection before the exact reader can verify it in this destination.
-            super::super::writer::projection::retain(&tx, &snapshot.assets)?;
-            phase_rss("commit:after-stage");
-            snapshot.assets = BTreeMap::new();
-            snapshot.objects = BTreeMap::new();
-            snapshot.blobs = BTreeMap::new();
-            phase_rss("commit:after-snapshot-release");
-            snapshot.manifest.roots
-        }
-        CommitStaging::StreamedRoots(roots) => {
-            super::super::closure::stage_streaming(&tx, &roots, &proposed, limits)?;
-            phase_rss("commit:after-stage");
-            phase_rss("commit:after-snapshot-release");
-            roots
-        }
-    };
-    // Read and project the changed exact definitions after staging, using the
-    // shared verifier. No current global manifest or unrelated payload is needed.
-    // Working-set-bounded (PM071): stream the changed heads in bounded batches so
-    // residency is one batch, not every changed VerifiedAsset at once (the
-    // ~7.75 GB `after-changed-exact` peak for a full-store coalesce). A single
-    // retain() ran all identities before any relationship, and a changed asset
-    // may reference another changed asset, so preserve that exact global order by
-    // streaming identities across all batches first, then relationships. `exact`
-    // reads only immutable content/records, so each re-read is byte-identical. The
-    // identities pass threads one operation-wide byte counter so the aggregate
-    // changed-head payload is admitted against total_bytes once (not per batch);
-    // payload residency stays one batch, released before the next.
-    const CHANGED_EXACT_BATCH: usize = 16;
-    let read_batch = |batch: &[AssetRevisionRef],
-                      used: &mut usize|
-     -> Result<BTreeMap<AssetRevisionRef, VerifiedAsset>, EngineError> {
-        let mut staged = BTreeMap::new();
-        for reference in batch {
-            staged.insert(
-                reference.clone(),
-                super::super::closure::exact(&tx, reference, limits, used)?.asset,
-            );
-        }
-        Ok(staged)
-    };
-    // Identities pass: one operation-wide byte counter across all batches so the
-    // aggregate changed-head payload is admitted against total_bytes exactly once.
-    let mut used = 0;
-    for batch in after.heads.chunks(CHANGED_EXACT_BATCH) {
-        super::super::writer::projection::retain_identities(&tx, &read_batch(batch, &mut used)?)?;
-    }
-    // Relationships re-read the same already-admitted heads; a per-batch counter is
-    // sufficient here because admission was enforced by the identities pass.
-    for batch in after.heads.chunks(CHANGED_EXACT_BATCH) {
-        let mut reread = 0;
-        super::super::writer::projection::retain_relationships(
-            &tx,
-            &read_batch(batch, &mut reread)?,
-        )?;
-    }
-    phase_rss("commit:after-changed-exact");
-    if !after.heads.is_empty() {
-        // Preserve the existing pool graph/mapping validator after a draft,
-        // rather than treating matching SQL foreign keys as engineering proof.
-        let mut validation_roots: BTreeMap<_, _> = validation_roots_source
-            .iter()
-            .filter(|reference| !scope.contains(&reference.asset_id))
-            .map(|reference| (reference.asset_id, reference.clone()))
-            .collect();
-        for reference in &after.heads {
-            validation_roots.insert(reference.asset_id, reference.clone());
-        }
-        // Working-set-bounded validation (PM071): validate the same roots in
-        // bounded batches instead of materialising every root's closure into one
-        // resident snapshot. Residency scales with the batch, not the store; this
-        // is the measured `after-validation-reresolve` OOM for bulk commits.
-        super::super::closure::validate_streaming(
-            &tx,
-            &validation_roots.into_values().collect::<Vec<_>>(),
-            &proposed,
-            limits,
-        )?;
-    }
-    phase_rss("commit:after-validation-reresolve");
+    let coalesce_summary = staging::prepare(&tx, staging, &after, &scope, limits)?;
     let next = expected
         .checked_add(1)
         .filter(|v| *v <= i64::MAX as u64)
@@ -711,13 +567,8 @@ pub(super) fn commit(
     let catalog: String = tx.query_row("SELECT catalog FROM store_metadata", [], |r| r.get(0))?;
     let discovery: crate::library_assets::manifest::LibraryDiscovery =
         crate::library_assets::decode_metadata(catalog.as_bytes(), limits.metadata_bytes)?;
-    // Insert the new heads and their projections, streaming the changed heads in
-    // bounded batches and re-reading each exact definition from the now-staged
-    // transaction (PM071): residency stays at one batch rather than holding every
-    // changed VerifiedAsset from staging through head insertion. `exact` reads
-    // only the immutable content/records rows, unaffected by the scope head and
-    // collection deletes above, so the re-read is byte-identical.
-    for batch in after.heads.chunks(CHANGED_EXACT_BATCH) {
+    // Immutable raw content remains addressable after replacing the head set.
+    for batch in after.heads.chunks(staging::CHANGED_EXACT_BATCH) {
         let mut used = 0;
         for reference in batch {
             let asset = super::super::closure::exact(&tx, reference, limits, &mut used)?.asset;
@@ -754,6 +605,10 @@ pub(super) fn commit(
     let mut result = response(&tx)?;
     result["transaction_id"] = json!(id);
     result["outcome"] = json!("committed");
+    if let Some((summary, alias_heads)) = coalesce_summary {
+        result["coalesce"] = summary;
+        result["coalesce_aliases"] = json!(alias_heads);
+    }
     result["changed_assets"] = json!(after.heads);
     result["commit_source"] = value["commit_source"].clone();
     tx.execute(
@@ -772,38 +627,4 @@ pub(super) fn commit(
     )?;
     tx.commit().map_err(|error|EngineError::Operation(format!("SQL library commit outcome uncertain for request {id}; reconcile identical request: {error}")))?;
     Ok(result)
-}
-
-pub(super) fn empty_snapshot(conn: &Connection) -> Result<LibraryReleaseSnapshot, EngineError> {
-    let text: String = conn.query_row("SELECT catalog FROM store_metadata", [], |r| r.get(0))?;
-    let catalog: crate::library_assets::manifest::LibraryDiscovery = serde_json::from_str(&text)?;
-    let roots: Vec<AssetRevisionRef> = vec![];
-    let manifest = crate::library_assets::manifest::LibraryReleaseManifest {
-        schema_version: 1,
-        collection_id: catalog.collection_id,
-        release_id: catalog.collection_id,
-        publisher: crate::library_assets::Actor {
-            recorded_id: None,
-            display_name: None,
-            verification_evidence: vec![],
-        },
-        profile: crate::library_assets::PROFILE.into(),
-        roots: vec![],
-        closure_digest: AssetDigest::record(
-            crate::library_assets::RecordDomain::Closure,
-            &encode_metadata(&roots)?,
-        ),
-        objects: vec![],
-        blobs: vec![],
-        publication_record_refs: vec![],
-        extensions: None,
-    };
-    Ok(LibraryReleaseSnapshot {
-        manifest_bytes: encode_metadata(&manifest)?,
-        manifest,
-        assets: BTreeMap::new(),
-        objects: BTreeMap::new(),
-        blobs: BTreeMap::new(),
-        reviews: BTreeMap::new(),
-    })
 }

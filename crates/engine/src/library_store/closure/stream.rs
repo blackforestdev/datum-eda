@@ -12,7 +12,7 @@ pub(crate) fn validate_streaming(
     proposed: &BTreeMap<Uuid, AssetRevisionRef>,
     limits: LibraryAssetLimits,
 ) -> Result<(), EngineError> {
-    run(conn, roots, proposed, limits, false)
+    run(conn, roots, proposed, limits, Mode::Validate).map(drop)
 }
 
 pub(crate) fn stage_streaming(
@@ -21,7 +21,39 @@ pub(crate) fn stage_streaming(
     proposed: &BTreeMap<Uuid, AssetRevisionRef>,
     limits: LibraryAssetLimits,
 ) -> Result<(), EngineError> {
-    run(conn, roots, proposed, limits, true)
+    run(conn, roots, proposed, limits, Mode::Stage).map(drop)
+}
+
+pub(crate) fn validated_basis(
+    conn: &Connection,
+    roots: &[AssetRevisionRef],
+    limits: LibraryAssetLimits,
+    mut visit: impl FnMut(AssetRevisionRef, AssetKind) -> Result<(), EngineError>,
+) -> Result<(), EngineError> {
+    let stream = run(conn, roots, &BTreeMap::new(), limits, Mode::PrepareBasis)?;
+    let mut stmt = stream
+        .db
+        .prepare("SELECT id,revision,kind FROM nodes ORDER BY id")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let kind: String = row.get(2)?;
+        visit(
+            AssetRevisionRef {
+                asset_id: Uuid::parse_str(&id).map_err(|_| refusal("invalid basis UUID"))?,
+                revision_id: AssetDigest::parse(row.get(1)?)?,
+            },
+            serde_json::from_str(&kind)?,
+        )?;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Validate,
+    Stage,
+    PrepareBasis,
 }
 
 fn run(
@@ -29,8 +61,8 @@ fn run(
     roots: &[AssetRevisionRef],
     proposed: &BTreeMap<Uuid, AssetRevisionRef>,
     limits: LibraryAssetLimits,
-    stage: bool,
-) -> Result<(), EngineError> {
+    mode: Mode,
+) -> Result<Stream, EngineError> {
     if roots.is_empty() || roots.len() > limits.files {
         return Err(refusal("selected closure needs bounded explicit roots"));
     }
@@ -43,7 +75,7 @@ fn run(
         objects: BTreeMap::new(),
         blobs: BTreeMap::new(),
         reviews: BTreeMap::new(),
-        stream: Some(Stream::new(stage)?),
+        stream: Some(Stream::new(mode)?),
     };
     for root in roots {
         if !builder.stream.as_ref().unwrap().root(root)? {
@@ -95,19 +127,20 @@ fn run(
     for batch in roots.chunks(16) {
         stream.check_graph(conn, batch, limits)?;
     }
-    Ok(())
+    Ok(builder.stream.take().unwrap())
 }
 
 pub(super) struct Stream {
     db: Connection,
     pub(super) stage: bool,
+    mode: Mode,
     pub(super) assets: usize,
     pub(super) objects: usize,
     pub(super) reviews: usize,
 }
 
 impl Stream {
-    fn new(stage: bool) -> Result<Self, EngineError> {
+    fn new(mode: Mode) -> Result<Self, EngineError> {
         // An empty SQLite filename creates a private auto-deleted disk database.
         // It holds only identity and sizing data and shares no store transaction.
         let db = Connection::open("")?;
@@ -119,7 +152,8 @@ impl Stream {
             CREATE TABLE blobs(digest TEXT PRIMARY KEY, length INTEGER NOT NULL) WITHOUT ROWID;")?;
         Ok(Self {
             db,
-            stage,
+            stage: mode != Mode::Validate,
+            mode,
             assets: 0,
             objects: 0,
             reviews: 0,
@@ -286,7 +320,12 @@ impl Stream {
                 ],
             )?;
         }
-        super::super::writer::projection::retain(tx, &builder.assets)
+        // During remap preparation the old inventory is retained here. The
+        // candidate builder projects only the final revision for each identity.
+        if self.mode == Mode::Stage {
+            super::super::writer::projection::retain(tx, &builder.assets)?;
+        }
+        Ok(())
     }
 
     fn check_graph(

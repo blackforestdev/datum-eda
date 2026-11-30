@@ -5,6 +5,90 @@ use crate::library_assets::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Probe the indexed exact reverse edges. Each pad slot counts, even when two
+/// pads have the same footprint owner; older revisions never count as live uses.
+pub(crate) fn admit_padstack_edit(
+    conn: &Connection,
+    reference: &AssetRevisionRef,
+) -> Result<(), EngineError> {
+    let shared: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM dependencies d
+         JOIN revisions r ON r.revision_digest=d.owner_revision
+         JOIN workspace_heads h ON h.asset_uuid=r.asset_uuid AND h.revision_digest=r.revision_digest
+         WHERE d.target_asset=?1 AND d.target_revision=?2 AND d.role='padstack'
+         LIMIT 1 OFFSET 1)",
+        rusqlite::params![
+            reference.asset_id.to_string(),
+            reference.revision_id.as_str()
+        ],
+        |row| row.get(0),
+    )?;
+    if shared {
+        return Err(
+            crate::api::native_write::library_definition::shared_padstack_edit_refusal(
+                reference.asset_id,
+            ),
+        );
+    }
+    // Retained aliases have zero footprint edges after coalesce. The request
+    // records the caller's explicit board-pin set, including in older stores.
+    let mut pins = conn.prepare(
+        "SELECT t.rowid,t.new_generation,pin.value FROM workspace_transactions t, json_each(t.request,'$.aliases') pin
+         WHERE t.operation='coalesce' AND EXISTS (
+             SELECT 1 FROM assets WHERE asset_uuid=?1 AND kind='padstack')",
+    )?;
+    for row in pins.query_map([reference.asset_id.to_string()], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, String>(2)?,
+        ))
+    })? {
+        let (receipt, generation, candidate) = row?;
+        if Uuid::parse_str(&candidate).ok() == Some(reference.asset_id)
+            && retained_alias(conn, receipt, generation, reference.asset_id)?
+        {
+            return Err(refusal(format!(
+                "Padstack {} is a retained board alias. Choose a different padstack for the selected pad on its footprint.",
+                reference.asset_id
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn retained_alias(
+    conn: &Connection,
+    receipt: i64,
+    generation: i64,
+    id: Uuid,
+) -> Result<bool, EngineError> {
+    let id = id.to_string();
+    let recorded: Option<bool> = conn.query_row(
+        "SELECT CASE WHEN json_type(result,'$.coalesce_aliases')='array' THEN
+          EXISTS(SELECT 1 FROM json_each(result,'$.coalesce_aliases') a
+                 WHERE json_extract(a.value,'$.asset_id')=?2) END
+         FROM workspace_transactions WHERE rowid=?1",
+        rusqlite::params![receipt, id],
+        |row| row.get(0),
+    )?;
+    if let Some(retained) = recorded {
+        return Ok(retained);
+    }
+    // Legacy requests could list absent identities. A head installed before
+    // the command proves preimage membership, including an initial import.
+    // Otherwise the earliest later transition touching it has the preimage.
+    Ok(conn.query_row(
+        "SELECT CASE WHEN EXISTS(SELECT 1 FROM workspace_heads WHERE asset_uuid=?1 AND generation<?2)
+         THEN 1 ELSE COALESCE((SELECT EXISTS(SELECT 1 FROM json_each(t.before_heads,'$.heads') h
+                                    WHERE json_extract(h.value,'$.asset_id')=?1)
+            FROM workspace_transactions t WHERE new_generation>=?2 AND (
+                EXISTS(SELECT 1 FROM json_each(t.before_heads,'$.heads') h WHERE json_extract(h.value,'$.asset_id')=?1)
+                OR EXISTS(SELECT 1 FROM json_each(t.after_heads,'$.heads') h WHERE json_extract(h.value,'$.asset_id')=?1))
+            ORDER BY new_generation LIMIT 1), 0) END",
+        rusqlite::params![id,generation], |row| row.get(0))?)
+}
+
 pub(super) fn validate_unit_ownership(
     conn: &Connection,
     base: Option<&AssetRevisionRef>,
@@ -139,6 +223,9 @@ pub(crate) fn validate_definition_plan(
             super::super::purchasing::validate(objects.get(&id).map(|(_, raw)| raw), &raw)?;
         }
         if let Some(base) = &change.base {
+            if change.kind == AssetKind::Padstack {
+                admit_padstack_edit(conn, base)?;
+            }
             if base.asset_id != id || current(conn, id)?.as_ref() != Some(base) {
                 return Err(refusal(
                     "definition plan base no longer selects its exact current revision",

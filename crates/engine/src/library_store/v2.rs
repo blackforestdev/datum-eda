@@ -17,7 +17,7 @@ mod write;
 
 pub(crate) use context::owner as contextual_owner;
 pub(crate) use identities::{occupied as identity_occupied, owned as identity_owned};
-pub(crate) use prospective::validate_definition_plan;
+pub(crate) use prospective::{admit_padstack_edit, validate_definition_plan};
 pub(crate) use write::{affected, current, retry};
 
 pub(super) fn request(

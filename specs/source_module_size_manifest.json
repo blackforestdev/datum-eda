@@ -359,7 +359,7 @@
     "crates/engine/src/api/native_write/library.rs": {
       "kind": "rust-production",
       "limits": {
-        "inline_test_lines": 480
+        "inline_test_lines": 479
       },
       "owner": "project-owner",
       "trigger_commit": "22bec64afe854e5404a6054c6d3f56705ba88698",
