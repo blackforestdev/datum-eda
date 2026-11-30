@@ -302,3 +302,43 @@ fn unknown_or_non_padstack_alias_refuses_without_journal_or_head_change() {
         assert_eq!(state(&open(&f.db, f.store, false).unwrap()), original);
     }
 }
+
+#[test]
+fn preview_classes_match_apply_after_another_head_joins_a_process_class() {
+    let (f, common, alias, _) = seed();
+    let mut process = baseline("padstacks");
+    process["uuid"] = json!(Uuid::new_v4());
+    process["mask_policy"]["expansion_nm"] = json!(60000);
+    let distinct = content_identity(&process).unwrap().1;
+    assert_ne!(common, distinct);
+    create(&f.db, f.store, "padstack", &process);
+
+    let plan = request(&f.db, json!({"action":"coalesce_plan","store_id":f.store})).unwrap();
+    assert_eq!(plan["head_padstacks"], 3);
+    assert_eq!(plan["largest_classes"][0]["survivor_uuid"], json!(common));
+    assert_eq!(plan["largest_classes"][1]["survivor_uuid"], json!(distinct));
+
+    // This head was absent from the independent preview. The write transaction
+    // must classify it from its own current input and retire it on this pass.
+    let late = Uuid::new_v4();
+    process["uuid"] = json!(late);
+    create(&f.db, f.store, "padstack", &process);
+    let alias_before = head_payload(&f.db, f.store, alias);
+    let result = request(
+        &f.db,
+        json!({"action":"coalesce","request_id":Uuid::new_v4(),
+        "store_id":f.store,"expected_generation":generation_of(&f.db,f.store),
+        "actor":"designer","purpose":"share geometry","aliases":[alias]}),
+    )
+    .unwrap();
+    assert_eq!(
+        result["coalesce"],
+        json!({"survivors":2,"retired_padstacks":3,"retained_aliases":1})
+    );
+    assert_eq!(head_payload(&f.db, f.store, alias), alias_before);
+    assert!(head_payload(&f.db, f.store, late).is_none());
+    for survivor in [common, distinct] {
+        let payload = head_payload(&f.db, f.store, survivor).unwrap();
+        assert_eq!(content_identity(&payload).unwrap().1, survivor);
+    }
+}

@@ -41,8 +41,8 @@ pub(super) fn apply(
     let mut source_roots = Vec::new();
     let mut retired = Vec::new();
     let mut alias_heads = Vec::new();
-    super::super::coalesce::for_each_head(&tx, "padstack", |reference, payload| {
-        inventory.group(&reference, &payload)?;
+    super::super::coalesce::for_each_padstack(&tx, limits, |reference, payload, class| {
+        inventory.group(&reference, &payload, class.survivor)?;
         if aliases.contains(&reference.asset_id) {
             alias_heads.push(reference.clone());
         } else {

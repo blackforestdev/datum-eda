@@ -4,11 +4,8 @@
 //! (PM068 acceptance A1), how many heads still carry an embedded parent-footprint
 //! name (the D2(b) drop surface), and the largest classes.
 //!
-//! This is the diagnostic/preview half of the verb (mirrors PreviewDefinition vs
-//! CommitDefinition). It never writes. The mutating apply — which also retains
-//! board-pinned identities as provenance aliases per the zero-boards gate ruling
-//! — lands as a follow-up and consumes the same content-address primitive, so
-//! plan and apply agree on survivors by construction.
+//! Preview and apply classify their own head snapshot. Only apply decides which
+//! provenance identities to retain and stages the resulting head changes.
 use super::*;
 use crate::substrate::library_asset_resolver::LibraryAssetLimits;
 use crate::substrate::padstack_content_address::content_identity;
@@ -21,109 +18,126 @@ struct ContentClass {
     sample_member: String,
 }
 
-/// Pure grouping: collapse `(asset_uuid, payload)` head padstacks into content
-/// classes and render the plan. DB-free so the collapse arithmetic is tested
-/// without fixturing a store.
-fn summarize(
-    rows: impl Iterator<Item = Result<(String, Value), EngineError>>,
-) -> Result<Value, EngineError> {
-    let mut classes: BTreeMap<String, ContentClass> = BTreeMap::new();
-    let mut head_padstacks: u64 = 0;
-    let mut heads_with_name: u64 = 0;
-    for row in rows {
-        let (asset_uuid, payload) = row?;
-        let (address, survivor) = content_identity(&payload)?;
-        let has_embedded_name = payload
+pub(super) struct PadstackClass {
+    address: String,
+    pub(super) survivor: Uuid,
+    has_embedded_name: bool,
+}
+
+impl PadstackClass {
+    fn from_bytes(bytes: &[u8]) -> Result<Self, EngineError> {
+        let value: Value = serde_json::from_slice(bytes)?;
+        // Address V1 uses Value; a lossy numeric projection must never merge heads.
+        crate::library_assets::verify_native_snapshot(bytes, &value)?;
+        let (address, survivor) = content_identity(&value)?;
+        let has_embedded_name = value
             .get("name")
             .and_then(Value::as_str)
             .is_some_and(|name| !name.is_empty());
+        Ok(Self {
+            address,
+            survivor,
+            has_embedded_name,
+        })
+    }
+}
 
-        head_padstacks += 1;
+/// Read one policy-bounded payload at a time on the caller's own connection.
+pub(super) fn for_each_padstack(
+    conn: &Connection,
+    limits: LibraryAssetLimits,
+    mut visit: impl FnMut(AssetRevisionRef, String, PadstackClass) -> Result<(), EngineError>,
+) -> Result<(), EngineError> {
+    for_each_head(conn, "padstack", |head, digest| {
+        let bytes = super::reader::read(
+            conn,
+            "content",
+            &digest,
+            limits.blob_bytes,
+            &mut 0,
+            limits.total_bytes,
+        )?;
+        visit(head, digest, PadstackClass::from_bytes(&bytes)?)
+    })
+}
+
+#[derive(Default)]
+struct Summary {
+    classes: BTreeMap<String, ContentClass>,
+    head_padstacks: u64,
+    heads_with_name: u64,
+}
+
+impl Summary {
+    fn add(&mut self, asset_uuid: String, class: PadstackClass) {
+        let PadstackClass {
+            address,
+            survivor,
+            has_embedded_name,
+        } = class;
+        self.head_padstacks += 1;
         if has_embedded_name {
-            heads_with_name += 1;
+            self.heads_with_name += 1;
         }
-        let class = classes
-            .entry(address.clone())
-            .or_insert_with(|| ContentClass {
-                survivor,
-                members: 0,
-                named_members: 0,
-                sample_member: asset_uuid.clone(),
-            });
+        let class = self.classes.entry(address).or_insert_with(|| ContentClass {
+            survivor,
+            members: 0,
+            named_members: 0,
+            sample_member: asset_uuid,
+        });
         class.members += 1;
         if has_embedded_name {
             class.named_members += 1;
         }
     }
 
-    let content_classes = classes.len() as u64;
-    let mut ordered: Vec<(&String, &ContentClass)> = classes.iter().collect();
-    ordered.sort_by(|a, b| b.1.members.cmp(&a.1.members).then_with(|| a.0.cmp(b.0)));
-    let largest_classes: Vec<Value> = ordered
-        .iter()
-        .take(10)
-        .map(|(address, class)| {
-            json!({
-                "content_address": address,
-                "survivor_uuid": class.survivor.to_string(),
-                "members": class.members,
-                "named_members": class.named_members,
-                "sample_member": class.sample_member,
+    fn report(self) -> Value {
+        let Self {
+            classes,
+            head_padstacks,
+            heads_with_name,
+        } = self;
+        let content_classes = classes.len() as u64;
+        let mut ordered: Vec<(&String, &ContentClass)> = classes.iter().collect();
+        ordered.sort_by(|a, b| b.1.members.cmp(&a.1.members).then_with(|| a.0.cmp(b.0)));
+        let largest_classes: Vec<Value> = ordered
+            .iter()
+            .take(10)
+            .map(|(address, class)| {
+                json!({
+                    "content_address": address,
+                    "survivor_uuid": class.survivor.to_string(),
+                    "members": class.members,
+                    "named_members": class.named_members,
+                    "sample_member": class.sample_member,
+                })
             })
-        })
-        .collect();
+            .collect();
 
-    let redundancy_ppm = if head_padstacks > 0 {
-        (head_padstacks - content_classes) * 1_000_000 / head_padstacks
-    } else {
-        0
-    };
-    Ok(json!({
-        "outcome": "planned",
-        "head_padstacks": head_padstacks,
-        "content_classes": content_classes,
-        "heads_with_embedded_name": heads_with_name,
-        "redundancy_ppm": redundancy_ppm,
-        "largest_classes": largest_classes,
-    }))
+        let redundancy_ppm = if head_padstacks > 0 {
+            (head_padstacks - content_classes) * 1_000_000 / head_padstacks
+        } else {
+            0
+        };
+        json!({
+            "outcome": "planned",
+            "head_padstacks": head_padstacks,
+            "content_classes": content_classes,
+            "heads_with_embedded_name": heads_with_name,
+            "redundancy_ppm": redundancy_ppm,
+            "largest_classes": largest_classes,
+        })
+    }
 }
 
 /// Read every head padstack payload and report the planned collapse. Read-only.
 pub(super) fn plan(conn: &Connection, limits: LibraryAssetLimits) -> Result<Value, EngineError> {
-    let mut statement = conn.prepare(
-        "SELECT h.asset_uuid, r.payload_digest \
-         FROM workspace_heads h \
-         JOIN assets a ON a.asset_uuid=h.asset_uuid \
-         JOIN revisions r ON r.asset_uuid=h.asset_uuid AND r.revision_digest=h.revision_digest \
-         WHERE a.kind='padstack' ORDER BY h.asset_uuid",
-    )?;
-    let digests = statement.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    let mut summary = Summary::default();
+    for_each_padstack(conn, limits, |head, _, class| {
+        summary.add(head.asset_id.to_string(), class);
+        Ok(())
     })?;
-    summarize(digests.map(|row| {
-        let (asset_uuid, payload_digest) = row?;
-        // One payload held at a time; a fresh counter bounds each read to the
-        // per-blob policy without accumulating across the whole catalog.
-        let mut used = 0usize;
-        let bytes = super::reader::read(
-            conn,
-            "content",
-            &payload_digest,
-            limits.blob_bytes,
-            &mut used,
-            limits.total_bytes,
-        )?;
-        let payload = verified_padstack_value(&bytes)?;
-        Ok((asset_uuid, payload))
-    }))
-}
-
-/// Address V1 operates on a JSON Value. A lossy projection would merge
-/// distinct engineering numbers into one UUID, so check the retained tokens first.
-pub(super) fn verified_padstack_value(bytes: &[u8]) -> Result<Value, EngineError> {
-    let value = serde_json::from_slice(bytes)?;
-    crate::library_assets::verify_native_snapshot(bytes, &value)?;
-    Ok(value)
+    Ok(summary.report())
 }
 
 /// Stream indexed head identities. The caller reads payload bytes only when its
@@ -182,7 +196,14 @@ mod tests {
     }
 
     fn run(rows: Vec<(String, Value)>) -> Value {
-        summarize(rows.into_iter().map(Ok)).unwrap()
+        let mut summary = Summary::default();
+        for (id, value) in rows {
+            summary.add(
+                id,
+                PadstackClass::from_bytes(&serde_json::to_vec(&value).unwrap()).unwrap(),
+            );
+        }
+        summary.report()
     }
 
     #[test]

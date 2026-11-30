@@ -30,17 +30,12 @@ impl<'a> Inventory<'a> {
         })
     }
 
-    pub(super) fn group(&self, head: &AssetRevisionRef, payload: &str) -> Result<(), EngineError> {
-        let bytes = reader::read(
-            self.tx,
-            "content",
-            payload,
-            self.limits.blob_bytes,
-            &mut 0,
-            self.limits.total_bytes,
-        )?;
-        let value = crate::library_store::coalesce::verified_padstack_value(&bytes)?;
-        let (_, survivor) = crate::substrate::padstack_content_address::content_identity(&value)?;
+    pub(super) fn group(
+        &self,
+        head: &AssetRevisionRef,
+        payload: &str,
+        survivor: Uuid,
+    ) -> Result<(), EngineError> {
         self.db.execute(
             "INSERT INTO padstacks VALUES(?1,?2)",
             params![head.asset_id.to_string(), survivor.to_string()],
