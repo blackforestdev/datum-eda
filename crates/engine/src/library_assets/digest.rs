@@ -31,11 +31,12 @@ impl AssetDigest {
     }
 
     pub(crate) fn record(domain: RecordDomain, bytes: &[u8]) -> Self {
-        let mut hash = Sha256::new();
-        hash.update(b"datum.library.");
-        hash.update(domain.name().as_bytes());
-        hash.update(b".v1\n");
+        let mut hash = domain.hasher();
         hash.update(bytes);
+        Self::finish_record(hash)
+    }
+
+    pub(crate) fn finish_record(hash: Sha256) -> Self {
         Self(format!("sha256:{:x}", hash.finalize()))
     }
 
@@ -71,6 +72,14 @@ pub(crate) enum RecordDomain {
 }
 
 impl RecordDomain {
+    pub(crate) fn hasher(self) -> Sha256 {
+        let mut hash = Sha256::new();
+        hash.update(b"datum.library.");
+        hash.update(self.name().as_bytes());
+        hash.update(b".v1\n");
+        hash
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::AssetRevision => "asset-revision",

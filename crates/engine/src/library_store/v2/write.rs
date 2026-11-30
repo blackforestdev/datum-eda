@@ -559,37 +559,6 @@ pub(super) enum CommitStaging {
     StreamedRoots(Vec<AssetRevisionRef>),
 }
 
-/// Working-set-bounded resolve+stage for the undo/redo path (PM071). The restored
-/// generation's content/records already exist (DBV2 retains history), so staging
-/// is idempotent; resolve each bounded batch of roots and run the same
-/// retain_content + projection::retain as the resident path, releasing each batch
-/// instead of materialising the whole closure. Runs inside the caller's single
-/// transaction.
-fn stage_streaming(
-    tx: &Connection,
-    roots: &[AssetRevisionRef],
-    proposed: &BTreeMap<Uuid, AssetRevisionRef>,
-    limits: LibraryAssetLimits,
-) -> Result<(), EngineError> {
-    // closure::stage_streaming resolves each bounded batch with the proposed-aware
-    // owner closure and the operation-wide admission account (PM071 cross-batch
-    // fixes); per batch it hands us the snapshot to stage, then releases it.
-    super::super::closure::stage_streaming(tx, roots, proposed, limits, |snapshot| {
-        retain_content(tx, snapshot, limits)?;
-        // Per-batch interleave (retain_content, then this batch's identities and
-        // relationships) is intentional and safe — NOT Increment 2's stricter
-        // all-identities-then-all-relationships order. The only IMMEDIATE FK on
-        // dependencies/revision_parents is owner_revision -> records, and
-        // owner_revision is each asset's OWN revision, staged by this batch's
-        // retain_content before its projection::retain; the
-        // target -> revisions FK is DEFERRABLE INITIALLY DEFERRED (checked at
-        // commit, when every batch is staged). So the interleave cannot trip an FK
-        // mid-transaction, and INSERT OR IGNORE makes the final state
-        // order-independent.
-        super::super::writer::projection::retain(tx, &snapshot.assets)
-    })
-}
-
 pub(super) fn commit(
     conn: &mut Connection,
     id: Uuid,
@@ -647,7 +616,7 @@ pub(super) fn commit(
             snapshot.manifest.roots
         }
         CommitStaging::StreamedRoots(roots) => {
-            stage_streaming(&tx, &roots, &proposed, limits)?;
+            super::super::closure::stage_streaming(&tx, &roots, &proposed, limits)?;
             phase_rss("commit:after-stage");
             phase_rss("commit:after-snapshot-release");
             roots
