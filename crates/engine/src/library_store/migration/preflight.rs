@@ -21,6 +21,7 @@ use uuid::Uuid;
 pub(crate) struct Measurements {
     pub schema_version: u32,
     pub adapter_fingerprint: String,
+    pub adapter_identity_version: u64,
     pub inventory_entries: u64,
     pub entries_without_artwork_or_courtyard_findings: u64,
     pub retained_with_unavailable_artwork_entries: u64,
@@ -58,7 +59,8 @@ pub(crate) fn measure(
 ) -> Result<Measurements, EngineError> {
     let mut result = Measurements {
         schema_version: 1,
-        adapter_fingerprint: super::adapter_identity::fingerprint(),
+        adapter_fingerprint: super::adapter_identity::fingerprint().into(),
+        adapter_identity_version: super::adapter_identity::VERSION,
         ..Measurements::default()
     };
     let discovery_bytes = super::manifest_measure::discovery_size()?;

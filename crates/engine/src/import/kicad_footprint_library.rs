@@ -70,6 +70,15 @@ impl ConvertedFootprint {
     }
 }
 
+/// Identity of the installed-footprint adapter used by checkpointed catalog migration.
+pub(crate) fn conversion_identity() -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(b"datum-kicad-footprint-conversion-v1\n");
+    hash.update(include_bytes!(concat!(env!("OUT_DIR"), "/footprint_sources.bin")).as_slice());
+    hash.finalize().into()
+}
+
 fn read(path: &Path) -> Result<(PathBuf, String, Node)> {
     let path = path.canonicalize()?;
     if path.extension().and_then(|s| s.to_str()) != Some("kicad_mod") {

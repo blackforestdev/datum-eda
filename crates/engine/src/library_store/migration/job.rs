@@ -51,7 +51,7 @@ pub(in crate::library_store) fn begin(
         ));
     }
     let request = serde_json::to_string(&json!({"job":job,"sources":sources,
-        "actor":actor,"purpose":purpose,"adapter_fingerprint":super::adapter_identity::fingerprint()}))?;
+        "actor":actor,"purpose":purpose,"adapter_identity_version":super::adapter_identity::VERSION,"adapter_fingerprint":super::adapter_identity::fingerprint()}))?;
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute_batch(DDL)?;
     super::history_job::install_tables(&tx)?;
@@ -64,11 +64,19 @@ pub(in crate::library_store) fn begin(
         .optional()?;
     if let Some((prior, phase)) = prior {
         let mut expected: Value = serde_json::from_str(&request)?;
-        let previous: Value = serde_json::from_str(&prior)?;
+        let mut previous: Value = serde_json::from_str(&prior)?;
         if phase == "complete" {
-            // The immutable job is already sealed. A retry only publishes or
-            // reads its completed result and cannot run a different converter.
-            expected["adapter_fingerprint"] = previous["adapter_fingerprint"].clone();
+            // No adapter executes on a sealed retry. Compare all request choices
+            // while preserving any historical (or absent) build identity.
+            for key in ["adapter_identity_version", "adapter_fingerprint"] {
+                expected.as_object_mut().unwrap().remove(key);
+                previous
+                    .as_object_mut()
+                    .ok_or_else(|| refusal("invalid migration job request"))?
+                    .remove(key);
+            }
+        } else {
+            super::adapter_identity::verify(&previous)?;
         }
         if previous != expected {
             return Err(refusal("migration job identity conflicts"));
@@ -163,7 +171,6 @@ pub(in crate::library_store) fn status(conn: &Connection, job: Uuid) -> Result<V
         |r| r.get(0),
     )?;
     let request: Value = serde_json::from_str(&request)?;
-    let current_adapter = super::adapter_identity::fingerprint();
     let mut warning_counts = serde_json::Map::new();
     let mut warnings =
         conn.prepare("SELECT warning,source_count FROM migration_warning_counts ORDER BY warning")?;
@@ -174,7 +181,8 @@ pub(in crate::library_store) fn status(conn: &Connection, job: Uuid) -> Result<V
     Ok(
         json!({"job_id":job,"phase":phase,"inventory_fingerprint":fingerprint,
         "adapter_fingerprint":request["adapter_fingerprint"],
-        "adapter_matches":request["adapter_fingerprint"].as_str()==Some(current_adapter.as_str()),
+        "adapter_identity_version":request["adapter_identity_version"],
+        "adapter_matches":super::adapter_identity::matches(&request),
         "warning_counts":warning_counts,
         "inventory_counts":counts,"staged_assets":assets,"sealed_assets":sealed,
         "cutover_complete":phase=="complete"}),
@@ -188,14 +196,7 @@ pub(super) fn verify_adapter(conn: &Connection) -> Result<(), EngineError> {
         |r| r.get(0),
     )?;
     let request: Value = serde_json::from_str(&request)?;
-    if request["adapter_fingerprint"].as_str()
-        != Some(super::adapter_identity::fingerprint().as_str())
-    {
-        return Err(refusal(
-            "migration adapter code differs from the frozen job; preserve the checkpoint and resume with its original adapter or choose a new explicit plan",
-        ));
-    }
-    Ok(())
+    super::adapter_identity::verify(&request)
 }
 
 /// Re-enumeration detects additions/removals as well as changed existing bytes.

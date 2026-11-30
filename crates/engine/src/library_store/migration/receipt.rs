@@ -23,9 +23,7 @@ pub(super) fn read(conn: &Connection, id: Uuid) -> Result<Value, EngineError> {
     if status["job_id"] != json!(id) {
         return Err(refusal("migration job UUID mismatch"));
     }
-    status["adapter_matches"] = json!(
-        status["adapter_fingerprint"].as_str() == Some(adapter_identity::fingerprint().as_str())
-    );
+    status["adapter_matches"] = json!(adapter_identity::matches(&status));
     Ok(status)
 }
 

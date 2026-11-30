@@ -223,3 +223,57 @@ fn refuses_changed_source_and_preserves_private_checkpoint_and_destination() {
         b"existing unrelated data"
     );
 }
+
+#[test]
+fn legacy_active_identity_refuses_each_checkpoint_phase_and_preserves_rows() {
+    let f = fixture();
+    let (source, private, store) = prepare(&f);
+    let begin = json!({"action":"migration_begin","store_id":store,"job_id":store,
+        "sources":[{"kind":"native_pool","path":source}],"actor":"designer",
+        "purpose":"Preserve native library"});
+    let step = json!({"action":"migration_step","store_id":store,"job_id":store,"max_items":1});
+    let conn = rusqlite::Connection::open(&private).unwrap();
+    conn.execute(
+        "UPDATE migration_job SET request=json_remove(request,'$.adapter_identity_version')",
+        [],
+    )
+    .unwrap();
+    for phase in [
+        "history",
+        "history_headers",
+        "history_relations",
+        "history_select",
+        "inventory",
+        "sealing",
+        "ready",
+    ] {
+        conn.execute("UPDATE migration_job SET phase=?1", [phase])
+            .unwrap();
+        for action in [&begin, &step] {
+            let error = library_store::tests::request(&private, action.clone()).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("legacy or unsupported conversion identity"),
+                "{error}"
+            );
+        }
+        let status = library_store::tests::request(
+            &private,
+            json!({"action":"migration_status","job_id":store,"store_id":store}),
+        )
+        .unwrap();
+        assert_eq!(status["phase"], phase);
+        assert_eq!(status["adapter_matches"], false);
+        assert_eq!(status["staged_assets"], 0);
+        assert_eq!(status["sealed_assets"], 0);
+    }
+    let destination = f.root.join("unexpected.sqlite");
+    let error = library_store::tests::request(&private,json!({"action":"migration_finish","store_id":store,"job_id":store,"destination":destination})).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("legacy or unsupported conversion identity")
+    );
+    assert!(!destination.exists());
+}

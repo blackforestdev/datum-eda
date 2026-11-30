@@ -34,7 +34,10 @@ pub(super) fn step(
             "migration checkpoint batch exceeds configured admission",
         ));
     }
-    job::status(conn, job_id)?;
+    let state = job::status(conn, job_id)?;
+    if state["phase"] == "complete" {
+        return Ok(state);
+    }
     job::verify_adapter(conn)?;
     for _ in 0..max_items.min(limits.files) {
         let phase: String = conn.query_row(

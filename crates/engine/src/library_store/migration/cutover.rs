@@ -23,6 +23,9 @@ pub(in crate::library_store) fn finish(
             "migration must finish every inventory and sealing checkpoint before cutover",
         ));
     }
+    if state["phase"] == "ready" {
+        job::verify_adapter(conn)?;
+    }
     if destination.exists() {
         let prior = crate::library_store::open(destination, store, false)?;
         let prior_state = job::status(&prior, job_id)?;
@@ -41,7 +44,6 @@ pub(in crate::library_store) fn finish(
         return Ok(report);
     }
     if state["phase"] == "ready" {
-        job::verify_adapter(conn)?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         job::verify_sources(&tx)?;
         let pending: u64 = tx.query_row(

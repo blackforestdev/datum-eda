@@ -85,7 +85,9 @@ fn migrates_catalog_candidate_without_resealing_or_adopting_the_older_project_lo
         adopted["payload_json"].as_str().unwrap().as_bytes(),
         f.payload
     );
-    let conn = library_store::open(&destination, store, false).unwrap();
+    // The source-to-revision mapping belongs to the private migration job.
+    // The published store exposes both exact revisions through ordinary reads.
+    let conn = library_store::open(&private, store, false).unwrap();
     let mapped: String = conn
         .query_row(
             "SELECT revision_digest FROM migration_members WHERE asset_uuid=?1",
