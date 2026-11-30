@@ -6,6 +6,8 @@ use crate::library_assets::{
 };
 
 const APPLICATION_ID: i64 = 0x44544c42;
+pub(super) const REVISION_HISTORY: &str =
+    "CREATE INDEX revision_history ON revisions(asset_uuid,revision_digest)";
 const DDL: &str = r#"
 CREATE TABLE store_metadata(singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  store_uuid TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('workspace','installed')),
@@ -46,7 +48,6 @@ CREATE TABLE library_transactions(transaction_uuid TEXT PRIMARY KEY, request_has
  before_catalog TEXT NOT NULL, after_catalog TEXT NOT NULL, result TEXT NOT NULL,
  request TEXT NOT NULL);
 
-CREATE INDEX revision_history ON revisions(asset_uuid,revision_digest);
 "#;
 
 pub(super) const SEARCH_DOCUMENT_SCHEMA: &str = r#"CREATE TABLE search_documents(asset_uuid TEXT PRIMARY KEY, revision_digest TEXT NOT NULL,
@@ -226,6 +227,8 @@ pub(super) fn initialize(
             schema_v2::install_tables(&tx)?;
             schema_v2::seal_heads(&tx, 0)?;
             tx.pragma_update(None, "user_version", 2)?;
+        } else {
+            tx.execute_batch(REVISION_HISTORY)?;
         }
         tx.commit()?;
         verify(&conn, id, true)?;

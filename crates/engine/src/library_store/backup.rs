@@ -50,11 +50,7 @@ fn verified_copy(
         std::fs::File::open(&stage)?.sync_all()?;
         // The user-selected release stays read-only. All schema writes occur
         // on this newly-created unpublished copy within the verification transaction.
-        let mut copy = if upgrade_courtyard_projection || completed_job.is_some() {
-            open_verified(&stage, id, OpenFlags::SQLITE_OPEN_READ_WRITE, false)?
-        } else {
-            open(&stage, id, false)?
-        };
+        let mut copy = open_verified(&stage, id, OpenFlags::SQLITE_OPEN_READ_WRITE, false)?;
         let check: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         if check != "ok" {
             return Err(refusal("backup integrity check failed"));
@@ -76,7 +72,17 @@ fn verified_copy(
         if let Some(job) = completed_job {
             super::migration::receipt::retire(&tx, job)?;
         }
+        let mut compacted_layout = false;
         if schema_v2::version(&tx)? == 2 {
+            if completed_job.is_none() && !upgrade_courtyard_projection {
+                let editable: bool =
+                    tx.query_row("SELECT role='workspace' FROM store_metadata", [], |r| {
+                        r.get(0)
+                    })?;
+                if editable {
+                    compacted_layout = schema_v2::layout::compact_backup(&tx)?;
+                }
+            }
             super::v2::query::verify(&tx)?;
             verify_contents(&tx, limits)?;
         } else {
@@ -84,15 +90,15 @@ fn verified_copy(
         }
         let mut report = response(&tx)?;
         tx.commit()?;
-        if completed_job.is_some() {
+        if completed_job.is_some() || compacted_layout {
             copy.execute_batch("VACUUM")?;
             let integrity: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
             if integrity != "ok" {
-                return Err(refusal("compacted cutover failed integrity verification"));
+                return Err(refusal("compacted backup failed integrity verification"));
             }
         }
         drop(copy);
-        if completed_job.is_some() {
+        if completed_job.is_some() || compacted_layout {
             std::fs::File::open(&stage)?.sync_all()?;
         }
         if upgrade_courtyard_projection {

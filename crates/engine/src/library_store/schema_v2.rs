@@ -1,4 +1,6 @@
 //! Explicit library-only upgrade. Portable and project profiles do not change.
+pub(super) mod layout;
+
 use super::*;
 use crate::substrate::library_asset_resolver::LibraryAssetLimits;
 use rusqlite::{OptionalExtension, params};
@@ -179,16 +181,13 @@ CREATE TABLE review_subjects(record_digest TEXT PRIMARY KEY REFERENCES records(d
 CREATE INDEX review_subject_lookup ON review_subjects(asset_uuid,revision_digest);
 CREATE INDEX active_reverse_dependencies ON dependencies(target_asset,target_revision,owner_revision);
 CREATE INDEX active_collection_lookup ON collection_members(asset_uuid,revision_digest);
-CREATE TABLE owned_features(owner_revision TEXT NOT NULL REFERENCES records(digest),
- feature_uuid TEXT NOT NULL,role TEXT NOT NULL,
- PRIMARY KEY(owner_revision,feature_uuid,role));
-CREATE INDEX owned_feature_identity ON owned_features(feature_uuid,owner_revision);
 CREATE TABLE contextual_users(owner_revision TEXT PRIMARY KEY REFERENCES records(digest),target_part TEXT NOT NULL);
 CREATE INDEX contextual_part_users ON contextual_users(target_part,owner_revision);
 CREATE TABLE library_history(singleton INTEGER PRIMARY KEY CHECK(singleton=1),cursor INTEGER NOT NULL,tip INTEGER NOT NULL);
 INSERT INTO library_history VALUES(1,0,0);
 CREATE TABLE library_timeline(position INTEGER PRIMARY KEY,transaction_uuid TEXT NOT NULL UNIQUE);
 "#)?;
+    layout::install_owned_features(conn)?;
     super::footprint_metadata::rebuild(conn)?;
     super::declared_metadata::rebuild(conn)?;
     super::package_metadata::rebuild(conn)?;
