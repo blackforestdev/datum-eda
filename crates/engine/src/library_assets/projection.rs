@@ -37,7 +37,23 @@ pub(crate) struct VerifiedPayload {
     raw: Box<[u8]>,
 }
 
+#[cfg(test)]
+thread_local! {
+    static DECODED_ASSETS: std::cell::RefCell<Option<std::collections::BTreeSet<uuid::Uuid>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 impl VerifiedPayload {
+    #[cfg(test)]
+    pub(crate) fn observe_decodes<T>(
+        operation: impl FnOnce() -> T,
+    ) -> (T, std::collections::BTreeSet<uuid::Uuid>) {
+        DECODED_ASSETS.with(|assets| {
+            assert!(assets.replace(Some(Default::default())).is_none());
+            let result = operation();
+            (result, assets.take().unwrap())
+        })
+    }
     pub(crate) fn value(&self) -> &Value {
         self.value.as_ref()
     }
@@ -117,6 +133,12 @@ impl VerifiedPayload {
             return Err(invalid("payload exceeds the declared transport byte limit"));
         }
         revision.payload_ref.verify_blob(bytes)?;
+        #[cfg(test)]
+        DECODED_ASSETS.with_borrow_mut(|assets| {
+            if let Some(assets) = assets {
+                assets.insert(revision.asset_id);
+            }
+        });
         let exact = exact_json::parse(bytes)?.value;
         let (value, needs_raw_validation) = match serde_json::from_slice::<Value>(bytes) {
             Ok(value) => (value, false),

@@ -18,10 +18,14 @@ pub(super) fn page(
             .map(str::to_uppercase)
             .collect::<Vec<_>>(),
     )?;
-    let mut union = match kind {
-        Some("part" | "symbol") => component_rows(conn, kind == Some("symbol"))?,
-        Some("footprint") => footprint_rows(conn)?,
-        _ => all_kinds(conn, kind.is_some())?,
+    let mut union = if text.is_empty() {
+        browse_rows(conn, kind)?
+    } else {
+        match kind {
+            Some("part" | "symbol") => component_rows(conn, kind == Some("symbol"))?,
+            Some("footprint") => footprint_rows(conn)?,
+            _ => all_kinds(conn, kind.is_some())?,
+        }
     };
     if include_unavailable && let Some(inventory) = Inventory::read(conn)? {
         let refusals = inventory.refusals();
@@ -35,10 +39,18 @@ pub(super) fn page(
     // Count the same filtered candidate set in one scan, before ranking/paging.
     // Only an explicitly out-of-range offset needs a separate count fallback.
     let count_sql = format!("SELECT count(*) FROM ({union})");
-    let mut sql = format!(
-        "SELECT asset_uuid,revision_digest,kind,name,description,source_key,reason,count(*) OVER() FROM ({union})"
-    );
-    sql.push_str(" ORDER BY CASE WHEN ?2<>'' AND asset_uuid IS NOT NULL AND lower(name)=lower(?2) THEN 0 WHEN ?2<>'' AND asset_uuid IS NOT NULL AND lower(description)=lower(?2) THEN 1 ELSE 2 END,name,kind,sort_key LIMIT ?4 OFFSET ?5");
+    let sql = if text.is_empty() {
+        // Keep the exact count, but don't spool every description into a
+        // window table before returning the first visible page.
+        format!(
+            "WITH hits AS NOT MATERIALIZED ({union})
+            SELECT asset_uuid,revision_digest,kind,name,description,source_key,reason,
+            (SELECT count(*) FROM hits) FROM hits ORDER BY name,kind,sort_key LIMIT ?4 OFFSET ?5"
+        )
+    } else {
+        format!("SELECT asset_uuid,revision_digest,kind,name,description,source_key,reason,count(*) OVER() FROM ({union})
+            ORDER BY CASE WHEN asset_uuid IS NOT NULL AND lower(name)=lower(?2) THEN 0 WHEN asset_uuid IS NOT NULL AND lower(description)=lower(?2) THEN 1 ELSE 2 END,name,kind,sort_key LIMIT ?4 OFFSET ?5")
+    };
     let mut statement = conn.prepare(&sql)?;
     let rows = statement.query_map(
         params![kind, text, terms, limit as i64, offset as i64],
@@ -91,6 +103,41 @@ const SYMBOL_TERMS: &str =
     "datum_search_upper(coalesce(m.name,'')||' '||coalesce(m.description,'')||' '||
                coalesce(m.keywords,'')||' '||coalesce(m.datasheet,'')||' '||
                coalesce(m.footprint_filters,'')||' '||coalesce(m.source_footprint_ref,''))";
+
+/// Opening the catalog has no search terms. Names and descriptions come
+/// directly from its verified search documents, even on older V2 stores that
+/// would otherwise decode engineering payloads to calculate keyword matches.
+fn browse_rows(conn: &Connection, kind: Option<&str>) -> Result<String, EngineError> {
+    let heads = super::super::retirement::VISIBLE_HEADS;
+    if !matches!(kind, Some("part" | "footprint")) {
+        super::super::symbol_metadata::selected_source(conn)?;
+    }
+    let footprint_membership = if kind != Some("part") && kind != Some("symbol") {
+        let footprints = super::super::footprint_metadata::discovery_source(conn)?;
+        if kind.is_none() || kind == Some("footprint") {
+            format!(
+                "AND (a.kind!='footprint' OR EXISTS(SELECT 1 FROM {footprints} f
+                WHERE f.asset_uuid=h.asset_uuid AND f.revision_digest=h.revision_digest))"
+            )
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+    let kind_filter = if kind.is_some() {
+        "a.kind=?1"
+    } else {
+        "?1 IS NULL"
+    };
+    Ok(format!(
+        "SELECT s.asset_uuid,s.revision_digest,a.kind,s.name,s.description,
+        NULL AS source_key,NULL AS reason,'asset:'||s.asset_uuid AS sort_key
+        FROM search_documents s JOIN assets a USING(asset_uuid)
+        JOIN {heads} h USING(asset_uuid,revision_digest)
+        WHERE {kind_filter} {footprint_membership}"
+    ))
+}
 
 fn all_kinds(conn: &Connection, literal_kind: bool) -> Result<String, EngineError> {
     let symbols = super::super::symbol_metadata::selected_source(conn)?;

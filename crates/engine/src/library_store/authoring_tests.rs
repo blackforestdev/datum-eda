@@ -150,6 +150,97 @@ fn native_forms() -> (BTreeMap<&'static str, Value>, Vec<LibraryDefinitionReques
 }
 
 #[test]
+fn browse_select_and_edit_only_decode_the_selected_part_working_set() {
+    use crate::library_assets::VerifiedPayload;
+    use crate::library_store::tests::request;
+    use std::collections::BTreeSet;
+
+    for extra in [0, 17] {
+        let f = fixture();
+        let (_, forms) = native_forms();
+        for form in &forms {
+            commit_form(&f, form, None);
+        }
+        for i in 0..extra {
+            let unit = definition(
+                "units",
+                Uuid::new_v4(),
+                json!({
+                    "name":format!("Other unit {i}"), "pins":{
+                        Uuid::new_v4().to_string():{"name":"OUT","electrical_type":"Output"}
+                    }
+                }),
+            );
+            commit_form(&f, &unit, None);
+        }
+        let part = forms.last().unwrap().object_id;
+        let base = current(&f, part);
+        let (page, browse_reads) =
+            VerifiedPayload::observe_decodes(|| {
+                let store = request(&f.db, json!({"action":"describe"})).unwrap();
+                request(&f.db, json!({
+                "action":"search", "store_id":store["store_id"], "kind":"part",
+                "query":"", "offset":0, "limit":32, "expected_generation":store["generation"]
+            })).unwrap()
+            });
+        assert_eq!(page["results"][0]["asset"], json!(base));
+        assert!(browse_reads.is_empty());
+        let (selected, get_reads) = VerifiedPayload::observe_decodes(|| {
+            request(
+                &f.db,
+                json!({"action":"get","store_id":f.store,"asset":base}),
+            )
+            .unwrap()
+        });
+        assert_eq!(get_reads, BTreeSet::from([part]));
+
+        let conn = open(&f.db, f.store, false).unwrap();
+        let mut refs = conn
+            .prepare(
+                "WITH RECURSIVE required(id,rev) AS (
+            VALUES(?1,?2) UNION SELECT d.target_asset,d.target_revision
+            FROM dependencies d JOIN required r ON d.owner_revision=r.rev)
+            SELECT id FROM required",
+            )
+            .unwrap();
+        let allowed: BTreeSet<Uuid> = refs
+            .query_map(
+                rusqlite::params![part.to_string(), base.revision_id.as_str()],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap()
+            .map(|s| s.unwrap().parse().unwrap())
+            .collect();
+        let (preview, preview_reads) = VerifiedPayload::observe_decodes(|| {
+            request(&f.db, json!({
+                "action":"resolve", "store_id":f.store, "expected_generation":page["generation"],
+                "roots":[base]
+            })).unwrap()
+        });
+        assert_eq!(preview["assets"].as_array().unwrap().len(), allowed.len());
+        assert_eq!(preview_reads, allowed);
+        let mut payload: Value =
+            serde_json::from_str(selected["payload_json"].as_str().unwrap()).unwrap();
+        payload["description"] = json!("Revised package description");
+        let (edited, edit_reads) = VerifiedPayload::observe_decodes(|| {
+            request(
+                &f.db,
+                json!({"action":"revise","store_id":f.store,"request_id":Uuid::new_v4(),
+            "expected_generation":page["generation"],"base":base,"payload_json":payload.to_string(),
+            "actor":"designer","purpose":"Correct the Part description"}),
+            )
+            .unwrap()
+        });
+        assert_eq!(edited["changed_assets"].as_array().unwrap().len(), 1);
+        assert_eq!(edited["changed_assets"][0]["asset_id"], json!(part));
+        assert!(
+            edit_reads.contains(&part) && edit_reads.is_subset(&allowed),
+            "{edit_reads:?}"
+        );
+    }
+}
+
+#[test]
 fn all_eight_native_forms_and_atomic_map_default_share_one_library_history_step() {
     let f = fixture();
     let (raw, requests) = native_forms();

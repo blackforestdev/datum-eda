@@ -207,6 +207,26 @@ fn reopened_footprint_search_combines_terms_across_name_and_description() {
                       DROP TABLE footprint_projection_state",
     )
     .unwrap();
+    // On a legacy V2 store, opening the first page must not decode any
+    // engineering payload, including footprints that are off screen.
+    let page_request = json!({"action":"search","store_id":f.store,"kind":"footprint",
+        "query":"","offset":0,"limit":1,"expected_generation":generation});
+    let mut browser = SearchReader::default();
+    browser.request(&f.db, self::search(f.store)).unwrap();
+    let conn = &browser.entry.as_ref().unwrap().conn;
+    conn.execute_batch(
+        "CREATE TEMP VIEW content AS SELECT digest,media_type,byte_length,
+        json_extract('unreadable engineering payload','$') AS bytes FROM main.content",
+    )
+    .unwrap();
+    assert!(
+        conn.query_row::<String, _, _>("SELECT bytes FROM content LIMIT 1", [], |r| r.get(0))
+            .is_err()
+    );
+    let opened = browser.request(&f.db, page_request).unwrap();
+    assert_eq!(opened["total_matches"], 2);
+    assert_eq!(opened["results"][0]["name"], "Header P1.27");
+    assert_eq!(opened["next_offset"], 1);
     assert_eq!(reader.request(&f.db, search.clone()).unwrap(), original);
     request(&f.db, refresh).unwrap();
     assert_eq!(reader.request(&f.db, search).unwrap(), original);
