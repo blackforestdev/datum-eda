@@ -98,46 +98,65 @@ pub(crate) fn definition(
     Ok((object, auxiliary))
 }
 
-/// Preserve the native saved relationship checks over a qualified SQL graph.
-pub(crate) fn validate_relationships(
-    request: &LibraryDefinitionRequest,
-    object: &Value,
-    graph: &mut crate::pool::LibraryGraph,
-    counts: &std::collections::BTreeMap<Uuid, usize>,
-    owned: impl FnMut(Uuid, Uuid) -> bool,
-) -> Result<(), EngineError> {
-    if request.kind == "parts"
-        && [
-            "entity",
-            "package",
-            "default_footprint",
-            "default_pin_pad_map",
-        ]
-        .iter()
-        .any(|key| request.fields.contains_key(*key))
-    {
-        let qualified = graph.clone();
-        part::edit::validate_relationships(
-            object,
-            request.fields.contains_key("entity"),
-            request.fields.contains_key("package"),
-            graph,
-            |id, kind| part::edit::qualify_graph(&qualified, counts, id, kind),
-            owned,
-        )?;
-    } else if request.kind == "entities"
-        && ["gate_units", "gate_additions", "gate_removals"]
-            .iter()
-            .any(|key| request.fields.contains_key(*key))
-    {
-        entity::edit::validate_parts_graph(
-            graph,
-            request.object_id,
-            &mut Default::default(),
-            |id, kind| part::edit::qualify_graph(graph, counts, id, kind),
-        )?;
+/// The saved relationship checks requested by a sparse form or changed raw fields.
+pub(crate) enum RelationshipEdit {
+    Part { entity: bool, package: bool },
+    EntityGates,
+}
+
+impl RelationshipEdit {
+    pub(crate) fn part(selected: impl Fn(&str) -> bool) -> Option<Self> {
+        let entity = selected("entity");
+        let package = selected("package");
+        (entity || package || selected("default_footprint") || selected("default_pin_pad_map"))
+            .then_some(Self::Part { entity, package })
     }
-    Ok(())
+
+    pub(crate) fn form(request: &LibraryDefinitionRequest) -> Option<Self> {
+        match request.kind.as_str() {
+            "parts" => Self::part(|key| request.fields.contains_key(key)),
+            "entities"
+                if ["gate_units", "gate_additions", "gate_removals"]
+                    .iter()
+                    .any(|key| request.fields.contains_key(*key)) =>
+            {
+                Some(Self::EntityGates)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn validate(
+        self,
+        id: Uuid,
+        object: &Value,
+        graph: &mut crate::pool::LibraryGraph,
+        counts: &std::collections::BTreeMap<Uuid, usize>,
+        owned: impl FnMut(Uuid, Uuid) -> bool,
+    ) -> Result<(), EngineError> {
+        match self {
+            Self::Part { entity, package } => {
+                let qualified = graph.clone();
+                part::edit::validate_relationships(
+                    object,
+                    entity,
+                    package,
+                    graph,
+                    |id, kind| part::edit::qualify_graph(&qualified, counts, id, kind),
+                    owned,
+                )?;
+            }
+            Self::EntityGates => {
+                entity::edit::validate_parts_graph(
+                    graph,
+                    id,
+                    &mut Default::default(),
+                    |id, kind| part::edit::qualify_graph(graph, counts, id, kind),
+                )?;
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn physical(

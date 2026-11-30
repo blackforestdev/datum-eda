@@ -220,37 +220,20 @@ pub(crate) fn plan(
         }
     }
     sources.load_roots(&affected.into_iter().collect::<Vec<_>>())?;
-    let mut prospective = sources.objects.clone();
-    for (kind, _, object) in &pending {
-        prospective.insert(
-            serde_json::from_value(object["uuid"].clone())?,
-            (*kind, object.clone()),
-        );
-    }
-    let mut graph = crate::pool::LibraryGraph::default();
-    let mut counts = BTreeMap::new();
-    for (id, (kind, object)) in &prospective {
-        if let Some(name) = kind.pool_kind() {
-            graph.insert_pool_object(
-                name,
-                *id,
-                format!("sql/{name}/{id}"),
-                std::sync::Arc::new(object.clone()),
-            );
-            counts.insert(*id, 1);
-        }
-    }
-    if base.is_some() {
-        payload::validate_relationships(
-            &definition,
+    if let Some(edit) = base
+        .as_ref()
+        .and_then(|_| payload::RelationshipEdit::form(&definition))
+    {
+        // Saved Part and Entity forms edit only their primary object.
+        super::relationships::validate(
+            conn,
+            edit,
+            definition.object_id,
             &pending[0].2,
-            &mut graph,
-            &counts,
-            |owner, member| {
-                sources.references.get(&owner).is_some_and(|reference| {
-                    v2::identity_owned(conn, reference, member).unwrap_or(false)
-                })
-            },
+            sources
+                .objects
+                .iter()
+                .map(|(id, (kind, raw))| (&sources.references[id], *kind, raw)),
         )?;
     }
     let changes = pending

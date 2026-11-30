@@ -29,6 +29,7 @@ mod part_metadata;
 mod property_query;
 mod publish;
 mod purchasing;
+mod relationships;
 pub(crate) fn part_identity(raw: &Value, field: &str) -> Option<String> {
     purchasing::confirmed_identity(raw, field)
 }

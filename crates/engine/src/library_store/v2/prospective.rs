@@ -132,54 +132,22 @@ pub(super) fn validate_raw_relationships(
         return Ok(());
     }
     super::super::purchasing::validate(Some(previous.payload().value()), raw)?;
-    let fields = [
-        "entity",
-        "package",
-        "default_footprint",
-        "default_pin_pad_map",
-    ]
-    .into_iter()
-    .filter(|key| previous.payload().value().get(*key) != raw.get(*key))
-    .map(|key| (key.into(), raw.get(key).cloned().unwrap_or(Value::Null)))
-    .collect::<serde_json::Map<_, _>>();
-    if fields.is_empty() {
+    let Some(edit) =
+        crate::api::native_write::library_gui::payload::RelationshipEdit::part(|key| {
+            previous.payload().value().get(key) != raw.get(key)
+        })
+    else {
         return Ok(());
-    }
-    let mut graph = crate::pool::LibraryGraph::default();
-    let mut counts = BTreeMap::new();
-    let mut refs = BTreeMap::new();
-    for (reference, asset) in &snapshot.assets {
-        if let Some(kind) = asset.revision().kind.pool_kind() {
-            graph.insert_pool_object(
-                kind,
-                reference.asset_id,
-                format!("sql/{kind}/{}", reference.asset_id),
-                std::sync::Arc::new(if reference.asset_id == base.asset_id {
-                    raw.clone()
-                } else {
-                    asset.payload().value().clone()
-                }),
-            );
-            counts.insert(reference.asset_id, 1);
-            refs.insert(reference.asset_id, reference);
-        }
-    }
-    let request = crate::api::native_write::library_gui::LibraryDefinitionRequest {
-        kind: "parts".into(),
-        object_id: base.asset_id,
-        pool_path: "pool".into(),
-        fields,
     };
-    crate::api::native_write::library_gui::payload::validate_relationships(
-        &request,
+    super::super::relationships::validate(
+        conn,
+        edit,
+        base.asset_id,
         raw,
-        &mut graph,
-        &counts,
-        |owner, member| {
-            refs.get(&owner).is_some_and(|reference| {
-                super::identity_owned(conn, reference, member).unwrap_or(false)
-            })
-        },
+        snapshot
+            .assets
+            .iter()
+            .map(|(reference, asset)| (reference, asset.revision().kind, asset.payload().value())),
     )
 }
 
