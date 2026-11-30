@@ -471,9 +471,13 @@
    *Dependencies:* `dat-library-sql-core-migration-b3av`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
 <!-- ACTIVE FRONTIER:END -->
 
-**Main-window menu placement** (`dat-4awm`). Owner QA places the application
-menus and desktop window controls in one title row. GUI demonstration pending.
-[Window acceptance criteria](../docs/gui/DATUM_GUI_CONFORMANCE_SPEC.md#21-menu-bar).
+**Main-window menu placement** (`dat-4awm`). The editor menus and desktop
+window controls share the title row. At narrow widths, **Menu** lists every
+top-level group. **F10** opens that list from the editor, Navigator or Inspector.
+On the tested Wayland desktop at 1800 × 1020 outer pixels, both canvases grew
+from 863 to 898 pixels with the dock in place. For the original amplifier QA
+finding, design rationale and checks to repeat when revisiting this feature,
+see [GUI conformance §2.1](../docs/gui/DATUM_GUI_CONFORMANCE_SPEC.md#21-menu-bar).
 
 **Historical routine GUI implementation — `dat-single-component-picker-b5xf`:**
 source-first target `978f0e4b` and its bounded prior evidence remain historical.
