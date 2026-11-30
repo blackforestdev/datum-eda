@@ -31,24 +31,28 @@ pub(super) fn render_shell_identity_logical(
     // Brand wordmark: three runs on one baseline — "Datum" / accent middot /
     // "EDA" — advancing x by each measured run width so the middot is truly
     // colored and kerned, not a full "Datum EDA" string.
-    let brand_size = 14.0;
-    let brand_y = layout.top_menu_bar.y + design_tokens::spacing::SP_03;
-    let mut brand_x = layout.top_menu_bar.x + design_tokens::spacing::SP_04;
-    for (run, color) in [
-        ("Datum", TEXT_PRIMARY),
-        ("\u{00B7}", TEXT_ACCENT),
-        ("EDA", TEXT_PRIMARY),
-    ] {
-        draw_text(
-            run,
-            brand_x,
-            brand_y,
-            brand_size,
-            color,
-            TextFace::UiStrong,
-            text_runs,
-        );
-        brand_x += measured_text_run_width_px(run, brand_size, TextFace::UiStrong)?;
+    let title_bar = crate::title_bar::TitleBar::logical(layout.top_menu_bar)?;
+    title_bar.paint_buttons(panel_quads);
+    if title_bar.show_brand {
+        let brand_size = 14.0;
+        let brand_y = layout.top_menu_bar.y + design_tokens::spacing::SP_03;
+        let mut brand_x = layout.top_menu_bar.x + design_tokens::spacing::SP_04;
+        for (run, color) in [
+            ("Datum", TEXT_PRIMARY),
+            ("\u{00B7}", TEXT_ACCENT),
+            ("EDA", TEXT_PRIMARY),
+        ] {
+            draw_text(
+                run,
+                brand_x,
+                brand_y,
+                brand_size,
+                color,
+                TextFace::UiStrong,
+                text_runs,
+            );
+            brand_x += measured_text_run_width_px(run, brand_size, TextFace::UiStrong)?;
+        }
     }
     // Rev pill: "{project} · rev {short-revision}" in a SURFACE_01 quad with a
     // BORDER_SUBTLE border, right-aligned to the menubar right edge.
@@ -71,7 +75,7 @@ pub(super) fn render_shell_identity_logical(
     let pill_pad_y = design_tokens::spacing::SP_02;
     let pill_h = design_tokens::typography::DATA_SIZE + pill_pad_y * 2.0;
     let pill_w = rev_text_w + pill_pad_x * 2.0;
-    let pill_x = (layout.top_menu_bar.x + layout.top_menu_bar.width
+    let pill_x = (layout.top_menu_bar.x + title_bar.menu_area().width
         - design_tokens::spacing::SP_03
         - pill_w)
         .max(layout.top_menu_bar.x);
@@ -84,9 +88,7 @@ pub(super) fn render_shell_identity_logical(
     };
     // Project identity is already present in the sidebar; the decorative pill
     // yields when the menu titles need the available strip width.
-    if !state.project_unopened
-        && pill_x >= menu_chrome::menu_titles_end_x(layout)? + design_tokens::spacing::SP_03
-    {
+    if !state.project_unopened && pill_x >= title_bar.menu_end + design_tokens::spacing::SP_03 {
         panel_quads.push(Quad::from_rect(pill_rect, PANEL_BG));
         push_rect_border(panel_quads, pill_rect, PANEL_CARD_BORDER, 1.0);
         draw_text(
@@ -129,7 +131,9 @@ mod shell_identity_tests {
                 for quad in &quads {
                     assert!(quad.points.iter().all(|&(x, y)| bounds.contains(x, y)));
                 }
-                assert!(!text.is_empty());
+                if width >= 1280 {
+                    assert!(!text.is_empty());
+                }
                 for run in &text {
                     assert_eq!(run.clip_bounds, Some(bounds));
                 }

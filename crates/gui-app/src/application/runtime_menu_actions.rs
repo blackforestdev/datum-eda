@@ -200,6 +200,20 @@ impl Runtime {
             return true;
         }
         let Some(active_menu) = self.workspace().ui.active_menu.clone() else {
+            let ui = &self.workspace().ui;
+            if matches!(
+                ui.focus,
+                ApplicationFocus::Editor(_)
+                    | ApplicationFocus::Inspector
+                    | ApplicationFocus::Navigator
+            ) && event.state == ElementState::Pressed
+                && !event.repeat
+                && self.modifiers.is_empty()
+                && matches!(event.logical_key, Key::Named(NamedKey::F10))
+                && ui.marking_menu.is_none()
+            {
+                return self.toggle_menu(datum_gui_protocol::gui_menu_model::MENU_SELECTOR);
+            }
             return false;
         };
         if event.state != ElementState::Pressed {
@@ -210,12 +224,12 @@ impl Runtime {
                 Ok(model) => model,
                 Err(_) => return true,
             };
-        let Some(group) = model.menubar.iter().find(|group| group.menu == active_menu) else {
+        let Some(group) = model.group(&active_menu) else {
             return true;
         };
         let active_submenu = self.workspace().ui.active_submenu.clone();
         match menu_key_intent(
-            group,
+            &group,
             active_submenu.as_deref(),
             self.workspace().ui.menu_focus_index,
             &event.logical_key,
@@ -234,6 +248,11 @@ impl Runtime {
             MenuKeyIntent::Focus(index) => {
                 self.session.workspace_mut().ui.menu_focus_index = index;
                 self.invalidate_frame();
+            }
+            MenuKeyIntent::OpenSubmenu(submenu)
+                if active_menu == datum_gui_protocol::gui_menu_model::MENU_SELECTOR =>
+            {
+                self.toggle_menu(&submenu);
             }
             MenuKeyIntent::OpenSubmenu(submenu) => {
                 self.session.workspace_mut().ui.active_submenu = Some(submenu);

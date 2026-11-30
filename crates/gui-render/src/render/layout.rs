@@ -3,6 +3,9 @@ use super::*;
 
 #[path = "shell_layout.rs"]
 pub(crate) mod shell_layout;
+#[path = "title_bar.rs"]
+pub(crate) mod title_bar;
+pub use title_bar::{MIN_TITLE_BAR_WIDTH, TITLE_BAR_RESIZE_RIM, TitleBarTarget, title_bar_target};
 
 // Panels are flush stacked bodies that span the sidebar edge-to-edge (Design
 // Book panel language), not inset floating cards — so the shared column margin

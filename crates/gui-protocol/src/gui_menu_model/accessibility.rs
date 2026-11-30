@@ -65,7 +65,7 @@ pub fn menu_accessibility_nodes(
     let Some(active) = state.ui.active_menu.as_deref() else {
         return Vec::new();
     };
-    let Some(group) = model.menubar.iter().find(|group| group.menu == active) else {
+    let Some(group) = model.group(active) else {
         return Vec::new();
     };
     let root = format!("menu:{active}");

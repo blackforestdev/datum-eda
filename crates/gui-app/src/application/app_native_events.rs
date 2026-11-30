@@ -2,6 +2,9 @@
 use super::*;
 use crate::app_shell::input_observation::mark;
 
+#[path = "main_window_chrome.rs"]
+pub(crate) mod main_window_chrome;
+
 #[path = "../viewport/native_scroll_input.rs"]
 pub(crate) mod scroll_input;
 
@@ -33,6 +36,11 @@ impl App {
             .create_window(
                 WindowAttributes::default()
                     .with_title("Datum EDA")
+                    .with_decorations(false)
+                    .with_min_inner_size(LogicalSize::new(
+                        datum_gui_render::MIN_TITLE_BAR_WIDTH,
+                        1.0,
+                    ))
                     .with_inner_size(LogicalSize::new(window_width as f64, window_height as f64))
                     .with_visible(false),
             )
@@ -79,6 +87,13 @@ impl App {
             _ => "window_other",
         });
         if self.frames.consume_cancelled_release(window_id, &event) {
+            if self
+                .window
+                .as_ref()
+                .is_some_and(|main| main.id() == window_id)
+            {
+                self.window_chrome = Default::default();
+            }
             return;
         }
         if matches!(
@@ -152,6 +167,16 @@ impl App {
             {
                 self.frames.invalidate(window);
             }
+            return;
+        }
+
+        // Main owns its title row even when the editor cannot accept input.
+        if self
+            .window
+            .as_ref()
+            .is_some_and(|window| window.id() == window_id)
+            && self.handle_main_window_chrome(event_loop, &event)
+        {
             return;
         }
 
@@ -358,7 +383,10 @@ impl App {
                     } else {
                         changed = runtime.clear_interaction_overlay() || changed;
                     }
-                    let pointer_cursor = runtime.pointer_cursor_icon(next_pos);
+                    let pointer_cursor = self
+                        .window_chrome
+                        .resize_cursor(runtime, next_pos)
+                        .unwrap_or_else(|| runtime.pointer_cursor_icon(next_pos));
                     if changed {
                         self.request_workspace_redraw();
                     }
@@ -587,6 +615,15 @@ impl ApplicationHandler for App {
             if let Some(window) = window
                 && let Some(failed) = self.frames.take_failure_title_change(window.id())
             {
+                // A stalled main surface cannot draw its own recovery message.
+                // Expose the native title until the surface can paint again.
+                if self
+                    .window
+                    .as_ref()
+                    .is_some_and(|main| main.id() == window.id())
+                {
+                    window.set_decorations(failed);
+                }
                 if failed {
                     window.set_title(&format!(
                         "{title} — Rendering paused; F5 to Retry or close window"

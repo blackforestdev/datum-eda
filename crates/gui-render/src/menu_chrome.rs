@@ -99,37 +99,38 @@ fn render_menu_bar_logical(
     };
     let icon_set = icon_set().ok();
 
-    // Menus begin after the ACTUAL shaped multi-run brand wordmark (the same
-    // "Datum" + middot + "EDA" runs the shell draws at 14px semibold, from
-    // SP_04) plus a fixed gap, so File lands a constant distance after the
-    // wordmark. Real cosmic-text measurement (not the fixed-advance estimate)
-    // makes the anchor accurate for the proportional Plex Sans Condensed face.
-    let brand_width: f32 = ["Datum", "\u{00B7}", "EDA"]
-        .iter()
-        .map(|run| measured_text_run_width_px(run, 14.0, TextFace::UiStrong))
-        .sum::<anyhow::Result<f32>>()?;
-    let mut x = layout.top_menu_bar.x
-        + design_tokens::spacing::SP_04
-        + brand_width
-        + design_tokens::spacing::SP_04;
+    let title_bar = crate::title_bar::TitleBar::logical(layout.top_menu_bar)?;
+    let mut x = title_bar.menu_start;
     let y = layout.top_menu_bar.y + design_tokens::spacing::SP_02;
-    let mut active_menu_x: Option<f32> = None;
-    for menu in &model.menubar {
-        let width = menu_title_width(&menu.menu)?;
+    let mut active_menu_x = None;
+    let selector = datum_gui_protocol::gui_menu_model::MENU_SELECTOR;
+    let titles = model
+        .menubar
+        .iter()
+        .map(|menu| menu.menu.as_str())
+        .take(if title_bar.compact {
+            0
+        } else {
+            model.menubar.len()
+        })
+        .chain(title_bar.compact.then_some(selector));
+    for title in titles {
+        let width = menu_title_width(title)?;
         let rect = RectPx {
             x,
             y,
             width,
             height: layout.top_menu_bar.height - design_tokens::spacing::SP_02 * 2.0,
         };
-        let active = state.ui.active_menu.as_deref() == Some(menu.menu.as_str());
+        let active = state.ui.active_menu.as_deref() == Some(title)
+            || (title_bar.compact && state.ui.active_menu.is_some());
         if active {
             active_menu_x = Some(rect.x);
             panel_quads.push(Quad::from_rect(rect, REVIEW_ROW_ACTIVE_BG));
             push_rect_border(panel_quads, rect, TEXT_ACCENT, 1.0);
         }
         draw_text(
-            &menu.menu,
+            title,
             rect.x + MENU_TITLE_PAD,
             rect.y + design_tokens::spacing::SP_02 + 1.0,
             design_tokens::typography::BODY_SIZE,
@@ -138,7 +139,7 @@ fn render_menu_bar_logical(
             text_runs,
         );
         hit_regions.push(HitRegion {
-            target: HitTarget::MenuTitle(menu.menu.clone()),
+            target: HitTarget::MenuTitle(title.to_owned()),
             rect,
         });
         x += width + design_tokens::spacing::SP_01;
@@ -151,18 +152,18 @@ fn render_menu_bar_logical(
         title_starts.0,
         title_starts.1,
         title_starts.2,
-        layout.top_menu_bar,
+        title_bar.menu_area(),
     );
 
     if let Some(active_menu) = state.ui.active_menu.as_deref()
-        && let Some(menu) = model.menubar.iter().find(|menu| menu.menu == active_menu)
+        && let Some(menu) = model.group(active_menu)
     {
         // Drop the dropdown directly under its own title (its captured rect.x),
         // not from a fixed far-left offset. Falls back to the menu-bar left edge
         // only if the active title somehow was not laid out this frame.
-        let menu_x = active_menu_x.unwrap_or(layout.top_menu_bar.x);
+        let menu_x = active_menu_x.unwrap_or(title_bar.menu_start);
         let parent_rect = render_menu_dropdown(
-            menu,
+            &menu,
             state,
             // Child keyboard focus moves independently; the open submenu's
             // parent remains highlighted to show the active navigation path.
@@ -394,9 +395,13 @@ fn render_menu_items(
                 );
             }
             hit_regions.push(HitRegion {
-                target: HitTarget::MenuItem {
-                    menu: menu_name.to_owned(),
-                    label: item.label.clone(),
+                target: if menu_name == datum_gui_protocol::gui_menu_model::MENU_SELECTOR {
+                    HitTarget::MenuTitle(item.label.clone())
+                } else {
+                    HitTarget::MenuItem {
+                        menu: menu_name.to_owned(),
+                        label: item.label.clone(),
+                    }
                 },
                 rect: row,
             });
@@ -477,12 +482,14 @@ fn find_menu_item(menu_name: &str, label: &str) -> Option<GuiMenuItem> {
         .cloned()
 }
 
-pub(super) fn menu_titles_end_x(layout: &ShellLayout) -> anyhow::Result<f32> {
-    let brand = ["Datum", "\u{00B7}", "EDA"]
+pub(super) fn brand_width() -> anyhow::Result<f32> {
+    ["Datum", "\u{00B7}", "EDA"]
         .iter()
         .map(|text| measured_text_run_width_px(text, 14.0, TextFace::UiStrong))
-        .sum::<anyhow::Result<f32>>()?;
-    let mut x = layout.top_menu_bar.x + 2.0 * design_tokens::spacing::SP_04 + brand;
+        .sum()
+}
+pub(super) fn full_menu_width() -> anyhow::Result<f32> {
+    let mut x = 0.0;
     if let Ok(model) = menu_model() {
         for menu in &model.menubar {
             x += menu_title_width(&menu.menu)? + design_tokens::spacing::SP_01;
@@ -491,7 +498,7 @@ pub(super) fn menu_titles_end_x(layout: &ShellLayout) -> anyhow::Result<f32> {
     Ok(x)
 }
 
-fn menu_title_width(label: &str) -> anyhow::Result<f32> {
+pub(super) fn menu_title_width(label: &str) -> anyhow::Result<f32> {
     Ok({
         // Real shaped glyph-run width plus a CONSTANT symmetric padding. Because the
         // padding is the same for every label, `menu_title_width - measured_width` is

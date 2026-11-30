@@ -11,6 +11,42 @@ pub struct GuiMenuModel {
     pub marking_menus: BTreeMap<String, GuiMarkingMenu>,
 }
 
+/// The compact title bar and keyboard entry point expose the ordinary top-level menus.
+pub const MENU_SELECTOR: &str = "Menu";
+
+impl GuiMenuModel {
+    pub fn group(&self, title: &str) -> Option<std::borrow::Cow<'_, GuiMenu>> {
+        if title != MENU_SELECTOR {
+            return self
+                .menubar
+                .iter()
+                .find(|group| group.menu == title)
+                .map(std::borrow::Cow::Borrowed);
+        }
+        Some(std::borrow::Cow::Owned(GuiMenu {
+            menu: MENU_SELECTOR.into(),
+            active_editor: None,
+            items: self
+                .menubar
+                .iter()
+                .map(|group| GuiMenuItem {
+                    label: group.menu.clone(),
+                    submenu: Some(group.menu.clone()),
+                    preset: None,
+                    icon: None,
+                    shortcut: None,
+                    destructive: false,
+                    verb: None,
+                    gui_local: None,
+                    not_built: None,
+                    requires_project: false,
+                })
+                .collect(),
+            submenus: BTreeMap::new(),
+        }))
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct GuiMenu {
     pub menu: String,
