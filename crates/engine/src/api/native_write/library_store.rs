@@ -13,12 +13,18 @@ use crate::{
         library_asset_operations::{
             LibraryContent, LibraryRecordType, LibraryStateValues, refusal,
         },
-        library_asset_resolver::{self, read_state, resolve_state},
+        library_asset_resolver::{
+            self, LibraryAssetLimits, LibraryAssetSnapshot, read_state,
+            release::LibraryReleaseSnapshot, resolve_state,
+        },
     },
 };
 use serde::Deserialize;
 use serde_json::Value;
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -39,14 +45,8 @@ pub fn prepare_acquisition(
     request: Value,
 ) -> Result<PreparedWrite, EngineError> {
     let request: Acquire = serde_json::from_value(request)?;
-    if context.model.project.schema_version != Some(2) {
-        return Err(refusal(
-            "separately adopt the existing manifest V2 library profile first",
-        ));
-    }
-    let limits = library_asset_resolver::server_policy()?;
-    let previous = read_state(context.project_root, limits)?;
-    let old = resolve_state(context.project_root, &previous, &BTreeMap::new(), limits)?;
+    require_managed_project(context)?;
+    let (limits, previous, old) = project_basis(context)?;
     if old.catalog().manifest_ref != request.expected_catalog {
         return Err(refusal("project catalog changed since acquisition preview"));
     }
@@ -59,6 +59,69 @@ pub fn prepare_acquisition(
         request.expected_generation,
         &request.roots,
     )?;
+    prepare_candidate(
+        context,
+        provenance,
+        request.store_id,
+        (limits, previous, old),
+        source,
+    )
+}
+
+pub(super) fn require_managed_project(context: &NativeWriteContext<'_>) -> Result<(), EngineError> {
+    if context.model.project.schema_version != Some(2) {
+        return Err(refusal(
+            "separately adopt the existing manifest V2 library profile first",
+        ));
+    }
+    Ok(())
+}
+
+type ProjectBasis = (LibraryAssetLimits, LibraryStateValues, LibraryAssetSnapshot);
+
+fn project_basis(context: &NativeWriteContext<'_>) -> Result<ProjectBasis, EngineError> {
+    let limits = library_asset_resolver::server_policy()?;
+    let previous = read_state(context.project_root, limits)?;
+    let old = resolve_state(context.project_root, &previous, &BTreeMap::new(), limits)?;
+    Ok((limits, previous, old))
+}
+
+pub(super) fn prepare_named_acquisition(
+    context: &NativeWriteContext<'_>,
+    provenance: WriteProvenance,
+    path: &Path,
+    store_id: Uuid,
+    generation: u64,
+    root: &AssetRevisionRef,
+    expected_digest: &str,
+) -> Result<PreparedWrite, EngineError> {
+    let (_, source) = crate::library_store::reader::selected(
+        path,
+        store_id,
+        generation,
+        std::slice::from_ref(root),
+    )?;
+    if source.manifest.closure_digest.as_str() != expected_digest {
+        return Err(refusal(
+            "SQL library closure changed since preview; choose again",
+        ));
+    }
+    prepare_candidate(
+        context,
+        provenance,
+        store_id,
+        project_basis(context)?,
+        source,
+    )
+}
+
+fn prepare_candidate(
+    context: &NativeWriteContext<'_>,
+    provenance: WriteProvenance,
+    store_id: Uuid,
+    (limits, previous, old): ProjectBasis,
+    source: LibraryReleaseSnapshot,
+) -> Result<PreparedWrite, EngineError> {
     let closure = inspect_closure(
         &source.manifest.roots,
         &source.assets,
@@ -83,8 +146,8 @@ pub fn prepare_acquisition(
     for (reference, asset) in closure.assets() {
         if asset.revision().kind == crate::library_assets::AssetKind::Part
             && authorities
-                .insert(reference.revision_id.as_str().into(), request.store_id)
-                .is_some_and(|id| id != request.store_id)
+                .insert(reference.revision_id.as_str().into(), store_id)
+                .is_some_and(|id| id != store_id)
         {
             return Err(refusal(
                 "Part revision already has another recorded qualification store",
@@ -214,15 +277,12 @@ pub fn prepare_acquisition(
         profile: crate::library_assets::PROFILE.into(),
         manifest_ref,
     };
-    super::library_assets::prepare_library_state(
-        context,
-        provenance,
-        LibraryStateValues {
-            lock: previous.lock,
-            catalog: encode_metadata(&discovery)?,
-        },
-        content,
-        limits,
+    let state = LibraryStateValues {
+        lock: previous.lock.clone(),
+        catalog: encode_metadata(&discovery)?,
+    };
+    super::library_assets::prepare_library_state_from_previous(
+        context, provenance, previous, state, content, limits,
     )
 }
 

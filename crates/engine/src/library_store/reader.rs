@@ -78,12 +78,19 @@ pub(super) fn read(
     Ok(bytes)
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SELECTION_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn selected(
     path: &Path,
     id: Uuid,
     expected: u64,
     roots: &[AssetRevisionRef],
 ) -> Result<(LibraryDiscovery, LibraryReleaseSnapshot), EngineError> {
+    #[cfg(test)]
+    SELECTION_READS.with(|count| count.set(count.get() + 1));
     let mut conn = open(path, id, false)?;
     let tx = conn.transaction()?;
     if generation(&tx)? != expected {

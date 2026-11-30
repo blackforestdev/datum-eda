@@ -411,6 +411,17 @@ pub fn prepare_library_state(
 ) -> Result<PreparedWrite, EngineError> {
     let limits = crate::substrate::library_asset_resolver::restrict_limits(limits)?;
     let previous = read_state(context.project_root, limits)?;
+    prepare_library_state_from_previous(context, provenance, previous, state, content, limits)
+}
+
+pub(super) fn prepare_library_state_from_previous(
+    context: &NativeWriteContext<'_>,
+    provenance: WriteProvenance,
+    previous: LibraryStateValues,
+    state: LibraryStateValues,
+    content: Vec<LibraryContent>,
+    limits: LibraryAssetLimits,
+) -> Result<PreparedWrite, EngineError> {
     let operation = LibraryAssetOperation::SetState {
         project_id: context.model.project.project_id,
         previous,

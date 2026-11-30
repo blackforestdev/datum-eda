@@ -221,3 +221,112 @@ fn acquisition_replaces_conflicting_candidate_basis_but_preserves_active_and_his
         before.lock
     );
 }
+
+#[test]
+fn named_sql_prepares_from_single_source_and_project_basis_and_retains_exact_offline_bytes() {
+    use crate::api::native_write::library_acquisition::{
+        LibraryAcquisitionRequest, build_acquisition,
+    };
+    let f = fixture();
+    let root = f.root.join("named-acquisition");
+    bootstrap_native_project(
+        &root,
+        GenesisSpec {
+            project_name: "Named acquisition".into(),
+            existing_ids: None,
+        },
+    )
+    .unwrap();
+    let mut model = ProjectResolver::new(&root).resolve().unwrap();
+    let limits = resolver::server_policy().unwrap();
+    let context = NativeWriteContext {
+        model: &model,
+        project_root: &root,
+    };
+    let mut named = LibraryAcquisitionRequest {
+        source_format: "datum_sql".into(),
+        source_path: f.db.clone(),
+        symbol_name: "malformed".into(),
+        expected_source_hash: "stale".into(),
+    };
+    assert!(
+        build_acquisition(&context, provenance(), named.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("separately adopt")
+    );
+    let adoption =
+        library_assets::prepare_profile_adoption(&context, provenance(), limits).unwrap();
+    commit_prepared(&mut model, &root, adoption).unwrap();
+    let context = NativeWriteContext {
+        model: &model,
+        project_root: &root,
+    };
+    let expected = generation(&open(&f.db, f.store, false).unwrap()).unwrap();
+    let (_, preview) =
+        reader::selected(&f.db, f.store, expected, std::slice::from_ref(&f.asset)).unwrap();
+    let locator = |generation| {
+        json!({"store_id": f.store, "expected_generation": generation, "root": f.asset}).to_string()
+    };
+    let journal = crate::substrate::transaction_journal_path(&root);
+    let previous_journal = std::fs::read(&journal).unwrap();
+    let previous_state = resolver::read_state(&root, limits).unwrap();
+    let counts = || {
+        (
+            reader::SELECTION_READS.get(),
+            resolver::PROJECT_STATE_READS.get(),
+            resolver::PROJECT_BASIS_RESOLVES.get(),
+        )
+    };
+
+    named.symbol_name = locator(expected + 1);
+    let (sources, reads, resolves) = counts();
+    assert!(
+        build_acquisition(&context, provenance(), named.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("library generation changed")
+    );
+    assert_eq!(counts(), (sources + 1, reads, resolves));
+    named.symbol_name = locator(expected);
+    assert!(
+        build_acquisition(&context, provenance(), named.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("SQL library closure changed")
+    );
+    assert_eq!(counts(), (sources + 2, reads, resolves));
+    let wrong_catalog = AssetDigest::blob(b"wrong project catalog");
+    let direct = json!({"store_path":f.db,"store_id":f.store,"expected_generation":expected+1,
+                        "expected_catalog":wrong_catalog,"roots":[f.asset]});
+    assert!(
+        acquisition::prepare_acquisition(&context, provenance(), direct)
+            .unwrap_err()
+            .to_string()
+            .contains("project catalog changed")
+    );
+    assert_eq!(counts(), (sources + 2, reads + 1, resolves + 1));
+    assert_eq!(std::fs::read(&journal).unwrap(), previous_journal);
+    assert_eq!(resolver::read_state(&root, limits).unwrap(), previous_state);
+
+    named.expected_source_hash = preview.manifest.closure_digest.as_str().into();
+    let (sources, reads, resolves) = counts();
+    let prepared = build_acquisition(&context, provenance(), named).unwrap();
+    assert_eq!(counts(), (sources + 1, reads + 1, resolves + 1));
+    assert_eq!(std::fs::read(&journal).unwrap(), previous_journal);
+    commit_prepared(&mut model, &root, prepared).unwrap();
+    std::fs::rename(&f.db, f.root.join("detached.sqlite")).unwrap();
+    ProjectResolver::new(&root).resolve().unwrap();
+    let state = resolver::read_state(&root, limits).unwrap();
+    assert_eq!(state.lock, previous_state.lock);
+    let snapshot = resolver::resolve_state(&root, &state, &BTreeMap::new(), limits).unwrap();
+    let asset = &snapshot.assets()[&f.asset];
+    assert_eq!(
+        std::fs::read(
+            root.join("library/blobs/sha256")
+                .join(asset.revision().payload_ref.hex())
+        )
+        .unwrap(),
+        f.payload
+    );
+}

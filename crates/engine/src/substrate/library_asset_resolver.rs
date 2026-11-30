@@ -118,10 +118,18 @@ impl LibraryAssetSnapshot {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PROJECT_STATE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static PROJECT_BASIS_RESOLVES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn read_state(
     root: &Path,
     limits: LibraryAssetLimits,
 ) -> Result<LibraryStateValues, EngineError> {
+    #[cfg(test)]
+    PROJECT_STATE_READS.with(|count| count.set(count.get() + 1));
     let limits = restrict_limits(limits)?;
 
     let empty = BTreeMap::new();
@@ -152,6 +160,10 @@ pub(crate) fn resolve_state(
     pending: &BTreeMap<String, &[u8]>,
     limits: LibraryAssetLimits,
 ) -> Result<LibraryAssetSnapshot, EngineError> {
+    #[cfg(test)]
+    if pending.is_empty() {
+        PROJECT_BASIS_RESOLVES.with(|count| count.set(count.get() + 1));
+    }
     let limits = restrict_limits(limits)?;
     let mut used = state
         .lock
