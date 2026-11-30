@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use super::{
-    AssetDigest, AssetProvenance, AssetRevision, AssetRevisionRef, LocalCounters, RecordDomain,
-    VerifiedPayload, decode_metadata, encode_metadata, invalid, slots,
+    AssetDigest, AssetKind, AssetProvenance, AssetRevision, AssetRevisionRef, LocalCounters,
+    RecordDomain, VerifiedPayload, decode_metadata, encode_metadata, invalid, slots,
 };
 use crate::{
     error::EngineError,
@@ -73,6 +73,37 @@ impl VerifiedAsset {
             provenance,
             payload,
         })
+    }
+
+    /// Check each declared edge against the payload before visiting its target.
+    /// The caller supplies the exact-revision lookup and owns traversal order.
+    pub(crate) fn verify_dependency_slots(
+        &self,
+        refusal: impl Fn(&'static str) -> EngineError,
+        mut target_kind: impl FnMut(&AssetRevisionRef) -> Result<AssetKind, EngineError>,
+        mut visit: impl FnMut(&AssetRevisionRef) -> Result<(), EngineError>,
+    ) -> Result<(), EngineError> {
+        let required = slots::slots(self.revision.kind, self.payload.value())?;
+        if required.len() != self.revision.dependencies.len() {
+            return Err(refusal(
+                "declared dependencies do not cover the domain reference slots",
+            ));
+        }
+        for (slot, dependency) in required.iter().zip(&self.revision.dependencies) {
+            if slot.path != dependency.payload_path
+                || slot.target_id != dependency.target.asset_id
+                || slot.path.last() != Some(&dependency.role)
+            {
+                return Err(refusal(
+                    "dependency identity/slot differs from the domain payload",
+                ));
+            }
+            if target_kind(&dependency.target)? != slot.kind {
+                return Err(refusal("dependency resolves to the wrong asset kind"));
+            }
+            visit(&dependency.target)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn revision(&self) -> &AssetRevision {
@@ -192,35 +223,22 @@ impl<'a> Walker<'a> {
         }
         self.ids.insert(reference.asset_id, reference.clone());
         self.visiting.insert(reference.clone());
-        let required = slots::slots(asset.revision.kind, asset.payload.value())?;
-        if required.len() != asset.revision.dependencies.len() {
-            return Err(invalid(
-                "declared dependencies do not cover the domain reference slots",
-            ));
-        }
-        for (slot, dependency) in required.iter().zip(&asset.revision.dependencies) {
-            if slot.path != dependency.payload_path
-                || slot.target_id != dependency.target.asset_id
-                || slot.path.last() != Some(&dependency.role)
-            {
-                return Err(invalid(
-                    "dependency identity/slot differs from the domain payload",
-                ));
-            }
-            let target = self
-                .available
-                .get(&dependency.target)
-                .ok_or_else(|| invalid("dependency revision unavailable"))?;
-            if target.reference() != &dependency.target {
-                return Err(invalid(
-                    "dependency lookup differs from the sealed verified revision",
-                ));
-            }
-            if target.revision.kind != slot.kind {
-                return Err(invalid("dependency resolves to the wrong asset kind"));
-            }
-            self.walk(&dependency.target)?;
-        }
+        let available = self.available;
+        asset.verify_dependency_slots(
+            invalid,
+            |reference| {
+                let target = available
+                    .get(reference)
+                    .ok_or_else(|| invalid("dependency revision unavailable"))?;
+                if target.reference() != reference {
+                    return Err(invalid(
+                        "dependency lookup differs from the sealed verified revision",
+                    ));
+                }
+                Ok(target.revision.kind)
+            },
+            |reference| self.walk(reference),
+        )?;
         self.visiting.remove(reference);
         self.active.insert(reference.clone(), asset);
         Ok(())

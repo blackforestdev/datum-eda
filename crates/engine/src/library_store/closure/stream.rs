@@ -1,7 +1,7 @@
 //! SQL-backed membership for a joint traversal. Only the current DFS stack,
 //! the records for one completed node, and the current graph window hold payloads.
 use super::*;
-use crate::library_assets::{AssetKind, payload_reference_slots};
+use crate::library_assets::AssetKind;
 use rusqlite::{OptionalExtension, params};
 
 mod manifest;
@@ -215,35 +215,22 @@ impl Stream {
     }
 
     pub(super) fn verify_slots(&self, asset: &VerifiedAsset) -> Result<(), EngineError> {
-        let revision = asset.revision();
-        let slots = payload_reference_slots(revision.kind, asset.payload().value())?;
-        if slots.len() != revision.dependencies.len() {
-            return Err(refusal(
-                "declared dependencies do not cover the domain reference slots",
-            ));
-        }
-        for (slot, dep) in slots.iter().zip(&revision.dependencies) {
-            if slot.path != dep.payload_path
-                || slot.target_id != dep.target.asset_id
-                || slot.path.last() != Some(&dep.role)
-            {
-                return Err(refusal(
-                    "dependency identity/slot differs from the domain payload",
-                ));
-            }
-            let kind: String = self.db.query_row(
-                "SELECT kind FROM nodes WHERE id=?1 AND revision=?2",
-                params![
-                    dep.target.asset_id.to_string(),
-                    dep.target.revision_id.as_str()
-                ],
-                |r| r.get(0),
-            )?;
-            if serde_json::from_str::<AssetKind>(&kind)? != slot.kind {
-                return Err(refusal("dependency resolves to the wrong asset kind"));
-            }
-        }
-        Ok(())
+        asset.verify_dependency_slots(
+            refusal,
+            |reference| {
+                let kind: String = self.db.query_row(
+                    "SELECT kind FROM nodes WHERE id=?1 AND revision=?2",
+                    params![
+                        reference.asset_id.to_string(),
+                        reference.revision_id.as_str()
+                    ],
+                    |r| r.get(0),
+                )?;
+                Ok(serde_json::from_str(&kind)?)
+            },
+            // Builder already visited the children before completing this node.
+            |_| Ok(()),
+        )
     }
 
     pub(super) fn object(

@@ -4,6 +4,9 @@
 //! restart or fall back per batch.
 use super::*;
 
+#[path = "streaming_slot_tests.rs"]
+mod slots;
+
 fn make_unit(f: &Fixture, index: usize) -> AssetRevisionRef {
     // Independent single-asset Unit (empty closure): one distinct validation root.
     let pins = json!({
