@@ -1,7 +1,7 @@
 //! Resolve the GUI's CLI companion without silently using an older workspace build.
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 pub(super) fn cli_prefix() -> Result<Vec<String>> {
     if let Ok(configured) = std::env::var("EDA_CLI_BIN") {
@@ -13,11 +13,26 @@ pub(super) fn cli_prefix() -> Result<Vec<String>> {
             return Ok(parts);
         }
     }
-    static COMPANION: OnceLock<Result<String, String>> = OnceLock::new();
-    match COMPANION.get_or_init(|| resolve_companion().map_err(|e| format!("{e:#}"))) {
-        Ok(binary) => Ok(vec![binary.clone()]),
-        Err(error) => bail!("{error}"),
+    static COMPANION: Mutex<Option<String>> = Mutex::new(None);
+    cached_companion(&COMPANION, resolve_companion).map(|binary| vec![binary])
+}
+
+fn cached_companion(
+    cache: &Mutex<Option<String>>,
+    resolve: impl FnOnce() -> Result<String>,
+) -> Result<String> {
+    // Hold the lock through resolution so concurrent requests cannot launch
+    // duplicate builds. Only successful resolution is retained: a guarded build
+    // refusal must allow the next ordinary GUI action to try again.
+    let mut cached = cache
+        .lock()
+        .map_err(|_| anyhow::anyhow!("CLI companion resolution lock was poisoned"))?;
+    if let Some(binary) = cached.as_ref() {
+        return Ok(binary.clone());
     }
+    let binary = resolve()?;
+    *cached = Some(binary.clone());
+    Ok(binary)
 }
 
 fn resolve_companion() -> Result<String> {
@@ -153,57 +168,5 @@ pub(super) fn resolve_workspace_eda_binary() -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn companion_build_uses_the_running_executables_target_and_profile() {
-        assert_eq!(
-            executable_profile_directory(Path::new("/repo/target/debug/datum-gui")),
-            Some(PathBuf::from("/repo/target/debug"))
-        );
-        assert_eq!(
-            executable_profile_directory(Path::new(
-                "/repo/target/proof/release/deps/protocol-test"
-            )),
-            Some(PathBuf::from("/repo/target/proof/release"))
-        );
-    }
-    #[test]
-    fn stale_companion_requires_cargo_and_fresh_inputs_do_not() {
-        let root =
-            std::env::temp_dir().join(format!("datum-cli-freshness-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&root).unwrap();
-        let binary = root.join("datum-eda");
-        let input = root.join("engine.rs");
-        for path in [
-            &binary,
-            &input,
-            &root.join("Cargo.toml"),
-            &root.join("Cargo.lock"),
-        ] {
-            std::fs::write(path, "source").unwrap();
-            std::fs::File::options()
-                .write(true)
-                .open(path)
-                .unwrap()
-                .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(10))
-                .unwrap();
-        }
-        std::fs::write(
-            binary.with_extension("d"),
-            format!("{}: {}\n", binary.display(), input.display()),
-        )
-        .unwrap();
-        assert!(companion_inputs_are_current(&binary, &root));
-        std::fs::File::options()
-            .write(true)
-            .open(&input)
-            .unwrap()
-            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(11))
-            .unwrap();
-        assert!(!companion_inputs_are_current(&binary, &root));
-        std::fs::remove_file(&input).unwrap();
-        assert!(!companion_inputs_are_current(&binary, &root));
-        std::fs::remove_dir_all(root).unwrap();
-    }
-}
+#[path = "cli_bridge_tests.rs"]
+mod tests;
