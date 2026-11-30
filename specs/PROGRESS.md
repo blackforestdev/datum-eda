@@ -471,6 +471,10 @@
    *Dependencies:* `dat-library-sql-core-migration-b3av`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
 <!-- ACTIVE FRONTIER:END -->
 
+**Main-window menu placement** (`dat-4awm`). Owner QA places the application
+menus and desktop window controls in one title row. GUI demonstration pending.
+[Window acceptance criteria](../docs/gui/DATUM_GUI_CONFORMANCE_SPEC.md#21-menu-bar).
+
 **Historical routine GUI implementation — `dat-single-component-picker-b5xf`:**
 source-first target `978f0e4b` and its bounded prior evidence remain historical.
 Owner QA hard-failed ordinary placement/readability and withdrew readiness; the

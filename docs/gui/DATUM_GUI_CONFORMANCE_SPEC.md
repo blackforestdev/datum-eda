@@ -136,6 +136,29 @@ Legend for *phase scope*: **P1** = Phase-1 in-scope (read-only board review);
 disabled).* **Headline:** structure + token fill are enforced; the one real gap is
 title **width tuning** (item 3) — enforced by the condensed advance metric test.
 
+**Main window title bar (owner QA, dat-4awm).** The prototype’s top menu strip
+is the title bar of the main desktop window. File through Help and the desktop
+window controls share that row. Unoccupied title-bar space moves the window
+when dragged and toggles maximize/restore on double-click. Menu titles and
+window buttons own their pointer gestures. Menus remain keyboard accessible.
+A restored window supports resizing, and Close follows ordinary application
+close handling.
+
+**Why.** During amplifier design QA, the owner found that the desktop title
+and application menus occupied two horizontal bands for the entire session.
+Stacking them reduced the visible circuit and board area at every zoom level.
+The owner selected the single-row arrangement shown in the VS Code reference
+in `dat-4awm`. When revisiting this layout, evaluate editor height alongside
+menu discoverability and desktop window behavior.
+
+**Window-level acceptance in the running application.** Open the same project at the same outer
+window dimensions, display scale, dock height and panel arrangement on both
+builds. In the schematic and PCB editors, measure canvas height from the
+pane header to the dock. Removing the separate title row gives its height to
+the editor field. Verify menu opening by pointer and keyboard, then drag,
+resize, minimize, maximize, restore and close the main window. Check the
+restored and maximized title rows for overlapping menus or window controls.
+
 | Claim | Prototype value | Build state | Phase | Disposition | Check ref |
 |---|---|---|---|---|---|
 | Menu bar is the top strip, full width, single row | `.menubar` `height:33px` `flex:0 0 33px` | `ShellLayout.top_menu_bar`, `height = SP_07 + SP_01 = 34px` | P1 | ENFORCED | `layout_invariant_tests.rs::shell_and_hit_regions_hold_layout_invariants_across_scale_matrix` (PG-UI-LAYOUT-INVARIANTS) |
