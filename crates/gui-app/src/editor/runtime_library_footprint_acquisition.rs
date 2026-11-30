@@ -26,6 +26,13 @@ pub(super) fn read(
             return Err("Footprint source changed during selection; refresh the source".into());
         }
         let value = |v| serde_json::to_value(v).map_err(|e| e.to_string());
+        let padstacks = converted
+            .unique_padstack_definitions()
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(serde_json::to_value)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())?;
         return Ok(ReadResult::Preview(LibraryAcquisitionPreview {
             native_part: None,
             name: source.name,
@@ -36,11 +43,7 @@ pub(super) fn read(
             footprint: Some(FootprintAcquisitionPreview {
                 package: value(converted.package)?,
                 footprint: serde_json::to_value(converted.footprint).map_err(|e| e.to_string())?,
-                padstacks: converted
-                    .padstacks
-                    .into_iter()
-                    .map(|stack| serde_json::to_value(stack).map_err(|e| e.to_string()))
-                    .collect::<Result<Vec<_>, _>>()?,
+                padstacks,
             }),
             notices: converted.warnings,
         }));

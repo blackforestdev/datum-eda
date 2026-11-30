@@ -236,3 +236,178 @@ fn rounded_padstack_edits_preserve_raw_extensions_and_refuse_loss() {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn shared_padstack_acquisitions_retain_both_sources_and_refuse_conflicts() {
+    use crate::api::native_write::library::{
+        PoolLibraryObjectTarget, PoolLibraryOperationSpec, build_pool_library_write,
+    };
+    let root = super::super::test_support::temp_project_root("shared-acquired-padstack");
+    bootstrap_native_project(
+        &root,
+        GenesisSpec {
+            project_name: "Shared stack acquisition".into(),
+            existing_ids: None,
+        },
+    )
+    .unwrap();
+    let provenance =
+        || WriteProvenance::new("datum-gui", CommitSource::Manual, "Acquire footprint");
+    let mut model = ProjectResolver::new(&root).resolve().unwrap();
+    let mut acquisitions = Vec::new();
+    for name in ["First", "Second"] {
+        let path = root.join(format!("{name}.kicad_mod"));
+        let source = format!(
+            r#"(footprint "{name}" (layer "F.Cu")
+          (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu"))
+          (pad "2" smd rect (at 1 0) (size 1 1) (layers "F.Cu")))"#
+        );
+        std::fs::write(&path, source).unwrap();
+        let converted = kicad_footprint_library::convert(&path).unwrap();
+        assert_eq!(converted.padstacks.len(), 2);
+        assert_eq!(converted.padstacks[0], converted.padstacks[1]);
+        assert_eq!(converted.unique_padstack_definitions().unwrap().len(), 1);
+        let mut conflict = converted.clone();
+        conflict.padstacks[1].name.push_str("different");
+        assert!(conflict.unique_padstack_definitions().is_err());
+        let request = LibraryAcquisitionRequest {
+            source_format: "kicad_footprint".into(),
+            source_path: path,
+            symbol_name: name.into(),
+            expected_source_hash: converted.source_hash.clone(),
+        };
+        acquisitions.push((converted, request));
+    }
+    let prepare = |model: &crate::substrate::DesignModel, request| {
+        build_acquisition(
+            &NativeWriteContext {
+                model,
+                project_root: &root,
+            },
+            provenance(),
+            request,
+        )
+    };
+    let stack = &acquisitions[0].0.padstacks[0];
+    let mut conflicting = serde_json::to_value(stack).unwrap();
+    conflicting["schema_version"] = serde_json::json!(1);
+    conflicting["opaque"] = serde_json::json!({"engineering_extension": true});
+    let seed = build_pool_library_write(
+        &model,
+        provenance(),
+        Some("pool"),
+        vec![PoolLibraryOperationSpec::Create {
+            target: PoolLibraryObjectTarget::new("pool", "padstacks", stack.uuid),
+            object: conflicting,
+        }],
+    )
+    .unwrap();
+    commit_prepared(&mut model, &root, seed).unwrap();
+    let refusal = prepare(&model, acquisitions[0].1.clone())
+        .err()
+        .expect("opaque mismatch must refuse acquisition");
+    assert!(refusal.to_string().contains("different definition"));
+    model
+        .commit_journal_undo(&root, provenance().into())
+        .unwrap();
+
+    let first = prepare(&model, acquisitions[0].1.clone()).unwrap();
+    commit_prepared(&mut model, &root, first).unwrap();
+    // Reassign the first Footprint's pads. Its original stack remains unchanged
+    // and can still satisfy a second file with the same engineering definition.
+    let other_id = uuid::Uuid::new_v4();
+    let mut other = serde_json::to_value(stack).unwrap();
+    other["uuid"] = serde_json::json!(other_id);
+    other["name"] = serde_json::json!("Replacement");
+    other["schema_version"] = serde_json::json!(1);
+    let footprint_id = acquisitions[0].0.footprint.uuid;
+    let target = PoolLibraryObjectTarget::new("pool", "footprints", footprint_id);
+    let mut edited = model
+        .materialized_source_shard_value_by_relative_path(&target.relative_path)
+        .unwrap();
+    for pad in edited["pads"].as_object_mut().unwrap().values_mut() {
+        pad["padstack"] = serde_json::json!(other_id);
+    }
+    let reassign = build_pool_library_write(
+        &model,
+        provenance(),
+        Some("pool"),
+        vec![
+            PoolLibraryOperationSpec::Create {
+                target: PoolLibraryObjectTarget::new("pool", "padstacks", other_id),
+                object: other,
+            },
+            PoolLibraryOperationSpec::Set {
+                target,
+                object: edited,
+            },
+        ],
+    )
+    .unwrap();
+    commit_prepared(&mut model, &root, reassign).unwrap();
+    let second = prepare(&model, acquisitions[1].1.clone()).unwrap();
+    commit_prepared(&mut model, &root, second).unwrap();
+    let reopened = ProjectResolver::new(&root).resolve().unwrap();
+    assert_eq!(
+        reopened
+            .objects
+            .values()
+            .filter(|o| o.kind == "padstacks")
+            .count(),
+        2
+    );
+    assert!(
+        !reopened
+            .diagnostics
+            .iter()
+            .any(|d| d.code.starts_with("import_map_"))
+    );
+    for (converted, request) in &acquisitions {
+        assert!(prepare(&reopened, request.clone()).is_err());
+        assert!(
+            reopened
+                .import_map
+                .values()
+                .any(|entry| entry.object_id == stack.uuid
+                    && entry.source_hash == converted.source_hash
+                    && entry.source_object_ref == converted.footprint.name)
+        );
+        let raw = reopened
+            .materialized_source_shard_value_by_relative_path(&format!(
+                "pool/footprints/{}.json",
+                converted.footprint.uuid
+            ))
+            .unwrap();
+        assert_eq!(
+            raw["original_kicad_source"],
+            converted.source_document.as_str()
+        );
+        assert_eq!(converted.footprint.pads.len(), 2);
+        assert!(
+            converted
+                .footprint
+                .pads
+                .values()
+                .all(|p| p.padstack == stack.uuid)
+        );
+    }
+    model
+        .commit_journal_undo(&root, provenance().into())
+        .unwrap();
+    assert!(model.objects.contains_key(&stack.uuid));
+    assert!(
+        model
+            .objects
+            .contains_key(&acquisitions[0].0.footprint.uuid)
+    );
+    assert!(
+        !model
+            .objects
+            .contains_key(&acquisitions[1].0.footprint.uuid)
+    );
+    model
+        .commit_journal_redo(&root, provenance().into())
+        .unwrap();
+    assert_eq!(model.objects, reopened.objects);
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -52,6 +52,24 @@ pub struct ConvertedFootprint {
     pub source_document: String,
 }
 
+impl ConvertedFootprint {
+    /// A pad use remains distinct even when several uses share one definition.
+    pub fn unique_padstack_definitions(&self) -> Result<Vec<&Padstack>> {
+        let mut definitions = std::collections::BTreeMap::new();
+        for stack in &self.padstacks {
+            if let Some(previous) = definitions.insert(stack.uuid, stack)
+                && previous != stack
+            {
+                return Err(refusal(format!(
+                    "Padstack {} identifies different definitions",
+                    stack.uuid
+                )));
+            }
+        }
+        Ok(definitions.into_values().collect())
+    }
+}
+
 fn read(path: &Path) -> Result<(PathBuf, String, Node)> {
     let path = path.canonicalize()?;
     if path.extension().and_then(|s| s.to_str()) != Some("kicad_mod") {
