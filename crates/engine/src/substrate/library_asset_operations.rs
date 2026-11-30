@@ -15,6 +15,8 @@ use crate::{
     },
 };
 
+pub(crate) mod empty;
+
 pub const CATALOG_RELATIVE_PATH: &str = "library/library.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,6 +346,7 @@ pub(in crate::substrate) fn replay_profile_before(
     project: Uuid,
     transaction: &super::TransactionRecord,
     prefix: &[super::TransactionRecord],
+    shards: &[super::SourceShardRef],
 ) -> Result<Option<u64>, EngineError> {
     let baseline = prefix.iter().find_map(|record| {
         record.operations.iter().find_map(|op| match op {
@@ -359,25 +362,9 @@ pub(in crate::substrate) fn replay_profile_before(
         })
     });
     let Some((start, owner, preimage)) = baseline else {
-        return Ok(None);
+        return empty::born_managed_profile(project, transaction, prefix, shards);
     };
-    if owner != project
-        || preimage.len() > super::library_asset_resolver::server_policy()?.metadata_bytes
-    {
-        return Err(refusal(
-            "foreign or oversized recorded library format baseline",
-        ));
-    }
-    let mut header: Value = serde_json::from_str(preimage)?;
-    crate::library_assets::verify_native_snapshot(preimage.as_bytes(), &header)?;
-    if header["uuid"] != json!(project)
-        || header["schema_version"].as_u64() != Some(1)
-        || header.get("library_lock").is_some()
-    {
-        return Err(refusal(
-            "recorded library baseline is not the owning version1 header",
-        ));
-    }
+    let mut header = recorded_legacy_header(project, owner, preimage)?;
     let mut started = false;
     for record in prefix {
         started |= record.transaction_id == start;
@@ -405,4 +392,29 @@ pub(in crate::substrate) fn replay_profile_before(
     Err(refusal(
         "actual replay transaction missing from its recorded prefix",
     ))
+}
+
+fn recorded_legacy_header(
+    project: Uuid,
+    owner: Uuid,
+    preimage: &str,
+) -> Result<Value, EngineError> {
+    if owner != project
+        || preimage.len() > super::library_asset_resolver::server_policy()?.metadata_bytes
+    {
+        return Err(refusal(
+            "foreign or oversized recorded library format baseline",
+        ));
+    }
+    let header: Value = serde_json::from_str(preimage)?;
+    crate::library_assets::verify_native_snapshot(preimage.as_bytes(), &header)?;
+    if header["uuid"] != json!(project)
+        || header["schema_version"].as_u64() != Some(1)
+        || header.get("library_lock").is_some()
+    {
+        return Err(refusal(
+            "recorded library baseline is not the owning version1 header",
+        ));
+    }
+    Ok(header)
 }

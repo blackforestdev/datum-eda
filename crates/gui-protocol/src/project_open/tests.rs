@@ -306,3 +306,38 @@ fn missing_or_corrupt_declared_rules_refuses_open_without_repair_or_publication(
     std::fs::write(root.join("rules/rules.json"), rules).unwrap();
     PreparedProjectOpen::prepare(&root, false).unwrap();
 }
+
+#[test]
+fn legacy_open_choice_offers_original_copy_and_cancel_without_navigation() {
+    let mut dialog = ProjectOpenDialogState {
+        open: true,
+        directory: "/design".into(),
+        upgrade_choice: true,
+        focus: ProjectOpenFocus::Open,
+        ..Default::default()
+    };
+    let names: Vec<_> = dialog
+        .accessibility_nodes()
+        .into_iter()
+        .filter(|node| node.role == crate::GlobalPreferencesAccessibleRole::Button)
+        .map(|node| node.name)
+        .collect();
+    assert_eq!(names, ["Cancel", "Open original", "Open upgraded copy"]);
+    dialog.move_focus(false, true);
+    assert_eq!(dialog.focus, ProjectOpenFocus::UpgradeCopy);
+    dialog.move_focus(false, true);
+    assert_eq!(dialog.focus, ProjectOpenFocus::Cancel);
+    dialog.move_focus(true, false);
+    assert_eq!(dialog.focus, ProjectOpenFocus::UpgradeCopy);
+    dialog.busy = true;
+    dialog.copy_pending = true;
+    dialog.move_focus(false, true);
+    assert_eq!(dialog.focus, ProjectOpenFocus::UpgradeCopy);
+    assert!(
+        dialog
+            .accessibility_nodes()
+            .iter()
+            .filter(|node| node.role == crate::GlobalPreferencesAccessibleRole::Button)
+            .all(|node| !node.available)
+    );
+}

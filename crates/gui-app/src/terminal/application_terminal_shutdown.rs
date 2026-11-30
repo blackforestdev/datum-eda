@@ -4,7 +4,9 @@ use std::time::{Duration, Instant};
 
 impl Runtime {
     pub(super) fn begin_application_terminal_shutdown(&mut self) {
-        if self.application_shutdown_started.is_some() {
+        if self.application_shutdown_started.is_some()
+            || self.workspace().ui.project_open.copy_pending
+        {
             return;
         }
         self.cancel_native_move();

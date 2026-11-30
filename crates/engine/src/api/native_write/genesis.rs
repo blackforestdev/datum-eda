@@ -41,6 +41,7 @@ use crate::ir::units::{ProjectUnitsSeedReceipt, UnitsProfile, project_profile_to
 use crate::substrate::ProjectResolver;
 
 mod initial_documents;
+mod initial_library;
 
 /// Root object ids to reuse when re-running genesis over an existing
 /// scaffold (`project new` is idempotent for an already-created project).
@@ -80,6 +81,8 @@ pub struct GenesisReport {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GenesisProjectManifest {
     pub schema_version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library_lock: Option<serde_json::Value>,
     pub uuid: Uuid,
     pub name: String,
     pub pools: Vec<serde_json::Value>,
@@ -227,7 +230,7 @@ pub fn bootstrap_native_project(
     root: &Path,
     spec: GenesisSpec,
 ) -> Result<GenesisReport, EngineError> {
-    bootstrap_native_project_inner(root, spec, None)
+    bootstrap_native_project_inner(root, spec, None, false)
 }
 
 /// Bootstrap a new native Project with one validated, copy-once Units seed
@@ -248,7 +251,7 @@ pub fn bootstrap_native_project_with_units(
         ));
     }
     let receipt = serde_json::to_value(receipt).map_err(EngineError::Serialization)?;
-    bootstrap_native_project_inner(root, spec, Some((profile, receipt)))
+    bootstrap_native_project_inner(root, spec, Some((profile, receipt)), false)
 }
 
 /// Bootstrap with a caller-owned, versioned Units receipt. The receipt is
@@ -264,7 +267,9 @@ pub fn bootstrap_native_project_with_units_receipt_value(
     profile
         .resolve()
         .map_err(|reason| EngineError::Validation(format!("invalid Units seed: {reason:?}")))?;
-    let report = bootstrap_native_project_inner(root, spec, Some((profile, receipt)))?;
+    let managed = super::library_assets::initialize_library_service_from_environment()?;
+    initial_library::require_fresh_root(root)?;
+    let report = bootstrap_native_project_inner(root, spec, Some((profile, receipt)), managed)?;
     initial_documents::complete(root, report)
 }
 
@@ -272,6 +277,7 @@ fn bootstrap_native_project_inner(
     root: &Path,
     spec: GenesisSpec,
     units: Option<(UnitsProfile, serde_json::Value)>,
+    managed: bool,
 ) -> Result<GenesisReport, EngineError> {
     let ids = spec.existing_ids.unwrap_or_else(|| GenesisRootIds {
         project: Uuid::new_v4(),
@@ -286,7 +292,8 @@ fn bootstrap_native_project_inner(
         .map(|(profile, receipt)| (Some(project_profile_to_value(profile)), Some(receipt)))
         .unwrap_or((None, None));
     let manifest = GenesisProjectManifest {
-        schema_version: 1,
+        schema_version: if managed { crate::library_assets::lock::ADOPTED_PROJECT_SCHEMA_VERSION } else { 1 },
+        library_lock: managed.then(|| serde_json::json!({"path":crate::library_assets::lock::LOCK_RELATIVE_PATH,"schema_version":1})),
         uuid: ids.project,
         name: project_name.clone(),
         pools: Vec::new(),
@@ -367,6 +374,11 @@ fn bootstrap_native_project_inner(
         })?;
     }
 
+    let library_files = if managed {
+        initial_library::write(root, ids.project)?
+    } else {
+        Vec::new()
+    };
     write_genesis_shard(&project_json, &manifest)?;
     write_genesis_shard(&schematic_json, &schematic)?;
     write_genesis_shard(&board_json, &board)?;
@@ -382,7 +394,10 @@ fn bootstrap_native_project_inner(
         schematic_uuid: ids.schematic,
         board_uuid: ids.board,
         rules_uuid,
-        files_written: vec![project_json, schematic_json, board_json, rules_json],
+        files_written: [project_json, schematic_json, board_json, rules_json]
+            .into_iter()
+            .chain(library_files)
+            .collect(),
     })
 }
 
@@ -391,11 +406,14 @@ fn bootstrap_native_project_inner(
 /// historical CLI `write_canonical_json` output.
 fn write_genesis_shard<T: Serialize>(path: &Path, value: &T) -> Result<(), EngineError> {
     let json = to_json_deterministic(value)?;
-    let bytes = format!("{json}\n").into_bytes();
+    write_genesis_bytes(path, format!("{json}\n").as_bytes())
+}
+
+fn write_genesis_bytes(path: &Path, bytes: &[u8]) -> Result<(), EngineError> {
     let temp_path = genesis_temp_path(path)?;
     let write_result = (|| -> std::io::Result<()> {
         let mut file = std::fs::File::create(&temp_path)?;
-        file.write_all(&bytes)?;
+        file.write_all(bytes)?;
         file.sync_all()?;
         std::fs::rename(&temp_path, path)?;
         if let Some(parent) = path.parent() {

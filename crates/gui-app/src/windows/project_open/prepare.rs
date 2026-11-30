@@ -8,6 +8,10 @@ impl Runtime {
             }
             return true;
         }
+        if let Some(choice) = &self.project_open.choice {
+            self.start_open_worker(choice.root.clone(), false);
+            return true;
+        }
         // Bind this action to the current Location/candidate, never an older scan.
         self.refresh_folder_browser();
         let directory = self.workspace().ui.project_open.directory.clone();
@@ -16,6 +20,23 @@ impl Runtime {
     }
 
     pub(super) fn load_project_root(&mut self, directory: std::path::PathBuf) {
+        self.start_open_worker(directory, false);
+    }
+
+    pub(crate) fn open_legacy_copy(&mut self) {
+        if let Some(choice) = &self.project_open.choice {
+            self.start_open_worker(choice.root.clone(), true);
+        }
+    }
+
+    fn start_open_worker(&mut self, directory: std::path::PathBuf, copy: bool) {
+        if self.project_open.pending() {
+            return;
+        }
+        let choice = self.project_open.choice.clone();
+        let copied = self.project_open.copied.clone();
+        let check_upgrade =
+            choice.is_none() && self.workspace().ui.project_open.created_root.is_none();
         let request = (|| -> Result<(ProjectOpenOrigin, ProjectTerminalReservation)> {
             anyhow::ensure!(
                 !self.folder_host_actions_pending(),
@@ -63,8 +84,28 @@ impl Runtime {
         let worker = std::thread::Builder::new()
             .name("datum-project-open".into())
             .spawn(move || {
-                let result = (|| -> Result<Answer> {
-                    let prepared = super::prepare_project_directory(&directory, include_review)?;
+                let result = (|| -> Result<OpenOutcome> {
+                    let prepared = match choice {
+                        Some(basis) if copy => {
+                            return Ok(OpenOutcome::Copied(upgrade::upgrade_copy(
+                                &directory, &basis,
+                            )?));
+                        }
+                        Some(basis) => {
+                            basis.revalidate()?;
+                            (*basis).clone()
+                        }
+                        None => super::prepare_project_directory(&directory, include_review)?,
+                    };
+                    if let Some(receipt) = copied {
+                        receipt.verify(&prepared)?;
+                    }
+                    if check_upgrade
+                        && prepared.model.project.schema_version == Some(1)
+                        && upgrade::upgrade_available(&prepared.root)?
+                    {
+                        return Ok(OpenOutcome::Choice(std::sync::Arc::new(prepared)));
+                    }
                     let mut context =
                         crate::terminal_session::terminal_launch_context_from_state_with_cursor(
                             &prepared.root,
@@ -76,14 +117,14 @@ impl Runtime {
                     // The PTY can take time to initialize. Revalidate the exact
                     // resolved source and history again after all staging work.
                     let admission = prepared.admit()?;
-                    Ok(Answer {
+                    Ok(OpenOutcome::Ready(Box::new(Answer {
                         origin,
                         ticket,
                         prepared,
                         terminal,
                         context,
                         _admission: admission,
-                    })
+                    })))
                 })()
                 .map_err(|error| format!("{error:#}"));
                 let _ = sender.send(result);
@@ -94,6 +135,7 @@ impl Runtime {
                 self.project_open.pending = Some(receiver);
                 let dialog = &mut self.session.workspace_mut().ui.project_open;
                 dialog.busy = true;
+                dialog.copy_pending = copy;
                 dialog.refusal = None;
             }
             Err(error) => {

@@ -12,6 +12,16 @@ mod publication;
 #[path = "project_open/recent.rs"]
 pub(super) mod recent;
 
+#[path = "project_open/upgrade.rs"]
+mod upgrade;
+pub(crate) use upgrade::upgrade_available;
+
+enum OpenOutcome {
+    Copied(upgrade::UpgradedCopy),
+    Choice(std::sync::Arc<PreparedProjectOpen>),
+    Ready(Box<Answer>),
+}
+
 struct Answer {
     origin: ProjectOpenOrigin,
     ticket: u64,
@@ -24,7 +34,9 @@ struct Answer {
 pub(super) struct OpenWork {
     generation: u64,
     pub(super) session_generation: u64,
-    pending: Option<mpsc::Receiver<Result<Answer, String>>>,
+    choice: Option<std::sync::Arc<PreparedProjectOpen>>,
+    copied: Option<upgrade::UpgradedCopy>,
+    pending: Option<mpsc::Receiver<Result<OpenOutcome, String>>>,
     wake: winit::event_loop::EventLoopProxy<()>,
 }
 
@@ -36,6 +48,8 @@ impl OpenWork {
         Self {
             generation: 0,
             session_generation: 0,
+            choice: None,
+            copied: None,
             pending: None,
             wake,
         }
@@ -43,6 +57,8 @@ impl OpenWork {
     pub(super) fn cancel(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.pending = None;
+        self.choice = None;
+        self.copied = None;
     }
 }
 
@@ -56,6 +72,9 @@ pub(crate) fn prepare_project_directory(
 
 impl Runtime {
     pub(super) fn open_project(&mut self) -> bool {
+        if self.workspace().ui.project_open.copy_pending {
+            return false;
+        }
         self.folder_browser.cancel();
         self.project_open.cancel();
         if self.workspace().ui.global_preferences.open {
@@ -84,8 +103,17 @@ impl Runtime {
     }
 
     pub(super) fn open_created_project(&mut self, root: std::path::PathBuf) {
+        self.open_created_destination(root, None);
+    }
+
+    fn open_created_destination(
+        &mut self,
+        root: std::path::PathBuf,
+        copied: Option<upgrade::UpgradedCopy>,
+    ) {
         self.folder_browser.cancel();
         self.project_open.cancel();
+        self.project_open.copied = copied;
         let ui = &mut self.session.workspace_mut().ui;
         ui.project_open = datum_gui_protocol::ProjectOpenDialogState {
             open: true,
@@ -105,12 +133,24 @@ impl Runtime {
             ),
             None => reason,
         };
+        let reason = match self
+            .project_open
+            .copied
+            .as_ref()
+            .and_then(|receipt| receipt.warning.as_ref())
+        {
+            Some(warning) => format!("{reason}. {warning}"),
+            None => reason,
+        };
         self.log_console_echo(ConsoleFeedbackSource::Viewport, reason.clone());
         self.session.workspace_mut().ui.project_open.refusal = Some(reason);
         self.invalidate_frame();
     }
 
     pub(super) fn close_project_open(&mut self) -> bool {
+        if self.workspace().ui.project_open.copy_pending {
+            return false;
+        }
         self.folder_browser.cancel();
         self.project_open.cancel();
         let ui = &mut self.session.workspace_mut().ui;
@@ -128,9 +168,10 @@ impl Runtime {
         if event.state != winit::event::ElementState::Pressed {
             return true;
         }
-        if self.handle_folder_actions_key(event)
-            || self.handle_shared_editor_key(event)
-            || self.handle_folder_browser_key(event)
+        if !self.workspace().ui.project_open.upgrade_choice
+            && (self.handle_folder_actions_key(event)
+                || self.handle_shared_editor_key(event)
+                || self.handle_folder_browser_key(event))
         {
             return true;
         }
@@ -159,6 +200,9 @@ impl Runtime {
                 match self.workspace().ui.project_open.focus {
                     ProjectOpenFocus::Cancel => {
                         self.close_project_open();
+                    }
+                    ProjectOpenFocus::UpgradeCopy => {
+                        self.open_legacy_copy();
                     }
                     ProjectOpenFocus::Open => {
                         self.begin_project_open();

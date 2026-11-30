@@ -19,21 +19,14 @@ impl Runtime {
             self.log_console_refusal(ConsoleFeedbackSource::Tool, reason);
             return true;
         }
+        if self.refuse_legacy_library_placement() {
+            return true;
+        }
         if let Some(configuration) = self.workspace().library.configuration.clone() {
             acquisition.sql.as_mut().unwrap().configuration = Some(Box::new(configuration));
         }
         self.session.workspace_mut().library.acquisition = Some(acquisition);
-        if self
-            .workspace()
-            .library
-            .basis
-            .as_ref()
-            .is_some_and(|model| model.project.schema_version != Some(2))
-        {
-            self.start_sql_profile_review();
-        } else {
-            self.queue_native_edit(NativeEditAction::LibraryAcquire);
-        }
+        self.queue_native_edit(NativeEditAction::LibraryAcquire);
         true
     }
 
@@ -136,9 +129,16 @@ impl Runtime {
         browser.acquisition = None;
         browser.configuration = None;
         browser.sql_acquisition_after_review = Some(acquisition);
+        let preview = review.preview_control();
         browser.revision_workflow = Some(review);
         browser.refusal = None;
+        let placing = browser.component_review_acquisition().is_some();
         self.show_sql_acquisition_review();
+        if placing {
+            // The designer already chose the exact asset. Prepare its impact
+            // on entry; publication still requires the reviewed Apply action.
+            self.activate_library_revision(preview);
+        }
         Ok(())
     }
 
@@ -313,6 +313,9 @@ impl Runtime {
         {
             return false;
         }
+        if self.refuse_legacy_library_placement() {
+            return true;
+        }
         let parent = self
             .workspace()
             .library
@@ -335,27 +338,41 @@ impl Runtime {
         }
         // Keep the same form and draft visible while the selected closure is
         // retained. The review handoff clears it only after capturing its return path.
-        if self
+        self.queue_native_edit(NativeEditAction::LibraryAcquire);
+        if !self.native_edit.pending() {
+            let reason = "The footprint could not be acquired. Component settings were preserved; review the refusal in Console.";
+            if let Some(acquisition) = &mut self.session.workspace_mut().library.acquisition {
+                acquisition.refusal = Some(reason.into());
+            }
+            self.session.workspace_mut().library.configuration = parent.map(|mut parent| {
+                parent.refusal = Some(reason.into());
+                parent
+            });
+        }
+        true
+    }
+
+    // The designer explicitly kept the original format at Open. Keep the
+    // current selection and leave project-format decisions in the Open flow.
+    fn refuse_legacy_library_placement(&mut self) -> bool {
+        if !self
             .workspace()
             .library
             .basis
             .as_ref()
             .is_some_and(|model| model.project.schema_version != Some(2))
         {
-            self.start_sql_profile_review();
-        } else {
-            self.queue_native_edit(NativeEditAction::LibraryAcquire);
-            if !self.native_edit.pending() {
-                let reason = "The footprint could not be acquired. Component settings were preserved; review the refusal in Console.";
-                if let Some(acquisition) = &mut self.session.workspace_mut().library.acquisition {
-                    acquisition.refusal = Some(reason.into());
-                }
-                self.session.workspace_mut().library.configuration = parent.map(|mut parent| {
-                    parent.refusal = Some(reason.into());
-                    parent
-                });
-            }
+            return false;
         }
+        let message = "This library part needs the current project format. Use File → Open and choose an upgraded copy to place it.";
+        let browser = &mut self.session.workspace_mut().library;
+        if let Some(selection) = &mut browser.acquisition {
+            selection.refusal = Some(message.into());
+        }
+        if let Some(configuration) = &mut browser.configuration {
+            configuration.refusal = Some(message.into());
+        }
+        self.invalidate_frame();
         true
     }
 

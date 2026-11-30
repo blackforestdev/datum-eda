@@ -11,6 +11,9 @@ impl Runtime {
             HitTarget::ProjectOpenCancel => {
                 self.close_project_open();
             }
+            HitTarget::ProjectOpenUpgradeCopy => {
+                self.open_legacy_copy();
+            }
             HitTarget::ProjectOpenConfirm => {
                 self.begin_project_open();
             }

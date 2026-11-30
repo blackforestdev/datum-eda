@@ -179,6 +179,7 @@ fn validate_promoted_journal_tip(
     diagnostics: &mut Vec<ResolveDiagnostic>,
     proof: &mut Proof,
 ) -> Result<Vec<TransactionRecord>, EngineError> {
+    super::library_asset_operations::empty::verify_first_transition(*project_id, journal, shards)?;
     if let Some(tip) = journal.last() {
         let current_revision = compute_model_revision(project_id, shards, objects);
         if tip.after_model_revision == current_revision {
@@ -503,6 +504,7 @@ fn apply_transaction_operations_to_objects(
         *project_id,
         transaction,
         journal_prefix,
+        shards,
     )?;
     for prior in journal_prefix {
         for op in &prior.operations {

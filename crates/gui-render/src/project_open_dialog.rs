@@ -48,7 +48,11 @@ pub(super) fn paint_created_refusal(
         height: (window.height - 110.).max(1.),
     };
     draw_text(
-        "Open created project",
+        if dialog.upgrade_choice {
+            "Open earlier project format"
+        } else {
+            "Open created project"
+        },
         18.,
         14.,
         design_tokens::typography::BODY_SIZE,
@@ -56,10 +60,28 @@ pub(super) fn paint_created_refusal(
         TextFace::UiStrong,
         text,
     );
-    let lines = navigation::wrap_text(
-        dialog.refusal.as_deref().unwrap_or("Opening project…"),
-        body.width,
-    )?;
+    let mut lines = Vec::new();
+    if dialog.upgrade_choice {
+        for caption in [
+            &dialog.directory[..],
+            datum_gui_protocol::ProjectOpenDialogState::UPGRADE_MESSAGE,
+        ] {
+            lines.extend(navigation::wrap_text(caption, body.width)?);
+            lines.push(String::new());
+        }
+    }
+    if let Some(reason) = &dialog.refusal {
+        lines.extend(navigation::wrap_text(reason, body.width)?);
+    } else if !dialog.upgrade_choice || dialog.busy {
+        lines.push(
+            if dialog.copy_pending {
+                "Creating the upgraded copy…"
+            } else {
+                "Opening project…"
+            }
+            .into(),
+        );
+    }
     scroll.layout(body.into(), lines.len() as f32 * 18.);
     let start = (quads.len(), text.len(), hits.len());
     for (i, line) in lines.iter().enumerate() {
@@ -75,5 +97,64 @@ pub(super) fn paint_created_refusal(
     }
     crate::hit_clipping::clip_content(quads, text, hits, start.0, start.1, start.2, body);
     crate::global_preferences_primitives::paint_scrollbar(scroll, quads);
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paint_upgrade_choice(
+    dialog: &datum_gui_protocol::ProjectOpenDialogState,
+    window: RectPx,
+    controls: &mut ControlMeshCache,
+    scale: f32,
+    quads: &mut Vec<Quad>,
+    text: &mut Vec<TextRun>,
+    hits: &mut Vec<HitRegion>,
+    scroll: &mut ScrollViewport,
+) -> anyhow::Result<()> {
+    paint_created_refusal(dialog, window, controls, scale, quads, text, hits, scroll)?;
+    let mut painter = ControlPainter::new(quads, controls, scale);
+    let mut x = 12.;
+    for (label, focus, target, width, enabled) in [
+        (
+            "Cancel",
+            ProjectOpenFocus::Cancel,
+            HitTarget::ProjectOpenCancel,
+            64.,
+            !dialog.copy_pending,
+        ),
+        (
+            "Open original",
+            ProjectOpenFocus::Open,
+            HitTarget::ProjectOpenConfirm,
+            102.,
+            dialog.open_enabled(),
+        ),
+        (
+            "Open upgraded copy",
+            ProjectOpenFocus::UpgradeCopy,
+            HitTarget::ProjectOpenUpgradeCopy,
+            150.,
+            dialog.open_enabled(),
+        ),
+    ] {
+        let rect = RectPx {
+            x,
+            y: window.height - 46.,
+            width,
+            height: 32.,
+        };
+        button(
+            label,
+            rect,
+            dialog.focus == focus,
+            enabled,
+            &mut painter,
+            text,
+        );
+        if enabled {
+            hits.push(HitRegion { rect, target });
+        }
+        x += width + 8.;
+    }
     Ok(())
 }

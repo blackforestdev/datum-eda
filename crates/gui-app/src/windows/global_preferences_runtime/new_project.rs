@@ -148,6 +148,9 @@ impl GlobalPreferencesCoordinator {
 
 impl Runtime {
     pub(crate) fn open_new_project(&mut self) -> bool {
+        if self.workspace().ui.project_open.copy_pending {
+            return false;
+        }
         self.folder_browser.cancel();
         if self.workspace().ui.project_open.open {
             self.close_project_open();

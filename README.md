@@ -95,10 +95,17 @@ env -u DISPLAY ./target/debug/datum-gui
 ```
 
 Keeping `WAYLAND_DISPLAY` and removing `DISPLAY` prevents an X11 fallback during
-this QA launch. Use **File → New Project** or **File → Open Project**. New Project's
-Location is the complete new folder, for example
-`~/Documents/datum_projects/my-new-project`; its parent must exist and the new
-folder must not. The Project name is a separate display name.
+this QA launch. Use **File → New Project** or **File → Open Project**. In New Project, choose an
+existing parent folder under **Location** and enter the project name. The
+**New Project folder** preview shows the full destination. By default, the
+project name supplies the new folder name.
+
+With managed library support configured, new projects can retain exact symbol
+and footprint revisions from the first placement. When opening a project in the
+earlier format, choose **Open original** to keep working in that format or
+**Open upgraded copy** to work in a sibling folder named `<project> (upgraded)`.
+Open that copy directly for subsequent sessions. The original keeps its design
+and history.
 
 `run_agent_launch_pty_proof.sh` runs automated terminal/agent tests; it does not
 launch this interactive QA application. Automated evidence must identify the

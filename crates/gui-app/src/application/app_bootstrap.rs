@@ -330,6 +330,29 @@ impl GuiArgs {
         if self.has_no_project_source() {
             return self.unopened_launch_state(terminal_event_proxy);
         }
+        if let Some(root) = &self.project_root
+            && terminal_event_proxy.is_some()
+            && self.wants_plain_project_board_view()
+            && self.board_file.is_none()
+            && self.schematic_file.is_none()
+            && self.select.is_none()
+            && self.profile.is_none()
+            && !self.demo_known_good
+            && !self.open_new_project
+            && !self.open_global_preferences
+            && !self.open_project_preferences
+            && !self.window_visual_test
+            && !self.visual_test
+            && let Ok(canonical) = root.canonicalize()
+            && crate::project_open::upgrade_available(&canonical)?
+        {
+            let mut launch = self.unopened_launch_state(terminal_event_proxy)?;
+            launch.state.ui.project_open.directory = root
+                .to_str()
+                .context("The Project path cannot be displayed in the Open dialog")?
+                .into();
+            return Ok(launch);
+        }
         let request_started = std::time::Instant::now();
         append_gui_diagnostic_line("request resolve begin");
         let request = self

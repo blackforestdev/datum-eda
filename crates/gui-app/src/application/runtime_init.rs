@@ -22,6 +22,10 @@ impl Runtime {
             open_new_project,
             open_project_preferences,
         } = launch_state;
+        let startup_open = state
+            .project_unopened
+            .then(|| state.ui.project_open.directory.clone())
+            .filter(|path| !path.is_empty());
         project_open::recent::load_into(&mut state);
         // The initially-focused leaf seeds its warm camera from the launch fit.
         let initial_focus = state.ui.layout.focused;
@@ -167,6 +171,9 @@ impl Runtime {
             project_preferences_raise_requested: false,
             project_preferences: project_preferences_runtime::ProjectPreferencesCoordinator::new(),
         };
+        if let Some(path) = startup_open {
+            runtime.open_project_path(&path);
+        }
         runtime.sync_terminal_tabs();
         runtime.resize_terminal_to_dock();
         if open_project_preferences {

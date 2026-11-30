@@ -48,6 +48,7 @@ fn expected_terminal_entry(target: &HitTarget) -> bool {
         | HitTarget::Library(_)
         | HitTarget::ProjectOpenModal
         | HitTarget::ProjectOpenCancel
+        | HitTarget::ProjectOpenUpgradeCopy
         | HitTarget::ProjectOpenConfirm => false,
         HitTarget::MoveCoordinates | HitTarget::CoordinateEntry(_)
         | HitTarget::SchematicName | HitTarget::SchematicCreate

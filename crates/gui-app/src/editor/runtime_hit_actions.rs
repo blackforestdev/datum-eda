@@ -15,6 +15,7 @@ impl Runtime {
             target,
             HitTarget::ProjectOpenModal
                 | HitTarget::ProjectOpenCancel
+                | HitTarget::ProjectOpenUpgradeCopy
                 | HitTarget::ProjectOpenConfirm
         ) {
             return self.activate_project_open_hit(target);
@@ -58,6 +59,7 @@ impl Runtime {
             }
             HitTarget::ProjectOpenModal
             | HitTarget::ProjectOpenCancel
+            | HitTarget::ProjectOpenUpgradeCopy
             | HitTarget::ProjectOpenConfirm => unreachable!("Open targets return above"),
             HitTarget::FocusNavigator
             | HitTarget::FocusInspector

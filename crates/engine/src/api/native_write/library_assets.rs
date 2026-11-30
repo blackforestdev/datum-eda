@@ -61,15 +61,11 @@ fn read_host_policy(reader: impl std::io::Read) -> Result<LibraryAssetLimits, En
 }
 use crate::{
     error::EngineError,
-    library_assets::{
-        Actor, AssetDigest, AssetProvenance, AssetRevisionRef, PROFILE, encode_metadata,
-        lock::ProjectLibraryLock,
-        manifest::{LibraryDiscovery, LibraryReleaseManifest},
-    },
+    library_assets::{AssetDigest, AssetProvenance, AssetRevisionRef},
     substrate::{
         Operation, SourceShardKind,
         library_asset_operations::{
-            LibraryAssetOperation, LibraryContent, LibraryRecordType, LibraryStateValues, refusal,
+            LibraryAssetOperation, LibraryContent, LibraryStateValues, refusal,
         },
         library_asset_resolver::{LibraryAssetLimits, read_state, resolve_state, server_policy},
     },
@@ -370,36 +366,11 @@ pub fn prepare_profile_adoption(
             "project is not an unadopted native version1 project",
         ));
     }
-    let lock = ProjectLibraryLock::empty()?;
-    let release = LibraryReleaseManifest {
-        schema_version: 1,
-        collection_id: context.model.project.project_id,
-        release_id: Uuid::new_v4(),
-        publisher: Actor {
-            recorded_id: Some(provenance.actor.clone()),
-            display_name: None,
-            verification_evidence: vec![],
-        },
-        profile: PROFILE.into(),
-        roots: vec![],
-        closure_digest: lock.closure_digest.clone(),
-        objects: vec![],
-        blobs: vec![],
-        publication_record_refs: vec![],
-        extensions: None,
-    };
-    let release_bytes = encode_metadata(&release)?;
-    let digest = release.fingerprint()?;
-    let discovery = LibraryDiscovery {
-        schema_version: 1,
-        collection_id: release.collection_id,
-        profile: PROFILE.into(),
-        manifest_ref: digest.clone(),
-    };
-    let state = LibraryStateValues {
-        lock: encode_metadata(&lock)?,
-        catalog: encode_metadata(&discovery)?,
-    };
+    let (state, release) = crate::substrate::library_asset_operations::empty::profile(
+        context.model.project.project_id,
+        Uuid::new_v4(),
+        &provenance.actor,
+    )?;
     let preimage = crate::substrate::library_asset_resolver::manifest_preimage(
         context.project_root,
         limits.metadata_bytes,
@@ -411,11 +382,7 @@ pub fn prepare_profile_adoption(
         project_id: context.model.project.project_id,
         preimage,
         state,
-        content: vec![LibraryContent::Record {
-            record_type: LibraryRecordType::ReleaseManifest,
-            fingerprint: digest.as_str().into(),
-            bytes: release_bytes,
-        }],
+        content: vec![release],
     };
     crate::substrate::library_asset_journal_ops::validate_preimages(
         context.project_root,

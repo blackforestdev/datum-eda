@@ -123,12 +123,19 @@ impl Runtime {
         else {
             return false;
         };
-        self.open_project();
         let Some(path) = entry.path.to_str() else {
+            self.open_project();
             self.session.workspace_mut().ui.project_open.refusal =
                 Some("Recent Project path cannot be displayed; use Open Project.".into());
             return true;
         };
+        self.open_project_path(path)
+    }
+
+    pub(crate) fn open_project_path(&mut self, path: &str) -> bool {
+        if !self.open_project() {
+            return false;
+        }
         self.init_project_navigation(datum_gui_protocol::FolderBrowserMode::Open, path);
         self.session.workspace_mut().ui.project_open.directory = path.into();
         self.begin_project_open()

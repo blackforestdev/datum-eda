@@ -102,6 +102,7 @@ impl<'a> FormData<'a> {
             Self::Open(s) => match s.focus {
                 ProjectOpenFocus::Cancel => HitTarget::ProjectOpenCancel,
                 ProjectOpenFocus::Open => HitTarget::ProjectOpenConfirm,
+                ProjectOpenFocus::UpgradeCopy => HitTarget::ProjectOpenUpgradeCopy,
                 ProjectOpenFocus::Navigation(_) => return None,
             },
         })
@@ -134,6 +135,20 @@ fn paint_form(
         width: logical.top_menu_bar.width,
         height: logical.status_bar.y + logical.status_bar.height,
     };
+    if let FormData::Open(dialog) = form
+        && dialog.upgrade_choice
+    {
+        return open::paint_upgrade_choice(
+            dialog,
+            window,
+            controls,
+            scale,
+            quads,
+            text,
+            hits,
+            body_scroll,
+        );
+    }
     if let FormData::Open(dialog) = form
         && dialog.created_root.is_some()
     {

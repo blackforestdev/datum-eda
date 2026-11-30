@@ -101,6 +101,7 @@ pub enum HitTarget {
     ProjectOpenModal,
     ProjectOpenCancel,
     ProjectOpenConfirm,
+    ProjectOpenUpgradeCopy,
     NewProjectModal,
     NewProjectName,
     NewProjectRetryGlobal,

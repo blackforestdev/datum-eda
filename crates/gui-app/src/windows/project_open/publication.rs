@@ -15,15 +15,35 @@ impl Runtime {
             _ => return false,
         };
         self.project_open.pending = None;
-        self.session.workspace_mut().ui.project_open.busy = false;
-        let result = result.and_then(|answer| {
-            self.publish_project_open(answer)
-                .map_err(|e| format!("{e:#}"))
+        let dialog = &mut self.session.workspace_mut().ui.project_open;
+        dialog.busy = false;
+        dialog.copy_pending = false;
+        let result = result.and_then(|outcome| match outcome {
+            OpenOutcome::Copied(receipt) => {
+                self.log_console_echo(
+                    ConsoleFeedbackSource::Viewport,
+                    format!("Created upgraded copy at {}", receipt.path.display()),
+                );
+                self.open_created_destination(receipt.path.clone(), Some(receipt));
+                Ok(())
+            }
+            OpenOutcome::Choice(basis) => {
+                self.folder_browser.cancel();
+                let dialog = &mut self.session.workspace_mut().ui.project_open;
+                dialog.upgrade_choice = true;
+                dialog.focus = ProjectOpenFocus::Open;
+                self.project_open.choice = Some(basis);
+                Ok(())
+            }
+            OpenOutcome::Ready(answer) => self
+                .publish_project_open(*answer)
+                .map_err(|e| format!("{e:#}")),
         });
         if let Err(reason) = result {
             self.refuse_project_open(reason);
         }
-        if self.workspace().ui.project_open.open {
+        if self.workspace().ui.project_open.open && !self.workspace().ui.project_open.upgrade_choice
+        {
             self.refresh_folder_browser();
         } else {
             self.folder_browser.cancel();
@@ -128,6 +148,12 @@ impl Runtime {
         workspace.ui.focus = ApplicationFocus::Editor(workspace.ui.layout.focused);
         self.session = LiveDesignSession::new(workspace);
         self.terminal_launch_context = Some(answer.context);
+        self.project_open.choice = None;
+        let upgrade_warning = self
+            .project_open
+            .copied
+            .take()
+            .and_then(|receipt| receipt.warning);
         self.project_open.session_generation = self.project_open.session_generation.wrapping_add(1);
         // Release publication admission before the read-only companion starts.
         drop(answer._admission);
@@ -151,6 +177,10 @@ impl Runtime {
             self.application_focus()
         ));
         self.log_console_echo(ConsoleFeedbackSource::Viewport, message);
+        if let Some(warning) = upgrade_warning {
+            append_gui_diagnostic_line(warning.clone());
+            self.log_console_echo(ConsoleFeedbackSource::Viewport, warning);
+        }
         self.remember_opened_project();
         Ok(())
     }
