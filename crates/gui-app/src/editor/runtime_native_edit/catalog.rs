@@ -20,15 +20,19 @@ pub(super) fn native_write_verb_ids(
         .unwrap_or_default()
 }
 
-pub(super) struct CatalogReply {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct CatalogProject {
     root: PathBuf,
     project_id: String,
     generation: u64,
+}
+
+pub(super) struct CatalogReply {
     result: Result<BTreeSet<String>, String>,
     library: Option<serde_json::Value>,
 }
 
-impl CatalogReply {
+impl CatalogProject {
     fn matches(&self, root: &Path, project_id: &str, generation: u64) -> bool {
         self.root == root && self.project_id == project_id && self.generation == generation
     }
@@ -44,6 +48,12 @@ impl EditWork {
         generation: u64,
     ) -> Option<std::thread::JoinHandle<()>> {
         self.catalog_pending = None;
+        self.catalog_failure = None;
+        self.catalog_project = Some(CatalogProject {
+            root: root.clone(),
+            project_id: project_id.clone(),
+            generation,
+        });
         let client = self.client.clone();
         let wake = self.wake.clone();
         let (sender, receiver) = mpsc::sync_channel(1);
@@ -59,7 +69,15 @@ impl EditWork {
                     if owner.is_none() {
                         *owner = Some(NativeProjectClient::spawn()?);
                     }
-                    let describe = owner.as_ref().unwrap().prepare_read(&root)?;
+                    let describe = match owner.as_ref().unwrap().prepare_read(&root) {
+                        Ok(describe) => describe,
+                        Err(error) => {
+                            // A failed transport can leave a dead companion cached.
+                            // The next explicit discovery gets a fresh connection.
+                            *owner = None;
+                            return Err(error);
+                        }
+                    };
                     anyhow::ensure!(
                         describe
                             .get("project_id")
@@ -87,6 +105,12 @@ impl EditWork {
                             )
                             .ok();
                     }
+                    anyhow::ensure!(
+                        describe
+                            .get("native_write_verbs")
+                            .is_some_and(|verbs| verbs.is_array()),
+                        "Capability discovery returned no native write catalog"
+                    );
                     Ok(native_write_verb_ids(&describe))
                 })()
                 .map_err(|error| format!("{error:#}"));
@@ -97,13 +121,7 @@ impl EditWork {
                 ));
                 // Release worker ownership before publishing completion, including errors.
                 drop(client);
-                let _ = sender.send(CatalogReply {
-                    root,
-                    project_id,
-                    generation,
-                    result,
-                    library,
-                });
+                let _ = sender.send(CatalogReply { result, library });
                 let _ = wake.send_event(());
             });
         match spawn {
@@ -113,6 +131,7 @@ impl EditWork {
             }
             Err(error) => {
                 trace_startup_timing(format!("native companion preparation unavailable: {error}"));
+                self.catalog_failure = Some(error.to_string());
                 None
             }
         }
@@ -120,6 +139,46 @@ impl EditWork {
 }
 
 impl Runtime {
+    fn current_catalog_project(&self) -> Option<&CatalogProject> {
+        let backing = self.workspace().backing.as_ref()?;
+        self.native_edit.catalog_project.as_ref().filter(|project| {
+            project.matches(
+                &backing.request.project_root,
+                &self.workspace().scene.project_uuid,
+                self.project_open.session_generation,
+            )
+        })
+    }
+
+    pub(crate) fn unavailable_catalog_feedback(&mut self) -> String {
+        let Some(project) = self.current_catalog_project().cloned() else {
+            return datum_gui_protocol::gui_menu_model::NATIVE_CATALOG_UNAVAILABLE.into();
+        };
+        if self.native_edit.catalog_pending.is_some() {
+            return "Discovering Project editing capabilities. Choose the command again when discovery finishes.".into();
+        }
+        let Some(reason) = self.native_edit.catalog_failure.take() else {
+            return "The Project engine offered no editing operations.".into();
+        };
+        if self
+            .native_edit
+            .prepare_read(project.root, project.project_id, project.generation)
+            .is_some()
+        {
+            format!(
+                "Capability discovery failed: {reason}. Retrying discovery. Choose the command again when it finishes."
+            )
+        } else {
+            format!(
+                "Capability discovery failed: {reason}. Could not start another attempt: {}",
+                self.native_edit
+                    .catalog_failure
+                    .as_deref()
+                    .unwrap_or("worker unavailable")
+            )
+        }
+    }
+
     pub(crate) fn poll_native_catalog(&mut self) -> bool {
         let Some(receiver) = &self.native_edit.catalog_pending else {
             return false;
@@ -127,20 +186,13 @@ impl Runtime {
         let reply = match receiver.try_recv() {
             Ok(reply) => reply,
             Err(mpsc::TryRecvError::Empty) => return false,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                self.native_edit.catalog_pending = None;
-                return false;
-            }
+            Err(mpsc::TryRecvError::Disconnected) => CatalogReply {
+                result: Err("Capability discovery worker disconnected".into()),
+                library: None,
+            },
         };
         self.native_edit.catalog_pending = None;
-        let Some(backing) = self.workspace().backing.as_ref() else {
-            return false;
-        };
-        if !reply.matches(
-            &backing.request.project_root,
-            &self.workspace().scene.project_uuid,
-            self.project_open.session_generation,
-        ) {
+        if self.current_catalog_project().is_none() {
             return false;
         }
         match reply.result {
@@ -153,10 +205,20 @@ impl Runtime {
                     .unwrap()
                     .native_write_verbs = verbs;
             }
-            Err(reason) => self.log_console_refusal(
-                ConsoleFeedbackSource::Menu,
-                format!("Native editing capability discovery failed: {reason}"),
-            ),
+            Err(reason) => {
+                self.session
+                    .workspace_mut()
+                    .backing
+                    .as_mut()
+                    .unwrap()
+                    .native_write_verbs
+                    .clear();
+                self.native_edit.catalog_failure = Some(reason.clone());
+                self.log_console_refusal(
+                    ConsoleFeedbackSource::Menu,
+                    format!("Native editing capability discovery failed: {reason}"),
+                );
+            }
         }
         let browser = &mut self.session.workspace_mut().library;
         if let Some(description) = reply.library {
@@ -175,12 +237,10 @@ mod tests {
 
     #[test]
     fn catalog_reply_cannot_cross_a_project_switch_or_reopen() {
-        let reply = CatalogReply {
+        let reply = CatalogProject {
             root: PathBuf::from("project-a"),
             project_id: "id-a".into(),
             generation: 7,
-            result: Ok(BTreeSet::new()),
-            library: None,
         };
         assert!(reply.matches(Path::new("project-a"), "id-a", 7));
         assert!(!reply.matches(Path::new("copied-project-a"), "id-a", 7));

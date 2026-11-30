@@ -360,6 +360,7 @@ fn actual_canonical_worker_refuses_open_preserves_receiver_then_retries_destinat
     assert_eq!(canonical_history(&roots[0]), origin_history_after_save);
     assert_eq!(canonical_sources(&roots[1]), destination_before);
     assert_eq!(canonical_sources(&roots[0]), origin_before);
+    check_catalog_retry(&mut runtime, &roots[1], &move_item.label);
     super::proposal_completion_tests::failed_refresh_consumes_only_terminal_reviews(&mut runtime);
     let deadline =
         Instant::now() + Duration::from_millis(crate::terminal_transport::GLOBAL_SHUTDOWN_MS);
@@ -369,4 +370,67 @@ fn actual_canonical_worker_refuses_open_preserves_receiver_then_retries_destinat
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(runtime.terminal_sessions.all_sessions_closed());
+}
+
+/// A transiently unreadable private Project causes a real companion refusal.
+fn check_catalog_retry(runtime: &mut Runtime, root: &std::path::Path, move_label: &str) {
+    use crate::runtime_view_actions::action_evidence::EntrySurface;
+
+    let project_file = root.join("project.json");
+    let held = root.join("project.held");
+    *runtime.native_edit.client.lock().unwrap() = None;
+    std::fs::rename(&project_file, &held).unwrap();
+    let project_id = runtime.workspace().scene.project_uuid.clone();
+    runtime
+        .native_edit
+        .prepare_read(
+            root.into(),
+            project_id,
+            runtime.project_open.session_generation,
+        )
+        .unwrap()
+        .join()
+        .unwrap();
+    std::fs::rename(held, project_file).unwrap();
+    assert!(runtime.poll_native_catalog());
+    let failure = runtime
+        .native_edit
+        .catalog_failure
+        .clone()
+        .expect("describe must fail on the unreadable Project");
+    let latest = |runtime: &Runtime| {
+        runtime
+            .workspace()
+            .ui
+            .console
+            .records()
+            .next_back()
+            .unwrap()
+            .message
+            .clone()
+    };
+    let client = runtime.native_edit.client.clone();
+    let gate = client.lock().unwrap();
+    assert!(runtime.activate_menu_item("Route", move_label, EntrySurface::MenuPointer));
+    assert!(latest(runtime).contains(&failure));
+    assert!(latest(runtime).contains("Retrying discovery"));
+    assert!(runtime.activate_menu_item("Route", move_label, EntrySurface::MenuKeyboard));
+    assert!(latest(runtime).contains("Discovering Project editing capabilities"));
+    drop(gate);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while runtime.native_edit.catalog_pending.is_some() && Instant::now() < deadline {
+        runtime.poll_native_catalog();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(runtime.native_edit.catalog_pending.is_none());
+    assert!(
+        runtime
+            .workspace()
+            .backing
+            .as_ref()
+            .unwrap()
+            .native_write_verbs
+            .contains("datum.pcb.move_component")
+    );
+    assert!(runtime.native_edit.preview.is_none());
 }

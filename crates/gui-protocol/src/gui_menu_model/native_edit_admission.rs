@@ -53,6 +53,8 @@ pub(super) fn first_edit_verb(verb: &str) -> bool {
     journal_verb(verb) || native_edit_verb(verb)
 }
 
+pub const NATIVE_CATALOG_UNAVAILABLE: &str = "Project editing capabilities are not available yet.";
+
 /// Shared admission for native menu actions and GUI-local configured variants.
 pub(super) fn native_project_verb_unavailable_reason(
     state: &crate::ReviewWorkspaceState,
@@ -66,7 +68,7 @@ pub(super) fn native_project_verb_unavailable_reason(
         .as_ref()
         .is_some_and(|b| b.native_write_verbs.is_empty())
     {
-        return Some("Project editing capabilities are not available yet.");
+        return Some(NATIVE_CATALOG_UNAVAILABLE);
     }
     if !state
         .backing

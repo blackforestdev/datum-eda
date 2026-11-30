@@ -19,6 +19,8 @@ pub(crate) struct EditWork {
     /// so native-edit menus reflect engine capability from cold open rather than
     /// only after the first edit populates it.
     pub(super) catalog_pending: Option<mpsc::Receiver<catalog::CatalogReply>>,
+    pub(super) catalog_project: Option<catalog::CatalogProject>,
+    pub(super) catalog_failure: Option<String>,
     pub(super) client: Arc<Mutex<Option<NativeProjectClient>>>,
     pub(super) wake: winit::event_loop::EventLoopProxy<()>,
     pub blocked: bool,
@@ -40,6 +42,8 @@ impl EditWork {
             library_pending: None,
             database_pending: None,
             catalog_pending: None,
+            catalog_project: None,
+            catalog_failure: None,
             client: Arc::new(Mutex::new(None)),
             wake,
             blocked: false,
@@ -59,6 +63,8 @@ impl EditWork {
         self.pending_move_base = None;
         self.blocked = false;
         self.catalog_pending = None;
+        self.catalog_project = None;
+        self.catalog_failure = None;
         self.library_pending = None;
         self.database_pending = None;
     }

@@ -321,6 +321,12 @@ impl Runtime {
             return true;
         }
         if let Some(reason) = item.unavailable_reason(self.workspace()) {
+            let reason = if reason == datum_gui_protocol::gui_menu_model::NATIVE_CATALOG_UNAVAILABLE
+            {
+                self.unavailable_catalog_feedback()
+            } else {
+                reason.to_owned()
+            };
             if let Some(action) = item.gui_local.as_deref() {
                 self.trace_action_attempt(action, surface, false);
             }
