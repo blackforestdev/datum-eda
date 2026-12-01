@@ -151,6 +151,14 @@ The owner selected the single-row arrangement shown in the VS Code reference
 in `dat-4awm`. When revisiting this layout, evaluate editor height alongside
 menu discoverability and desktop window behavior.
 
+**Application dropdown backgrounds (dat-iuyg).** An open menu can cover the
+circuit or board while the designer reads its commands. Use the dark panel
+color at 87% opacity over a softly blurred view of the editor. Start with a
+3 logical pixel blur radius. Apply this backing to the dropdown and its
+submenus. Keep labels, shortcuts, selection outlines and borders sharp.
+When tuning these values, compare the same open menu over circuit detail and
+measure opening latency on the same project and display configuration.
+
 **Window-level acceptance in the running application.** Open the same project at the same outer
 window dimensions, display scale, dock height and panel arrangement on both
 builds. In the schematic and PCB editors, measure canvas height from the

@@ -479,6 +479,13 @@ from 863 to 898 pixels with the dock in place. For the original amplifier QA
 finding, design rationale and checks to repeat when revisiting this feature,
 see [GUI conformance §2.1](../docs/gui/DATUM_GUI_CONFORMANCE_SPEC.md#21-menu-bar).
 
+**Application dropdowns** (`dat-iuyg`). File, Manufacturing and Open Recent
+show softened amplifier wiring through the dark panel. Section 2.1 records
+the initial 87% opacity and 3 logical pixel blur radius for future tuning.
+On the tested Wayland software renderer, six warm opens per menu gave median
+press-to-present times of 82.0 ms before and 81.5 ms after for File, and
+77.1 ms before and 79.6 ms after for Manufacturing.
+
 **Historical routine GUI implementation — `dat-single-component-picker-b5xf`:**
 source-first target `978f0e4b` and its bounded prior evidence remain historical.
 Owner QA hard-failed ordinary placement/readability and withdrew readiness; the

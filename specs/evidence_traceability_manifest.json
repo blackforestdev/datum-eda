@@ -905,7 +905,8 @@
       "review_note_main_window_menu": "dat-4awm: owner amplifier QA requests one desktop title/menu row to reclaim editor height. Verified the complete unchanged shell route at c352e327 and reviewed the section 2.1 conformance delta against both owner screenshots. The desktop comparison measures editor height at matched outer dimensions and exercises menu and window gestures.",
       "review_note_connected_port_move": "dat-38tv: owner amplifier QA isolated loss of a confirmed C2 wire contact during the following port relocation. The amended schematic tool contract requires a shared preview and one endpoint-preserving move transaction. Independent review reused the verified shell baseline and reviewed the affected clause.",
       "review_note_symbol_field_selection": "dat-w5n3: owner amplifier QA establishes independent selection highlight, drag and height for placed Reference and Value. Verified 38-member baseline 0855ef1a. The schematic tool contract applies the existing Rendering Book text sizing and field ownership to this interaction.",
-      "reviewed_digest": "609081a7faea62112a0effa20806679ecb65690b879170c619c5b2ff909ea2f9",
+      "review_note_menu_backdrop": "dat-iuyg records the owner-selected starting opacity and blur for application dropdowns in section 2.1. The remaining 37 shell route members match the prior reviewed baseline.",
+      "reviewed_digest": "1feaed1a0e88648dc5c59b4129404a2514314ebc7233c3e34733f05a2ad6d07b",
       "sources": [
         "docs/gui/prototypes/board-editor.html",
         "docs/gui/prototypes/schematic-editor.html",
