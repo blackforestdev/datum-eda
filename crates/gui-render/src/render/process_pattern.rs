@@ -34,7 +34,10 @@ pub(crate) fn paint_process_outline(
     let size = twice_area.abs() / perimeter;
     match kind {
         PadProcessLayerKind::Mask => paint_dashed_boundary(out, ring, size, perimeter, color),
-        PadProcessLayerKind::Paste => paint_hatch(out, ring, (ox, oy), size, perimeter, color),
+        PadProcessLayerKind::Paste => {
+            paint_hatch(out, ring, (ox, oy), size, perimeter, color);
+            paint_paste_perimeter(out, ring, size * 0.046, color);
+        }
     }
 }
 
@@ -45,7 +48,9 @@ fn paint_dashed_boundary(
     perimeter: f64,
     color: [f32; 3],
 ) {
-    let cycles = (perimeter / (0.7 * size)).round().clamp(4., 64.);
+    // At L-D's 90 × 40 mask proportion, this gives a 2-unit stroke
+    // and a 9-unit dash cycle (6 drawn, 3 clear).
+    let cycles = (perimeter / (0.325 * size)).round().clamp(4., 256.);
     let period = perimeter / cycles;
     let mut distance = 0.;
     for ((ax, ay), (bx, by)) in edges(ring) {
@@ -56,7 +61,7 @@ fn paint_dashed_boundary(
             continue;
         }
         let point = |along: f64, side: f64| {
-            let inset = side * size * 0.06;
+            let inset = side * size * 0.036;
             (
                 (x + (along * dx - inset * dy) / length) as f32,
                 (y + (along * dy + inset * dx) / length) as f32,
@@ -67,7 +72,7 @@ fn paint_dashed_boundary(
         for i in (distance / period).floor() as i32..((distance + length) / period).ceil() as i32 {
             let start = f64::from(i) * period - distance;
             let a = start.max(0.);
-            let b = (start + period * 0.62).min(length);
+            let b = (start + period * (2. / 3.)).min(length);
             if b > a {
                 push_world_quad(
                     out,
@@ -88,7 +93,9 @@ fn paint_hatch(
     perimeter: f64,
     color: [f32; 3],
 ) {
-    let pitch = (size * 0.8).max(perimeter / 64.);
+    // Six units normal to the diagonal on the study's 80 × 30 paste
+    // aperture. The shear below measures the period along the y axis.
+    let pitch = (size * 0.275 * std::f64::consts::SQRT_2).max(perimeter / 256.);
     // The shear maps the 45-degree hatch to horizontal bands. Clip
     // each band against both edges of each interior trapezoid, then
     // undo the shear. Concave notches stay empty even at stripe ends.
@@ -108,7 +115,7 @@ fn paint_hatch(
             for i in (low / pitch).floor() as i32..(high / pitch).ceil() as i32 {
                 let start = f64::from(i) * pitch;
                 let a = start.max(low);
-                let b = (start + pitch * 0.22).min(high);
+                let b = (start + pitch / 6.).min(high);
                 if b > a {
                     push_world_quad(
                         out,
@@ -124,6 +131,44 @@ fn paint_hatch(
             }
         },
     );
+}
+
+/// Paint the fine border on the inside of the true aperture. Scanning in
+/// both directions covers horizontal edges and vertical edges alike. Each
+/// strip lies inside a filled trapezoid, even at re-entrant corners.
+fn paint_paste_perimeter(out: &mut impl Output<Quad>, ring: &[Point], width: f64, color: [f32; 3]) {
+    for transpose in [false, true] {
+        let axes = |(x, y)| if transpose { (y, x) } else { (x, y) };
+        world_polygon::scanline_trapezoids(
+            out,
+            &[ring],
+            |&(x, y)| axes((x as f64, y as f64)),
+            |out, [a, b, c, d]| {
+                for (low, high, direction) in [(a, d, 1.), (b, c, -1.)] {
+                    let dx = high.0 - low.0;
+                    let dy = high.1 - low.1;
+                    // Stroke each edge in the direction closest to its normal.
+                    if dx.abs() > dy {
+                        continue;
+                    }
+                    let inset = width * dx.hypot(dy) / dy;
+                    let inset_lo = direction * inset.min(b.0 - a.0);
+                    let inset_hi = direction * inset.min(c.0 - d.0);
+                    let quad = [
+                        low,
+                        (low.0 + inset_lo, low.1),
+                        (high.0 + inset_hi, high.1),
+                        high,
+                    ];
+                    let points = quad.map(|p| {
+                        let (x, y) = axes(p);
+                        (x as f32, y as f32)
+                    });
+                    push_world_quad(out, &points, color);
+                }
+            },
+        );
+    }
 }
 
 #[cfg(test)]

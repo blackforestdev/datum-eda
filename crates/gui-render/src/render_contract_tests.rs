@@ -114,6 +114,11 @@ fn dimmed_copper_stays_legible_against_board_field() {
 fn copper_layer_appearance_is_material_first() {
     // M7-REN-006: authored copper primitive families inherit one base
     // material color per known copper layer family.
+    let front = resolve_layer_appearance(Some("F.Cu"));
+    let back = resolve_layer_appearance(Some("B.Cu"));
+    assert_eq!(front.pad_copper, design_tokens::content::PAD);
+    assert_eq!(back.pad_copper, design_tokens::content::COPPER_BACK);
+    assert_ne!(front.authored_track, back.authored_track);
     for layer in ["F.Cu", "In1.Cu", "B.Cu"] {
         let appearance = resolve_layer_appearance(Some(layer));
         assert_eq!(

@@ -104,7 +104,7 @@ consistently across chrome and canvas.
 
 | Token | Hex | Notes |
 |---|---|---|
-| `content.copper.front` | `#C83A34` | F.Cu (warm/red) |
+| `content.copper.front` | `#C9974A` | F.Cu (gold) |
 | `content.copper.back` | `#4D7FC4` | B.Cu (cool/blue) |
 | `content.copper.in1` | `#4FA75A` | inner 1 |
 | `content.copper.in2` | `#C2A13A` | inner 2 |

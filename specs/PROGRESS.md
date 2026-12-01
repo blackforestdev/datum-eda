@@ -551,6 +551,14 @@ GUI moved R2's label by 3.10 mm. Escape discarded the preview, Undo restored
 the original position, and Redo and cold reopen retained the new position.
 The footprint, the other resistor labels and the schematic kept their positions.
 
+**PCB pad overlay appearance** (`dat-tiv6`). Top Copper uses gold
+(`#C9974A`) for its swatch and copper artwork. At the same J1 zoom the
+mask stroke measured 3 px versus the prior 5 px, and the horizontal spacing
+between paste hatch lines was 13 px versus 26 px. A fine border follows
+the stencil aperture. The release GUI showed both layers on all 19 pads of
+the amplifier as saved. A separate private trial showed the expanded mask
+and inset paste from its declared sizing on the same J1 land.
+
 **First-open PCB mask and paste** (`dat-1sid`). File → Open displays the
 amplifier’s 19 pad openings across eight footprints using its existing board
 clearances and footprint layer assignments. Top Mask uses dashed outlines

@@ -22,7 +22,7 @@ Content geometry uses the shipped `board-editor.html` tokens (do not reinvent):
 | Role | Token | Hex |
 |------|-------|-----|
 | Canvas / substrate | `--canvas` | `#0B0C0E` |
-| Copper — top / bottom | `--cu-f` / `--cu-b` | `#C83A34` / `#4D7FC4` |
+| Copper — top / bottom | `--cu-f` / `--cu-b` | `#C9974A` / `#4D7FC4` |
 | Pad (land) | `--pad` | `#C9974A` |
 | Via | `--via` | `#C77B3C` |
 | Silkscreen | `--silk` | `#E8E6DC` |
