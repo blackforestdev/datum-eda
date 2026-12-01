@@ -199,6 +199,14 @@ guarded journaled transaction with the actual byte preimage; it is not a change
 to historical profile-4 `AdoptBoardSourceProfile` semantics. Existing profile and
 operation replay retain their historical meanings.
 
+For PCB display, an unfrozen placed pad may resolve inherited sizing from
+the board’s stored pad expansion settings and authenticated footprint layer
+membership. Explicit land policies and saved placement openings retain
+precedence. Read the declared values, including zero, without filling missing
+inputs or assigning global manufacturing defaults. This display projection
+requires no format adoption and produces no journal or library writes. Reviewed
+placement changes and manufacturing outputs retain their existing authority.
+
 Use a versioned process snapshot nested in the existing binding, omitted when
 historically absent. New validation has explicit legacy and process-capable
 branches. No read-time defaults, rewrite, implicit adoption or synthetic process

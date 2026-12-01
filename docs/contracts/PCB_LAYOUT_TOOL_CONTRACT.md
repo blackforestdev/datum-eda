@@ -29,6 +29,15 @@ diagonal hatch clipped to the aperture. Keep copper legible when the layers
 overlap. Each layer can be inspected alone. Rotation, reflection and a change
 of board face carry the aperture geometry and layer assignment with the pad.
 
+On ordinary first open, a placed pad with inherited sizing displays its
+openings immediately when the board supplies the applicable sizing inputs and
+the footprint source establishes layer membership. A saved zero clearance is
+a usable input. Show the openings on their respective enabled layers before
+selection, process review or format adoption. Previously approved placement
+geometry takes precedence. Hiding and restoring either layer changes only the
+view. Verify this starting with the original amplifier board on a private copy,
+without changing its project history or library payloads.
+
 When a placed opening is unresolved, identify the affected pads, process and
 missing input in the PCB editor. Distinguish an explicitly suppressed opening
 from one awaiting a decision. Let the designer select or declare a project
