@@ -20,6 +20,37 @@ study does not establish delivery of native Route/Zone GUI controls.
 For a footprint-local polygon terminal, preserve its electrical anchor through placement, flip and rotation. Contact with traces, pads, vias and zones depends on the occupied polygon and reached layers. Unsupported poses and clearance interactions must report the source that prevents a determination.
 
 
+## Placed solder mask and stencil paste
+
+Enabling a mask or paste layer displays the resolved openings assigned to that
+physical face. Follow the padstack view in Library Study L-D. Draw copper solid,
+solder-mask openings with a dashed outline, and stencil-paste openings with a
+diagonal hatch clipped to the aperture. Keep copper legible when the layers
+overlap. Each layer can be inspected alone. Rotation, reflection and a change
+of board face carry the aperture geometry and layer assignment with the pad.
+
+When a placed opening is unresolved, identify the affected pads, process and
+missing input in the PCB editor. Distinguish an explicitly suppressed opening
+from one awaiting a decision. Let the designer select or declare a project
+process, inspect proposed mask and paste dimensions and face assignments, and
+cancel or apply the reviewed changes. Use the exact source and board layer
+associations, including for historical placements. Preserve shared library
+revisions and unrelated board geometry. Opening the board, toggling a layer,
+previewing or cancelling must leave project history unchanged.
+
+PM061 governs aperture dimensions, process provenance, board capability adoption
+and frozen placement updates. A claim of IPC conformity needs the applicable
+standard, revision, rule and supporting measurements. Record a fabricator or
+designer rule under its actual source. The illustrated clearances in L-D are
+synthetic. Missing source margins or an enabled layer supply no sizing rule.
+
+For acceptance, open the amplifier with its inherited, unresolved padstacks.
+Review a declared test process on a private copy. Verify independently that the
+displayed widths, heights and faces agree with the accepted process data for
+all affected pads. Toggle each process layer, then both with copper visible.
+Check Cancel, the reviewed edit's Undo/Redo, and the saved board after reopen.
+A separately disclosed forward-only capability adoption retains PM061 semantics.
+
 ## Driven by
 
 - `docs/decisions/PRODUCT_MECHANICS_000..012` (ratified product mechanics)

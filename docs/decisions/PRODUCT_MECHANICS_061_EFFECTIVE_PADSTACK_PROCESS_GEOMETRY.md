@@ -164,6 +164,32 @@ identity. Record allocations, retirements and old/new bindings. Reject incomplet
 or stale batches atomically. Undo/Redo/replay restore recorded frozen process data
 and identities without consulting newer policy to recompute historical geometry.
 
+### Explicit sizing of placed pads with inherited process rules
+
+The designer may select a named process rule for a reviewed set of placed pads
+whose exact footprint has no sizing selector. Record the declared basis, concrete
+sizing inputs, exact source pins and the affected placed identities in the
+project. Apply it only to the inherited components of those placements. Footprint
+selectors and explicit padstack overrides retain their authority. This operation
+leaves the acquired library revisions intact. Library inspection and subsequent
+placements continue to reflect their own sources and explicit selections.
+
+For historical SMDs with missing face information, the retained KiCad source may
+supply membership when its digest, provenance, footprint, individual land and
+padstack geometry match the pinned native records. Ambiguous or missing evidence
+leaves the affected pad unresolved. A single copper layer cannot identify a
+physical face by itself. Review the board layer associations and any separate
+forward-only capability adoption before applying the undoable opening updates.
+Freeze the accepted rule, face evidence, geometry and membership so reopening
+or replaying the board reproduces the accepted openings.
+
+IPC-7525C describes stencil design for paste and distinguishes land and
+component types. Solder-mask design uses the applicable board fabrication
+requirements, registration capability and design rules. Display the declared
+basis accurately. Establishing conformity requires applicable rule evidence and
+measurements. The PCB layer pattern conveys geometry and carries no compliance
+claim. [IPC-7525C scope and contents](https://www.electronics.org/TOC/IPC-7525C_TOC.pdf)
+
 <!-- REQ:EFFECTIVE-PROCESS:PROCESS-P05 -->
 ## Capability adoption and compatibility
 
