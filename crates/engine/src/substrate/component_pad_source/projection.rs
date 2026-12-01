@@ -19,7 +19,7 @@ pub struct ComponentPadProjection {
     pub unavailable: BTreeMap<Uuid, String>,
     pub unadopted_packages: BTreeSet<Uuid>,
 }
-fn recorded(
+pub(super) fn recorded(
     model: &DesignModel,
     package: Uuid,
     pad: &ComponentPadSource,
@@ -32,6 +32,15 @@ fn recorded(
         .chain(pending)
         .any(|op| {
             let value = match op {
+                Operation::Process {
+                    operation:
+                        crate::substrate::process_operations::ProcessOperation::SetPlacedOpenings {
+                            changes,
+                            ..
+                        },
+                } => {
+                    return changes.iter().any(|change| change.records(package, pad));
+                }
                 Operation::CreateBoardPackage {
                     package_id,
                     materialized,

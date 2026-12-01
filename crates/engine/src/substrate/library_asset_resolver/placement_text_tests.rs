@@ -136,3 +136,40 @@ fn missing_historical_source_keeps_placed_board_projection_available() {
     crate::pool::instance_delta::project_text(&model, &mut unavailable).unwrap();
     assert_eq!(board, unavailable);
 }
+
+#[test]
+#[ignore = "requires a private copy of the amplifier project"]
+fn retained_process_faces_bind_every_amplifier_land_and_refuse_a_changed_pin() {
+    use crate::pool::{FootprintFace::Front, PadstackLayerSpan::FrontSurface};
+    use crate::substrate::component_pad_source::{ComponentPadSourceBinding, source_value};
+    crate::api::native_write::library_assets::initialize_library_service_from_environment()
+        .unwrap();
+    let path = std::env::var_os("DATUM_PRIVATE_PROCESS_AMPLIFIER").unwrap();
+    let model = crate::substrate::ProjectResolver::new(std::path::PathBuf::from(path))
+        .resolve()
+        .unwrap();
+    let board = model
+        .materialized_source_shard_value(SourceShardKind::BoardRoot)
+        .unwrap();
+    let mut references = References::new(&model).unwrap();
+    let mut count = 0;
+    for rows in board["component_pads"].as_object().unwrap().values() {
+        for pad in rows.as_array().unwrap() {
+            let binding: ComponentPadSourceBinding =
+                serde_json::from_value(pad["source_binding"].clone()).unwrap();
+            let raw = source_value(&model, &binding.padstack).unwrap();
+            let get = |refs: &mut References<'_>, land: &PinnedPadLibrarySource| {
+                refs.process_source(&model, &binding.land_pattern, land, &binding.padstack, &raw)
+            };
+            let evidence = get(&mut references, &binding.library_pad).unwrap();
+            assert_eq!(evidence.layer_span, FrontSurface);
+            assert_eq!(evidence.process_faces.mask, Some(Front));
+            assert_eq!(evidence.process_faces.paste, Some(Front));
+            let mut changed = binding.library_pad;
+            changed.record_hash.clear();
+            assert!(get(&mut references, &changed).is_err());
+            count += 1;
+        }
+    }
+    assert_eq!(count, 19);
+}

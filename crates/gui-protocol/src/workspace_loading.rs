@@ -589,6 +589,7 @@ fn project_scene(request: &LiveReviewRequest, model: &DesignModel) -> Result<Nat
     placed_pad_projection::append_exact(&mut scene, &exact_projection)?;
     placed_pad_projection::attach_native_pad_details(
         &mut scene,
+        !board_value["process_source_capability"].is_null(),
         &exact_projection.routing_anchors,
         &native_processes,
     )?;

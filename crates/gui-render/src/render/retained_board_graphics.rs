@@ -77,6 +77,12 @@ pub(crate) fn push_retained_board_graphic_batches(
                     0,
                     1.,
                 );
+            } else if let Some(kind) = footprint_opening_kind(gfx, sl) {
+                let Some(mut ring) = out.scratch(gfx.path.len()) else {
+                    return;
+                };
+                ring.extend(gfx.path.iter().map(|p| (p.x as f32, p.y as f32)));
+                process_pad::paint_process_outline(out, &ring, kind, active_color);
             } else if trace_graphics {
                 let graphic_started = std::time::Instant::now();
                 let graphic_before = out.len();
@@ -121,6 +127,29 @@ pub(crate) fn push_retained_board_graphic_batches(
                 strokes.len(),
             );
         }
+    }
+}
+
+// The native projector supplies both the physical layer ID and the closed
+// contour for independent paste windows and mask openings.
+fn footprint_opening_kind(
+    graphic: &BoardGraphicPrimitive,
+    layers: &[datum_gui_protocol::SceneLayer],
+) -> Option<PadProcessLayerKind> {
+    if graphic.object_kind != "footprint"
+        || graphic.primitive_kind != "polygon"
+        || !graphic.holes.is_empty()
+        || graphic.width_nm.is_some()
+    {
+        return None;
+    }
+    let layer = layers
+        .iter()
+        .find(|layer| layer.layer_id == graphic.layer_id)?;
+    match layer.kind.as_str() {
+        "mask" => Some(PadProcessLayerKind::Mask),
+        "paste" => Some(PadProcessLayerKind::Paste),
+        _ => None,
     }
 }
 

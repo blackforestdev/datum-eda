@@ -440,24 +440,11 @@ fn validate_materialization(
                 check_pin(model, map)?;
             }
             if let Some(reference) = &b.component_instance {
-                let ci = final_bindings
-                    .get(&reference.object_id)
-                    .or_else(|| model.component_instances.get(&reference.object_id))
-                    .filter(|c| {
-                        c.object_revision == reference.object_revision
-                            && c.part_ref == Some(b.part.object_id)
-                            && c.placed_package_refs.contains(&package_id)
-                    })
-                    .ok_or_else(|| invalid("stale ComponentInstance binding"))?;
-                if let Some(map) = &b.pin_pad_map
-                    && !ci.library_bindings.values().any(|binding| {
-                        binding.binding_role == crate::substrate::LibraryBindingRole::PinPadMap
-                            && binding.target_object_id == map.object_id
-                            && binding.pinned_object_revision == map.object_revision
-                    })
-                {
-                    return Err(invalid("PinPadMap is not pinned by the ComponentInstance"));
-                }
+                b.validate_component_reference(
+                    final_bindings
+                        .get(&reference.object_id)
+                        .or_else(|| model.component_instances.get(&reference.object_id)),
+                )?;
             }
             if !old_ids.contains(&pad.uuid)
                 && (model.objects.contains_key(&pad.uuid)

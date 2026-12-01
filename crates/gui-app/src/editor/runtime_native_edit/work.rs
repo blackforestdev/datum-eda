@@ -13,6 +13,7 @@ pub(crate) struct EditWork {
     pub(super) preview_awaiting_presentation: bool,
     pub(super) pending_move_base: Option<(bool, datum_gui_protocol::BoardReviewSceneV1)>,
     pub(super) pending: Option<mpsc::Receiver<Answer>>,
+    pub(super) process_pending: Option<mpsc::Receiver<board_process::ProcessReply>>,
     pub(super) library_pending: Option<mpsc::Receiver<library_revisions::PreviewReply>>,
     pub(super) database_pending: Option<mpsc::Receiver<library_database::DatabaseReply>>,
     /// Startup verb catalog from the warmup describe, fed back through the wake
@@ -39,6 +40,7 @@ impl EditWork {
             preview_awaiting_presentation: false,
             pending_move_base: None,
             pending: None,
+            process_pending: None,
             library_pending: None,
             database_pending: None,
             catalog_pending: None,
@@ -65,11 +67,15 @@ impl EditWork {
         self.catalog_pending = None;
         self.catalog_project = None;
         self.catalog_failure = None;
+        self.process_pending = None;
         self.library_pending = None;
         self.database_pending = None;
     }
     pub fn pending(&self) -> bool {
-        self.pending.is_some() || self.library_pending.is_some() || self.database_pending.is_some()
+        self.pending.is_some()
+            || self.library_pending.is_some()
+            || self.database_pending.is_some()
+            || self.process_pending.is_some()
     }
     pub(super) fn reconcile_again(
         &mut self,

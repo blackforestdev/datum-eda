@@ -10,6 +10,8 @@ use datum_gui_protocol::{
 use std::sync::{Arc, Mutex, mpsc};
 #[path = "runtime_native_edit/actions.rs"]
 mod actions;
+#[path = "runtime_native_edit/board_process.rs"]
+mod board_process;
 #[path = "runtime_board_transfer.rs"]
 mod board_transfer;
 #[path = "runtime_native_edit/catalog.rs"]
@@ -31,6 +33,7 @@ mod move_scene;
 mod worker;
 
 struct Answer {
+    board_process: Option<datum_gui_protocol::native_edit_client::board_process::AdoptedReview>,
     proposal:
         Option<eda_engine::api::native_write::schematic_delete_proposal::NativeProposalResponse>,
     intent: NativeEditIntent,
@@ -270,6 +273,26 @@ impl Runtime {
                 .pending_request
                 .take();
         }
+        if matches!(action, NativeEditAction::BoardProcess { .. }) {
+            let Some(form) = self
+                .workspace()
+                .authoring
+                .board_process
+                .as_ref()
+                .filter(|form| form.current(self.workspace()))
+            else {
+                return self
+                    .process_refusal("Reopen the process review on the current board".into());
+            };
+            let Some(hash) = form.preview.as_ref().and_then(|r| r.review_hash.clone()) else {
+                return self.process_refusal("Preview the opening changes before applying".into());
+            };
+            let settings = match form.settings() {
+                Ok(value) => value,
+                Err(reason) => return self.process_refusal(reason),
+            };
+            intent.board_process = Some((settings, hash));
+        }
         match self.prepare_board_authoring_intent(action) {
             Ok(Some(board)) => intent = board,
             Ok(None) => {}
@@ -350,7 +373,7 @@ impl Runtime {
         true
     }
     pub(super) fn poll_native_edit(&mut self) -> bool {
-        if self.poll_library_revision_preview() {
+        if self.poll_board_process() || self.poll_library_revision_preview() {
             return true;
         }
         let Some(receiver) = &self.native_edit.pending else {
@@ -490,7 +513,12 @@ impl Runtime {
             self.native_edit.blocked = true;
             self.restore_pending_move_base();
         }
-        self.restore_board_authoring(board_authoring, &answer.intent, &answer.result);
+        self.restore_board_authoring(
+            board_authoring,
+            &answer.intent,
+            &answer.result,
+            answer.board_process,
+        );
         self.restore_board_transfer(transfer_review, &answer.result);
         self.complete_component_configuration(
             &answer.intent,
@@ -579,6 +607,7 @@ mod completion_ownership_tests {
 
     fn answer() -> Answer {
         Answer {
+            board_process: None,
             proposal: None,
             intent: NativeEditIntent::new(
                 PathBuf::from("unopened-test-project"),

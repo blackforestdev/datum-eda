@@ -18,11 +18,26 @@ use std::{
 };
 use uuid::Uuid;
 
+#[path = "placement_process_source.rs"]
+mod process;
+use crate::import::kicad_footprint_library::ConvertedFootprint;
+use crate::library_assets::AssetDigest;
+pub(crate) use process::RetainedPadProcess;
+
+struct Source {
+    hash: String,
+    native: Footprint,
+    converted: ConvertedFootprint,
+    digest: AssetDigest,
+    raw: serde_json::Value,
+}
+
 pub(crate) struct References<'a> {
     root: &'a Path,
     limits: LibraryAssetLimits,
     used: usize,
     files: usize,
+    process: BTreeMap<AssetRevisionRef, process::FootprintEvidence>,
     locks: BTreeMap<Uuid, Option<ProjectLibraryLock>>,
     footprints: BTreeMap<AssetRevisionRef, Option<(String, Vec<Primitive>)>>,
 }
@@ -40,6 +55,7 @@ impl<'a> References<'a> {
             limits: server_policy()?,
             used: 0,
             files: 0,
+            process: BTreeMap::new(),
             locks: BTreeMap::new(),
             footprints: BTreeMap::new(),
         })
@@ -50,15 +66,41 @@ impl<'a> References<'a> {
         model: &DesignModel,
         pin: &PinnedPadLibrarySource,
     ) -> &[Primitive] {
-        if pin.object_id != pin.owner_id || pin.record_hash != pin.owner_value_hash {
+        let Some((id, payload)) = self.locked_source(model, pin) else {
             return &[];
+        };
+        if !self.footprints.contains_key(&id) {
+            if self.files >= self.limits.files || self.used >= self.limits.total_bytes {
+                return &[];
+            }
+            let source = self.load(&id, &payload).ok().flatten().map(|s| {
+                (
+                    s.hash,
+                    bound_reference_texts(&s.native, &s.converted.footprint),
+                )
+            });
+            self.footprints.insert(id.clone(), source);
+        }
+        self.footprints[&id]
+            .as_ref()
+            .filter(|(hash, _)| hash == &pin.owner_value_hash)
+            .map_or(&[], |(_, items)| items.as_slice())
+    }
+
+    fn locked_source(
+        &mut self,
+        model: &DesignModel,
+        pin: &PinnedPadLibrarySource,
+    ) -> Option<(AssetRevisionRef, AssetDigest)> {
+        if pin.object_id != pin.owner_id || pin.record_hash != pin.owner_value_hash {
+            return None;
         }
         let Some(tip) = model
             .journal
             .iter()
             .position(|t| Some(t.transaction_id) == pin.journal_tip)
         else {
-            return &[];
+            return None;
         };
         let Some((transaction, op)) = model.journal[..=tip].iter().rev().find_map(|tx| {
             tx.operations.iter().find_map(|op| match op {
@@ -66,7 +108,7 @@ impl<'a> References<'a> {
                 _ => None,
             })
         }) else {
-            return &[];
+            return None;
         };
         let lock = match self.locks.entry(transaction) {
             Entry::Occupied(entry) => entry.into_mut(),
@@ -78,28 +120,16 @@ impl<'a> References<'a> {
             ),
         };
         let Some(lock) = lock.as_ref() else {
-            return &[];
+            return None;
         };
         let Some(entry) = lock
             .assets
             .iter()
             .find(|a| a.local_object_id == pin.object_id && a.source_path == pin.relative_path)
         else {
-            return &[];
+            return None;
         };
-        let id = entry.asset.clone();
-        if !self.footprints.contains_key(&id) {
-            let payload = entry.payload_ref.clone();
-            if self.files >= self.limits.files || self.used >= self.limits.total_bytes {
-                return &[];
-            }
-            let source = self.load(&id, &payload).ok().flatten();
-            self.footprints.insert(id.clone(), source);
-        }
-        self.footprints[&id]
-            .as_ref()
-            .filter(|(hash, _)| hash == &pin.owner_value_hash)
-            .map_or(&[], |(_, items)| items.as_slice())
+        Some((entry.asset.clone(), entry.payload_ref.clone()))
     }
 
     fn read(&mut self, path: String, limit: usize) -> Result<Vec<u8>, EngineError> {
@@ -126,7 +156,7 @@ impl<'a> References<'a> {
         &mut self,
         id: &AssetRevisionRef,
         payload: &crate::library_assets::AssetDigest,
-    ) -> Result<Option<(String, Vec<Primitive>)>, EngineError> {
+    ) -> Result<Option<Source>, EngineError> {
         let meta = self.limits.metadata_bytes;
         let revision: AssetRevision = decode_metadata(
             &self.read(release::record_path("library/", &id.revision_id), meta)?,
@@ -167,9 +197,9 @@ impl<'a> References<'a> {
             self.limits.blob_bytes,
         )?;
         payload.verify_blob(&native)?;
-        let raw = serde_json::from_slice(&native)?;
+        let raw: serde_json::Value = serde_json::from_slice(&native)?;
         let hash = hash_value(&raw)?;
-        let native = Footprint::from_persisted(raw)?;
+        let native = Footprint::from_persisted(raw.clone())?;
         let bytes = self.read(
             release::payload_path("library/", digest),
             self.limits.blob_bytes,
@@ -189,10 +219,13 @@ impl<'a> References<'a> {
         {
             return Ok(None);
         }
-        Ok(Some((
+        Ok(Some(Source {
             hash,
-            bound_reference_texts(&native, &converted.footprint),
-        )))
+            native,
+            converted,
+            raw,
+            digest: digest.clone(),
+        }))
     }
 }
 

@@ -476,6 +476,9 @@ mod tests {
     }
 }
 
+pub(crate) fn board_reserve(header: RectPx) -> f32 {
+    287.0_f32.min((header.width - RIGHT_INSET_PX).max(0.0))
+}
 fn render_board_tools(
     state: &ReviewWorkspaceState,
     pane: datum_gui_protocol::PaneId,
@@ -487,12 +490,19 @@ fn render_board_tools(
 ) {
     use datum_gui_protocol::board_authoring_controls::BoardControl;
     let starts = (quads.len(), text.len(), hits.len());
-    let mut x = header.x + header.width - RIGHT_INSET_PX - reserve(header);
+    let mut x = (header.x + header.width - RIGHT_INSET_PX - board_reserve(header)).max(header.x);
     for (label, width, target) in [
         (
             "Sel",
             32.,
             HitTarget::SetWorkspaceTool(WorkspaceTool::Select),
+        ),
+        (
+            "Mask/Paste",
+            71.,
+            HitTarget::BoardAuthoring(BoardControl::Process(
+                datum_gui_protocol::board_process_form::ProcessControl::Open,
+            )),
         ),
         ("Route", 45., HitTarget::BoardAuthoring(BoardControl::Route)),
         ("Zone", 40., HitTarget::BoardAuthoring(BoardControl::Zone)),
@@ -533,7 +543,12 @@ fn render_board_tools(
                     .as_ref()
                     .is_some_and(|b| b.native_write_verbs.contains(verb))
         });
-        if focused && state.ui.layout.focused == pane && available {
+        if focused
+            && state.ui.layout.focused == pane
+            && available
+            && (!matches!(&target, HitTarget::BoardAuthoring(BoardControl::Process(_)))
+                || datum_gui_protocol::gui_menu_model::native_project_edit_available(state))
+        {
             hits.push(HitRegion { rect, target });
         }
         x += width + 2.;

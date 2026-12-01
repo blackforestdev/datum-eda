@@ -4,10 +4,14 @@ use crate::global_preferences_primitives::{ControlMeshCache, ControlPainter, but
 use datum_gui_protocol::board_authoring_controls::{
     BoardAuthoringControls, BoardControl as Control, BoardField as Field, BoardToolKind,
 };
+#[path = "board_process.rs"]
+mod board_process;
+use datum_gui_protocol::board_process_form::{ProcessControl, ProcessField};
 const ROW: f32 = 22.;
 enum FormRow {
     Text(String),
     Field(Field, &'static str),
+    ProcessField(ProcessField, &'static str),
     Action(String, Control, bool),
 }
 fn paragraph(rows: &mut Vec<FormRow>, value: &str, width: f32) -> anyhow::Result<()> {
@@ -35,6 +39,9 @@ pub(super) fn render(
             == datum_gui_protocol::inspector_context::InspectorOwner::Navigator
     {
         return Ok(false);
+    }
+    if board_process::process_rows(state, rect, quads, text, hits)? {
+        return Ok(true);
     }
     let Some(setup) = &state.authoring.board_controls else {
         return render_zone(state, rect, quads, text, hits);
@@ -287,7 +294,7 @@ pub(super) fn render(
 fn span(row: &FormRow, width: f32) -> usize {
     match row {
         FormRow::Text(_) => 1,
-        FormRow::Field(..) if width < 240. => 3,
+        FormRow::Field(..) | FormRow::ProcessField(..) if width < 240. => 3,
         _ => 2,
     }
 }
@@ -376,9 +383,32 @@ fn paint_rows(
                 body,
                 text,
             ),
-            FormRow::Field(field, label) => {
-                let Some(setup) = setup else {
-                    continue;
+            FormRow::Field(_, label) | FormRow::ProcessField(_, label) => {
+                let (value, focused, editable, target) = match row {
+                    FormRow::ProcessField(field, _) => {
+                        let form = state
+                            .authoring
+                            .board_process
+                            .as_ref()
+                            .expect("process review row");
+                        let control = ProcessControl::Field(field);
+                        (
+                            &form.fields[field as usize],
+                            form.focus == control,
+                            !form.pending && form.current(state),
+                            Control::Process(control),
+                        )
+                    }
+                    FormRow::Field(field, _) => {
+                        let Some(setup) = setup else { continue };
+                        (
+                            setup.field(field),
+                            setup.focus == Some(Control::Field(field)),
+                            setup.current(state),
+                            Control::Field(field),
+                        )
+                    }
+                    _ => unreachable!(),
                 };
                 let stacked = panel.width < 240.;
                 draw_text_clipped(
@@ -397,18 +427,17 @@ fn paint_rows(
                     width: (panel.width - if stacked { 24. } else { 106. }).max(0.),
                     height: 32.,
                 };
-                let value = setup.field(field);
                 crate::single_line_control::paint(
                     &value.text,
                     "Required",
                     value.editor,
-                    setup.focus == Some(Control::Field(field)),
-                    setup.current(state),
+                    focused,
+                    editable,
                     rect,
                     &mut painter,
                     text,
                     hits,
-                    HitTarget::BoardAuthoring(Control::Field(field)),
+                    HitTarget::BoardAuthoring(target),
                 )?;
             }
             FormRow::Action(label, control, enabled) => {
@@ -421,7 +450,12 @@ fn paint_rows(
                 button(
                     &label,
                     rect,
-                    setup.is_some_and(|s| s.focus == Some(control)),
+                    setup.is_some_and(|s| s.focus == Some(control))
+                        || state
+                            .authoring
+                            .board_process
+                            .as_ref()
+                            .is_some_and(|s| Control::Process(s.focus) == control),
                     enabled,
                     &mut painter,
                     text,

@@ -137,7 +137,7 @@ fn render_viewport_panes_logical(
                         focused,
                     )
                 } else if leaf.content == datum_gui_protocol::PaneContent::Board {
-                    crate::menu_chrome::pane_tools::reserve(leaf.rect.header)
+                    crate::menu_chrome::pane_tools::board_reserve(leaf.rect.header)
                 } else {
                     0.0
                 },

@@ -277,6 +277,7 @@ mod process_tests;
 
 pub(super) fn attach_native_pad_details(
     scene: &mut BoardReviewSceneV1,
+    process_capable: bool,
     anchors: &std::collections::BTreeMap<uuid::Uuid, eda_engine::ir::geometry::Point>,
     processes: &std::collections::BTreeMap<
         uuid::Uuid,
@@ -304,6 +305,11 @@ pub(super) fn attach_native_pad_details(
                 .map(layer_id)
                 .collect();
             pad.native_process = Some(process.clone());
+        } else if process_capable {
+            // A declared board can still contain authenticated legacy pads awaiting
+            // their first reviewed process snapshot, including after Undo.
+            pad.mask_layer_ids.clear();
+            pad.paste_layer_ids.clear();
         }
     }
     Ok(())
@@ -334,7 +340,7 @@ pub(super) fn native_processes(
     );
     for id in projection.query_pads.keys() {
         anyhow::ensure!(
-            projection.process_pads.contains_key(id),
+            projection.process_pads.contains_key(id) || projection.statuses.contains_key(id),
             "placed Pad {id} lacks frozen native process authority; explicit process materialization required"
         );
     }

@@ -1,6 +1,10 @@
 //! Native canonical process painting and retained legacy process preview.
 use super::*;
 
+#[path = "process_pattern.rs"]
+mod pattern;
+pub(super) use pattern::paint_process_outline;
+
 /// Geometry remains exact in the protocol; conversion here is presentation only.
 pub(crate) fn paint_native_process(
     out: &mut impl Output<Quad>,
@@ -39,13 +43,13 @@ pub(crate) fn paint_native_process(
                         point.x as f64
                     };
                     let y = point.y as f64;
-                    PointNm {
-                        x: (cx + cos * x - sin * y).round() as i64,
-                        y: (cy + sin * x + cos * y).round() as i64,
-                    }
+                    (
+                        (cx + cos * x - sin * y) as f32,
+                        (cy + sin * x + cos * y) as f32,
+                    )
                 })
                 .collect();
-            push_world_polygon_fill(out, &vertices, color);
+            paint_process_outline(out, &vertices, kind, color);
             return;
         }
         A::Circle { diameter_nm } => (
@@ -83,7 +87,7 @@ pub(crate) fn paint_native_process(
     } else {
         rounded_rect_points(center, width, height, process.rotation as f32, radius)
     };
-    world_primitives::push_convex_polygon_fill(out, &outline, color);
+    paint_process_outline(out, &outline, kind, color);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

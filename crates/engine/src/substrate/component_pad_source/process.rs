@@ -1,5 +1,6 @@
 //! Frozen PM061 process inputs and exact placed projection. No live read re-resolution.
 pub mod inspection;
+pub(crate) mod reviewed;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,6 +32,8 @@ pub struct FrozenProfilePin {
 #[serde(deny_unknown_fields)]
 pub struct FrozenProcessSnapshot {
     pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) reviewed: Option<reviewed::PlacedSelection>,
     pub effective: EffectivePadstackProcess,
     pub membership: ProcessMembership,
     pub capability: ProcessSourceCapability,
@@ -66,6 +69,17 @@ pub(crate) fn validate_update_policy(
         return Ok(());
     }
     for op in &batch.operations {
+        if matches!(
+            op,
+            Operation::Process {
+                operation:
+                    crate::substrate::process_operations::ProcessOperation::SetPlacedOpenings { .. }
+            }
+        ) {
+            return Err(invalid(
+                "placed process change requires a reviewed accepted proposal",
+            ));
+        }
         let Operation::SetBoardPackagePackage {
             package_id,
             previous_materialized,
@@ -445,6 +459,7 @@ fn capture_with_sources(
     let stackup_value_hash = stackup_hash(&stackup, &capability)?;
     Ok(Some(FrozenProcessSnapshot {
         version: 1,
+        reviewed: None,
         effective,
         membership,
         capability,
@@ -474,7 +489,9 @@ impl FrozenProcessSnapshot {
     }
 
     pub fn validate(&self, pad: &ComponentPadSource) -> Result<(), EngineError> {
-        if self.version != 1 || self.effective.resolver_version != 1 {
+        if self.version != (if self.reviewed.is_some() { 2 } else { 1 })
+            || self.effective.resolver_version != 1
+        {
             return Err(invalid(
                 "unsupported frozen process snapshot/resolver version",
             ));
@@ -520,11 +537,7 @@ impl FrozenProcessSnapshot {
         {
             return Err(invalid("frozen profile pin mismatch"));
         }
-        let expected = resolve_padstack_process(
-            &self.raw_padstack,
-            &self.raw_footprint,
-            pinned(&self.profile),
-        )?;
+        let expected = self.resolve_frozen_process()?;
         if expected != self.effective
             || stackup_hash(&self.stackup, &self.capability)? != self.stackup_value_hash
         {
@@ -537,8 +550,8 @@ impl FrozenProcessSnapshot {
             &self.stackup,
             &physical.terminal().copper_layers,
             &self.effective,
-            &binding.frozen_geometry.layer_span,
-            binding.frozen_geometry.process_faces.map(|s| {
+            self.process_span(&binding.frozen_geometry),
+            self.process_faces(&binding.frozen_geometry).map(|s| {
                 (
                     s,
                     self.transform_basis.layer != self.capability.front.copper_layer,
@@ -639,9 +652,8 @@ impl FrozenProcessSnapshot {
                 &self.stackup,
                 &projected.terminal().copper_layers,
                 &self.effective,
-                &frozen.layer_span,
-                frozen
-                    .process_faces
+                self.process_span(frozen),
+                self.process_faces(frozen)
                     .map(|s| (s, placement.layer != self.capability.front.copper_layer)),
             )?,
         })

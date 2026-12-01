@@ -3,6 +3,7 @@ use super::*;
 impl Runtime {
     pub(crate) fn handle_board_control(&mut self, control: BoardControl) -> bool {
         match control {
+            BoardControl::Process(control) => return self.handle_board_process(control),
             BoardControl::Outline => return self.begin_native_board_tool(BoardToolKind::Outline),
             BoardControl::Route => return self.begin_native_board_tool(BoardToolKind::Route),
             BoardControl::Zone => return self.begin_native_board_tool(BoardToolKind::Zone),
@@ -120,6 +121,11 @@ impl Runtime {
 
 impl Runtime {
     pub(crate) fn mark_board_authoring_pending(&mut self, action: NativeEditAction) {
+        if matches!(action, NativeEditAction::BoardProcess { .. })
+            && let Some(form) = &mut self.session.workspace_mut().authoring.board_process
+        {
+            form.pending = true;
+        }
         if matches!(
             action,
             NativeEditAction::BoardRoute
@@ -136,7 +142,37 @@ impl Runtime {
         mut previous: datum_gui_protocol::AuthoringToolState,
         intent: &NativeEditIntent,
         result: &Result<String, String>,
+        adopted: Option<datum_gui_protocol::native_edit_client::board_process::AdoptedReview>,
     ) {
+        if matches!(intent.action, NativeEditAction::BoardProcess { .. }) {
+            if let Err(reason) = result
+                && let Some(mut form) = previous.board_process.take()
+            {
+                form.pending = false;
+                form.invalidate_preview();
+                form.refusal = Some(reason.to_string());
+                self.session.workspace_mut().authoring.board_process = Some(form);
+            } else if let Some(receipt) = adopted
+                && let Some(previous) = previous.board_process.take()
+            {
+                use datum_gui_protocol::board_process_form::{BoardProcessForm, ProcessControl};
+                match BoardProcessForm::capture(self.workspace()).and_then(|mut form| {
+                    form.fields = previous.fields;
+                    form.receive(receipt.inspection, false)?;
+                    form.receive(receipt.preview, true)?;
+                    form.focus = ProcessControl::Preview;
+                    Ok(form)
+                }) {
+                    Ok(form) => self.session.workspace_mut().authoring.board_process = Some(form),
+                    Err(reason) => {
+                        self.board_authoring_error(reason);
+                    }
+                }
+            } else {
+                self.session.workspace_mut().authoring.board_process = None;
+            }
+            return;
+        }
         if !matches!(
             intent.action,
             NativeEditAction::BoardRoute
@@ -201,6 +237,14 @@ impl Runtime {
 
 impl Runtime {
     pub(crate) fn board_authoring_admits(&mut self, action: NativeEditAction) -> bool {
+        if self.workspace().authoring.board_process.is_some()
+            && !matches!(action, NativeEditAction::BoardProcess { .. })
+        {
+            self.process_refusal(
+                "Close the board process review before starting another edit".into(),
+            );
+            return false;
+        }
         if self.workspace().authoring.board_controls.is_some()
             && !matches!(
                 action,
@@ -220,6 +264,9 @@ impl Runtime {
 impl Runtime {
     pub(crate) fn release_board_authoring_pending(&mut self) {
         let state = self.session.workspace_mut();
+        if let Some(form) = &mut state.authoring.board_process {
+            form.pending = false;
+        }
         if let Some(route) = &mut state.authoring.board_route {
             route.release_pending();
         }

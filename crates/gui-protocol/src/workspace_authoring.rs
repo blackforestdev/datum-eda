@@ -6,6 +6,7 @@ impl ReviewWorkspaceState {
         if self.tool == tool {
             return false;
         }
+        self.authoring.board_process = None;
         self.authoring.board_controls = None;
         self.authoring.coordinates = None;
         self.authoring.board_route = None;
@@ -95,6 +96,7 @@ impl ReviewWorkspaceState {
     }
 
     pub fn cancel_authoring_gesture(&mut self) -> bool {
+        let had_process = self.authoring.board_process.take().is_some();
         let had_controls = self.authoring.board_controls.take().is_some();
         let had_route = self.authoring.board_route.take().is_some();
         let had_zone = self.authoring.board_zone.take().is_some();
@@ -105,6 +107,7 @@ impl ReviewWorkspaceState {
             && !had_route
             && !had_zone
             && !had_outline
+            && !had_process
             && !had_controls
         {
             return false;

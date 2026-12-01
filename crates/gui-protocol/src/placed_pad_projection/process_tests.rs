@@ -66,4 +66,9 @@ fn process_capable_raw_preserved_inputs_share_exact_geometry_and_refuse_missing_
     assert!(
         error.contains(&id.to_string()) && error.contains("lacks frozen native process authority")
     );
+    missing.statuses.insert(
+        id,
+        eda_engine::substrate::component_pad_source::ComponentPadMaterializationStatus::Current,
+    );
+    assert!(native_processes(&board, &missing).unwrap().is_empty());
 }

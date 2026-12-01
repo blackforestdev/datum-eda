@@ -80,6 +80,7 @@ impl EditWork {
                         && next.supervision.model_revision==next.scene.source_revision
                         && after.get("model_revision").and_then(serde_json::Value::as_str)==Some(next.scene.source_revision.as_str())
                         && after.get("transaction_tip").and_then(serde_json::Value::as_str)==next.supervision.journal.accepted_transaction_tip.as_deref();
+                    let board_process=operation.as_ref().ok().and_then(|r|r.board_process.clone());
                     let proposal=operation.as_ref().ok().and_then(|receipt|receipt.proposal.clone());
                     let proposal_refusal=operation.as_ref().ok().and_then(|r|r.proposal_refusal.clone());
                     let result=match operation {
@@ -90,9 +91,9 @@ impl EditWork {
                         Err(error)=>Err(format!("{error:#}")),
                     };
                     let result=proposal_refusal.map_or(result,Err);
-                    Ok(Answer {proposal,intent:intent.clone(),result,next:qualified.then_some(next),selection:qualified.then_some(selection)})
+                    Ok(Answer {board_process,proposal,intent:intent.clone(),result,next:qualified.then_some(next),selection:qualified.then_some(selection)})
                 })();
-                let answer=prepared.unwrap_or_else(|error|Answer {proposal:observed_proposal,intent,result:Err(format!("{error:#}; reopen the Project before editing")),next:None,selection:None});
+                let answer=prepared.unwrap_or_else(|error|Answer {board_process:None,proposal:observed_proposal,intent,result:Err(format!("{error:#}; reopen the Project before editing")),next:None,selection:None});
                 finish_owned_edit(client, sender, answer, || {
                     let _ = wake.send_event(());
                 });

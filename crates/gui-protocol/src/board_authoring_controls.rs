@@ -26,6 +26,7 @@ impl BoardField {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoardControl {
+    Process(super::board_process_form::ProcessControl),
     Field(BoardField),
     Route,
     Zone,

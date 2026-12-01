@@ -6,6 +6,9 @@ impl Runtime {
         self.handle_board_authoring_input(&event.logical_key, event.state)
     }
     pub(crate) fn handle_board_authoring_input(&mut self, key: &Key, state: ElementState) -> bool {
+        if self.board_process_key(key, state) {
+            return true;
+        }
         if !self
             .workspace()
             .authoring

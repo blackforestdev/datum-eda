@@ -551,6 +551,15 @@ GUI moved R2's label by 3.10 mm. Escape discarded the preview, Undo restored
 the original position, and Redo and cold reopen retained the new position.
 The footprint, the other resistor labels and the schematic kept their positions.
 
+**Placed solder mask and paste** (`dat-aj3p`). The PCB pane’s **Mask/Paste**
+control previews openings by pad and layer using the designer’s declared
+fabrication and assembly rule. On a private copy of the amplifier the release
+GUI applied a trial 50 µm mask expansion and 25 µm paste reduction per edge
+across 19 pads on eight footprints. Top Mask displayed dashed outlines and
+Top Paste displayed clipped hatching. Independent layer toggles, Cancel, Undo,
+Redo and cold reopen were verified. The legacy board format required a separate
+adoption before Apply. Production sizing depends on the board and stencil process.
+
 *PCB Reference/display Value revision — bounded development availability:*
 `dat-schematic-pcb-revision-loop-cf5t` now implements the existing transfer-card
 entry and shared Proposal review for qualified existing counterparts. Complete

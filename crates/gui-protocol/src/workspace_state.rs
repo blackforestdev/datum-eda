@@ -71,6 +71,7 @@ impl ReviewWorkspaceState {
             active_review_target_id,
             tool: WorkspaceTool::Select,
             authoring: AuthoringToolState {
+                board_process: None,
                 board_controls: None,
                 board_route: None,
                 board_zone: None,

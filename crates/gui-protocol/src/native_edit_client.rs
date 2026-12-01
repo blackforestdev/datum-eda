@@ -14,6 +14,8 @@ use uuid::Uuid;
 
 #[path = "native_board_delete.rs"]
 pub mod board_delete;
+#[path = "native_board_process.rs"]
+pub mod board_process;
 #[path = "native_board_rule.rs"]
 pub mod board_rule;
 
@@ -87,6 +89,9 @@ pub enum NativeEditAction {
     Library,
     LibraryAcquire,
     BoardTransfer,
+    BoardProcess {
+        adopt: bool,
+    },
     BoardRoute,
     DeleteBoardTrack {
         track: Uuid,
@@ -121,6 +126,7 @@ impl NativeEditAction {
             | Self::Schematic
             | Self::Library
             | Self::LibraryAcquire
+            | Self::BoardProcess { .. }
             | Self::BoardTransfer
             | Self::CreateBoardClearance
             | Self::BoardRoute
@@ -148,6 +154,7 @@ pub struct NativeEditIntent {
         Option<eda_engine::api::native_write::schematic_alignment::SymbolAlignmentRequest>,
     pub schematic: Option<crate::schematic_authoring::SchematicEditRequest>,
     pub library: Option<NativeLibraryEdit>,
+    pub board_process: Option<(crate::board_process_form::ProcessSettings, String)>,
     pub board_transfer:
         Option<eda_engine::api::native_write::schematic_board_transfer::TransferRequest>,
     pub board_route: Option<eda_engine::api::native_write::board_routing::route::RouteRequest>,
@@ -173,6 +180,7 @@ impl NativeEditIntent {
             action,
             request_id: Uuid::new_v4(),
             schematic: None,
+            board_process: None,
             board_transfer: None,
             clearance_rule: None,
             board_route: None,
@@ -223,6 +231,7 @@ impl NativeEditIntent {
 
 #[derive(Debug)]
 pub struct NativeEditReceipt {
+    pub board_process: Option<board_process::AdoptedReview>,
     pub applied: bool,
     pub reconciled: bool,
     pub proposal_refusal: Option<String>,
@@ -407,6 +416,9 @@ impl NativeProjectClient {
         {
             bail!("Project changed since the edit began; refresh before editing");
         }
+        if matches!(intent.action, NativeEditAction::BoardProcess { .. }) {
+            return self.apply_board_process(intent);
+        }
         if let NativeEditAction::Proposal = intent.action {
             return self.execute_proposal(intent);
         }
@@ -425,6 +437,7 @@ impl NativeProjectClient {
                 bail!("Save not confirmed: Project integrity needs recovery");
             }
             return Ok(NativeEditReceipt {
+                board_process: None,
                 applied: false,
                 reconciled: false,
                 description: initial,
@@ -586,7 +599,9 @@ impl NativeProjectClient {
                 "datum.schematic.move_symbol",
                 json!({"symbol":symbol,"instance_path":intent.instance_path,"x_nm":x_nm,"y_nm":y_nm,"rotation_deg":rotation_deg,"mirrored":mirrored}),
             ),
-            NativeEditAction::Save | NativeEditAction::Proposal => unreachable!(),
+            NativeEditAction::Save
+            | NativeEditAction::Proposal
+            | NativeEditAction::BoardProcess { .. } => unreachable!(),
         };
         let revision_reason = matches!(intent.action, NativeEditAction::Library)
             .then(|| {
@@ -635,6 +650,7 @@ impl NativeProjectClient {
             });
         match result {
             Ok(_) if found => Ok(NativeEditReceipt {
+                board_process: None,
                 applied: true,
                 reconciled: false,
                 description,
@@ -642,6 +658,7 @@ impl NativeProjectClient {
                 proposal_refusal: None,
             }),
             Err(_) if found => Ok(NativeEditReceipt {
+                board_process: None,
                 applied: true,
                 reconciled: true,
                 description,
@@ -665,37 +682,6 @@ impl Drop for NativeProjectClient {
 #[path = "native_edit_client_tests.rs"]
 mod tests;
 
-fn validate_read_model(
-    root: &Path,
-    expected: &Value,
-    description: &Value,
-    model: &eda_engine::substrate::DesignModel,
-) -> Result<()> {
-    for key in ["project_id", "model_revision", "transaction_tip"] {
-        anyhow::ensure!(
-            description.get(key).is_some() && description.get(key) == expected.get(key),
-            "Project changed during snapshot read: {key}"
-        );
-    }
-    anyhow::ensure!(
-        description.get("project_id") == Some(&json!(model.project.project_id))
-            && description.get("model_revision").and_then(Value::as_str)
-                == Some(model.model_revision.0.as_str())
-            && description.get("transaction_tip")
-                == Some(&json!(eda_engine::revision::transaction_tip(
-                    &model.journal
-                )))
-            && description.get("journal_len") == Some(&json!(model.journal.len())),
-        "Engine snapshot identity/revision/history mismatch"
-    );
-    let manifest = model
-        .source_shards
-        .iter()
-        .find(|s| s.kind == eda_engine::substrate::SourceShardKind::ProjectManifest)
-        .context("Engine snapshot lacks Project manifest")?;
-    anyhow::ensure!(
-        manifest.path.canonicalize()? == root.join("project.json").canonicalize()?,
-        "Engine snapshot belongs to another Project root"
-    );
-    Ok(())
-}
+#[path = "native_read_model.rs"]
+mod read_model;
+use read_model::validate_read_model;

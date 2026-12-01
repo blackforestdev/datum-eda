@@ -353,3 +353,32 @@ fn electrical_semantics(record: &crate::substrate::ElectricalIdentityRecord, ci:
     }
     value
 }
+
+impl crate::substrate::component_pad_source::ComponentPadSourceBinding {
+    pub(in crate::substrate::component_pad_source) fn validate_component_reference(
+        &self,
+        instance: Option<&ComponentInstance>,
+    ) -> Result<(), EngineError> {
+        let Some(reference) = &self.component_instance else {
+            return Ok(());
+        };
+        let ci = instance
+            .filter(|c| {
+                c.id == reference.object_id
+                    && c.object_revision == reference.object_revision
+                    && c.part_ref == Some(self.part.object_id)
+                    && c.placed_package_refs.contains(&self.package_id)
+            })
+            .ok_or_else(|| invalid("stale ComponentInstance binding"))?;
+        if let Some(map) = &self.pin_pad_map
+            && !ci.library_bindings.values().any(|binding| {
+                binding.binding_role == crate::substrate::LibraryBindingRole::PinPadMap
+                    && binding.target_object_id == map.object_id
+                    && binding.pinned_object_revision == map.object_revision
+            })
+        {
+            return Err(invalid("PinPadMap is not pinned by the ComponentInstance"));
+        }
+        Ok(())
+    }
+}

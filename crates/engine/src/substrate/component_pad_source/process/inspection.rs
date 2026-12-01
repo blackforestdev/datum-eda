@@ -76,6 +76,28 @@ fn current(
     placement: &PlacedPackage,
 ) -> Result<Value, EngineError> {
     let binding = pad.source_binding.as_ref().unwrap();
+    if let Some(selection) = binding
+        .process_snapshot
+        .as_ref()
+        .and_then(|snapshot| snapshot.reviewed.as_ref())
+    {
+        let cap = capability_from_board(board)?
+            .ok_or_else(|| invalid("board process capability no longer declared"))?;
+        let mut sources =
+            crate::substrate::library_asset_resolver::placement_text::References::new(model)?;
+        let candidate = reviewed::capture_review(
+            model,
+            board,
+            pad,
+            placement,
+            &cap,
+            &selection.basis,
+            &mut sources,
+        )?;
+        return Ok(
+            json!({"geometry":candidate.project(pad,placement)?,"inputs":{"raw_footprint":candidate.raw_footprint,"raw_padstack":candidate.raw_padstack,"stackup_value_hash":candidate.stackup_value_hash,"profile":candidate.profile}}),
+        );
+    }
     let footprint = source_value(model, &binding.land_pattern)?;
     let raw_pad = footprint
         .get("pads")

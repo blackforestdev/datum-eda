@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 
 mod check_run_view;
 mod dispatch;
+mod native_board_process;
 mod native_edit_companion;
 mod native_history;
 mod native_proposal;

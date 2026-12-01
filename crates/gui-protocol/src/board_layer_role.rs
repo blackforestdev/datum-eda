@@ -23,10 +23,13 @@ pub enum BoardLayerRole {
 }
 
 pub fn board_layer_role(layer: &SceneLayer) -> BoardLayerRole {
+    declared_layer_role(&layer.name, &layer.kind)
+}
+
+pub(crate) fn declared_layer_role(name: &str, kind: &str) -> BoardLayerRole {
     use BoardLayerRole::*;
-    let name = layer.name.as_str();
     let named = |aliases: &[&str]| aliases.iter().any(|alias| name.eq_ignore_ascii_case(alias));
-    match layer.kind.as_str() {
+    match kind {
         "copper" if named(&["Top Copper", "F.Cu"]) => FrontCopper,
         "copper" if named(&["Bottom Copper", "B.Cu"]) => BackCopper,
         "copper" if name.ends_with(".Cu") || numbered_inner(name) => InnerCopper,

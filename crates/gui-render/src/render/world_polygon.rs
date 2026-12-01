@@ -148,6 +148,22 @@ fn push_world_polygon_fill_scanline_contours(
     contours: &[Vec<PointNm>],
     color: [f32; 3],
 ) {
+    scanline_trapezoids(
+        out,
+        contours,
+        |p| (p.x as f64, p.y as f64),
+        |out, band| push_world_quad(out, &band.map(|(x, y)| (x as f32, y as f32)), color),
+    );
+}
+
+/// Emit interior trapezoids in the caller's scan coordinates. The even-odd
+/// edge pairing preserves concave contours and holes.
+pub(super) fn scanline_trapezoids<P, O: Output<Quad>>(
+    out: &mut O,
+    contours: &[impl AsRef<[P]>],
+    project: impl Fn(&P) -> (f64, f64),
+    mut emit: impl FnMut(&mut O, [(f64, f64); 4]),
+) {
     const EPS: f64 = 1e-6;
     #[derive(Clone, Copy)]
     struct ScanlineEdge {
@@ -169,14 +185,14 @@ fn push_world_polygon_fill_scanline_contours(
 
     let points = contours
         .iter()
-        .fold(0usize, |n, p| n.saturating_add(p.len()));
+        .fold(0usize, |n, p| n.saturating_add(p.as_ref().len()));
     let Some(mut ys) = out.scratch::<f64>(points) else {
         return;
     };
     ys.extend(
         contours
             .iter()
-            .flat_map(|polygon| polygon.iter().map(|p| p.y as f64)),
+            .flat_map(|polygon| polygon.as_ref().iter().map(|p| project(p).1)),
     );
     ys.sort_unstable_by(|a, b| a.total_cmp(b));
     ys.dedup_by(|a, b| (*a - *b).abs() <= EPS);
@@ -187,21 +203,20 @@ fn push_world_polygon_fill_scanline_contours(
     let Some(mut edges) = out.scratch::<ScanlineEdge>(points) else {
         return;
     };
-    for polygon in contours {
+    for contour in contours {
+        let polygon = contour.as_ref();
         for i in 0..polygon.len() {
-            let a = polygon[i];
-            let b = polygon[(i + 1) % polygon.len()];
-            let ay = a.y as f64;
-            let by = b.y as f64;
+            let (ax, ay) = project(&polygon[i]);
+            let (bx, by) = project(&polygon[(i + 1) % polygon.len()]);
             if (ay - by).abs() <= EPS {
                 continue;
             }
             edges.push(ScanlineEdge {
                 min_y: ay.min(by),
                 max_y: ay.max(by),
-                ax: a.x as f64,
+                ax,
                 ay,
-                bx: b.x as f64,
+                bx,
                 by,
                 order: edges.len(),
             });
@@ -253,15 +268,9 @@ fn push_world_polygon_fill_scanline_contours(
             if right.0 - left.0 <= EPS {
                 continue;
             }
-            push_world_quad(
+            emit(
                 out,
-                &[
-                    (left.1 as f32, y0 as f32),
-                    (right.1 as f32, y0 as f32),
-                    (right.2 as f32, y1 as f32),
-                    (left.2 as f32, y1 as f32),
-                ],
-                color,
+                [(left.1, y0), (right.1, y0), (right.2, y1), (left.2, y1)],
             );
         }
     }

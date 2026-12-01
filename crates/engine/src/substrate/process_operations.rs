@@ -15,6 +15,10 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ProcessOperation {
+    SetPlacedOpenings {
+        board_id: Uuid,
+        changes: Vec<placed::PadProcessChange>,
+    },
     SetProfiles {
         project_id: Uuid,
         previous: Option<BTreeMap<Uuid, ProcessProfile>>,
@@ -35,11 +39,14 @@ pub enum ProcessOperation {
     },
 }
 
+pub(crate) mod placed;
+
 impl ProcessOperation {
     pub fn owner_id(&self) -> Uuid {
         match self {
             Self::SetProfiles { project_id, .. } => *project_id,
-            Self::AdoptCapability { board_id, .. }
+            Self::SetPlacedOpenings { board_id, .. }
+            | Self::AdoptCapability { board_id, .. }
             | Self::SetAssociations { board_id, .. }
             | Self::RefuseAdoptionInverse { board_id } => *board_id,
         }
@@ -91,6 +98,11 @@ pub(super) fn apply_board(value: &mut Value, op: &Operation) -> Result<Option<bo
         return Ok(None);
     };
     let capability = match operation {
+        ProcessOperation::SetPlacedOpenings { board_id, changes } => {
+            require_identity(value, *board_id)?;
+            placed::apply(value, changes)?;
+            return Ok(Some(true));
+        }
         ProcessOperation::SetProfiles { .. } => return Ok(None),
         ProcessOperation::RefuseAdoptionInverse { .. } => {
             return Err(refusal(
@@ -163,6 +175,15 @@ pub(super) fn inverse(
         return Ok(false);
     };
     let inverse_op = match operation {
+        ProcessOperation::SetPlacedOpenings { board_id, changes } if board => {
+            ProcessOperation::SetPlacedOpenings {
+                board_id: *board_id,
+                changes: changes
+                    .iter()
+                    .map(placed::PadProcessChange::inverse)
+                    .collect(),
+            }
+        }
         ProcessOperation::SetProfiles {
             project_id,
             previous,

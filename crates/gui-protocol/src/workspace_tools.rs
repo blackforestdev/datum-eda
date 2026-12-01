@@ -13,6 +13,8 @@ pub use move_handle_feedback::{MoveHandleFeedback, MoveHandleKind};
 pub mod board_authoring_controls;
 #[path = "board_outline.rs"]
 pub mod board_outline;
+#[path = "board_process_form.rs"]
+pub mod board_process_form;
 #[path = "board_routing.rs"]
 pub mod board_routing;
 #[path = "board_zones.rs"]
@@ -247,6 +249,7 @@ impl AuthoringGestureState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthoringToolState {
+    pub board_process: Option<board_process_form::BoardProcessForm>,
     pub board_controls: Option<board_authoring_controls::BoardAuthoringControls>,
     pub board_route: Option<board_routing::BoardRouteDraft>,
     pub board_zone: Option<board_zones::BoardZoneDraft>,

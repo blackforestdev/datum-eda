@@ -86,6 +86,7 @@ pub(super) fn failed_refresh_consumes_only_terminal_reviews(runtime: &mut Runtim
         let (send, receive) = mpsc::sync_channel(1);
         runtime.native_edit.pending = Some(receive);
         send.send(Answer {
+            board_process: None,
             proposal: Some(response),
             intent: NativeEditIntent::new(
                 root.clone(),

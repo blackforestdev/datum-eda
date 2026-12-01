@@ -102,6 +102,7 @@ fn proposal_receipt(
         )
     });
     NativeEditReceipt {
+        board_process: None,
         applied: response.status == ProposalStatus::Applied,
         reconciled,
         proposal_refusal,
