@@ -153,11 +153,20 @@ menu discoverability and desktop window behavior.
 
 **Application dropdown backgrounds (dat-iuyg).** An open menu can cover the
 circuit or board while the designer reads its commands. Use the dark panel
-color at 87% opacity over a softly blurred view of the editor. Start with a
-3 logical pixel blur radius. Apply this backing to the dropdown and its
+color at 92% opacity with a 5 logical pixel backdrop blur radius. Owner PCB
+QA (dat-azbe) found that bright pads and reference text behind Route competed
+with its commands at the initial 87% opacity and 3 pixel radius. Apply this backing to the dropdown and its
 submenus. Keep labels, shortcuts, selection outlines and borders sharp.
 When tuning these values, compare the same open menu over circuit detail and
 measure opening latency on the same project and display configuration.
+
+**Reuse in the editor.** Use this treatment as the starting standard for
+other dropdowns or menus that must open over the schematic or PCB canvas.
+The designer should be able to follow the circuit or board around the menu
+and read its commands even over bright pads or dense reference text. Reuse
+the shared menu backdrop values when adopting it. Check enabled and disabled
+commands and the focused row over representative artwork before extending
+the treatment to another menu.
 
 **Window-level acceptance in the running application.** Open the same project at the same outer
 window dimensions, display scale, dock height and panel arrangement on both

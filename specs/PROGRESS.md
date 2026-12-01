@@ -480,9 +480,10 @@ finding, design rationale and checks to repeat when revisiting this feature,
 see [GUI conformance §2.1](../docs/gui/DATUM_GUI_CONFORMANCE_SPEC.md#21-menu-bar).
 
 **Application dropdowns** (`dat-iuyg`). File, Manufacturing and Open Recent
-show softened amplifier wiring through the dark panel. Section 2.1 records
-the initial 87% opacity and 3 logical pixel blur radius for future tuning.
-On the tested Wayland software renderer, six warm opens per menu gave median
+show softened amplifier wiring through the dark panel. After PCB Route QA
+(`dat-azbe`), §2.1 specifies 92% opacity and a 5 logical pixel blur radius
+to reduce competition from bright pads and reference text. For the initial
+87% / 3 px version, six warm opens per menu on the Wayland software renderer gave median
 press-to-present times of 82.0 ms before and 81.5 ms after for File, and
 77.1 ms before and 79.6 ms after for Manufacturing.
 
