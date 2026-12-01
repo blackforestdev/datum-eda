@@ -139,7 +139,6 @@ impl Renderer {
         let viewport_overlay_vertices = prepared.viewport_overlay_vertices();
         let board_interaction_vertices = prepared.board_interaction_vertices();
         let console_overlay_vertices = prepared.console_overlay_vertices();
-        let menu_overlay_vertices = prepared.menu_overlay_vertices();
         if !clip.set(pass, [0, 0, width, height]) {
             return Ok(std::time::Duration::ZERO);
         }
@@ -341,6 +340,22 @@ impl Renderer {
         }
         self.terminal_graphics
             .draw_layer(pass, &self.uniform_bind_group, true, damage, clip);
+        if !self.menu_backdrop.active() {
+            self.draw_menu_foreground(pass, prepared, width, height, damage, clip)?;
+        }
+        Ok(text_encode_elapsed)
+    }
+
+    pub(crate) fn draw_menu_foreground<'a>(
+        &'a self,
+        pass: &mut wgpu::RenderPass<'a>,
+        prepared: &PreparedScene,
+        width: u32,
+        height: u32,
+        damage: &wgpu::BindGroup,
+        clip: crate::renderer_state::damage::clip::Clip,
+    ) -> anyhow::Result<()> {
+        let menu_overlay_vertices = prepared.menu_overlay_vertices();
         // The card must occlude workspace text as well as geometry.
         if !menu_overlay_vertices.is_empty() {
             pass.set_pipeline(&self.viewport_overlay_pipeline);
@@ -368,6 +383,6 @@ impl Renderer {
                     .map_err(|error| anyhow::anyhow!("render menu overlay text: {error}"))?;
             }
         }
-        Ok(text_encode_elapsed)
+        Ok(())
     }
 }

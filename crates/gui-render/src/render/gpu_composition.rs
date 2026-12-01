@@ -180,7 +180,8 @@ impl Renderer {
                 label: Some("datum-full-composition-resolve"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: working,
-                    resolve_target: Some(images.map_or(target.view(), PrefixImages::composed_view)),
+                    resolve_target: (!self.menu_backdrop.active())
+                        .then(|| images.map_or(target.view(), PrefixImages::composed_view)),
                     depth_slice: None,
                     ops: wgpu::Operations {
                         load: if images.is_some() {
@@ -188,7 +189,11 @@ impl Renderer {
                         } else {
                             clear
                         },
-                        store: wgpu::StoreOp::Discard,
+                        store: if self.menu_backdrop.active() {
+                            wgpu::StoreOp::Store
+                        } else {
+                            wgpu::StoreOp::Discard
+                        },
                     },
                 })],
                 timestamp_writes: measurement

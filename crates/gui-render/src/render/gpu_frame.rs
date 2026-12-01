@@ -254,6 +254,17 @@ impl Renderer {
             [raster_width, raster_height],
             &self.text_renderer,
         )?;
+        self.menu_backdrop.prepare(
+            device,
+            queue,
+            prepared,
+            [width, height],
+            [raster_width, raster_height],
+            self.msaa_format,
+            self.msaa_samples,
+            self.frame_consumers
+                .get(resource_consumers::Stream::Overlay),
+        )?;
         self.publish_resource_consumers();
         self.prepare_surface_world_bundles(device, prepared, schematic_retained);
         let images = self
@@ -261,6 +272,9 @@ impl Renderer {
             .prefix
             .requested()
             .then(|| {
+                if self.menu_backdrop.active() {
+                    return None;
+                }
                 frame_target.copy_destination([width, height], self.msaa_format)?;
                 self.damage_masks.restoration.as_ref()?;
                 self.surface_attachments.prefix_images(device)
@@ -311,7 +325,7 @@ impl Renderer {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("datum-gui-render-encoder"),
         });
-        let text_encode_elapsed = self.encode_composition(
+        let mut text_encode_elapsed = self.encode_composition(
             device,
             &mut encoder,
             &frame_target,
@@ -325,6 +339,16 @@ impl Renderer {
             #[cfg(all(test, feature = "visual"))]
             fault,
         )?;
+        if self.menu_backdrop.active() {
+            text_encode_elapsed += self.encode_menu_backdrop(
+                device,
+                &mut encoder,
+                &msaa_view,
+                &frame_target,
+                prepared,
+                [width, height],
+            )?;
+        }
         let encode_elapsed = encode_started.elapsed().saturating_sub(text_encode_elapsed);
         #[cfg(feature = "visual")]
         frame_target.encode_native_readback(&mut encoder, prepared, self.measurement_attempt)?;

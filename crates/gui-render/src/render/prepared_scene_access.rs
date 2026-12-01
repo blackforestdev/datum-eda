@@ -30,6 +30,7 @@ pub struct PreparedScene {
     pub(super) camera: CameraState,
     pub(super) panel_vertices: Vec<Vertex>,
     pub(super) menu_overlay_vertices: Vec<Vertex>,
+    pub(crate) menu_backdrops: Vec<menu_chrome::MenuBackdrop>,
     pub(super) menu_overlay_text_runs: Vec<TextRun>,
     pub(super) viewport_underlay_vertices: Vec<Vertex>,
     pub(super) viewport_overlay_vertices: Vec<Vertex>,

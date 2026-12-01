@@ -98,6 +98,7 @@ pub struct Renderer {
     pub(super) board_interaction_gpu: gpu_data::screen_buffer::ScreenBuffer,
     pub(super) console_gpu: gpu_console::ConsoleGpuResources,
     pub(super) menu_overlay_gpu: gpu_data::screen_buffer::ScreenBuffer,
+    pub(super) menu_backdrop: menu_backdrop_gpu::Backdrop,
     pub(super) surface_attachments: gpu_surface::SurfaceAttachments,
     pub(super) msaa_format: wgpu::TextureFormat,
     pub(super) msaa_samples: u32,

@@ -36,6 +36,8 @@ fn menu_dropdown_composites_into_menu_overlay_under_its_title() {
         "menu overlay must carry the dropdown body when a menu is active"
     );
 
+    assert_eq!(prepared.menu_backdrops.len(), 1);
+
     // Bug C: the dropdown's left edge equals the active title's rect.x.
     let title_x = prepared
         .hit_regions
@@ -54,12 +56,11 @@ fn menu_dropdown_composites_into_menu_overlay_under_its_title() {
         "dropdown left {dropdown_left:.2} must align under its title x {title_x:.2}"
     );
 
-    // Bug B (text occlusion): the dropdown's OWN item labels must live in the
+    // Text stays above the translucent menu material: the dropdown's OWN item labels must live in the
     // dedicated menu-overlay text sink (drawn LAST, on top of the card) and NOT
     // in the main text_runs (drawn before the card). If any item label appeared
     // in the main pass it would either be occluded by the card or, worse, other
-    // main-pass text would bleed over the card. Locking the split guarantees the
-    // card fully occludes the bleed while its own labels stay crisp.
+    // main-pass text would overlap the controls. The split keeps menu labels crisp.
     let active_menu = model
         .menubar
         .iter()
@@ -112,6 +113,7 @@ fn menu_overlay_is_empty_when_no_menu_open() {
         &retained,
     )
     .unwrap();
+    assert!(prepared.menu_backdrops.is_empty());
     assert!(
         prepared.menu_overlay_vertices().is_empty(),
         "no menu open -> no menu-overlay quads (default parity capture untouched)"
@@ -179,6 +181,22 @@ fn nested_preferences_submenu_is_pointer_targeted_and_edge_safe() {
         &retained,
     )
     .unwrap();
+    assert_eq!(prepared.menu_backdrops.len(), 2);
+    let child = prepared.menu_backdrops[1];
+    assert_eq!(child.blur_radius_px, 3.0);
+    assert!(
+        prepared.menu_backdrops[0]
+            .rect
+            .intersect(child.rect)
+            .is_some()
+    );
+    assert!(
+        prepared
+            .menu_overlay_text_runs()
+            .iter()
+            .filter(|r| r.text == "Preferences")
+            .all(|r| r.clip_bounds.unwrap().intersect(child.rect).is_none())
+    );
     let global = prepared
         .hit_regions
         .iter()
@@ -190,6 +208,7 @@ fn nested_preferences_submenu_is_pointer_targeted_and_edge_safe() {
             )
         })
         .expect("nested Global Preferences command must have a pointer target");
+    assert!(child.rect.contains(global.rect.x, global.rect.y));
     assert!(global.rect.x >= 0.0);
     assert!(global.rect.x + global.rect.width <= 480.0);
     assert_eq!(
@@ -247,6 +266,8 @@ fn marking_menu_composites_into_menu_overlay_above_the_pcb() {
         &retained,
     )
     .unwrap();
+
+    assert!(prepared.menu_backdrops.is_empty());
 
     // Opening the marking menu adds geometry to the menu-overlay sink (not only the
     // panel sink): the wheel composites in the foreground overlay stream.

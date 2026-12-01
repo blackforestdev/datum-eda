@@ -3,9 +3,9 @@ pub(crate) mod pane_tools;
 #[path = "schematic_picker.rs"]
 mod schematic_picker;
 use super::*;
-use crate::global_preferences_primitives::{
-    ControlMeshCache, ControlPainter, push_rounded_rect_with_border,
-};
+mod backdrop;
+mod submenu;
+pub(crate) use backdrop::{MENU_BACKDROP_OPACITY, MenuBackdrop};
 use datum_gui_protocol::{
     GuiIconSet, GuiMenuBinding, GuiMenuItem, GuiMenuModel, load_default_gui_icon_set,
     load_default_gui_menu_model,
@@ -32,7 +32,7 @@ pub(super) fn render_menu_bar(
     menu_overlay_text_runs: &mut Vec<TextRun>,
     text_runs: &mut Vec<TextRun>,
     hit_regions: &mut Vec<HitRegion>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<MenuBackdrop>> {
     let scale = crate::text_presentation::chrome_scale::Scale::for_layout(layout);
     let starts = (
         panel_quads.len(),
@@ -48,7 +48,7 @@ pub(super) fn render_menu_bar(
         text_runs,
         hit_regions,
     );
-    render_menu_bar_logical(
+    let panels = render_menu_bar_logical(
         state,
         &scale.logical_layout(layout.clone()),
         panel_quads,
@@ -69,7 +69,10 @@ pub(super) fn render_menu_bar(
     scale.text_geometry(&mut menu_overlay_text_runs[starts.2..]);
     scale.text_geometry(&mut text_runs[starts.3..]);
     scale.hits(&mut hit_regions[starts.4..]);
-    Ok(())
+    Ok(panels
+        .into_iter()
+        .map(|rect| MenuBackdrop::physical(rect, scale.factor()))
+        .collect())
 }
 
 fn render_menu_bar_logical(
@@ -80,7 +83,8 @@ fn render_menu_bar_logical(
     menu_overlay_text_runs: &mut Vec<TextRun>,
     text_runs: &mut Vec<TextRun>,
     hit_regions: &mut Vec<HitRegion>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<RectPx>> {
+    let mut panels = Vec::new();
     let title_starts = (panel_quads.len(), text_runs.len(), hit_regions.len());
     let model = match datum_gui_protocol::gui_menu_model::workspace_gui_menu_model(state) {
         Ok(model) => model,
@@ -94,7 +98,7 @@ fn render_menu_bar_logical(
                 TextFace::Mono,
                 text_runs,
             );
-            return Ok(());
+            return Ok(panels);
         }
     };
     let icon_set = icon_set().ok();
@@ -162,8 +166,10 @@ fn render_menu_bar_logical(
         // not from a fixed far-left offset. Falls back to the menu-bar left edge
         // only if the active title somehow was not laid out this frame.
         let menu_x = active_menu_x.unwrap_or(title_bar.menu_start);
-        let parent_rect = render_menu_dropdown(
-            &menu,
+        let parent_start = (menu_overlay_quads.len(), menu_overlay_text_runs.len());
+        let parent_rect = render_menu_items(
+            &menu.menu,
+            &menu.items,
             state,
             // Child keyboard focus moves independently; the open submenu's
             // parent remains highlighted to show the active navigation path.
@@ -179,10 +185,12 @@ fn render_menu_bar_logical(
             icon_set,
             layout,
             menu_x,
+            layout.top_menu_bar.y + layout.top_menu_bar.height,
             menu_overlay_quads,
             menu_overlay_text_runs,
             hit_regions,
         )?;
+        panels.push(parent_rect);
         if let Some(submenu_id) = state.ui.active_submenu.as_deref()
             && let Some(items) = menu.submenus.get(submenu_id)
             && let Some(parent_index) = menu
@@ -191,7 +199,9 @@ fn render_menu_bar_logical(
                 .position(|item| item.submenu.as_deref() == Some(submenu_id))
         {
             let item_height = design_tokens::spacing::SP_07;
-            render_menu_items(
+            let mut child_quads = Vec::new();
+            let mut child_text = Vec::new();
+            let child_rect = render_menu_items(
                 submenu_id,
                 items,
                 state,
@@ -200,50 +210,24 @@ fn render_menu_bar_logical(
                 layout,
                 parent_rect.x + parent_rect.width - design_tokens::spacing::SP_01,
                 parent_rect.y + design_tokens::spacing::SP_02 + parent_index as f32 * item_height,
-                menu_overlay_quads,
-                menu_overlay_text_runs,
+                &mut child_quads,
+                &mut child_text,
                 hit_regions,
             )?;
+            submenu::cover_parent(
+                parent_rect,
+                child_rect,
+                parent_start,
+                menu_overlay_quads,
+                menu_overlay_text_runs,
+            );
+            menu_overlay_quads.append(&mut child_quads);
+            menu_overlay_text_runs.append(&mut child_text);
+            panels.push(child_rect);
         }
     }
 
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_menu_dropdown(
-    menu: &datum_gui_protocol::GuiMenu,
-    state: &ReviewWorkspaceState,
-    focused_index: Option<usize>,
-    icon_set: Option<&GuiIconSet>,
-    layout: &ShellLayout,
-    menu_x: f32,
-    // The dropdown BODY quads are composited AFTER the main text pass (see gpu.rs)
-    // so both the work-pane content AND every underlying text_run are fully
-    // occluded by the card. Menu-bar TITLE quads stay in `panel_quads`.
-    menu_overlay_quads: &mut Vec<Quad>,
-    // The dropdown's OWN text (labels, shortcuts, fallback-icon glyphs) goes into
-    // this dedicated sink and is drawn in a FINAL pass on top of the card, so it
-    // stays crisp while everything below the card is hidden. Menu-bar TITLE text
-    // is NOT here (titles live in the bar and are never occluded).
-    menu_overlay_text_runs: &mut Vec<TextRun>,
-    hit_regions: &mut Vec<HitRegion>,
-) -> anyhow::Result<RectPx> {
-    Ok({
-        render_menu_items(
-            &menu.menu,
-            &menu.items,
-            state,
-            focused_index,
-            icon_set,
-            layout,
-            menu_x,
-            layout.top_menu_bar.y + layout.top_menu_bar.height,
-            menu_overlay_quads,
-            menu_overlay_text_runs,
-            hit_regions,
-        )?
-    })
+    Ok(panels)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -316,26 +300,7 @@ fn render_menu_items(
             width,
             height,
         };
-        // The dropdown and submenu card take the SHARED rounded-card chrome, not a
-        // square quad plus a square border. The authority is a real dropdown, not an
-        // analogue: `preferences-window.html` (ratified under PM037) styles `.menu`
-        // at `border-radius:6px`. That is `radius::MD`, which `popup_control`'s card
-        // also uses — the same GEOMETRY, though the materials differ (that card is
-        // SURFACE_03/BORDER_STRONG; this one stays SURFACE_01/BORDER_SUBTLE).
-        // Rows stay inset `SP_02` on every side: at 4px from the edge the arc is only
-        // 6-sqrt(36-16) = 0.34px inside, so rows clear the curve and none bleeds past.
-        {
-            let mut cache = ControlMeshCache::default();
-            let mut painter = ControlPainter::new(menu_overlay_quads, &mut cache, 1.0);
-            push_rounded_rect_with_border(
-                &mut painter,
-                rect,
-                PANEL_CARD_BG,
-                PANEL_CARD_BORDER,
-                1.0,
-                design_tokens::radius::MD,
-            );
-        }
+        backdrop::paint_border(menu_overlay_quads, rect);
 
         for (index, item) in items.iter().enumerate() {
             let row = RectPx {
@@ -345,17 +310,11 @@ fn render_menu_items(
                 height: item_height,
             };
             let enabled = item.unavailable_reason(state).is_none();
-            let row_color = if focused_index == Some(index) {
-                REVIEW_ROW_ACTIVE_BG
-            } else if enabled {
-                PANEL_CARD_BG
-            } else {
-                PANEL_BG
-            };
-            menu_overlay_quads.push(Quad::from_rect(row, row_color));
             if focused_index == Some(index) {
+                menu_overlay_quads.push(Quad::from_rect(row, REVIEW_ROW_ACTIVE_BG));
                 push_rect_border(menu_overlay_quads, row, TEXT_ACCENT, 1.0);
             }
+            let first_label = menu_overlay_text_runs.len();
             render_fallback_icon(item, icon_set, row, menu_overlay_text_runs);
             draw_text(
                 &item.label,
@@ -393,6 +352,9 @@ fn render_menu_items(
                     TextFace::Mono,
                     menu_overlay_text_runs,
                 );
+            }
+            for run in &mut menu_overlay_text_runs[first_label..] {
+                run.clip_bounds = Some(row);
             }
             hit_regions.push(HitRegion {
                 target: if menu_name == datum_gui_protocol::gui_menu_model::MENU_SELECTOR {

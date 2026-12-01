@@ -78,6 +78,16 @@ mod tests {
         let baseline = scene(1.0, 1280);
         for scale in [1.0, 1.25, 1.5, 2.0] {
             let prepared = scene(scale, (1280.0 * scale) as u32);
+            let panel = prepared.menu_backdrops.as_slice();
+            assert_eq!(panel.len(), 1);
+            let card = panel[0];
+            assert_eq!(card.blur_radius_px, 3.0 * scale);
+            assert_eq!(
+                card.corner_radius_px,
+                crate::design_tokens::radius::MD * scale
+            );
+            assert!((card.rect.x / scale - baseline.menu_backdrops[0].rect.x).abs() < 0.01);
+            assert!((card.rect.width / scale - baseline.menu_backdrops[0].rect.width).abs() < 0.01);
             for hit in &prepared.hit_regions {
                 if !matches!(
                     hit.target,

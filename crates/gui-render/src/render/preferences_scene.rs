@@ -174,6 +174,7 @@ impl PreparedScene {
             camera,
             panel_vertices: Vec::new(),
             menu_overlay_vertices: quads_to_vertices(&quads),
+            menu_backdrops: Vec::new(),
             menu_overlay_text_runs: text,
             viewport_underlay_vertices: Vec::new(),
             viewport_overlay_vertices: Vec::new(),

@@ -236,12 +236,12 @@ impl Renderer {
                     label: Some("datum-mask-full-suffix"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: working,
-                        resolve_target: last
+                        resolve_target: (last && !self.menu_backdrop.active())
                             .then(|| images.map_or(target.view(), PrefixImages::composed_view)),
                         depth_slice: None,
                         ops: wgpu::Operations {
                             load: wgpu::LoadOp::Load,
-                            store: if last {
+                            store: if last && !self.menu_backdrop.active() {
                                 wgpu::StoreOp::Discard
                             } else {
                                 wgpu::StoreOp::Store

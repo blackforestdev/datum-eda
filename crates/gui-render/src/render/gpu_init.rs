@@ -69,6 +69,9 @@ impl Renderer {
         replacement.qualified_schematic_gpu = self
             .qualified_schematic_gpu
             .replacement(&self.atlas.staging_budget)?;
+        replacement
+            .menu_backdrop
+            .preserve_allowances(&self.menu_backdrop);
         replacement.surface_attachments = self.surface_attachments.replacement();
         replacement.world_glyph_points_gpu = self.world_glyph_points_gpu.replacement();
         replacement.world_glyph_materials_gpu = self.world_glyph_materials_gpu.replacement();
@@ -391,7 +394,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             )
             .with_staging_budget(staging_budget.clone())
             .with_retention_budget(control_gpu_budget.clone()),
-            surface_attachments: gpu_surface::SurfaceAttachments::default(),
+            menu_backdrop: menu_backdrop_gpu::Backdrop::new(
+                screen_budget.clone(),
+                staging_budget.clone(),
+            ),
+            surface_attachments: gpu_surface::SurfaceAttachments::sampled(),
             screen_budget,
             control_gpu_budget,
             msaa_format: format,

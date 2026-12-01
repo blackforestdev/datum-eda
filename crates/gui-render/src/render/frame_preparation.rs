@@ -173,7 +173,7 @@ impl PreparedScene {
             let before_menu_overlay_quads = menu_overlay_quads.len();
             let before_menu_overlay_text_runs = menu_overlay_text_runs.len();
             let menu_hit_start = hit_regions.len();
-            menu_chrome::render_menu_bar(
+            let menu_backdrops = menu_chrome::render_menu_bar(
                 state,
                 &layout,
                 &mut panel_quads,
@@ -611,6 +611,7 @@ impl PreparedScene {
                 camera,
                 panel_vertices,
                 menu_overlay_vertices,
+                menu_backdrops,
                 menu_overlay_text_runs,
                 viewport_underlay_vertices,
                 viewport_overlay_vertices,

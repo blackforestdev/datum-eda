@@ -24,6 +24,8 @@ macro_rules! screen_streams {
         $action;
         let $stream = & $($mutability)? $this.console_gpu.vertices;
         $action;
+        let $stream = & $($mutability)? $this.menu_backdrop.panels;
+        $action;
         let $stream = & $($mutability)? $this.menu_overlay_gpu;
         $action;
         let $stream = & $($mutability)? $this.schematic_overlay_gpu;

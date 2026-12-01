@@ -34,6 +34,8 @@ mod gpu_overlay;
 
 #[path = "gpu_frame.rs"]
 mod gpu_frame;
+#[path = "menu_backdrop_gpu.rs"]
+mod menu_backdrop_gpu;
 
 #[path = "text_admission_observation.rs"]
 mod text_admission_observation;
