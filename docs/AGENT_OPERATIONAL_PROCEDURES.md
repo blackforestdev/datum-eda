@@ -340,9 +340,10 @@ resource, not an unowned side effect.
   exit; shared-cache cleanup happens only at an observed idle boundary.
 - Keep the current QA release and inputs required to reproduce the current
   benchmark. Use Git for historical builds and versioned library assets.
-  Create disposable database copies in the external development workspace and
-  remove them when the run finishes or fails. Record the commit, input hashes,
-  measurements and outcome. A completed benchmark or QA run does not justify
+  Put generated QA files under the checkout’s ignored task scratch directory.
+  Create disposable database copies there and remove them on success or failure.
+  Use an external destination only when the owner requests one. Record the
+  commit, input hashes, measurements and outcome. A completed benchmark or QA run does not justify
   retaining its executable, full database copies, or a blanket hold on its
   directory.
 - Keep the matching debug/release binaries needed by active QA; do not accumulate

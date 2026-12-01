@@ -20,16 +20,27 @@ def external(path: Path, checkout: Path = ROOT) -> Path:
 
 
 def root() -> Path:
-    return external(Path(os.environ.get('DATUM_DEVELOPMENT_WORKSPACE', Path.home() / 'Documents/datum-eda-workspaces')))
+    configured = os.environ.get('DATUM_DEVELOPMENT_WORKSPACE')
+    if not configured:
+        raise ValueError('historical relocation writes require an explicit external DATUM_DEVELOPMENT_WORKSPACE')
+    base = Path(configured)
+    if external(base, ROOT) != base:
+        raise ValueError('workspace path contains a symlink alias')
+    return base
 
 
 def scratch(family: str) -> Path:
     if not family or not all(c.isascii() and (c.isalnum() or c in '-_') for c in family):
         raise ValueError('invalid workspace family')
-    joined = root() / 'scratch' / family
-    resolved = external(joined)
+    base = root() if 'DATUM_DEVELOPMENT_WORKSPACE' in os.environ else ROOT / '.datum'
+    joined = base / 'scratch' / family
+    resolved = joined.resolve()
     if resolved != joined:
         raise ValueError('scratch path contains a symlink alias')
+    for name in ('CARGO_TARGET_DIR', 'CARGO_BUILD_BUILD_DIR'):
+        cargo = Path(os.environ.get(name, ROOT / 'target')).resolve()
+        if resolved.is_relative_to(cargo) or cargo.is_relative_to(resolved):
+            raise ValueError('scratch must remain separate from Cargo output')
     return resolved
 
 

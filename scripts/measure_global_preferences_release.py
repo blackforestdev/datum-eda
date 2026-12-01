@@ -180,7 +180,8 @@ def main(argv=None):
     parser.add_argument('--samples', type=int, default=100)
     parser.add_argument('--timeout', type=float, default=15)
     parser.add_argument('--output', type=Path, required=True, help='new directory retaining every raw command and failure')
-    parser.add_argument('--fixture-root', type=Path, default=workspace.scratch('preferences-measurement-fixtures'))
+    default_fixture = workspace.scratch('preferences-measurement-fixtures')
+    parser.add_argument('--fixture-root', type=Path, default=default_fixture)
     args = parser.parse_args(argv)
     if args.samples < 1 or args.timeout <= 0:
         parser.error('sample count and timeout must be positive')
@@ -188,8 +189,8 @@ def main(argv=None):
     try:
         require(binary.is_file() and os.access(binary, os.X_OK), 'release binary must be executable')
         root = args.fixture_root.resolve()
-        require(not root.is_relative_to(ROOT) and not root.is_relative_to(Path('/tmp')),
-                'durable fixtures belong on external disk-backed storage, outside the checkout and /tmp')
+        require((root == default_fixture or not root.is_relative_to(ROOT)) and not root.is_relative_to(Path('/tmp')),
+                'durable fixtures require the designated QA scratch or external disk-backed storage outside /tmp')
         root.mkdir(parents=True, exist_ok=True)
         args.output.mkdir(parents=True, exist_ok=False)
         capture = Capture(args.output)

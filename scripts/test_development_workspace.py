@@ -30,15 +30,32 @@ class WorkspaceSafetyTests(unittest.TestCase):
     def test_scratch_child_symlink_cannot_redirect_to_checkout(self):
         external = self.base / 'external'; external.mkdir()
         (external / 'scratch').symlink_to(self.checkout, target_is_directory=True)
-        with patch.object(workspace, 'root', lambda: external):
+        with patch.dict('os.environ', {'DATUM_DEVELOPMENT_WORKSPACE': str(external)}):
             with self.assertRaises(ValueError):
                 workspace.scratch('family')
         (external / 'scratch').unlink(); (external / 'scratch').mkdir()
         (external / 'scratch/family').symlink_to(self.checkout, target_is_directory=True)
-        with patch.object(workspace, 'root', lambda: external):
+        with patch.dict('os.environ', {'DATUM_DEVELOPMENT_WORKSPACE': str(external)}):
             with self.assertRaises(ValueError):
                 workspace.scratch('family')
         self.assertFalse((self.checkout / 'family').exists())
+
+    def test_default_scratch_stays_in_checkout_without_creating_paths(self):
+        with patch.object(workspace, 'ROOT', self.checkout), patch.dict('os.environ', clear=True):
+            destination = self.checkout / '.datum/scratch/qa-family'
+            self.assertEqual(workspace.scratch('qa-family'), destination)
+            self.assertFalse(destination.exists())
+            with self.assertRaises(ValueError):
+                workspace.root()
+            with patch.dict('os.environ', {'CARGO_TARGET_DIR': str(destination / 'build')}):
+                with self.assertRaises(ValueError):
+                    workspace.scratch('qa-family')
+            for invalid in ['../checkout', 'a/b', '']:
+                with self.assertRaises(ValueError):
+                    workspace.scratch(invalid)
+            (self.checkout / '.datum').symlink_to(self.base / 'outside')
+            with self.assertRaises(ValueError):
+                workspace.scratch('qa-family')
 
     def test_frozen_replay_exception_does_not_admit_other_checkout_paths(self):
         valid = self.checkout / '.datum/scratch/c04-owner/s5a-replay-inputs'

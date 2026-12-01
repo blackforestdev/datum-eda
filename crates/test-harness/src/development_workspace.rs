@@ -1,7 +1,7 @@
 //! Shared development paths. Replay inputs use explicitly provisioned private copies.
 use std::path::{Component, Path, PathBuf};
 
-/// A family label selects new external scratch output. Registered legacy paths
+/// A family label selects new development scratch output. Registered legacy paths
 /// require a provisioned private replay copy; other paths use local recovery maps.
 pub fn path(value: impl AsRef<Path>) -> PathBuf {
     let value = value.as_ref();
@@ -12,23 +12,15 @@ pub fn path(value: impl AsRef<Path>) -> PathBuf {
     }
 }
 
-fn root() -> PathBuf {
-    let base = std::env::var_os("DATUM_DEVELOPMENT_WORKSPACE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(
-                std::env::var_os("HOME").expect("HOME or DATUM_DEVELOPMENT_WORKSPACE required"),
-            )
-            .join("Documents/datum-eda-workspaces")
-        });
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap();
-    checked_external(&base, &checkout).expect("development workspace must be external")
+pub(crate) fn checked_external(path: &Path, checkout: &Path) -> Result<PathBuf, String> {
+    let resolved = resolved_path(path)?;
+    if resolved.starts_with(checkout) {
+        return Err("workspace resolves inside checkout".into());
+    }
+    Ok(resolved)
 }
 
-pub(crate) fn checked_external(path: &Path, checkout: &Path) -> Result<PathBuf, String> {
+fn resolved_path(path: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute() || path.components().any(|p| matches!(p, Component::ParentDir)) {
         return Err("absolute path without parent traversal required".into());
     }
@@ -45,9 +37,6 @@ pub(crate) fn checked_external(path: &Path, checkout: &Path) -> Result<PathBuf, 
     for part in tail.into_iter().rev() {
         resolved.push(part);
     }
-    if resolved.starts_with(checkout) {
-        return Err("workspace resolves inside checkout".into());
-    }
     Ok(resolved)
 }
 
@@ -57,10 +46,15 @@ fn scratch(family: &str) -> PathBuf {
         .join("../..")
         .canonicalize()
         .unwrap();
-    scratch_at(&root(), family, &checkout).expect("invalid external scratch path")
+    let base = std::env::var_os("DATUM_DEVELOPMENT_WORKSPACE").map(PathBuf::from);
+    scratch_at(base.as_deref(), family, &checkout).expect("invalid development scratch path")
 }
 
-pub(crate) fn scratch_at(base: &Path, family: &str, checkout: &Path) -> Result<PathBuf, String> {
+pub(crate) fn scratch_at(
+    base: Option<&Path>,
+    family: &str,
+    checkout: &Path,
+) -> Result<PathBuf, String> {
     if family.is_empty()
         || !family
             .bytes()
@@ -68,10 +62,27 @@ pub(crate) fn scratch_at(base: &Path, family: &str, checkout: &Path) -> Result<P
     {
         return Err("invalid scratch family".into());
     }
-    let joined = base.join("scratch").join(family);
-    let resolved = checked_external(&joined, checkout)?;
+    let joined = match base {
+        Some(base) => {
+            if checked_external(base, checkout)? != base {
+                return Err("workspace path contains a symlink alias".into());
+            }
+            base.join("scratch").join(family)
+        }
+        None => checkout.join(".datum/scratch").join(family),
+    };
+    let resolved = resolved_path(&joined)?;
     if resolved != joined {
         return Err("scratch path contains a symlink alias".into());
+    }
+    for key in ["CARGO_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"] {
+        let cargo = std::env::var_os(key)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| checkout.join("target"));
+        let cargo = resolved_path(&std::path::absolute(cargo).map_err(|e| e.to_string())?)?;
+        if resolved.starts_with(&cargo) || cargo.starts_with(&resolved) {
+            return Err("scratch must remain separate from Cargo output".into());
+        }
     }
     Ok(resolved)
 }

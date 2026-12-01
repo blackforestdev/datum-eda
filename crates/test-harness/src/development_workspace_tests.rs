@@ -116,11 +116,25 @@ fn scratch_child_aliases_cannot_redirect_new_output_into_checkout() {
     std::fs::create_dir_all(&checkout).unwrap();
     std::fs::create_dir(&base).unwrap();
     std::os::unix::fs::symlink(&checkout, base.join("scratch")).unwrap();
-    assert!(scratch_at(&base, "family", &checkout).is_err());
+    assert!(scratch_at(Some(&base), "family", &checkout).is_err());
     std::fs::remove_file(base.join("scratch")).unwrap();
     std::fs::create_dir(base.join("scratch")).unwrap();
     std::os::unix::fs::symlink(&checkout, base.join("scratch/family")).unwrap();
-    assert!(scratch_at(&base, "family", &checkout).is_err());
+    assert!(scratch_at(Some(&base), "family", &checkout).is_err());
     assert!(!checkout.join("family").exists());
+    std::fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
+fn default_scratch_uses_only_the_task_family_and_refuses_aliases() {
+    let tmp = std::env::temp_dir().join(format!("datum-default-scratch-{}", uuid::Uuid::new_v4()));
+    let checkout = tmp.join("checkout");
+    std::fs::create_dir_all(&checkout).unwrap();
+    let output = checkout.join(".datum/scratch/qa-family");
+    assert_eq!(scratch_at(None, "qa-family", &checkout).unwrap(), output);
+    assert!(!output.exists());
+    assert!(scratch_at(None, "../other", &checkout).is_err());
+    std::os::unix::fs::symlink(tmp.join("elsewhere"), checkout.join(".datum")).unwrap();
+    assert!(scratch_at(None, "qa-family", &checkout).is_err());
     std::fs::remove_dir_all(tmp).unwrap();
 }
