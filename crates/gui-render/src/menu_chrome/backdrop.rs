@@ -1,8 +1,8 @@
 use crate::global_preferences_primitives::{ControlMeshCache, ControlPainter};
 use crate::{PANEL_CARD_BORDER, Quad, RectPx, design_tokens};
 
-pub(crate) const MENU_BACKDROP_OPACITY: f32 = 0.87;
-const BLUR_RADIUS_LOGICAL_PX: f32 = 3.0;
+pub(crate) const MENU_BACKDROP_OPACITY: f32 = 0.92;
+const BLUR_RADIUS_LOGICAL_PX: f32 = 5.0;
 
 /// Actual card bounds before framebuffer clipping, in physical pixels.
 /// The compositor samples the scene underneath and tints it before crisp chrome.

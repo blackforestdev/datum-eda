@@ -183,7 +183,7 @@ fn nested_preferences_submenu_is_pointer_targeted_and_edge_safe() {
     .unwrap();
     assert_eq!(prepared.menu_backdrops.len(), 2);
     let child = prepared.menu_backdrops[1];
-    assert_eq!(child.blur_radius_px, 3.0);
+    assert_eq!(child.blur_radius_px, 5.0);
     assert!(
         prepared.menu_backdrops[0]
             .rect

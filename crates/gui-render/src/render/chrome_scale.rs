@@ -81,7 +81,7 @@ mod tests {
             let panel = prepared.menu_backdrops.as_slice();
             assert_eq!(panel.len(), 1);
             let card = panel[0];
-            assert_eq!(card.blur_radius_px, 3.0 * scale);
+            assert_eq!(card.blur_radius_px, 5.0 * scale);
             assert_eq!(
                 card.corner_radius_px,
                 crate::design_tokens::radius::MD * scale
