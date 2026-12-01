@@ -6,12 +6,15 @@ mod board_authoring;
 mod native_group_reference;
 #[path = "native_proposal_review.rs"]
 mod native_proposal_review;
+#[path = "placed_reference.rs"]
+mod placed_reference;
 // Full overlay-composition parameter set (sinks, scene, viewport, camera, state);
 // a parameter struct would be a single-use aggregate with no clarity gain here.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_scene_overlay_and_hits(
     out: &mut Vec<Quad>,
     scene: &BoardReviewSceneV1,
+    pane: datum_gui_protocol::PaneId,
     scene_viewport: RectPx,
     camera: CameraState,
     state: &ReviewWorkspaceState,
@@ -110,6 +113,11 @@ pub(super) fn push_scene_overlay_and_hits(
             });
         }
     }
+    let selected_field = state
+        .schematic_authoring
+        .selected_display_field
+        .as_ref()
+        .filter(|field| field.basis.pane == pane && field.current(state));
     for text in &scene.component_texts {
         if !authored_visible(state) {
             continue;
@@ -133,6 +141,25 @@ pub(super) fn push_scene_overlay_and_hits(
                 if id == &format!("component:{}", text.component_uuid)
         ) || component_is_selection_active(&text.component_uuid, scene, state);
         let dimmed = dim_unrelated_active(state) && !selected && !related;
+        let reference = text.pcb_reference_owner();
+        let field_selected = selected_field.is_some_and(|field| {
+            field.key == text.text_id
+                && reference.is_some_and(|(package, _)| package == field.symbol)
+        });
+        let mut preview;
+        let text = if let Some(at) = state
+            .schematic_authoring
+            .display_field_preview
+            .filter(|_| field_selected)
+        {
+            preview = text.clone();
+            preview.position = at;
+            &preview
+        } else {
+            text
+        };
+        let start_quads = out.len();
+        let start_runs = text_runs.len();
         push_component_text_world(
             out,
             text_runs,
@@ -144,6 +171,30 @@ pub(super) fn push_scene_overlay_and_hits(
             related,
             dimmed,
         );
+        if reference.is_some() {
+            if field_selected {
+                for quad in &mut out[start_quads..] {
+                    quad.color = design_tokens::content::SELECTION;
+                }
+                for run in &mut text_runs[start_runs..] {
+                    run.color = design_tokens::content::SELECTION;
+                }
+            }
+            if let Some(rect) = placed_reference::bounds(
+                &out[start_quads..],
+                &text_runs[start_runs..],
+                scene_viewport,
+            ) {
+                hit_regions.push(HitRegion {
+                    target: HitTarget::AuthoredObject(text.text_id.clone()),
+                    rect,
+                });
+                if field_selected {
+                    push_rect_border(out, rect, design_tokens::content::SELECTION, 1.0);
+                }
+            }
+            continue;
+        }
         let (tx, ty) = project_point(text.position, &projection);
         let text_size = footprint_text_size_px(text.height_nm, &projection);
         hit_regions.push(HitRegion {

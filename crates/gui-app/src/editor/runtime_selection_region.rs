@@ -4,6 +4,8 @@ use datum_gui_viewport::{
     selection_acquisition::{AcquisitionEntry, AcquisitionMode},
     selection_gesture::SelectionGesture,
 };
+#[path = "runtime_selection_region/board_reference.rs"]
+mod board_reference;
 #[path = "runtime_selection_region/display_field.rs"]
 mod display_field;
 #[path = "runtime_selection_region/drag.rs"]
@@ -92,8 +94,10 @@ impl Runtime {
         if gesture.mode == AcquisitionMode::Replace
             && !self.modifiers.alt_key()
             && !self.modifiers.super_key()
-            && surface == SceneSurface::Schematic
-            && let Some(field) = self.pick_display_field(world, pane)
+            && let Some(field) = match surface {
+                SceneSurface::Schematic => self.pick_display_field(world, pane),
+                SceneSurface::Board => self.pick_board_reference((x, y), pane),
+            }
         {
             self.select_display_field(field);
             self.selection_gesture = Some(gesture);

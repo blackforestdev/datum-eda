@@ -1,6 +1,6 @@
 //! Typed board-scene geometry and display payloads shared by GUI consumers.
 
-use crate::{PointNm, RectNm};
+use crate::{BoardReviewSceneV1, PointNm, RectNm};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -68,6 +68,96 @@ pub struct ComponentTextPrimitive {
     pub stroke_width_nm: Option<i64>,
     #[serde(default)]
     pub cached_polygons: Vec<Vec<PointNm>>,
+}
+
+impl ComponentTextPrimitive {
+    /// Attach the evidence produced by the active engine projection. The row
+    /// index belongs to this import pass only; editing/rebinding uses the
+    /// resolved package and element identities.
+    pub(crate) fn bind_native_reference(&mut self, board: &serde_json::Value) {
+        let map = match self.render_role.as_str() {
+            "component_silkscreen" => "component_silkscreen_texts",
+            "component_mechanical" => "component_mechanical_texts",
+            _ => return,
+        };
+        let Some(index) = self
+            .text_id
+            .rsplit(':')
+            .next()
+            .and_then(|s| s.parse::<usize>().ok())
+        else {
+            return;
+        };
+        let Some(row) = board
+            .get(map)
+            .and_then(|rows| rows.get(&self.component_uuid))
+            .and_then(|rows| rows.get(index))
+        else {
+            return;
+        };
+        let Some(element) = row
+            .get("placed_reference_element")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<uuid::Uuid>().ok())
+        else {
+            return;
+        };
+        self.text_id = format!("placed-reference:{}:{element}", self.component_uuid);
+    }
+
+    /// Only the native placement projection emits this element qualification.
+    pub fn pcb_reference_owner(&self) -> Option<(uuid::Uuid, uuid::Uuid)> {
+        let (package, element) = self
+            .text_id
+            .strip_prefix("placed-reference:")?
+            .split_once(':')?;
+        (package == self.component_uuid).then_some((package.parse().ok()?, element.parse().ok()?))
+    }
+}
+
+impl BoardReviewSceneV1 {
+    /// Invert the placed graphic projection used by both silk strokes and text.
+    pub fn pcb_reference_local_position(&self, key: &str, at: PointNm) -> Option<PointNm> {
+        let (text, _, _) = self.pcb_reference_field(key)?;
+        let component = self
+            .components
+            .iter()
+            .find(|c| c.component_uuid == text.component_uuid)?;
+        display_to_local(component.position, component.rotation_degrees, at)
+    }
+
+    pub fn pcb_reference_field(
+        &self,
+        key: &str,
+    ) -> Option<(&ComponentTextPrimitive, uuid::Uuid, uuid::Uuid)> {
+        let mut rows = self.component_texts.iter().filter(|t| t.text_id == key);
+        let text = rows.next()?;
+        let (package, element) = text.pcb_reference_owner()?;
+        rows.next().is_none().then_some((text, package, element))
+    }
+}
+
+fn display_to_local(origin: PointNm, rotation: f32, at: PointNm) -> Option<PointNm> {
+    let x = at.x.checked_sub(origin.x)?;
+    let y = at.y.checked_sub(origin.y)?;
+    let angle = rotation.rem_euclid(360.0);
+    let (x, y) = match angle {
+        0.0 => (x, y),
+        90.0 => (y.checked_neg()?, x),
+        180.0 => (x.checked_neg()?, y.checked_neg()?),
+        270.0 => (y, x.checked_neg()?),
+        _ => {
+            let (sin, cos) = f64::from(angle).to_radians().sin_cos();
+            let x = x as f64;
+            let y = y as f64;
+            let rotate = |v: f64| {
+                let v = v.round();
+                (v >= i64::MIN as f64 && v < -(i64::MIN as f64)).then_some(v as i64)
+            };
+            (rotate(x * cos - y * sin)?, rotate(x * sin + y * cos)?)
+        }
+    };
+    Some(PointNm { x, y })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -173,3 +263,7 @@ pub(crate) fn standard_layer_name(id: i32) -> Option<&'static str> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "placed_reference_scene_tests.rs"]
+mod placed_reference_scene_tests;

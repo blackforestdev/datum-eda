@@ -508,8 +508,11 @@ fn project_scene(request: &LiveReviewRequest, model: &DesignModel) -> Result<Nat
 
     // --- Component graphics (silkscreen + mechanical) ---
     eda_engine::pool::instance_delta::project_text(model, &mut board_value)?;
-    let (component_graphics, component_texts) =
+    let (component_graphics, mut component_texts) =
         extract_component_graphics(&board_value, &components)?;
+    for text in &mut component_texts {
+        text.bind_native_reference(&board_value);
+    }
 
     // Native-project path: resolve Edge.Cuts from the persisted stackup JSON
     // when present, else fall back to the KiCad 7 canonical id 44. A better

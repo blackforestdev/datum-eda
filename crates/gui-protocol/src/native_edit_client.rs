@@ -39,6 +39,11 @@ pub enum NativeEditAction {
         x_nm: i64,
         y_nm: i64,
     },
+    MoveBoardReference {
+        component: Uuid,
+        reference_element: Uuid,
+        local_position: crate::PointNm,
+    },
     MoveLabel {
         label: Uuid,
         x_nm: i64,
@@ -102,6 +107,7 @@ impl NativeEditAction {
     pub fn is_move(&self) -> bool {
         match self {
             Self::Move { .. }
+            | Self::MoveBoardReference { .. }
             | Self::MoveSymbol { .. }
             | Self::MoveSymbols { .. }
             | Self::MoveDesign { .. }
@@ -434,6 +440,14 @@ impl NativeProjectClient {
             } => (
                 "datum.pcb.move_component",
                 json!({"component":component,"x_nm":x_nm,"y_nm":y_nm}),
+            ),
+            NativeEditAction::MoveBoardReference {
+                component,
+                reference_element,
+                local_position,
+            } => (
+                "datum.pcb.move_component",
+                json!({"component":component,"reference_element":reference_element,"reference_local_position":local_position}),
             ),
             NativeEditAction::Undo { expected_tip } => {
                 ("datum.journal.undo", json!({"expected_tip":expected_tip}))

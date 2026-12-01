@@ -435,3 +435,177 @@ fn distribute_h_spaces_unlocked_components() {
         ]
     );
 }
+
+#[test]
+fn direct_board_reference_move_preserves_style_history_and_refuses_literal_or_locked_targets() {
+    use crate::api::native_write::{
+        commit_prepared,
+        registry::{NativeWriteContext, find_native_write_verb},
+    };
+    use crate::pool::instance_delta::project_text;
+    use crate::substrate::ProjectResolver;
+    use serde_json::{Value, json};
+    let (root, model, _, component) = resolved_model_with_board_package("move-instance-reference");
+    let mut initial = model
+        .materialized_source_shard_value(SourceShardKind::BoardRoot)
+        .unwrap();
+    let reference = Uuid::new_v4();
+    let literal = Uuid::new_v4();
+    let fp = Uuid::new_v4();
+    let key = component.to_string();
+    initial["stackup"] = json!({"layers":[
+        {"id":0,"name":"F.Cu","layer_type":"Copper","thickness_nm":35000},
+        {"id":1,"name":"B.Cu","layer_type":"Copper","thickness_nm":35000},
+        {"id":2,"name":"F.SilkS","layer_type":"Silkscreen","thickness_nm":0},
+        {"id":3,"name":"B.SilkS","layer_type":"Silkscreen","thickness_nm":0}]});
+    initial["packages"][&key]["layer"] = json!(1);
+    initial["packages"][&key]["rotation"] = json!(90);
+    initial["packages"][&key]["position"] = json!({"x":9000,"y":8000});
+    let footprint = json!({
+        "schema_version":1,"uuid":fp,"name":"Example","package":initial["packages"][&key]["package"],
+        "courtyard":{"vertices":[],"closed":false},
+        "silkscreen":[
+        {"Text":{"uuid":reference,"placement_field":"reference","layer":"front_silkscreen","text":"REF**","position":{"x":0,"y":-2000},"rotation":0}},
+        {"Text":{"uuid":literal,"layer":"front_silkscreen","text":"U1","position":{"x":2000,"y":0},"rotation":0}}]});
+    initial["packages"][&key]["footprint_overrides"][reference.to_string()] =
+        json!({"footprint":fp,"edit":{"kind":"text","height_nm":1_500_000}});
+    initial["packages"][&key]["footprint_overrides"][literal.to_string()] =
+        json!({"footprint":fp,"edit":{"kind":"text","rotation":180}});
+    // A real board binds the selected footprint through its placement journal.
+    // Its text source alone does not qualify as a frozen physical-feature snapshot.
+    let placement: PlacedPackage =
+        serde_json::from_value(initial["packages"][&key].clone()).unwrap();
+    let part = placement.part;
+    let package = placement.package;
+    let write = |path: &std::path::Path, value: &Value| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let canonical = crate::ir::serialization::to_json_deterministic(value).unwrap();
+        std::fs::write(path, format!("{canonical}\n")).unwrap();
+    };
+    for (kind, id, source) in [
+        ("footprints", fp, footprint),
+        (
+            "packages",
+            package,
+            json!({"schema_version":1,"uuid":package,"name":"Example package"}),
+        ),
+        (
+            "parts",
+            part,
+            json!({"schema_version":1,"uuid":part,"entity":Uuid::new_v4(),
+            "package":package,"pad_map":{},"mpn":"EXAMPLE","manufacturer":"","value":"",
+            "description":"","datasheet":"","parametric":{},"orderable_mpns":[],"tags":[],
+            "lifecycle":"Active","base":null}),
+        ),
+    ] {
+        write(&root.join(format!("pool/{kind}/{id}.json")), &source);
+    }
+    let manifest_path = root.join("project.json");
+    let mut manifest: Value =
+        serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
+    manifest["pools"] = json!([{"path":"pool","priority":1}]);
+    write(&manifest_path, &manifest);
+    initial["schema_version"] = json!(4);
+    initial["component_pads"] = json!({});
+    initial["pads"] = json!({});
+    write(&root.join("board/board.json"), &initial);
+    let cold = || ProjectResolver::new(&root).resolve().unwrap();
+    let mut model = cold();
+    let prepared = pad_materialization::build_materialize_component_pad_sources(
+        &model,
+        test_provenance(),
+        &pad_materialization::ComponentPadMaterializationRequest {
+            placement,
+            land_pattern: pad_materialization::PadLandPatternSource::Footprint(fp),
+            component_instance: None,
+            pin_pad_map: None,
+            correspondences: vec![],
+            adopt_existing: false,
+        },
+    )
+    .unwrap();
+    commit_prepared(&mut model, &root, prepared).unwrap();
+    model = cold();
+    let local = Point::new(2000, 1000);
+    let build = |model: &DesignModel, element| {
+        (find_native_write_verb("datum.pcb.move_component")
+            .unwrap()
+            .build)(
+            &NativeWriteContext {
+                model,
+                project_root: &root,
+            },
+            test_provenance(),
+            json!({"component":component,"reference_element":element,"reference_local_position":local}),
+        )
+    };
+    assert!(build(&model, literal).is_err());
+    let stale = build(&model, reference).unwrap();
+    let locked = build_edit_board_package(
+        &model,
+        test_provenance(),
+        component,
+        BoardPackageEdit::Locked { locked: true },
+    )
+    .unwrap();
+    commit_prepared(&mut model, &root, locked).unwrap();
+    assert!(build(&model, reference).is_err());
+    assert!(commit_prepared(&mut model, &root, stale).is_err());
+    model
+        .commit_journal_undo(&root, test_provenance().into())
+        .unwrap();
+    let raw = |m: &DesignModel| {
+        m.materialized_source_shard_value(SourceShardKind::BoardRoot)
+            .unwrap()
+    };
+    let before = raw(&model);
+    let display = |m: &DesignModel| {
+        let mut board = raw(m);
+        project_text(m, &mut board).unwrap();
+        board["component_silkscreen_texts"][&key].clone()
+    };
+    let rows = display(&model);
+    assert_eq!(rows[0]["placed_reference_element"], json!(reference));
+    assert_eq!(rows[0]["layer"], json!(3));
+    assert!(rows[1].get("placed_reference_element").is_none());
+    let moved = build(&model, reference).unwrap();
+    assert_eq!(
+        moved
+            .batch
+            .operations
+            .iter()
+            .filter(|op| matches!(op, Operation::SetFootprintElementOverride { .. }))
+            .count(),
+        1
+    );
+    commit_prepared(&mut model, &root, moved).unwrap();
+    let mut expected = before.clone();
+    expected["packages"][&key]["footprint_overrides"][reference.to_string()]["edit"]["local_position"] =
+        json!({"x":2000,"y":1000});
+    let moved = raw(&model);
+    assert_eq!(moved, expected);
+    let saved = display(&model);
+    let package = serde_json::from_value(moved["packages"][&key].clone()).unwrap();
+    let saved_local = serde_json::from_value(saved[0]["position"].clone()).unwrap();
+    assert_eq!(saved_local, local);
+    assert_eq!(
+        crate::pool::footprint_annotation::placed_text_position(saved_local, &package, true)
+            .unwrap(),
+        Point::new(8000, 6000)
+    );
+
+    assert_eq!(saved[0]["height_nm"], Value::from(1_500_000));
+    assert_eq!(saved[1], rows[1]);
+    assert!(build(&model, reference).is_err());
+    model
+        .commit_journal_undo(&root, test_provenance().into())
+        .unwrap();
+    assert_eq!(raw(&model), before);
+    model
+        .commit_journal_redo(&root, test_provenance().into())
+        .unwrap();
+    model = cold();
+    assert_eq!(raw(&model), moved);
+    assert_eq!(display(&model), saved);
+    std::fs::remove_dir_all(root).unwrap();
+}

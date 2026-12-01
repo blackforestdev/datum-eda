@@ -1,13 +1,21 @@
-//! Typed native adapter for the already-public component translation verb.
+//! Move a board component in board coordinates or its reference in footprint coordinates.
 use super::*;
 use crate::api::native_write::registry::{NativeWriteContext, NativeWriteVerb, parse_verb_params};
+use crate::ir::geometry::Point;
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct MoveParams {
-    component: Uuid,
-    x_nm: i64,
-    y_nm: i64,
+#[serde(untagged, deny_unknown_fields)]
+enum MoveParams {
+    Component {
+        component: Uuid,
+        x_nm: i64,
+        y_nm: i64,
+    },
+    Reference {
+        component: Uuid,
+        reference_element: Uuid,
+        reference_local_position: Point,
+    },
 }
 pub(crate) const VERBS: &[NativeWriteVerb] = &[NativeWriteVerb {
     id: "datum.pcb.move_component",
@@ -18,14 +26,27 @@ fn build_move(
     provenance: WriteProvenance,
     params: serde_json::Value,
 ) -> Result<PreparedWrite, EngineError> {
-    let params: MoveParams = parse_verb_params("datum.pcb.move_component", params)?;
-    build_edit_board_package(
-        context.model,
-        provenance,
-        params.component,
-        BoardPackageEdit::Position {
-            x: params.x_nm,
-            y: params.y_nm,
-        },
-    )
+    match parse_verb_params("datum.pcb.move_component", params)? {
+        MoveParams::Reference {
+            component,
+            reference_element,
+            reference_local_position,
+        } => crate::pool::instance_delta::move_reference(
+            context.model,
+            provenance,
+            component,
+            reference_element,
+            reference_local_position,
+        ),
+        MoveParams::Component {
+            component,
+            x_nm,
+            y_nm,
+        } => build_edit_board_package(
+            context.model,
+            provenance,
+            component,
+            BoardPackageEdit::Position { x: x_nm, y: y_nm },
+        ),
+    }
 }

@@ -51,6 +51,77 @@ fn missing_historical_source_keeps_placed_board_projection_available() {
         );
     }
 
+    // Exercise a replacement producer followed by a later face change. The
+    // saved materialized text rows retain the face at replacement time.
+    let (key, owner) = placed.iter().next().unwrap();
+    let component: Uuid = key.parse().unwrap();
+    let front = owner["layer"].as_i64().unwrap() as i32;
+    let mut flipped = board.clone();
+    let mut stack: crate::board::Stackup =
+        serde_json::from_value(flipped["stackup"].clone()).unwrap();
+    // The amplifier has only Top Copper and Top Silk. Give this in-memory
+    // replacement case a real reverse face without changing the source case.
+    let back = stack.layers.iter().map(|layer| layer.id).max().unwrap() + 1;
+    let back_silk = back + 1;
+    stack.layers.push(crate::board::StackupLayer::new(
+        back,
+        "Bottom Copper",
+        crate::board::StackupLayerType::Copper,
+        35_000,
+    ));
+    stack.layers.push(crate::board::StackupLayer::new(
+        back_silk,
+        "Bottom Silk",
+        crate::board::StackupLayerType::Silkscreen,
+        10_000,
+    ));
+    flipped["stackup"] = serde_json::to_value(stack).unwrap();
+    let frozen = crate::substrate::component_pad_source::placement_producer(&model, component)
+        .unwrap()
+        .unwrap()
+        .clone();
+    let package_ref_id = serde_json::from_value(owner["package"].clone()).unwrap();
+    let mut replacement = model.journal.last().unwrap().clone();
+    replacement.transaction_id = Uuid::new_v4();
+    replacement.undo_of = None;
+    replacement.redo_of = None;
+    replacement.operations = vec![
+        Operation::SetBoardPackagePackage {
+            package_id: component,
+            package_ref_id,
+            previous_materialized: frozen.clone(),
+            materialized: frozen.clone(),
+        },
+        Operation::SetComponentSide {
+            package_id: component,
+            layer: back,
+        },
+    ];
+    replacement.inverse_operations = vec![
+        Operation::SetComponentSide {
+            package_id: component,
+            layer: front,
+        },
+        Operation::SetBoardPackagePackage {
+            package_id: component,
+            package_ref_id,
+            previous_materialized: frozen.clone(),
+            materialized: frozen,
+        },
+    ];
+    let mut flipped_model = model.clone();
+    flipped_model.journal.push(replacement);
+    flipped_model.journal_cursor.applied_transaction_count = flipped_model.journal.len();
+    flipped["packages"][key]["layer"] = serde_json::json!(back);
+    crate::pool::instance_delta::project_text(&flipped_model, &mut flipped).unwrap();
+    let row = &flipped["component_silkscreen_texts"][key][0];
+    assert_eq!(row["text"], owner["reference"]);
+    assert_eq!(
+        row["placed_reference_element"],
+        verified["component_silkscreen_texts"][key][0]["placed_reference_element"]
+    );
+    assert_eq!(row["layer"], back_silk);
+
     // The captured board and its authenticated journal are still available.
     // Only historical library evidence is now unavailable on this read path.
     model

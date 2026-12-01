@@ -5,6 +5,7 @@ use super::*;
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_scene(
     state: &ReviewWorkspaceState,
+    pane: datum_gui_protocol::PaneId,
     scene_viewport: RectPx,
     camera: CameraState,
     viewport_overlay_quads: &mut Vec<Quad>,
@@ -17,6 +18,7 @@ pub(super) fn render_scene(
     push_scene_overlay_and_hits(
         viewport_overlay_quads,
         &state.scene,
+        pane,
         scene_viewport,
         camera,
         state,

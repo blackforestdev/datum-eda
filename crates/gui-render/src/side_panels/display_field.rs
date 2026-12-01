@@ -16,15 +16,28 @@ pub(super) fn render(
     else {
         return Ok(false);
     };
-    let Some(primitive) = datum_gui_protocol::camera_scene_for_pane(state, field.basis.pane)
-        .and_then(|s| s.board_texts.iter().find(|t| t.object_id == field.key))
-    else {
+    let Some(scene) = datum_gui_protocol::camera_scene_for_pane(state, field.basis.pane) else {
         return Ok(false);
+    };
+    let board = field.basis.content == datum_gui_protocol::PaneContent::Board;
+    let (value, caption) = if board {
+        let Some((text, package, _)) = scene.pcb_reference_field(&field.key) else {
+            return Ok(false);
+        };
+        if package != field.symbol {
+            return Ok(false);
+        }
+        (text.text.as_str(), "PCB footprint field")
+    } else {
+        let Some(text) = scene.board_texts.iter().find(|t| t.object_id == field.key) else {
+            return Ok(false);
+        };
+        (text.text.as_str(), "Schematic symbol field")
     };
     inspector_chrome::push_inspector_title_band(
         rect,
-        &format!("{} · {}", field.role.label(), primitive.text),
-        "Schematic symbol field",
+        &format!("{} · {}", field.role.label(), value),
+        caption,
         true,
         quads,
         text,
@@ -42,6 +55,9 @@ pub(super) fn render(
         TextFace::Ui,
         text,
     );
+    if board {
+        return Ok(true);
+    }
     let mut cache = ControlMeshCache::default();
     let mut painter = ControlPainter::new(quads, &mut cache, 1.);
     for (i, (label, delta)) in [("Smaller", -250_000), ("Larger", 250_000)]

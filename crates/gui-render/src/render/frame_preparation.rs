@@ -323,6 +323,7 @@ impl PreparedScene {
                 preparation_diagnostics::phase("render_scene begin");
                 let plan = render_scene(
                     state,
+                    board_pane_id,
                     scene_viewport,
                     camera,
                     &mut viewport_overlay_quads,

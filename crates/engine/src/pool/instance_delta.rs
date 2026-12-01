@@ -2,6 +2,7 @@
 mod admission;
 pub mod copper;
 mod legacy_reference;
+mod reference_move;
 use super::{Footprint, FootprintDrawing, Primitive};
 use crate::{
     board::{PlacedPackage, Stackup, StackupLayerType, graphics::BoardGraphic},
@@ -9,6 +10,7 @@ use crate::{
     ir::geometry::Point,
 };
 pub(crate) use admission::retain_non_element_changes;
+pub(crate) use reference_move::build as move_reference;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -17,6 +19,10 @@ use uuid::Uuid;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ElementEdit {
+    /// Reference proved from an exact historical import whose native row lost its UUID.
+    RecoveredReferencePosition {
+        local_position: Point,
+    },
     ReassignLayer {
         layer: i32,
     },
@@ -91,6 +97,7 @@ impl ElementEdit {
     }
     pub fn matches(&self, fp: &Footprint, element: Uuid) -> bool {
         match self {
+            Self::RecoveredReferencePosition { .. } => false, // requires placement receipt evidence
             Self::ReassignLayer { .. } => fp.drawings.iter().any(|d| d.uuid == element),
             Self::Text { .. } => fp
                 .silkscreen
@@ -103,6 +110,7 @@ impl ElementEdit {
     }
     pub fn validate(&self, stack: &Stackup) -> Result<(), EngineError> {
         match self {
+            Self::RecoveredReferencePosition { .. } => (),
             Self::ReassignLayer { layer } => {
                 let selected = stack
                     .layers
@@ -314,6 +322,20 @@ pub fn project_text(
     model: &crate::substrate::DesignModel,
     board: &mut Value,
 ) -> Result<(), EngineError> {
+    // Projection markers from a persisted row cannot supply source identity.
+    for name in ["component_silkscreen_texts", "component_mechanical_texts"] {
+        if let Some(sets) = board.get_mut(name).and_then(Value::as_object_mut) {
+            for row in sets
+                .values_mut()
+                .filter_map(Value::as_array_mut)
+                .flatten()
+                .filter_map(Value::as_object_mut)
+            {
+                row.remove("placed_reference_element");
+            }
+        }
+    }
+    let legacy = legacy_reference::overlays(model, board)?;
     let Some(packages) = board.get("packages").and_then(Value::as_object) else {
         return Ok(());
     };
@@ -336,7 +358,11 @@ pub fn project_text(
                 })
         });
         let changes = selected(raw)?;
-        if !(stable_texts || !changes.is_empty()) {
+        if !stable_texts
+            && changes
+                .values()
+                .all(|d| matches!(d.edit, ElementEdit::RecoveredReferencePosition { .. }))
+        {
             continue;
         }
         let component = Uuid::parse_str(key).map_err(|_| invalid("Invalid placement identity"))?;
@@ -351,94 +377,117 @@ pub fn project_text(
         let placement: PlacedPackage = serde_json::from_value(raw.clone())?;
         selected_packages.push((key.clone(), fp, placement, changes));
     }
-    if selected_packages.is_empty() {
-        return legacy_reference::project(model, board);
-    }
-    let stack: Stackup = serde_json::from_value(board["stackup"].clone())?;
-    for (key, fp, part, changes) in selected_packages {
-        let footprint = fp.uuid;
-        let texts =
-            super::footprint_annotation::silkscreen_text_entries(&fp, &stack.layers, part.layer)?;
-        if !texts.is_empty() || board["component_silkscreen_texts"].get(&key).is_some() {
-            board["component_silkscreen_texts"][&key] = Value::Array(texts);
-        }
-        let mechanical =
-            super::footprint_annotation::mechanical_text_entries(&fp, &stack.layers, part.layer)?;
-        if !mechanical.is_empty() || board["component_mechanical_texts"].get(&key).is_some() {
-            let mut rows = board["component_mechanical_texts"][&key]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
-            rows.retain(|r| r.pointer("/source_style/uuid").is_none());
-            rows.extend(mechanical);
-            board["component_mechanical_texts"][&key] = Value::Array(rows);
-        }
-        for field in ["component_silkscreen_texts", "component_mechanical_texts"] {
-            let Some(rows) = board
-                .get_mut(field)
-                .and_then(|m| m.get_mut(&key))
-                .and_then(Value::as_array_mut)
-            else {
-                continue;
-            };
-            let mut visible_rows = Vec::with_capacity(rows.len());
-            for mut row in std::mem::take(rows) {
-                if let Some(binding) = row.pointer("/source_style/placement_field") {
-                    let field: super::footprint_annotation::PlacementTextField =
-                        serde_json::from_value(binding.clone())?;
-                    row["text"] = Value::String(match field {
-                        super::footprint_annotation::PlacementTextField::Reference => {
-                            part.reference.clone()
-                        }
-                        super::footprint_annotation::PlacementTextField::Value => {
-                            part.value.clone()
-                        }
-                    });
-                }
-                let delta = row
-                    .pointer("/source_style/uuid")
-                    .and_then(Value::as_str)
-                    .and_then(|s| Uuid::parse_str(s).ok())
-                    .and_then(|id| changes.get(&id))
-                    .filter(|d| d.footprint == footprint);
-                if let Some(ElementEdit::Text {
-                    local_position,
-                    element_offset,
-                    height_nm,
-                    rotation,
-                    visible,
-                }) = delta.map(|d| &d.edit)
-                {
-                    if *visible == Some(false) {
-                        continue;
-                    }
-                    if let Some(local) = local_position {
-                        row["position"] = serde_json::to_value(local)?;
-                    }
-                    if let Some(offset) = element_offset {
-                        let p: Point = serde_json::from_value(row["position"].clone())?;
-                        let checked = |a: i64, b: i64| {
-                            a.checked_add(b)
-                                .ok_or_else(|| invalid("Text position exceeds design range"))
-                        };
-                        row["position"] = serde_json::to_value(Point::new(
-                            checked(p.x, offset.x)?,
-                            checked(p.y, offset.y)?,
-                        ))?;
-                    }
-                    if let Some(h) = height_nm {
-                        row["height_nm"] = Value::from(*h);
-                    }
-                    if let Some(r) = rotation {
-                        row["rotation"] = Value::from(*r);
-                    }
-                }
-                visible_rows.push(row)
+    if !selected_packages.is_empty() {
+        let stack: Stackup = serde_json::from_value(board["stackup"].clone())?;
+        for (key, fp, part, changes) in selected_packages {
+            let footprint = fp.uuid;
+            let texts = super::footprint_annotation::silkscreen_text_entries(
+                &fp,
+                &stack.layers,
+                part.layer,
+            )?;
+            if !texts.is_empty() || board["component_silkscreen_texts"].get(&key).is_some() {
+                board["component_silkscreen_texts"][&key] = Value::Array(texts);
             }
-            *rows = visible_rows;
+            let mechanical = super::footprint_annotation::mechanical_text_entries(
+                &fp,
+                &stack.layers,
+                part.layer,
+            )?;
+            if !mechanical.is_empty() || board["component_mechanical_texts"].get(&key).is_some() {
+                let mut rows = board["component_mechanical_texts"][&key]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                rows.retain(|r| r.pointer("/source_style/uuid").is_none());
+                rows.extend(mechanical);
+                board["component_mechanical_texts"][&key] = Value::Array(rows);
+            }
+            for field in ["component_silkscreen_texts", "component_mechanical_texts"] {
+                let Some(rows) = board
+                    .get_mut(field)
+                    .and_then(|m| m.get_mut(&key))
+                    .and_then(Value::as_array_mut)
+                else {
+                    continue;
+                };
+                let mut visible_rows = Vec::with_capacity(rows.len());
+                for mut row in std::mem::take(rows) {
+                    if let Some(binding) = row.pointer("/source_style/placement_field") {
+                        let field: super::footprint_annotation::PlacementTextField =
+                            serde_json::from_value(binding.clone())?;
+                        row["text"] = Value::String(match field {
+                            super::footprint_annotation::PlacementTextField::Reference => {
+                                part.reference.clone()
+                            }
+                            super::footprint_annotation::PlacementTextField::Value => {
+                                part.value.clone()
+                            }
+                        });
+                    }
+                    let delta = row
+                        .pointer("/source_style/uuid")
+                        .and_then(Value::as_str)
+                        .and_then(|s| Uuid::parse_str(s).ok())
+                        .and_then(|id| changes.get(&id))
+                        .filter(|d| d.footprint == footprint);
+                    if let Some(ElementEdit::Text {
+                        local_position,
+                        element_offset,
+                        height_nm,
+                        rotation,
+                        visible,
+                    }) = delta.map(|d| &d.edit)
+                    {
+                        if *visible == Some(false) {
+                            continue;
+                        }
+                        if let Some(local) = local_position {
+                            row["position"] = serde_json::to_value(local)?;
+                        }
+                        if let Some(offset) = element_offset {
+                            let p: Point = serde_json::from_value(row["position"].clone())?;
+                            let checked = |a: i64, b: i64| {
+                                a.checked_add(b)
+                                    .ok_or_else(|| invalid("Text position exceeds design range"))
+                            };
+                            row["position"] = serde_json::to_value(Point::new(
+                                checked(p.x, offset.x)?,
+                                checked(p.y, offset.y)?,
+                            ))?;
+                        }
+                        if let Some(h) = height_nm {
+                            row["height_nm"] = Value::from(*h);
+                        }
+                        if let Some(r) = rotation {
+                            row["rotation"] = Value::from(*r);
+                        }
+                    }
+                    if row
+                        .pointer("/source_style/placement_field")
+                        .and_then(Value::as_str)
+                        == Some("reference")
+                        && let Some(element) = row
+                            .pointer("/source_style/uuid")
+                            .and_then(Value::as_str)
+                            .and_then(|s| Uuid::parse_str(s).ok())
+                    {
+                        row["placed_reference_element"] = serde_json::to_value(element)?;
+                    }
+                    visible_rows.push(row)
+                }
+                *rows = visible_rows;
+            }
         }
     }
-    legacy_reference::project(model, board)
+    for (key, before, after) in legacy {
+        if let Some(rows) = board["component_silkscreen_texts"][key].as_array_mut()
+            && let Some(row) = rows.iter_mut().find(|r| **r == before)
+        {
+            *row = after;
+        }
+    }
+    Ok(())
 }
 
 pub fn source(
@@ -490,24 +539,26 @@ fn placement_statuses_from(
         Some(fp) => fp,
         None => source(model, board, component)?,
     };
-    Ok(changes
-        .into_iter()
-        .map(|(element, delta)| {
-            let status = if fp.uuid == delta.footprint && delta.edit.matches(&fp, element) {
-                "resolved"
-            } else {
-                "orphaned"
-            };
-            ElementStatus {
-                component,
-                element,
-                delta,
-                status,
-            }
-        })
-        .collect())
+    let mut statuses = Vec::new();
+    for (element, delta) in changes {
+        let mut matched = fp.uuid == delta.footprint && delta.edit.matches(&fp, element);
+        if fp.uuid == delta.footprint
+            && matches!(delta.edit, ElementEdit::RecoveredReferencePosition { .. })
+        {
+            let part = serde_json::from_value(board["packages"][component.to_string()].clone())?;
+            let stack = serde_json::from_value(board["stackup"].clone())?;
+            matched =
+                reference_move::historical_match(model, board, &part, &stack, fp.uuid, element)?;
+        }
+        statuses.push(ElementStatus {
+            component,
+            element,
+            delta,
+            status: if matched { "resolved" } else { "orphaned" },
+        });
+    }
+    Ok(statuses)
 }
-
 pub fn statuses(
     model: &crate::substrate::DesignModel,
     board: &Value,
@@ -541,6 +592,20 @@ pub(crate) fn validate_target(
     delta: &ElementDelta,
 ) -> Result<(), EngineError> {
     let fp = source(model, board, component)?;
+    if matches!(delta.edit, ElementEdit::RecoveredReferencePosition { .. }) {
+        let part: PlacedPackage =
+            serde_json::from_value(board["packages"][component.to_string()].clone())?;
+        let stack = serde_json::from_value(board["stackup"].clone())?;
+        if part.locked
+            || delta.footprint != fp.uuid
+            || !reference_move::historical_match(model, board, &part, &stack, fp.uuid, element)?
+        {
+            return Err(invalid(
+                "Unverified historical reference or locked footprint",
+            ));
+        }
+        return Ok(());
+    }
     if delta.footprint != fp.uuid || !delta.edit.matches(&fp, element) {
         return Err(invalid("Unknown or incompatible footprint source element"));
     }

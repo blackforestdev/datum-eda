@@ -472,11 +472,16 @@ impl Runtime {
         }
         if let (Some(next), Some(prepared)) = (answer.next, answer.selection) {
             self.native_edit.pending_move_base = None;
-            let field = self.workspace().schematic_authoring.selected_display_field.as_ref()
-                .filter(|field| field.current(self.workspace()) && answer.result.is_ok() && matches!(
-                    &answer.intent.schematic,
-                    Some(datum_gui_protocol::schematic_authoring::SchematicEditRequest::FieldPresentation { symbol, .. }) if symbol == &field.symbol
-                )).cloned();
+            let field = self.workspace().schematic_authoring.selected_display_field.as_ref().filter(|field| {
+                field.current(self.workspace()) && answer.result.is_ok() && match answer.intent.action {
+                    NativeEditAction::MoveBoardReference { component, reference_element, .. } =>
+                        field.symbol == component && field.board_reference_element == Some(reference_element),
+                    NativeEditAction::Schematic => matches!(&answer.intent.schematic,
+                        Some(datum_gui_protocol::schematic_authoring::SchematicEditRequest::FieldPresentation { symbol, field: role, .. })
+                            if symbol == &field.symbol && role == &field.role && field.board_reference_element.is_none()),
+                    _ => false,
+                }
+            }).cloned();
             self.publish_edit_refresh(next, prepared, acquired);
             if let Some(field) = field {
                 self.restore_display_field_selection(field);

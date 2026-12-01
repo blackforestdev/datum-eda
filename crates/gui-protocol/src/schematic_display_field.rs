@@ -21,7 +21,9 @@ impl DisplayField {
 pub struct SelectedDisplayField {
     pub basis: crate::AuthoringViewBasis,
     pub tip: Option<Uuid>,
+    /// Placed symbol on a schematic, or placed package on a board.
     pub symbol: Uuid,
+    pub board_reference_element: Option<Uuid>,
     pub role: DisplayField,
     pub key: String,
     pub position: PointNm,
@@ -32,8 +34,9 @@ pub struct SelectedDisplayField {
 impl SelectedDisplayField {
     pub fn current(&self, state: &crate::ReviewWorkspaceState) -> bool {
         matches!(&state.selection, crate::SelectionTarget::AuthoredObject(key) if key == &self.key)
-            && crate::AuthoringViewBasis::capture_qualified_schematic(state, self.basis.pane)
-                .is_ok_and(|current| current == self.basis)
+            && self
+                .current_basis(state)
+                .is_some_and(|current| current == self.basis)
             && state
                 .supervision
                 .journal
@@ -41,6 +44,38 @@ impl SelectedDisplayField {
                 .as_deref()
                 .and_then(|id| id.parse().ok())
                 == self.tip
+    }
+
+    pub fn current_basis(
+        &self,
+        state: &crate::ReviewWorkspaceState,
+    ) -> Option<crate::AuthoringViewBasis> {
+        let pane = self.basis.pane;
+        match self.board_reference_element {
+            Some(_) => crate::AuthoringViewBasis::capture(state, pane)
+                .ok()
+                .filter(|basis| basis.content == crate::PaneContent::Board),
+            None => crate::AuthoringViewBasis::capture_qualified_schematic(state, pane).ok(),
+        }
+    }
+
+    pub fn board_reference_move(
+        &self,
+        local_position: PointNm,
+    ) -> Option<crate::native_edit_client::NativeEditAction> {
+        if self.locked
+            || self.basis.content != crate::PaneContent::Board
+            || self.role != DisplayField::Reference
+        {
+            return None;
+        }
+        Some(
+            crate::native_edit_client::NativeEditAction::MoveBoardReference {
+                component: self.symbol,
+                reference_element: self.board_reference_element?,
+                local_position,
+            },
+        )
     }
 
     pub fn destination(&self, press: PointNm, cursor: PointNm) -> Option<PointNm> {
@@ -77,6 +112,45 @@ impl SelectedDisplayField {
 mod tests {
     use super::*;
     #[test]
+    fn board_reference_move_binds_placed_owner_and_exact_element() {
+        let owner = Uuid::from_u128(39);
+        let element = Uuid::from_u128(9);
+        let mut field = SelectedDisplayField {
+            basis: crate::AuthoringViewBasis {
+                pane: crate::PaneId(1),
+                content: crate::PaneContent::Board,
+                project: Uuid::from_u128(1),
+                source: Uuid::from_u128(2),
+                document: None,
+                revision: "saved".into(),
+            },
+            symbol: owner,
+            board_reference_element: Some(element),
+            role: DisplayField::Reference,
+            position: PointNm { x: 70, y: 25 },
+            tip: None,
+            locked: false,
+            height_nm: 900_000,
+            key: "reference geometry".into(),
+        };
+        let destination = field
+            .destination(PointNm { x: 75, y: 22 }, PointNm { x: 55, y: 70 })
+            .unwrap();
+        assert_eq!(destination, PointNm { x: 50, y: 73 });
+        let action = field.board_reference_move(destination).unwrap();
+        assert!(action.is_move());
+        assert!(
+            matches!(action, crate::native_edit_client::NativeEditAction::MoveBoardReference{component, reference_element, local_position}
+            if component == owner && reference_element == element && local_position == destination)
+        );
+        field.locked = true;
+        assert!(field.board_reference_move(destination).is_none());
+        field.locked = false;
+        field.board_reference_element = None;
+        assert!(field.board_reference_move(destination).is_none());
+    }
+
+    #[test]
     fn display_field_drag_and_resize_address_one_role_on_its_occurrence() {
         let owner = Uuid::from_u128(39);
         let basis = crate::AuthoringViewBasis {
@@ -100,6 +174,7 @@ mod tests {
                 basis: basis.clone(),
                 tip: None,
                 symbol: owner,
+                board_reference_element: None,
                 role,
                 key: "projected text".into(),
                 position: PointNm { x: -150, y: 175 },

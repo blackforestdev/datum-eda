@@ -67,6 +67,7 @@ impl Runtime {
             locked,
             basis,
             symbol,
+            board_reference_element: None,
             role,
             key,
             position: text.position,
@@ -84,27 +85,41 @@ impl Runtime {
     pub(crate) fn restore_display_field_selection(&mut self, mut field: SelectedDisplayField) {
         // Only rebind the exact owner, role and occurrence after its own successful edit.
         let state = self.workspace();
-        let Ok(basis) = AuthoringViewBasis::capture_qualified_schematic(state, field.basis.pane)
-        else {
+        let Some(basis) = field.current_basis(state) else {
             return;
         };
-        if basis.project != field.basis.project || basis.document != field.basis.document {
-            return;
-        }
-        let Some(text) = datum_gui_protocol::camera_scene_for_pane(state, basis.pane)
-            .and_then(|scene| scene.board_texts.iter().find(|t| t.object_id == field.key))
-        else {
-            return;
-        };
-        if !text
-            .schematic_symbol_text_field()
-            .is_some_and(|(id, _)| id == field.symbol)
+        if basis.project != field.basis.project
+            || basis.source != field.basis.source
+            || basis.document != field.basis.document
         {
             return;
         }
+        let Some(scene) = datum_gui_protocol::camera_scene_for_pane(state, basis.pane) else {
+            return;
+        };
+        let (position, height) = if let Some(element) = field.board_reference_element {
+            let Some((text, owner, id)) = scene.pcb_reference_field(&field.key) else {
+                return;
+            };
+            if owner != field.symbol || element != id {
+                return;
+            }
+            (text.position, text.height_nm)
+        } else {
+            let Some(text) = scene.board_texts.iter().find(|t| t.object_id == field.key) else {
+                return;
+            };
+            if !text
+                .schematic_symbol_text_field()
+                .is_some_and(|(id, _)| id == field.symbol)
+            {
+                return;
+            }
+            (text.position, text.height_nm)
+        };
         field.basis = basis;
-        field.position = text.position;
-        field.height_nm = text.height_nm;
+        field.position = position;
+        field.height_nm = height;
         field.tip = state
             .supervision
             .journal
@@ -170,6 +185,14 @@ impl Runtime {
         if self.workspace().schematic_authoring.display_field_preview == Some(at) {
             return;
         }
+        if field.board_reference_element.is_some() {
+            self.session
+                .workspace_mut()
+                .schematic_authoring
+                .display_field_preview = Some(at);
+            self.invalidate_frame();
+            return;
+        }
         let base = self
             .workspace()
             .schematic_documents
@@ -204,6 +227,13 @@ impl Runtime {
     pub(super) fn clear_field_drag_preview(&mut self) {
         let e = &mut self.session.workspace_mut().schematic_authoring;
         if e.display_field_preview.take().is_some() {
+            if e.selected_display_field
+                .as_ref()
+                .is_some_and(|field| field.board_reference_element.is_some())
+            {
+                self.invalidate_frame();
+                return;
+            }
             e.circuit_basis = None;
             e.circuit_preview = None;
             self.invalidate_scene();
@@ -215,9 +245,8 @@ impl Runtime {
             if self.pane_at_screen(x, y) != Some(field.basis.pane) {
                 return None;
             }
-            let (world, SceneSurface::Schematic) =
-                self.prepared_scene()?.world_point_at_screen(x, y)?
-            else {
+            let (world, surface) = self.prepared_scene()?.world_point_at_screen(x, y)?;
+            if (surface == SceneSurface::Board) != field.board_reference_element.is_some() {
                 return None;
             };
             self.field_position(field, origin, world)
@@ -233,7 +262,7 @@ impl Runtime {
         field: &SelectedDisplayField,
         height: i64,
     ) -> bool {
-        if height > 0 && height != field.height_nm {
+        if field.board_reference_element.is_none() && height > 0 && height != field.height_nm {
             self.submit_display_field(field, None, Some(height));
         }
         true
@@ -257,15 +286,33 @@ impl Runtime {
         {
             return;
         }
+        let verb = if field.board_reference_element.is_some() {
+            "datum.pcb.move_component"
+        } else {
+            "datum.schematic.set_symbol_field"
+        };
         if let Some(reason) = datum_gui_protocol::gui_menu_model::native_edit_unavailable_reason(
             self.workspace(),
-            "datum.schematic.set_symbol_field",
+            verb,
         ) {
             self.log_console_refusal(ConsoleFeedbackSource::Tool, reason);
             return;
         }
         let state = self.session.workspace_mut();
         state.authoring.gesture.view_basis = Some(field.basis.clone());
+        if field.board_reference_element.is_some() {
+            if let Some(action) = at
+                .and_then(|position| {
+                    state
+                        .scene
+                        .pcb_reference_local_position(&field.key, position)
+                })
+                .and_then(|local| field.board_reference_move(local))
+            {
+                self.queue_native_edit(action);
+            }
+            return;
+        }
         state.schematic_authoring.circuit_basis = Some(field.basis.clone());
         state.schematic_authoring.pending_request = Some(field.request(at, height));
         self.queue_native_edit(datum_gui_protocol::native_edit_client::NativeEditAction::Schematic);
