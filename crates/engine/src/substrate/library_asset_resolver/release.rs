@@ -167,10 +167,10 @@ pub(crate) fn load_with(
     })
 }
 
-fn record_path(prefix: &str, digest: &AssetDigest) -> String {
+pub(super) fn record_path(prefix: &str, digest: &AssetDigest) -> String {
     format!("{prefix}objects/sha256/{}.json", digest.hex())
 }
-fn payload_path(prefix: &str, digest: &AssetDigest) -> String {
+pub(super) fn payload_path(prefix: &str, digest: &AssetDigest) -> String {
     format!("{prefix}blobs/sha256/{}", digest.hex())
 }
 

@@ -14,6 +14,7 @@ use crate::{
 };
 
 pub(crate) mod export;
+pub(crate) mod placement_text;
 pub(crate) mod release;
 
 /// Explicit service/transport limits; no hidden performance acceptance numbers.

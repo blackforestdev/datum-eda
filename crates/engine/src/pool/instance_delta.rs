@@ -1,6 +1,7 @@
 //! Design-owned changes to identified occurrences of an exact library footprint.
 mod admission;
 pub mod copper;
+mod legacy_reference;
 use super::{Footprint, FootprintDrawing, Primitive};
 use crate::{
     board::{PlacedPackage, Stackup, StackupLayerType, graphics::BoardGraphic},
@@ -351,7 +352,7 @@ pub fn project_text(
         selected_packages.push((key.clone(), fp, placement, changes));
     }
     if selected_packages.is_empty() {
-        return Ok(());
+        return legacy_reference::project(model, board);
     }
     let stack: Stackup = serde_json::from_value(board["stackup"].clone())?;
     for (key, fp, part, changes) in selected_packages {
@@ -437,7 +438,7 @@ pub fn project_text(
             *rows = visible_rows;
         }
     }
-    Ok(())
+    legacy_reference::project(model, board)
 }
 
 pub fn source(
