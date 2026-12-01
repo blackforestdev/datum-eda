@@ -331,15 +331,11 @@ def main() -> int:
         elif args.rotate is not None:
             policy = guard.load_policy()
             keep = args.rotate or policy.task_target_retention
-            uninspectable = []
             with guard.acquire_lock(policy.lock_path, 0):
                 receipt = rotation.rotate(
                     ROOT, keep,
                     lambda: active_processes(builds_only=True),
-                    lambda paths: active_cache_users(paths, Path("/proc"),
-                        uninspectable=uninspectable, include_mappings=True),
-                    apply=args.apply)
-            receipt["uninspectable_processes"] = sorted(set(uninspectable))
+                    rotation.active_tree_users, apply=args.apply)
             print(rotation.describe(receipt))
             if not args.apply and receipt["selected"]:
                 print("Dry run only; append --apply to rotate these trees out.")

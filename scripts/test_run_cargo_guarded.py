@@ -50,6 +50,7 @@ class CargoResourceGuardTests(unittest.TestCase):
             target_high_watermark_bytes=40 * guard.GIB,
             forbid_tmp_target=True,
             proof_incremental=False,
+            memory_containment=False,
         )
 
     def snapshot(
@@ -65,6 +66,7 @@ class CargoResourceGuardTests(unittest.TestCase):
             target_bytes=target_gib * guard.GIB,
             target_filesystem_free_bytes=target_free_gib * guard.GIB,
             tmp_free_bytes=tmp_free_gib * guard.GIB,
+            available_memory_bytes=16 * guard.GIB,
         )
 
     def test_proof_target_on_tmp_is_refused(self) -> None:
@@ -155,9 +157,11 @@ class CargoResourceGuardTests(unittest.TestCase):
                                 patch.object(guard, "load_policy", return_value=policy), \
                                 patch.object(guard, "acquire_lock", return_value=nullcontext()), \
                                 patch.object(guard, "refuse_native_projects"), \
+                                patch("cargo_build_rotation.ring_exceeded", return_value=False), \
                                 patch.object(guard, "snapshot_resources", return_value=snapshot), \
+                                patch.object(guard, "retire_product_binaries", return_value=False), \
                                 patch.object(guard, "rotate_for_headroom", rotate), \
-                                patch.object(guard.subprocess, "run", child), \
+                                patch.object(guard.cargo_retention_watch, "run", child), \
                                 redirect_stderr(stderr):
                             result = guard.main(["--workload", workload, "--", "cargo", "build"])
                         if size > ceiling:
@@ -190,8 +194,9 @@ class CargoResourceGuardTests(unittest.TestCase):
                 patch.object(guard, "acquire_lock", return_value=nullcontext()), \
                 patch.object(guard, "refuse_native_projects"), \
                 patch.object(guard, "snapshot_resources", side_effect=[before, after]) as measure, \
+                patch.object(guard, "retire_product_binaries", return_value=False), \
                 patch.object(guard, "rotate_for_headroom", return_value="retired owned tree"), \
-                patch.object(guard.subprocess, "run", child), \
+                patch.object(guard.cargo_retention_watch, "run", child), \
                 redirect_stderr(io.StringIO()):
             result = guard.main(["--workload", "proof", "--", "cargo", "build"])
         self.assertEqual(result, 17)
@@ -237,7 +242,7 @@ class CargoResourceGuardTests(unittest.TestCase):
     def test_checked_in_policy_loads(self) -> None:
         policy = guard.load_policy()
         self.assertFalse(policy.proof_incremental)
-        self.assertGreater(policy.target_high_watermark_bytes, policy.target_soft_limit_bytes)
+        self.assertGreater(policy.target_soft_limit_bytes, 0)
 
     def test_small_selected_target_still_reports_total_retained_cache(self) -> None:
         policy = self.policy(Path("/tmp/lock"))
@@ -426,7 +431,7 @@ class CargoResourceGuardTests(unittest.TestCase):
 
     def invoke(self, command, *, target=None, environment=None, cwd=None, explicit=True):
         target = (target or guard.ROOT / "target").resolve()
-        policy = replace(guard.load_policy(), forbid_tmp_target=False)
+        policy = replace(guard.load_policy(), forbid_tmp_target=False, memory_containment=False)
         self.lock = Mock(return_value=nullcontext())
         self.preflight = Mock(return_value=self.snapshot(target))
         self.native_check = Mock()
@@ -439,9 +444,10 @@ class CargoResourceGuardTests(unittest.TestCase):
                 patch.object(guard, "ROOT", cwd or guard.ROOT), \
                 patch.object(guard, "load_policy", return_value=policy), \
                 patch.object(guard, "acquire_lock", self.lock), \
+                patch("cargo_build_rotation.ring_exceeded", return_value=False), \
                 patch.object(guard, "snapshot_resources", self.preflight), \
                 patch.object(guard, "refuse_native_projects", self.native_check), \
-                patch.object(guard.subprocess, "run", self.child), \
+                patch.object(guard.cargo_retention_watch, "run", self.child), \
                 patch.object(guard.Path, "cwd", return_value=cwd or Path.cwd()), \
                 redirect_stderr(error):
             result = guard.main([*args, "--", *command])

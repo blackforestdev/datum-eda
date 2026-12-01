@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
 """Rotate disposable per-task Cargo build trees as a bounded ring.
 
-Cargo never retires superseded build output, and the Datum QA convention gives
-every task its own target tree. Without rotation those trees accumulate without
-limit until the resource guard refuses every build, which is a worse outcome
-than losing a build that nothing needs. A build tree is rebuildable output, not
-evidence: the newest `keep` trees survive and older ones are evicted oldest
-first, exactly as a recorder overwrites its oldest footage.
-
-Each tree records its own creation and last use in `.datum-build-stamp.json`,
-because Cargo rewrites artifact mtimes and a directory timestamp therefore says
-nothing about when a task actually used the tree. Legacy trees without a stamp
-fall back to the released QA build-info annotation and then to the directory
-mtime, so the untracked history still rotates out.
+The guard records creation and last use in .datum-build-stamp.json. Only a
+guard-created disposable target with an exclusively compiler-owned layout
+can rotate. Older targets without this ownership remain available for review.
 
 Eviction never overrides an explicit owner hold, a live process, or a tree in
 recent use; those are reported as retained rather than silently deleted.
@@ -24,6 +15,8 @@ from dataclasses import dataclass
 import datetime as dt
 import json
 import os
+import re
+import stat
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -97,11 +90,11 @@ def read_stamp(tree: Path) -> dict:
     return document if isinstance(document, dict) else {}
 
 
-def touch_stamp(tree: Path, *, workload: str | None = None, command: str | None = None) -> None:
+def touch_stamp(tree: Path, *, workload: str | None = None, command: str | None = None,
+                created_for_build: bool = False) -> None:
     """Record first creation and most recent use of a disposable build tree.
 
-    Failure to stamp never fails a build; an unstamped tree simply rotates on
-    its weaker fallback ordering.
+    Failure to stamp leaves ownership unknown and retains the tree.
     """
     try:
         if not tree.is_dir() or tree.is_symlink():
@@ -113,12 +106,16 @@ def touch_stamp(tree: Path, *, workload: str | None = None, command: str | None 
             "last_used": moment,
             "uses": int(existing.get("uses", 0)) + 1 if str(existing.get("uses", 0)).isdigit() else 1,
         }
+        if created_for_build or existing.get("disposable") is True:
+            document["disposable"] = True
         if workload:
             document["workload"] = workload
         if command:
             document["command"] = command
         temporary = tree / f"{STAMP_NAME}.new"
-        temporary.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+        with temporary.open("x") as output:
+            json.dump(document, output, indent=2, sort_keys=True)
+            output.write("\n")
         temporary.replace(tree / STAMP_NAME)
     except OSError:
         return
@@ -143,13 +140,186 @@ def _ordering_time(tree: Path) -> tuple[dt.datetime, str]:
         return dt.datetime.fromtimestamp(0, dt.timezone.utc), "missing"
 
 
-def _owner_hold(tree: Path) -> bool:
-    try:
-        info = json.loads((tree / "build-info.json").read_text())
-    except (OSError, ValueError):
+def _managed_path(root: Path, path: Path) -> bool:
+    target = root / "target"
+    return (path.parent == target and path.name not in PROTECTED_NAMES | set(TASK_GROUPS)
+            or path.parent.parent == target and path.parent.name in TASK_GROUPS)
+
+
+def _held_tree(tree: Path) -> str | None:
+    if (tree / "build-info.json").exists() or (tree / "build-info.json").is_symlink():
+        # The QA lifecycle retires exactly the registered binaries and keeps its receipt.
+        return "registered QA build or owner hold"
+    if read_stamp(tree).get("disposable") is not True:
+        return "no disposable-target ownership"
+    return None
+
+
+def ring_exceeded(root: Path, keep: int, target_dir: Path) -> bool:
+    """Cheap count before scanning old, owned trees for retirement."""
+    trees = {tree for tree in rotatable_trees(root) if _held_tree(tree) is None}
+    if _managed_path(root, target_dir) and not target_dir.exists():
+        trees.add(target_dir)
+    return len(trees) > keep
+
+
+# Only remove files belonging to the compiler's layout inside a managed tree.
+# Build scripts can persist arbitrary outputs; ambiguous files retain the tree.
+_FINGERPRINT = re.compile(
+    r"(?:dep-|output-)?(?:run-build-script|build-script|lib|bin|test-lib|test-bin|example|test|bench)"
+    r"-[\w-]+(?:\.json)?"
+)
+_PACKAGE_DIR = re.compile(r"[\w.-]+-[0-9a-f]{16}")
+_CRATE_FILE = re.compile(r"[\w.-]+-[0-9a-f]{16}(?:\.[\w.]+)?")
+
+
+def _compiler_file(tree: Path, path: Path) -> bool:
+    parts = path.relative_to(tree).parts
+    if len(parts) == 1:
+        return path.name in {STAMP_NAME, ".rustc_info.json", "CACHEDIR.TAG"}
+    if parts[0] not in {"debug", "release"}:
         return False
-    retention = info.get("build_retention") if isinstance(info, dict) else None
-    return bool(retention.get("owner_hold")) if isinstance(retention, dict) else False
+    name = path.name
+    if len(parts) == 2:
+        if name in {".cargo-lock", ".cargo-artifact-lock", ".cargo-build-lock"}:
+            return path.stat().st_size == 0
+        if path.suffix == ".d":
+            return path.with_suffix("").is_file()
+        return path.with_name(name + ".d").is_file() and _compiler_bytes(path)
+    if len(parts) == 4 and parts[1] == ".fingerprint" and _PACKAGE_DIR.fullmatch(parts[2]):
+        return name == "invoked.timestamp" or bool(_FINGERPRINT.fullmatch(name))
+    if len(parts) == 3 and parts[1] in {"deps", "examples"} and _CRATE_FILE.fullmatch(name):
+        return path.suffix == ".d" or _compiler_bytes(path)
+    if len(parts) == 4 and parts[1] == "build" and _PACKAGE_DIR.fullmatch(parts[2]):
+        if name in {"invoked.timestamp", "root-output", "output", "stderr"}:
+            return True
+        if name == "build-script-build" or re.fullmatch("build_script_build-[0-9a-f]{16}", name):
+            return _compiler_bytes(path)
+        return bool(re.fullmatch(r"build_script_build-[0-9a-f]{16}\.d", name))
+    if len(parts) >= 4 and parts[1] == "incremental":
+        import cargo_cache_metadata as metadata
+
+        relative = parts[2:]
+        if (not metadata.CRATE.fullmatch(relative[0])
+                or not (len(relative) == 2 and metadata.LOCK.fullmatch(name)
+                        or len(relative) == 3 and metadata.SESSION.fullmatch(relative[1]))):
+            return False
+        parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            metadata.MetadataTree._file(parent, name, "/".join(relative))
+        except guard.ResourcePolicyError:
+            return False
+        finally:
+            os.close(parent)
+        return True
+    if len(parts) == 5 and parts[1] == "build" and parts[3] == "out" and _PACKAGE_DIR.fullmatch(parts[2]):
+        return _generated_output(path)
+    return False
+
+
+def _generated_output(path: Path) -> bool:
+    directory = path.parent
+    anchor = directory.parent / "root-output"
+    if anchor.is_symlink() or not anchor.is_file() or anchor.read_bytes().strip() != os.fsencode(directory):
+        return False
+    if path.suffix in {".a", ".o", ".bc", ".rlib", ".rmeta", ".so"}:
+        return _compiler_bytes(path)
+    profile = directory.parents[2]
+    target = os.fsencode(path) + b":"
+    if path.suffix not in {".rs", ".bin"}:
+        return False
+    # The rustc depfile must name this exact generated input. Never infer a
+    # payload's origin from its extension or proximity to a held build alone.
+    crate = directory.parent.name.rsplit("-", 1)[0].replace("-", "_")
+    for depfile in (profile / "deps").glob(crate + "-*.d"):
+        if depfile.is_symlink() or not depfile.is_file():
+            continue
+        with depfile.open("rb") as src:
+            if any(line.rstrip(b"\r\n") == target for line in src):
+                if path.suffix == ".rs":
+                    # Generated source is plain text. A binary DB with a Rust
+                    # filename cannot qualify even when referenced by rustc.
+                    return b"\x00" not in path.read_bytes()
+                return _source_table(path)
+    return False
+
+
+def _source_table(path: Path) -> bool:
+    # These build.rs outputs embed length-prefixed Rust sources for migration.
+    if (not path.parent.parent.name.startswith("eda-engine-")
+            or path.name not in {"footprint_sources.bin", "sealing_sources.bin"}):
+        return False
+    remaining = path.stat().st_size
+    if not remaining:
+        return False
+    with path.open("rb") as src:
+        while remaining:
+            header = src.read(8)
+            length = int.from_bytes(header, "big")
+            if len(header) != 8 or not 0 < length <= min(4096, remaining - 16):
+                return False
+            name = src.read(length)
+            size = int.from_bytes(src.read(8), "big")
+            remaining -= length + 16
+            if not name.startswith(b"src/") or not name.endswith(b".rs") or size > remaining:
+                return False
+            src.seek(size, os.SEEK_CUR)
+            remaining -= size
+    return True
+
+
+def _compiler_bytes(path: Path) -> bool:
+    with path.open("rb") as f:
+        head = f.read(8)
+    return (
+        (path.suffix in {"", ".so", ".o"} and head.startswith(b"\x7fELF"))
+        or (path.suffix in {".rlib", ".a"} and head in {b"!<arch>\n", b"!<thin>\n"})
+        or (path.suffix == ".rmeta" and head.startswith(b"rust"))
+        or (path.suffix in {".o", ".bc"} and head.startswith(b"BC\xc0\xde"))
+    )
+
+
+def _pure_compiler_tree(tree: Path) -> bool:
+    def fail(error):
+        raise error
+    device = tree.stat().st_dev
+    for base, dirs, files in os.walk(tree, onerror=fail):
+        for name in dirs:
+            path = Path(base) / name
+            if path.is_symlink() or path.stat().st_dev != device:
+                return False
+        for name in files:
+            path = Path(base) / name
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or not _compiler_file(tree, path):
+                return False
+    return True
+
+
+def active_tree_users(paths: list[Path]) -> list[str]:
+    """Whole-tree deletion requires complete process visibility."""
+    import manage_cargo_cache as cache
+
+    try:
+        users = cache.active_cache_users(paths, Path("/proc"), include_mappings=True)
+        for process in Path("/proc").iterdir():
+            if not process.name.isdigit():
+                continue
+            try:
+                if process.stat().st_uid != os.getuid():
+                    continue
+                for ref in [process / "cwd", *(process / "fd").iterdir()]:
+                    try:
+                        opened = ref.readlink()
+                    except FileNotFoundError:
+                        continue
+                    if any(opened.is_relative_to(p) for p in paths):
+                        users.append(f"{process.name} ({opened})")
+            except FileNotFoundError:
+                continue
+        return users
+    except PermissionError as error:
+        raise guard.ResourcePolicyError(f"cannot inspect active build-tree users: {error}") from error
 
 
 def _is_repository(root: Path) -> bool:
@@ -198,19 +368,27 @@ def plan(root: Path, keep: int, *, protect: tuple[Path, ...] = (), now: dt.datet
         key=lambda row: row[1],
         reverse=True,
     )
+    # The current dedicated target consumes one slot even before mkdir/stamping.
+    incoming = {p for p in held if _managed_path(root, p) and not p.exists()}
+    owned = [tree for tree, _, _ in ranked if _held_tree(tree) is None]
+    current = {tree for tree in owned if any(p.is_relative_to(tree) for p in held)}
+    spare = max(0, keep - len(incoming) - len(current))
+    newest = set([tree for tree in owned if tree not in current][:spare])
     candidates: list[Candidate] = []
-    for rank, (tree, used, basis) in enumerate(ranked):
+    for tree, used, basis in ranked:
         reason: str | None = None
-        if rank < keep:
-            reason = f"within the newest {keep}"
-        elif tree.resolve() in held:
+        if any(p.is_relative_to(tree) for p in held):
             reason = "active build target"
-        elif _owner_hold(tree):
-            reason = "explicit owner hold"
+        elif held_reason := _held_tree(tree):
+            reason = held_reason
+        elif tree in newest:
+            reason = f"within the newest {keep}"
         elif (moment - used) < dt.timedelta(hours=RECENT_USE_HOURS):
             reason = f"used within {RECENT_USE_HOURS}h"
         elif _tracked(root, tree):
             reason = "tracked or unverifiable path"
+        elif not _pure_compiler_tree(tree):
+            reason = "mixed or unrecognized output"
         candidates.append(
             Candidate(
                 tree=tree,
@@ -268,9 +446,13 @@ def rotate(
             raise guard.ResourcePolicyError(
                 "rotation refused for active build executables: " + ", ".join(users)
             )
-        for item in evictable:
+        for item in reversed(evictable):
             if PurePosixPath(item.relative).parts[0] != "target":
                 raise guard.ResourcePolicyError(f"refusing eviction outside target/: {item.relative}")
+            if (item.tree.resolve() != item.tree or _held_tree(item.tree)
+                    or (item.tree / guard.EVIDENCE_MARKER).exists()
+                    or _tracked(root, item.tree) or not _pure_compiler_tree(item.tree)):
+                raise guard.ResourcePolicyError(f"rotation ownership or contents changed: {item.relative}")
             shutil.rmtree(item.tree)
             receipt["removed"].append(item.relative)
             receipt["reclaimed_bytes"] += item.size

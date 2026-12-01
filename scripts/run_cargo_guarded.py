@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import fcntl
-import json
 import os
 import re
 from pathlib import Path
@@ -20,45 +19,15 @@ from dataclasses import dataclass
 from typing import Iterator, Sequence
 
 
-GIB = 1024**3
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_POLICY = Path(__file__).with_name("cargo_resource_policy.json")
-#: Machine-local tightening/overrides; untracked, never travels with the repo
-#: (PRODUCT_MECHANICS_070: committed policy carries portable invariants only).
-LOCAL_POLICY_NAME = "cargo_resource_policy.local.json"
+import cargo_retention_watch
+from cargo_host_policy import (DEFAULT_POLICY, GIB, LOCAL_POLICY_NAME, ROOT, ResourcePolicy,
+                               ResourcePolicyError, load_policy, registered_worktrees)
+
 ACTIVE_GUARD = "DATUM_CARGO_GUARD_ACTIVE"
 #: A tree whose root carries this file is declared mission evidence: excluded
 #: from cache accounting, protected from rotation and cache removal. Honored
 #: only outside the shared profile caches (PRODUCT_MECHANICS_070).
 EVIDENCE_MARKER = ".datum-retained-evidence.json"
-
-
-class ResourcePolicyError(RuntimeError):
-    """A Cargo invocation would violate the repository resource policy."""
-
-
-@dataclass(frozen=True)
-class ResourcePolicy:
-    lock_path: Path
-    lock_timeout_seconds: int
-    minimum_tmp_free_bytes: int
-    minimum_target_filesystem_free_bytes: int
-    target_soft_limit_bytes: int
-    #: Optional absolute ceiling. The committed policy carries none; a machine
-    #: that wants one declares it in the untracked local override file.
-    target_high_watermark_bytes: int | None
-    forbid_tmp_target: bool
-    proof_incremental: bool
-    #: Disposable per-task build trees kept by the rotation ring.
-    task_target_retention: int = 3
-    #: Memory a build workload needs available at admission. A compile's
-    #: working set is a property of the workload, not the machine.
-    minimum_available_memory_bytes: int = 8 * GIB
-    #: Headroom kept outside the build's memory scope for the rest of the system.
-    memory_scope_reserve_bytes: int = 2 * GIB
-    #: Contain the build in a transient cgroup scope so exhaustion kills the
-    #: build cleanly instead of letting the kernel pick a victim.
-    memory_containment: bool = True
 
 
 @dataclass(frozen=True)
@@ -69,76 +38,6 @@ class ResourceSnapshot:
     tmp_free_bytes: int
     retained_cache_bytes: int = 0
     available_memory_bytes: int = 0
-
-
-def _retention(value: object) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-        raise ResourcePolicyError("task_target_retention must be a positive integer")
-    return value
-
-
-def _gib(value: object, field: str) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise ResourcePolicyError(f"{field} must be a non-negative integer")
-    return value * GIB
-
-
-def _gib_optional(value: object, field: str) -> int | None:
-    return None if value is None else _gib(value, field)
-
-
-def load_policy(path: Path = DEFAULT_POLICY) -> ResourcePolicy:
-    try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ResourcePolicyError(f"cannot load Cargo resource policy {path}: {exc}") from exc
-    if document.get("schema_version") != 1:
-        raise ResourcePolicyError("unsupported Cargo resource policy schema")
-    local = path.with_name(LOCAL_POLICY_NAME)
-    if local.is_file():
-        try:
-            overrides = json.loads(local.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise ResourcePolicyError(f"cannot load local Cargo policy override {local}: {exc}") from exc
-        if not isinstance(overrides, dict) or "schema_version" in overrides:
-            raise ResourcePolicyError(
-                f"local Cargo policy override must be a key table without schema_version: {local}"
-            )
-        document.update(overrides)
-    lock_path = document.get("lock_path")
-    timeout = document.get("lock_timeout_seconds")
-    if not isinstance(lock_path, str) or not lock_path.startswith("/"):
-        raise ResourcePolicyError("lock_path must be an absolute path")
-    if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
-        raise ResourcePolicyError("lock_timeout_seconds must be a positive integer")
-    return ResourcePolicy(
-        lock_path=Path(lock_path),
-        lock_timeout_seconds=timeout,
-        minimum_tmp_free_bytes=_gib(
-            document.get("minimum_tmp_free_gib"), "minimum_tmp_free_gib"
-        ),
-        minimum_target_filesystem_free_bytes=_gib(
-            document.get("minimum_target_filesystem_free_gib"),
-            "minimum_target_filesystem_free_gib",
-        ),
-        target_soft_limit_bytes=_gib(
-            document.get("target_soft_limit_gib"), "target_soft_limit_gib"
-        ),
-        target_high_watermark_bytes=_gib_optional(
-            document.get("target_high_watermark_gib"), "target_high_watermark_gib"
-        ),
-        task_target_retention=_retention(document.get("task_target_retention", 3)),
-        forbid_tmp_target=document.get("forbid_tmp_target") is True,
-        proof_incremental=document.get("proof_incremental") is True,
-        minimum_available_memory_bytes=_gib(
-            document.get("minimum_available_memory_gib", 8),
-            "minimum_available_memory_gib",
-        ),
-        memory_scope_reserve_bytes=_gib(
-            document.get("memory_scope_reserve_gib", 2), "memory_scope_reserve_gib"
-        ),
-        memory_containment=document.get("memory_containment", True) is True,
-    )
 
 
 def available_memory_bytes() -> int:
@@ -235,18 +134,16 @@ def _runnable_copies(archive: Path) -> list[Path]:
 
 def retained_cache_paths(root: Path, target_dir: Path, *, legacy_state: Path | None = None) -> list[Path]:
     """Count shared, alternate and archived build trees without double-counting."""
-    candidates = [root / "target", target_dir]
-    candidates.extend((root / ".datum").glob("agent-cargo-archive-*"))
-    # Git's own registry binds these to this repository; sibling names do not.
-    if (root / ".git").exists() or root.resolve() == ROOT.resolve():
-        worktrees = subprocess.run(["git", "-C", str(root), "worktree", "list", "--porcelain", "-z"],
-                                  check=True, capture_output=True).stdout
-        for item in worktrees.split(b"\0"):
-            if item.startswith(b"worktree "):
-                target = Path(os.fsdecode(item[len(b"worktree "):])) / "target"
-                if target.is_symlink() or target.exists() and not target.is_dir():
-                    raise ResourcePolicyError(f"registered worktree target has unknown type: {target}")
-                candidates.append(target)
+    candidates = [target_dir]
+    roots = registered_worktrees(root) if (root / ".git").exists() or root == ROOT else [root]
+    for worktree in roots:
+        target = worktree / "target"
+        if target.is_symlink() or target.exists() and not target.is_dir():
+            raise ResourcePolicyError(f"registered worktree target has unknown type: {target}")
+        candidates.append(target)
+        candidates.extend((worktree / ".datum").glob("agent-cargo-archive-*"))
+        for namespace in ("scratch/codex-delivery", "scratch/schematic-interaction-qa", "workspaces"):
+            candidates.extend(_runnable_copies(worktree / ".datum" / namespace))
     # This is the established legacy Datum QA namespace, not a home-directory
     # search. Other roots used by hermetic callers do not inspect the real HOME.
     if legacy_state is None and root.resolve() == ROOT.resolve():
@@ -254,13 +151,6 @@ def retained_cache_paths(root: Path, target_dir: Path, *, legacy_state: Path | N
     if legacy_state is not None:
         for archive in legacy_state.glob("datum-qa-*"):
             candidates.extend(_runnable_copies(archive))
-    # Private runnable copies are build output too. Evidence beside them is not.
-    for name in ("codex-delivery", "schematic-interaction-qa"):
-        archive = root / ".datum/scratch" / name
-        candidates.extend(_runnable_copies(archive))
-    # Task workspaces may retain pinned executables beside projects/databases.
-    # Count only runnable ELF copies, never the adjacent persistent inputs.
-    candidates.extend(_runnable_copies(root / ".datum/workspaces"))
     paths: list[Path] = []
     for path in sorted({p.resolve() for p in candidates}, key=lambda p: len(p.parts)):
         if not any(path == parent or parent in path.parents for parent in paths):
@@ -424,6 +314,19 @@ def format_gib(byte_count: int) -> str:
     return f"{byte_count / GIB:.1f} GiB"
 
 
+def running_cache_size(policy: ResourcePolicy, target_dir: Path) -> int:
+    used = retained_cache_size(ROOT, target_dir)
+    for path, reserve in [(target_dir, policy.minimum_target_filesystem_free_bytes),
+                          (Path("/tmp"), policy.minimum_tmp_free_bytes)]:
+        available = shutil.disk_usage(path).free
+        if available < reserve:
+            raise ResourcePolicyError(
+                f"filesystem reserve crossed during Cargo execution: {path} has "
+                f"{format_gib(available)} free; requires {format_gib(reserve)}"
+            )
+    return used
+
+
 def memory_scope_command(
     policy: ResourcePolicy, snapshot: ResourceSnapshot
 ) -> tuple[list[str], int | None]:
@@ -567,6 +470,12 @@ def _config_targets(value: str, cwd: Path) -> dict:
     return targets
 
 
+def refuse_evidence_output(path: Path, target_root: Path) -> None:
+    if any((p / EVIDENCE_MARKER).exists() for p in (path, *path.parents)
+           if p.is_relative_to(target_root)):
+        raise ResourcePolicyError("Cargo output cannot use a retained evidence directory")
+
+
 def validate_output_directories(command: Sequence[str], target: Path) -> Path:
     """Bind explicit Cargo overrides before resource inspection or child launch.
 
@@ -574,8 +483,10 @@ def validate_output_directories(command: Sequence[str], target: Path) -> Path:
     Canonical environment paths override ordinary discovered configuration;
     explicit --config values override that environment and need validation here.
     """
-    if not target.is_relative_to(ROOT.resolve() / "target"):
+    target_root = ROOT.resolve() / "target"
+    if not target.is_relative_to(target_root):
         raise ResourcePolicyError("Cargo output must remain inside the repository target directory")
+    refuse_evidence_output(target, target_root)
     cwd = Path.cwd()
     targets = {}
     direct = None
@@ -610,6 +521,7 @@ def validate_output_directories(command: Sequence[str], target: Path) -> Path:
         build_dir = _directory(*build)
         if not build_dir.is_relative_to(target):
             raise ResourcePolicyError("Cargo build-dir escapes guarded target; use a concrete directory inside it")
+        refuse_evidence_output(build_dir, target_root)
         return build_dir
     return target
 
@@ -642,33 +554,31 @@ def refuse_native_projects(target: Path) -> None:
 
 
 def rotate_for_headroom(policy: ResourcePolicy, target_dir: Path) -> str | None:
-    """Evict the oldest disposable build trees so the ceiling behaves as a ring.
-
-    Build trees are rebuildable output. The ring reclaims oldest-first when
-    usage exceeds the high watermark; a remaining overage refuses the next
-    build (owner 2026-11-26, superseding the advisory-only disposition).
-    The caller already holds the build lock; rotation keeps its own guards for
-    owner holds, live processes and trees in recent use.
-    """
+    """Rotate eligible disposable targets while holding the build lock."""
     import cargo_build_rotation as rotation
     import manage_cargo_cache as manager
 
-    uninspectable: list[str] = []
     receipt = rotation.rotate(
         ROOT, policy.task_target_retention,
         lambda: manager.active_processes(builds_only=True),
-        lambda paths: manager.active_cache_users(
-            paths, Path("/proc"), uninspectable=uninspectable, include_mappings=True
-        ),
-        apply=True, protect=(target_dir,),
+        rotation.active_tree_users, apply=True, protect=(target_dir,),
     )
-    if not receipt["removed"]:
-        return None
-    note = (f"rotated {len(receipt['removed'])} disposable build tree(s) oldest-first, "
-            f"reclaiming {format_gib(receipt['reclaimed_bytes'])}")
-    if uninspectable:
-        note += f"; {len(set(uninspectable))} process executables uninspectable (no idle assertion)"
-    return note
+    if receipt["removed"]:
+        return (f"rotated {len(receipt['removed'])} disposable build tree(s), "
+                f"reclaiming {format_gib(receipt['reclaimed_bytes'])}")
+    return None
+
+
+def retire_product_binaries(root: Path, tests_before=None) -> bool:
+    import cargo_product_retention
+
+    result = cargo_product_retention.retire_superseded(root, tests_before=tests_before)
+    if result["removed"]:
+        print(f"Retired {len(result['removed'])} superseded Datum binaries "
+              f"({format_gib(result['reclaimed_bytes'])})", file=sys.stderr)
+    for reason in result["deferred"]:
+        print(f"Cargo binary retirement deferred: {reason}", file=sys.stderr)
+    return bool(result["removed"])
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -696,13 +606,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"mem_available={format_gib(snapshot.available_memory_bytes)}",
                 file=sys.stderr,
             )
+            if policy.target_high_watermark_bytes is not None:
+                print(f"Cargo retention ceiling: {format_gib(policy.target_high_watermark_bytes)}; "
+                      f"keep {policy.task_target_retention} disposable target(s)", file=sys.stderr)
             for warning in resource_warnings(policy, snapshot):
                 print(f"warning: {warning}", file=sys.stderr)
             rotation_trigger = (policy.target_high_watermark_bytes
                                 if policy.target_high_watermark_bytes is not None
                                 else policy.target_soft_limit_bytes)
-            if max(snapshot.target_bytes, snapshot.retained_cache_bytes) > rotation_trigger:
-                rotated = rotate_for_headroom(policy, target_dir)
+            import cargo_build_rotation as rotation
+            used = max(snapshot.target_bytes, snapshot.retained_cache_bytes)
+            over_count = (not args.check_only and policy.target_high_watermark_bytes is not None
+                          and rotation.ring_exceeded(ROOT, policy.task_target_retention, target_dir))
+            if (not args.check_only and policy.target_high_watermark_bytes is not None
+                    and used > rotation_trigger and retire_product_binaries(ROOT)):
+                snapshot = snapshot_resources(target_dir)
+                used = max(snapshot.target_bytes, snapshot.retained_cache_bytes)
+            if not args.check_only and (used > rotation_trigger or over_count):
+                try:
+                    rotated = rotate_for_headroom(policy, target_dir)
+                except ResourcePolicyError as exc:
+                    if used > rotation_trigger:
+                        raise
+                    rotated = None
+                    print(f"Cargo retention deferred: {exc}", file=sys.stderr)
                 if rotated is not None:
                     print(f"Cargo resource ring: {rotated}", file=sys.stderr)
                     snapshot = snapshot_resources(target_dir)
@@ -720,11 +647,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 os.environ, args.workload, target_dir, policy, build_dir=build_dir
             )
             if target_dir != ROOT / "target":
-                import cargo_build_rotation as rotation
-
-                target_dir.mkdir(parents=True, exist_ok=True)
+                try:
+                    target_dir.mkdir(parents=True)
+                    fresh_target = True
+                except FileExistsError:
+                    if not target_dir.is_dir():
+                        raise
+                    fresh_target = False
                 rotation.touch_stamp(
-                    target_dir, workload=args.workload, command=" ".join(args.command[:3])
+                    target_dir, workload=args.workload, command=" ".join(args.command[:3]),
+                    created_for_build=fresh_target
                 )
             scope, budget = memory_scope_command(policy, snapshot)
             if budget is not None:
@@ -738,8 +670,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "Cargo memory scope unavailable; admission-only memory guard",
                     file=sys.stderr,
                 )
-            completed = subprocess.run(
-                [*scope, *args.command], env=environment, check=False
+            tests_before = None
+            if policy.target_high_watermark_bytes is not None and target_dir == build_dir == ROOT / "target":
+                import cargo_product_retention
+
+                tests_before = cargo_product_retention.test_snapshot(ROOT, args.command)
+            completed = cargo_retention_watch.run(
+                args.command, scope=scope, env=environment, limit_bytes=policy.target_high_watermark_bytes,
+                measure_bytes=lambda: running_cache_size(policy, target_dir),
             )
             if budget is not None and completed.returncode in (137, -9):
                 print(
@@ -759,6 +697,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "ordinary incremental builds.",
                     file=sys.stderr,
                 )
+            if not completed.returncode and policy.target_high_watermark_bytes is not None:
+                retire_product_binaries(ROOT, tests_before)
             return completed.returncode
     except (OSError, subprocess.SubprocessError, ResourcePolicyError) as exc:
         print(f"Cargo resource guard refused execution: {exc}", file=sys.stderr)

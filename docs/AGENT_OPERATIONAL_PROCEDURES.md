@@ -308,10 +308,13 @@ resource, not an unowned side effect.
   commands through `python3 scripts/run_cargo_guarded.py --workload proof --
   cargo ...`. The guard serializes expensive compilation, performs disk
   preflight, and disables incremental state for one-shot proof work.
-- Owner disposition 2026-11-26 replaces the earlier advisory-only watermark:
-  the configured 40 GiB retained-output ceiling is enforced for both proof and
-  interactive builds. After safe disposable-target rotation, any remaining
-  overage refuses new Cargo execution. Running builds are not interrupted.
+- The host's retention ceiling, shared build lock, and maximum number of
+  disposable task targets apply across linked worktrees and task policies.
+  Set the host ceiling in the primary checkout's
+  `scripts/cargo_resource_policy.local.json`. The capped guard checks before
+  launch, during execution, and again before reporting success. Between checks
+  a write can exceed the ceiling. It stops its build if accounted output
+  exceeds the limit or the filesystem loses its reserved free space.
   Private runnable workspace copies count toward the same ceiling, with
   hardlinks counted once; adjacent databases and evidence are not cache.
   Both selected-target and retained-output measurements exclude non-build data
@@ -335,6 +338,13 @@ resource, not an unowned side effect.
 - Never clean or sweep the shared target while any Cargo or rustc process may be
   active. Disposable proof targets must have explicit ownership and cleanup on
   exit; shared-cache cleanup happens only at an observed idle boundary.
+- Keep the current QA release and inputs required to reproduce the current
+  benchmark. Use Git for historical builds and versioned library assets.
+  Create disposable database copies in the external development workspace and
+  remove them when the run finishes or fails. Record the commit, input hashes,
+  measurements and outcome. A completed benchmark or QA run does not justify
+  retaining its executable, full database copies, or a blanket hold on its
+  directory.
 - Keep the matching debug/release binaries needed by active QA; do not accumulate
   a full executable archive for every completed lane. Include retirement of
   superseded copies in lane closure, using the exact manifest, an idle build

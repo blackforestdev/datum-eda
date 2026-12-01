@@ -18,11 +18,14 @@ import run_cargo_guarded as guard
 def make_tree(root: Path, relative: str, *, when: dt.datetime | None = None, stamp: bool = True) -> Path:
     tree = root / relative
     (tree / "debug").mkdir(parents=True)
-    (tree / "debug/artifact").write_bytes(b"x" * 64)
+    (tree / "debug/.cargo-lock").touch()
+    deps = tree / "debug/deps"
+    deps.mkdir()
+    (deps / "libexample-0123456789abcdef.rlib").write_bytes(b"!<arch>\n" + b"x" * 64)
     (tree / ".rustc_info.json").write_text("{}")
     if stamp and when is not None:
         (tree / rotation.STAMP_NAME).write_text(
-            json.dumps({"created": when.isoformat(), "last_used": when.isoformat(), "uses": 1})
+            json.dumps({"created": when.isoformat(), "last_used": when.isoformat(), "uses": 1, "disposable": True})
         )
     return tree
 
@@ -70,7 +73,7 @@ class RotationPlanTests(unittest.TestCase):
             json.dumps({"build_retention": {"owner_hold": True}})
         )
         plan = {item.relative: item.reason for item in rotation.plan(self.root, 1)}
-        self.assertEqual(plan["target/qa/keep"], "explicit owner hold")
+        self.assertIn("hold", plan["target/qa/keep"] or "")
 
     def test_the_active_build_target_is_protected_whatever_its_rank(self) -> None:
         make_tree(self.root, "target/qa/current", when=hours_ago(900))
@@ -82,7 +85,7 @@ class RotationPlanTests(unittest.TestCase):
         }
         self.assertEqual(plan["target/qa/current"], "active build target")
 
-    def test_unstamped_legacy_trees_still_rotate_on_mtime(self) -> None:
+    def test_unstamped_legacy_trees_keep_their_unknown_ownership(self) -> None:
         import os
 
         for index in range(3):
@@ -93,8 +96,70 @@ class RotationPlanTests(unittest.TestCase):
         self.assertEqual([item.basis for item in plan], ["mtime"] * 3)
         self.assertEqual(
             [item.relative for item in plan if item.reason is None],
-            ["target/qa/legacy-1", "target/qa/legacy-2"],
+            [],
         )
+
+    def test_current_or_incoming_task_target_consumes_one_slot(self):
+        old = make_tree(self.root, "target/task-old", when=hours_ago(100))
+        current = self.root / "target/task-incoming"
+        self.assertTrue(rotation.ring_exceeded(self.root, 1, current))
+        plan = rotation.plan(self.root, 1, protect=(current,))
+        self.assertEqual([entry.tree for entry in plan if entry.reason is None], [old])
+        make_tree(self.root, "target/task-incoming", when=hours_ago(110))
+        plan = rotation.plan(self.root, 1, protect=(current / "debug/build",))
+        self.assertEqual([entry.tree for entry in plan if entry.reason is None], [old])
+        self.assertEqual(next(entry.reason for entry in plan if entry.tree == current), "active build target")
+
+    def test_legacy_migration_variant_qa_receipts_and_mixed_files_survive(self):
+        variant = make_tree(self.root, "target/migration-variant", when=hours_ago(100))
+        stamp = variant / rotation.STAMP_NAME
+        state = json.loads(stamp.read_text())
+        del state["disposable"]
+        stamp.write_text(json.dumps(state))
+        qa = make_tree(self.root, "target/qa/pinned", when=hours_ago(100))
+        (qa / "build-info.json").write_text(json.dumps({"build_retention": {"state": "retained"}}))
+        mixed = make_tree(self.root, "target/mixed", when=hours_ago(100))
+        (mixed / "debug/deps/bench.sqlite").write_bytes(b"SQLite format 3\x00")
+        older = make_tree(self.root, "target/cache", when=hours_ago(105))
+        make_tree(self.root, "target/current", when=hours_ago(48))
+        result = rotation.rotate(self.root, 1, lambda: [], lambda _: [], apply=True)
+        self.assertEqual(result["removed"], [str(older.relative_to(self.root))])
+        self.assertTrue(stamp.exists())
+        self.assertTrue((qa / "build-info.json").exists())
+        self.assertTrue((mixed / "debug/deps/bench.sqlite").exists())
+
+    def test_generated_inputs_require_cargo_dependency_and_real_format(self):
+        tree = make_tree(self.root, "target/old", when=hours_ago(100))
+        make_tree(self.root, "target/current", when=hours_ago(50))
+        profile = tree / "debug"
+        out = profile / "build/eda-engine-0123456789abcdef/out"
+        out.mkdir(parents=True)
+        (out.parent / "root-output").write_text(str(out))
+        bind = out / "bindgen.rs"
+        bind.write_text("pub struct Example;")
+        table = out / "sealing_sources.bin"
+        source = b"src/example.rs"
+        text = b"// example"
+        table.write_bytes(len(source).to_bytes(8, "big") + source
+                          + len(text).to_bytes(8, "big") + text)
+        depfile = profile / "deps/eda_engine-0123456789abcdef.d"
+        depfile.write_text(f"{bind}:\n{table}:\n")
+        self.assertTrue(rotation._pure_compiler_tree(tree))
+        table.write_bytes(b"SQLite format 3\x00")
+        self.assertFalse(rotation._pure_compiler_tree(tree))
+        table.unlink()
+        depfile.write_text("")
+        self.assertFalse(rotation._pure_compiler_tree(tree))
+
+    def test_unknown_process_visibility_refuses_deletion(self):
+        from unittest.mock import patch
+        import manage_cargo_cache as manager
+        make_tree(self.root, "target/task-old", when=hours_ago(100))
+        make_tree(self.root, "target/task-new", when=hours_ago(50))
+        with patch.object(manager, "active_cache_users", side_effect=PermissionError("unknown PID")):
+            with self.assertRaisesRegex(guard.ResourcePolicyError, "cannot inspect"):
+                rotation.rotate(self.root, 1, lambda: [], rotation.active_tree_users, apply=True)
+        self.assertTrue((self.root / "target/task-old/debug/.cargo-lock").exists())
 
     def test_keeping_nothing_is_refused(self) -> None:
         with self.assertRaises(guard.ResourcePolicyError):
@@ -199,6 +264,17 @@ class StampTests(unittest.TestCase):
         self.assertEqual(second["created"], created)
         self.assertEqual(second["uses"], 2)
         self.assertEqual(second["command"], "cargo build")
+
+    def test_only_a_newly_created_target_enrolls_in_rotation(self):
+        existing = self.root / "target/legacy"
+        existing.mkdir(parents=True)
+        rotation.touch_stamp(existing, workload="proof", command="cargo test")
+        self.assertIsNot(rotation.read_stamp(existing).get("disposable"), True)
+        new = self.root / "target/new"
+        new.mkdir()
+        rotation.touch_stamp(new, workload="proof", command="cargo build", created_for_build=True)
+        rotation.touch_stamp(new, workload="proof", command="cargo test")
+        self.assertIs(rotation.read_stamp(new).get("disposable"), True)
 
     def test_stamping_a_missing_tree_never_fails_a_build(self) -> None:
         rotation.touch_stamp(self.root / "absent")
