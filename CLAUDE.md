@@ -102,7 +102,7 @@ contracts; roadmap/status. Runtime incompleteness cannot override ratified rules
 or visual prototypes. Research unresolved product questions before implementing
 new mechanisms; ordinary choices inside an execution grant do not restart planning.
 
-## Keep baseline runs, validation and fixes traceable
+## Keep runs, validation and commits traceable
 
 Carry the assigned phase and its stopping point into every handoff. An assignment
 to run an existing tool authorizes executing it as supplied. Preserve the first
@@ -117,13 +117,16 @@ exit status, and output identity in the task evidence. A commit hash alone
 cannot identify a binary built from a dirty tree. Use a fresh destination for
 a corrected run so the original evidence remains available for comparison.
 
-When fixes are authorized, land each independently reversible correction in its
-own commit with the finding it addresses and its verification. Keep changes
-that must work together in the same commit. Inspect
-the staged diff before committing. Keep unrelated findings and other sessions'
-edits out of that commit. At handoff, record the landed commit and identify
-any owned changes still in the index or working tree. An evidence-only run can
-use the existing source commit as its baseline without an empty marker commit.
+**One commit, one seam.** Land each feature or fix as its own independently
+reversible commit — the single change it makes, the behavior or finding it
+delivers, and its verification. Never co-mingle unrelated features or fixes in
+one commit: a reviewer must be able to read one seam per commit, and serial
+single-change commits keep the working tree legible. Keep together only changes
+that genuinely depend on each other. Inspect the staged diff before committing,
+and keep unrelated findings and other sessions' edits out of it. At handoff,
+record the landed commit and identify any owned changes still in the index or
+working tree. An evidence-only run can reuse the existing source commit as its
+baseline without an empty marker commit.
 
 ## Delivery and management
 
