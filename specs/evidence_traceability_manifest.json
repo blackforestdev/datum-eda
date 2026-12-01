@@ -908,7 +908,8 @@
       "review_note_menu_backdrop": "dat-iuyg records the owner-selected starting opacity and blur for application dropdowns in section 2.1. The remaining 37 shell route members match the prior reviewed baseline.",
       "review_note_menu_backdrop_tuning": "dat-azbe records owner PCB Route menu tuning in section 2.1, from 87% and 3 logical px to 92% and 5 logical px, with reuse criteria for menus that must overlay the editor.",
       "review_note_pcb_layer_startup": "dat-4181 records the owner’s all-listed-layers first-open policy and role swatches in §2.4 after amplifier PCB QA.",
-      "reviewed_digest": "e38ae4f36c40625d1c6a028dd2f66abddf608c9b9b386a297106fa39c66f0d59",
+      "review_note_pcb_reference_projection": "dat-nsku ties the displayed footprint reference to the accepted board package field and documents proven legacy binding recovery in §2.5.",
+      "reviewed_digest": "2f7fe0aaf6b933b51df023deb04d9fb94ff54f9ea1d794ab32b769fecd60bd83",
       "sources": [
         "docs/gui/prototypes/board-editor.html",
         "docs/gui/prototypes/schematic-editor.html",

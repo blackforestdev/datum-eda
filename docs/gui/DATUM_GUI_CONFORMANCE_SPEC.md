@@ -245,6 +245,20 @@ authored display name. Hidden rows dim their own swatch color.
 **Headline:** render fidelity is golden-backed, but **two concrete defects** live
 here: golden capture framing (item 1) and overlay-text overflow (item 2).
 
+**Placed footprint reference (amplifier QA, dat-nsku).** Draw each footprint’s
+Reference field using its placed board package’s current designator, at the
+field’s authored position, orientation, size and layer. Two placements of the
+same footprint can therefore show R1 and R2. A board open reads the already
+accepted package reference. Later schematic renames follow the existing
+[PCB field update review](../contracts/SCHEMATIC_AUTHORING_TOOL_CONTRACT.md).
+
+For older imported placements whose silkscreen contains an untyped `REF**`,
+recover the binding for display when the exact retained source identifies
+the field as Reference and it uniquely matches the captured footprint text
+and placed row. Preserve literal, edited or ambiguous text. Opening a saved
+board leaves library and project source bytes intact. Check the rendered
+labels against their individual schematic-to-board component identities.
+
 | Claim | Prototype value | Build state | Phase | Disposition | Check ref |
 |---|---|---|---|---|---|
 | Canvas is the deepest stage, distinct from chrome | `.pane{background:var(--canvas)}` `#0B0C0E` | `CANVAS` / board-field surface | P1 | ENFORCED | `check_gui_design_tokens.py` (CANVAS value) |

@@ -536,6 +536,14 @@ Admission and repair evidence are historical; current selection and authorizatio
 
 ## Native product outcomes
 
+**Placed PCB reference designators** (`dat-nsku`). On the existing amplifier
+board, all eight placed packages display their accepted component references
+on Top Silk. Older untyped `REF**` rows are resolved for display when the
+original KiCad Reference field can be verified against the project’s retained
+placement and library evidence. The release GUI verified each placement,
+silkscreen visibility and cold reopening on a private project copy. See the
+[board-pane display rule](../docs/gui/DATUM_GUI_CONFORMANCE_SPEC.md#25-board-pane).
+
 *PCB Reference/display Value revision — bounded development availability:*
 `dat-schematic-pcb-revision-loop-cf5t` now implements the existing transfer-card
 entry and shared Proposal review for qualified existing counterparts. Complete
