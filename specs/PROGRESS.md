@@ -544,6 +544,13 @@ placement and library evidence. The release GUI verified each placement,
 silkscreen visibility and cold reopening on a private project copy. See the
 [board-pane display rule](../docs/gui/DATUM_GUI_CONFORMANCE_SPEC.md#25-board-pane).
 
+**Moving a placed PCB reference** (`dat-bihj`). Clicking visible R2 lettering
+selects the reference field. Dragging previews its position and releasing
+records one package-local text edit. On a private amplifier copy the release
+GUI moved R2's label by 3.10 mm. Escape discarded the preview, Undo restored
+the original position, and Redo and cold reopen retained the new position.
+The footprint, the other resistor labels and the schematic kept their positions.
+
 *PCB Reference/display Value revision — bounded development availability:*
 `dat-schematic-pcb-revision-loop-cf5t` now implements the existing transfer-card
 entry and shared Proposal review for qualified existing counterparts. Complete

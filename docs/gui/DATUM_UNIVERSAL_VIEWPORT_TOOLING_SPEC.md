@@ -369,9 +369,8 @@ selection halos do not change qualification. Schematic net labels follow their
 visible layout bounds; their electrical connection anchor does not independently
 force region selection.
 
-Reference/value text owned by a footprint or symbol is neither independently
-selected nor counted toward its parent's qualification in board/schematic
-workspaces. In footprint/symbol editor workspaces that owned text becomes an
+In board/schematic workspaces, rectangle and lasso select the parent. Owned
+reference/value text does not count toward its parent's qualification. In footprint/symbol editor workspaces that owned text becomes an
 independent authored target and follows the same strict-majority oriented-layout
 rule. Direct primary click and the local `Select` menu remain the precise paths
 for difficult text cases.
@@ -381,10 +380,20 @@ definition-editor independence above applies to **every** owned text kind —
 reference/value, user text, fabrication notes, and additional symbol fields —
 under the same strict-majority oriented-layout rule; there is one text
 qualification law, never a per-kind variant. In board/schematic workspaces all
-owned text kinds alike remain parent projections (not selectable, not
-counted). Hidden-field editor behavior is governed by the OPEN-13 resolution;
+owned text kinds remain parent projections for region selection. Direct
+selection of placed display fields is described below. Hidden-field editor behavior is governed by the OPEN-13 resolution;
 the field table (key add/delete/reorder) remains a dedicated tool — canvas
 selection governs the placed text subject.
+
+**Direct selection of placed display fields (owner QA, dat-bihj).** In the
+PCB editor, a primary click on a visible placed Reference selects and
+highlights that whole label alone. This follows the schematic editor’s direct
+Reference selection and drag gesture. Drag previews the new label position.
+Release commits one board-placement presentation edit. Escape cancels the
+preview. The label stays attached to its package and follows subsequent
+package transforms. The reference string, pads, footprint origin, schematic
+and library geometry retain their authored values. The placed field is
+available for this interaction only where Datum can identify it as Reference.
 
 Filled graphics here means authored non-zone shapes with an interior (for
 example PCB logo/documentation polygons, rectangles, or circles); schematic
@@ -1143,7 +1152,8 @@ open — such cells carry `OPEN-n` markers regardless.
 - **Board footprint (placed component instance).**
   *Ownership:* parent owns children — a click on any owned pad selects the
   parent footprint; pad anchors feed parent region qualification; owned
-  reference/value text is neither independently selectable nor counted; Ctrl+A
+  reference/value text is excluded from region selection; a direct click on a
+  placed Reference uses the field gesture in §2.2.4. Ctrl+A
   collapses pads to the parent (UVT §2.2.4/2.2.9). Child independence in the
   Footprint Editor workspace is ratified for pads and owned reference/value
   text only (UVT §2.2.4); board-workspace clicks on owned graphics select the

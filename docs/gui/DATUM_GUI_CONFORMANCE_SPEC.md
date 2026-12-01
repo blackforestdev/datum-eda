@@ -252,6 +252,12 @@ same footprint can therefore show R1 and R2. A board open reads the already
 accepted package reference. Later schematic renames follow the existing
 [PCB field update review](../contracts/SCHEMATIC_AUTHORING_TOOL_CONTRACT.md).
 
+Select the visible placed Reference by clicking the label itself. Dragging it
+moves that instance’s label. Check this with two resistors sharing one library
+footprint. Only the selected label highlights, Escape cancels a drag, and the
+accepted position survives Undo/Redo and reopening. See the
+[viewport interaction rule](DATUM_UNIVERSAL_VIEWPORT_TOOLING_SPEC.md#224-region-qualification-and-workspace-granularity).
+
 For older imported placements whose silkscreen contains an untyped `REF**`,
 recover the binding for display when the exact retained source identifies
 the field as Reference and it uniquely matches the captured footprint text
