@@ -170,9 +170,7 @@ independent review and lands it. Work whose done-statement cannot be written
 that way does not start. Milestone-sized work gets its done-statement
 owner-approved first (an owner-only decision), as one sentence, before any
 machinery may exist under it; this is not an entrance requirement for separately
-authorized bounded feature increments under PM059;
-acceptance criteria authored and graded by the same process that executes them
-anchor nothing (owner-ratified 2026-10-31, from the GP-CM05 overrun). A tracker claim alone grants nothing. Routine
+authorized bounded feature increments under PM059. A tracker claim alone grants nothing. Routine
 work needs no separate Frontier item/lease, completion graph, availability packet
 or qualification campaign. Record concise results with delivery. Explicit execution
 holds, conflicting ownership and retained owner-only decisions still stop their

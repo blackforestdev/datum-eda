@@ -67,12 +67,12 @@ acceptance or canonical-next claims. Tracked planning still needs authorization.
 
 ## Canonical task and ownership
 
-Run fresh `python3 scripts/project_status.py next` for roadmap next-milestone queries
-and fresh `python3 scripts/project_status.py details [key|issue]` for completion
-queries. Use the compact default output and give a concise plain-language answer:
-the selected task, next step and any blocker or required decision. Fetch `--full`
-or `--json` only when the task needs that detail; paste raw output only when the
-user explicitly requests it. Never reconstruct from memory or `br ready`.
+For roadmap next-milestone and completion queries use the deterministic selector
+(`scripts/project_status.py`; commands in `docs/PROJECT_STATE_POLICY.md#standard-commands`).
+Use the compact default output and give a concise plain-language answer: the selected
+task, next step and any blocker or required decision. Fetch `--full`/`--json` only when
+the task needs it; paste raw output only when the user explicitly requests it. Never
+reconstruct from memory or `br ready`.
 Report selector failure and stop the query. The printed next completion step is
 sole milestone-selection authority; dependency readiness grants no work. Routine
 assignments use a recorded direct-owner or verified-PM grant under PM059, never
