@@ -9,7 +9,7 @@
     --tx:#E4E7EB; --tx2:#B2B8C3; --tx3:#717885;
     --acc:#CE5A92; --acc-h:#D86EA0; --acc-p:#B84A80; --acc-tint:#2A1D25;
     --err:#E5534B; --warn:#E0A23A; --ok:#4FA75A; --info:#5B8BD0;
-    --cu-f:#C9974A; --cu-b:#4D7FC4; --silk:#E8E6DC; --pad:#C9974A; --via:#C77B3C;
+    --cu-f:#C83A34; --cu-b:#4D7FC4; --silk:#E8E6DC; --pad:#C83A34; --via:#C77B3C;
     --edge:#CBB24A; --wire:#4FA75A; --sym:#AEB4BB;
     --sans:"PlexC",ui-sans-serif,system-ui,sans-serif;
     --mono:"PlexMono",ui-monospace,monospace;
@@ -61,7 +61,7 @@
   .sch-dark{--paper:#0E1013;--grid:#141821;--body:#161A24;--bstroke:#AEB4BB;--wire:#4FA75A;--txt:#B2B8C3;--pwr:#B7BEC9;--pill:#151922;--pillbd:#3A414D;--val:#717885;--sel:#CE5A92}
   .sch-light{--paper:#E7E1D2;--grid:#D2CAB4;--body:#F1ECDE;--bstroke:#39342A;--wire:#3B6E45;--txt:#514B40;--pwr:#5A5347;--pill:#EFEADC;--pillbd:#C2B9A2;--val:#7A7264;--sel:#B84A80}
   /* footprint / copper substrate (board-editor language) */
-  .fab{--sub:#0B0C0E;--grid:#171A20;--body:#151922;--bodybd:#3A414D;--cu:#C9974A;--cuf:#C9974A;--cub:#4D7FC4;--court:#6E7681;--silk:#E8E6DC;--asm:#525A68;--dim:#7FB0C8;--via:#C77B3C;--hole:#1A1206;--sel:#CE5A92;--txt:#AEB4BB}
+  .fab{--sub:#0B0C0E;--grid:#171A20;--body:#151922;--bodybd:#3A414D;--cu:#C83A34;--cuf:#C83A34;--cub:#4D7FC4;--court:#6E7681;--silk:#E8E6DC;--asm:#525A68;--dim:#7FB0C8;--via:#C77B3C;--hole:#1A1206;--sel:#CE5A92;--txt:#AEB4BB}
 
   .legend{display:flex;flex-wrap:wrap;gap:7px 16px;padding:10px 14px;border-top:1px solid var(--bd-sub);background:#15171d;font-size:12px;color:var(--tx2)}
   .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -174,7 +174,7 @@ letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentC
 <section>
   <div class="sec-hd"><span class="k">02</span><h2>Footprint — precision made visible</h2><span class="tag">SOIC-8 · IPC-7351B</span></div>
   <div class="card">
-    <div class="card-hd"><span class="dot" style="background:#C9974A"></span>Land pattern · copper substrate<span class="r">rounding ratio 25% · pitch 1.27mm</span></div>
+    <div class="card-hd"><span class="dot" style="background:#C83A34"></span>Land pattern · copper substrate<span class="r">rounding ratio 25% · pitch 1.27mm</span></div>
     <svg class="stage fab" viewBox="0 0 620 300" role="img" aria-label="SOIC-8 footprint with rounded pads, pad-1 marker, courtyard and dimensions">
       <defs>
         <pattern id="fgrid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern>
@@ -228,13 +228,13 @@ letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentC
       </g>
     </svg>
     <div class="legend">
-      <span><span class="sw" style="background:#C9974A"></span>Copper pad (roundrect)</span>
+      <span><span class="sw" style="background:#C83A34"></span>Copper pad (roundrect)</span>
       <span><span class="sw" style="background:#151922;box-shadow:inset 0 0 0 1px #3A414D"></span>Component body</span>
       <span><span class="sw" style="background:#6E7681"></span>Courtyard</span>
       <span><span class="sw" style="background:#E8E6DC"></span>Silkscreen</span>
       <span><span class="sw" style="background:#7FB0C8"></span>Dimension / origin</span>
     </div>
-    <div class="cap"><b>Rounded-rectangle pads at a 25% rounding ratio</b> — the corner radius is real, manufactured geometry: it raises copper peel strength, etches clean, and solders without bridging. The sharp-cornered pad is the fiction (the etch rounds it anyway). The <b>silkscreen outline is inset from the pads</b> to hold the IPC silk-to-copper clearance — the assembly outline may abut the copper, the silk may not. Gold copper, courtyard hairline, pad-1 marker, origin crosshair and cyan dimension lines — the board-editor palette, at footprint scale.</div>
+    <div class="cap"><b>Rounded-rectangle pads at a 25% rounding ratio</b> — the corner radius is real, manufactured geometry: it raises copper peel strength, etches clean, and solders without bridging. The sharp-cornered pad is the fiction (the etch rounds it anyway). The <b>silkscreen outline is inset from the pads</b> to hold the IPC silk-to-copper clearance — the assembly outline may abut the copper, the silk may not. Red copper, courtyard hairline, pad-1 marker, origin crosshair and cyan dimension lines — the board-editor palette, at footprint scale.</div>
   </div>
 </section>
 

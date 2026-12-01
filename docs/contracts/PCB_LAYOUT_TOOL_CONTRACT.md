@@ -29,8 +29,10 @@ diagonal hatch clipped to the aperture. Keep copper legible when the layers
 overlap. Each layer can be inspected alone. Rotation, reflection and a change
 of board face carry the aperture geometry and layer assignment with the pad.
 
-Top Copper uses the Rendering Book’s gold (`#C9974A`) for its layer swatch,
-lands, tracks and copper fills. Other copper layers retain their assigned
+Top Copper uses the Rendering Book’s red (`#C83A34`) for its layer swatch,
+lands, tracks and copper fills. Use the same red for copper lands in the
+prototype studies so the teal mask outline and gray paste hatch remain
+distinguishable over the land at working zoom. Other copper layers retain their assigned
 colors so that the visible routing face remains distinguishable.
 
 At close zoom use the proportions of the L-D by-layer pad illustration.

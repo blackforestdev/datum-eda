@@ -22,8 +22,8 @@ Content geometry uses the shipped `board-editor.html` tokens (do not reinvent):
 | Role | Token | Hex |
 |------|-------|-----|
 | Canvas / substrate | `--canvas` | `#0B0C0E` |
-| Copper — top / bottom | `--cu-f` / `--cu-b` | `#C9974A` / `#4D7FC4` |
-| Pad (land) | `--pad` | `#C9974A` |
+| Copper — top / bottom | `--cu-f` / `--cu-b` | `#C83A34` / `#4D7FC4` |
+| Pad (land) | `--pad` | `#C83A34` |
 | Via | `--via` | `#C77B3C` |
 | Silkscreen | `--silk` | `#E8E6DC` |
 | Board edge | `--edge` | `#CBB24A` |
@@ -247,7 +247,7 @@ The channels remain orthogonal and simultaneously legible:
 - **Rounded-rectangle pads at a 25% rounding ratio** (`radius = 0.25 × min(w,h)`,
   capped). The radius is **real manufactured geometry**, not cosmetic: it raises
   copper peel strength, etches clean, and solders without bridging. A sharp-cornered
-  pad is the fiction — the etch rounds corners regardless. Gold copper `--pad` on
+  pad is the fiction — the etch rounds corners regardless. Red copper `--pad` on
   the dark substrate.
 - **Pad-1 marker**: silk dot + printed pad number — unambiguous, not shouting.
 - **Courtyard** as a dashed hairline `#6E7681`; **component body** as the

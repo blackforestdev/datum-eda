@@ -322,6 +322,14 @@ def main() -> None:
             prototype_mismatches.append(
                 f"{prototype_name}: prototype {prototype_tokens[prototype_name]} != {doc_name} {doc_tokens[doc_name]}"
             )
+    # Studies can declare local palettes or inherit the shared stylesheet.
+    copper_vars = {"--cu-f": "content.copper.front", "--pad": "content.pad"}
+    for path in sorted(BOARD_EDITOR_PROTOTYPE.parent.rglob("*")):
+        if path.suffix not in {".html", ".css"}:
+            continue
+        for name, value in re.findall(r"(--cu-f|--pad)\s*:\s*(#[0-9a-fA-F]+)\b", path.read_text()):
+            if value.upper() != doc_tokens[copper_vars[name]]:
+                prototype_mismatches.append(f"{path.relative_to(ROOT)}: {name} uses {value}")
     if prototype_mismatches:
         fail("; ".join(prototype_mismatches))
 

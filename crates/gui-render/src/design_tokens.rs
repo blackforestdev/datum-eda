@@ -45,7 +45,7 @@ pub(crate) mod chrome {
 pub(crate) mod content {
     use super::{Rgb, chrome, srgb};
 
-    pub(crate) const COPPER_FRONT: Rgb = srgb(0xC9, 0x97, 0x4A);
+    pub(crate) const COPPER_FRONT: Rgb = srgb(0xC8, 0x3A, 0x34);
     pub(crate) const COPPER_BACK: Rgb = srgb(0x4D, 0x7F, 0xC4);
     pub(crate) const COPPER_IN1: Rgb = srgb(0x4F, 0xA7, 0x5A);
     pub(crate) const COPPER_IN2: Rgb = srgb(0xC2, 0xA1, 0x3A);
@@ -55,7 +55,7 @@ pub(crate) mod content {
     pub(crate) const MASK: Rgb = srgb(0x2F, 0xA3, 0x8C);
     pub(crate) const PASTE: Rgb = srgb(0x8C, 0x92, 0x99);
     pub(crate) const EDGE: Rgb = srgb(0xCB, 0xB2, 0x4A);
-    pub(crate) const PAD: Rgb = srgb(0xC9, 0x97, 0x4A);
+    pub(crate) const PAD: Rgb = srgb(0xC8, 0x3A, 0x34);
     pub(crate) const VIA: Rgb = srgb(0xC7, 0x7B, 0x3C);
     pub(crate) const RATSNEST: Rgb = srgb(0xAE, 0xB4, 0xBB);
     /// Neutral locked-anchor glyph grey: Selection Study `--lock-grey`, the

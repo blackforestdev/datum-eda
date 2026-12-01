@@ -104,7 +104,7 @@ consistently across chrome and canvas.
 
 | Token | Hex | Notes |
 |---|---|---|
-| `content.copper.front` | `#C9974A` | F.Cu (gold) |
+| `content.copper.front` | `#C83A34` | F.Cu (red) |
 | `content.copper.back` | `#4D7FC4` | B.Cu (cool/blue) |
 | `content.copper.in1` | `#4FA75A` | inner 1 |
 | `content.copper.in2` | `#C2A13A` | inner 2 |
@@ -114,7 +114,7 @@ consistently across chrome and canvas.
 | `content.mask` | `#2FA38C` | renders translucent |
 | `content.paste` | `#8C9299` | |
 | `content.edge` | `#CBB24A` | edge cuts |
-| `content.pad` | `#C9974A` | |
+| `content.pad` | `#C83A34` | |
 | `content.via` | `#C77B3C` | |
 | `content.ratsnest` | `#AEB4BB` | per-net themeable override layer |
 | `content.board.substrate` | `#0E1013` | the dark board field, one step below `chrome.canvas`/`surface.01`; copper/silk/edge sit on it |

@@ -234,7 +234,7 @@ authored display name. Hidden rows dim their own swatch color.
 |---|---|---|---|---|---|
 | Layers panel sits below the tree in the left column | `.panel` `flex:0 0 auto`, header "Layers" | left-column lower panel | P1 | ENFORCED | `layout_invariant_tests.rs` |
 | Active layer row: accent tint + left accent rule | `.layer-row.active` same as tree sel | active-row accent tint | P1 | ENFORCED | `check_gui_design_tokens.py` (ACCENT_TINT) |
-| Swatches use **content** tokens (F.Cu, B.Cu, silk, edge, ratsnest) | `--cu-f #C9974A`, `--cu-b #4D7FC4`, `--silk #E8E6DC`, `--edge #CBB24A`, `--rat #AEB4BB` | `content::COPPER_FRONT/BACK`, `SILK_TOP`, `EDGE`, `RATSNEST` | P1 | ENFORCED (value) | `check_gui_design_tokens.py` REQUIRED_CONTENT_TOKENS |
+| Swatches use **content** tokens (F.Cu, B.Cu, silk, edge, ratsnest) | `--cu-f #C83A34`, `--cu-b #4D7FC4`, `--silk #E8E6DC`, `--edge #CBB24A`, `--rat #AEB4BB` | `content::COPPER_FRONT/BACK`, `SILK_TOP`, `EDGE`, `RATSNEST` | P1 | ENFORCED (value) | `check_gui_design_tokens.py` REQUIRED_CONTENT_TOKENS |
 | **Which swatch binds which content token** (usage) | swatch `style="background:var(--cu-f)"` etc. | layer→token binding in render path | P1 | ENFORCED | `render_contract_tests.rs::conformance_region_token_bindings_follow_design_book` |
 | Off/hidden layer dimming (Ratsnest) | `.layer-row.off{opacity:.4}` + `--tx3` name | visibility dim state | P1 | HUMAN | ref image vs golden |
 

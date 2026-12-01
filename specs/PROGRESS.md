@@ -551,8 +551,15 @@ GUI moved R2's label by 3.10 mm. Escape discarded the preview, Undo restored
 the original position, and Redo and cold reopen retained the new position.
 The footprint, the other resistor labels and the schematic kept their positions.
 
-**PCB pad overlay appearance** (`dat-tiv6`). Top Copper uses gold
-(`#C9974A`) for its swatch and copper artwork. At the same J1 zoom the
+**Red copper for overlay legibility** (`dat-y4yj`). Top Copper and ordinary
+land depictions use `#C83A34` in the release GUI and visual studies. On the
+amplifier all 19 pads showed mask and paste at first open. Isolated mask and
+paste pixels at J1 matched the preceding release at the same zoom. Browser
+captures verified red copper in the accessibility, library, rendering and board
+editor studies, including pages that inherit the shared stylesheet.
+
+**PCB pad overlay appearance** (`dat-tiv6`). This revision introduced gold Top Copper,
+superseded by the red copper palette in `dat-y4yj`. At the same J1 zoom the
 mask stroke measured 3 px versus the prior 5 px, and the horizontal spacing
 between paste hatch lines was 13 px versus 26 px. A fine border follows
 the stencil aperture. The release GUI showed both layers on all 19 pads of

@@ -7,7 +7,7 @@
   :root{
     --canvas:#0B0C0E; --bg:#121318; --panel:#151922; --grid:#171A20;
     --acc:#CE5A92; --acc-h:#D86EA0; --acc-tint:#2A1D25;
-    --body:#161A24; --bstroke:#AEB4BB; --wire:#7FB0C8; --cu:#C9974A;
+    --body:#161A24; --bstroke:#AEB4BB; --wire:#7FB0C8; --cu:#C83A34;
     --txt:#C8CCD2; --sub:#8A919C; --err:#E5534B; --warn:#D8A03E;
     --bd:#2E343E; --mono:ui-monospace,"PlexMono",monospace;
     --lock-grey:#6E7681;
@@ -255,7 +255,7 @@ no channel is recoloured into selection magenta (OPEN-12/OPEN-14).</p>
     <svg width="480" height="150" viewBox="0 0 480 150">
       <g stroke="#39424f" opacity=".35"><path d="M0 37h480M0 75h480M0 113h480M60 0v150M180 0v150M300 0v150M420 0v150"/></g>
       <path d="M20 100h180l40 -40h60" fill="none" stroke="var(--cu)" stroke-width="5"/>
-      <g filter="url(#glow)"><path d="M20 100h180l40 -40h60" fill="none" stroke="#E7C27A" stroke-width="5" opacity=".9"/></g>
+      <g filter="url(#glow)"><path d="M20 100h180l40 -40h60" fill="none" stroke="color-mix(in srgb, var(--cu) 75%, white)" stroke-width="5" opacity=".9"/></g>
       <path d="M20 100h180l40 -40h60" fill="none" stroke="var(--acc)" stroke-width="2" opacity=".9"/>
       <path d="M300 60h80l40 40" fill="none" stroke="#9AD1A8" stroke-width="4" stroke-dasharray="7 5" opacity=".85"/>
       <path d="M300 60h80l40 40" fill="none" stroke="#0B0C0E" stroke-width="1.4" stroke-dasharray="7 5"/>
@@ -281,7 +281,7 @@ Pane frame/header/tool enablement alone communicate GUI mutation authority.</p>
       <rect x="332" y="8" width="300" height="150" fill="var(--canvas)" stroke="var(--bd)" stroke-width="1.4"/>
       <text x="18" y="26" fill="var(--acc-h)" font-size="10" font-family="var(--mono)">BOARD · focused</text>
       <text x="342" y="26" fill="var(--sub)" font-size="10" font-family="var(--mono)">SCHEMATIC · unfocused</text>
-      <g filter="url(#glow)"><path d="M40 110h150l50 -50" fill="none" stroke="#E7C27A" stroke-width="5"/></g>
+      <g filter="url(#glow)"><path d="M40 110h150l50 -50" fill="none" stroke="color-mix(in srgb, var(--cu) 75%, white)" stroke-width="5"/></g>
       <path d="M40 110h150l50 -50" fill="none" stroke="var(--acc)" stroke-width="2"/>
       <g filter="url(#glow)"><path d="M360 90h120M480 90l60 -30" fill="none" stroke="#A8CFE0" stroke-width="3"/></g>
       <path d="M360 90h120M480 90l60 -30" fill="none" stroke="var(--acc)" stroke-width="2" opacity=".85"/>
