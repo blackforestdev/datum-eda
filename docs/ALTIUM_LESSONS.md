@@ -1,11 +1,12 @@
-# Altium Designer — Lessons for Horizon-AI
+# Altium Designer — Lessons for Datum
 
 ## Purpose
 Altium Designer is the industry benchmark for professional PCB design UX.
 This document identifies specific Altium design decisions that should inform
-the Horizon-AI fork, mapped against Horizon's current capabilities. This is
-not about cloning Altium — it's about understanding WHY professionals choose
-it and bringing those principles to an AI-native, Linux-native tool.
+Datum, mapped against the current capabilities of Horizon EDA (the open-source
+tool Datum learns from as prior art). This is not about cloning Altium — it's
+about understanding WHY professionals choose it and bringing those principles
+to an AI-native, Linux-native tool.
 
 ---
 
@@ -31,7 +32,7 @@ a GTK expander-based panel for property editing. It does NOT support:
 - Inline editing of all properties without dialogs
 
 **What to build**:
-- Extend PropertyPanels to handle multi-select with shared-property detection
+- Build a property panel that handles multi-select with shared-property detection
 - Add type-specific panel configurations for every object type
 - Make it the PRIMARY editing interface, not a supplement to dialogs
 - AI integration: properties panel state becomes context for AI queries
@@ -83,8 +84,8 @@ but has no visual distinction between committed, tentative, and preview
 segments.
 
 **What to build**:
-- Shader-based rendering of three route states (Horizon's OpenGL canvas
-  already has custom shaders — extend for hatching/hollow)
+- Shader-based rendering of three route states (hatched/solid/hollow) on
+  Datum's GPU canvas
 - Apply to diff pair routing and length tuning as well
 
 ---
@@ -198,7 +199,7 @@ means redesign. Early visibility prevents this.
 Also has orderable MPNs in the part model.
 
 **What to build**:
-- Extend stock provider to multiple sources (Mouser, LCSC, Farnell)
+- Build a stock provider spanning multiple sources (DigiKey, Mouser, LCSC, Farnell)
 - Lifecycle status indicator per part (active/NRND/EOL/obsolete)
 - BOM-level supply chain summary (total cost, worst-case lead time,
   single-source risk)
@@ -277,9 +278,8 @@ that does line simplification and cost-based path optimization. But it's
 KiCad 6.0.4-era code — KiCad 9's optimizer is significantly improved.
 
 **What to build**:
-- Update PNS router to KiCad 9 version (major undertaking)
-- OR: implement independent optimization passes (merge collinear segments,
-  remove unnecessary corners, minimize total length)
+- Implement route optimization passes (merge collinear segments, remove
+  unnecessary corners, minimize total length)
 - Add glossing modes accessible during interactive routing
 - AI integration: "clean up routing on this net" runs optimization passes
 
