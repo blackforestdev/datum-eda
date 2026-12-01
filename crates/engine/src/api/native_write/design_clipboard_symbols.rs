@@ -380,6 +380,14 @@ pub(super) fn placed(
             checked_cardinal_point(pin.position, reference, pose)?,
         );
     }
+    for (name, field) in original.field_presentation.named_fields() {
+        if let Some(point) = field.position {
+            set_point(
+                &mut raw["field_presentation"][name]["position"],
+                checked_cardinal_point(point, reference, pose)?,
+            );
+        }
+    }
     for (index, field) in original.fields.iter().enumerate() {
         raw["fields"][index]["uuid"] = serde_json::to_value(owned_id(seed, "field", field.uuid))?;
         if let Some(point) = field.position {

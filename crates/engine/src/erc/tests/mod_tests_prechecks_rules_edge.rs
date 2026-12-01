@@ -104,6 +104,7 @@ fn erc_findings_include_pin_taxonomy_and_symbol_binding_evidence() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: Some(part_uuid),
                         entity: Some(entity_uuid),
@@ -190,6 +191,7 @@ fn passive_biased_input_net_becomes_info_not_hard_undriven_warning() {
                     (
                         input_uuid,
                         PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: input_uuid,
                             part: None,
                             entity: None,
@@ -218,6 +220,7 @@ fn passive_biased_input_net_becomes_info_not_hard_undriven_warning() {
                     (
                         passive_uuid,
                         PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: passive_uuid,
                             part: None,
                             entity: None,
@@ -299,6 +302,7 @@ fn does_not_duplicate_dangling_input_pin_with_unconnected_component_pin() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,
@@ -363,6 +367,7 @@ fn reports_noconnect_connected_when_marker_pin_is_on_connected_net() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,
@@ -511,6 +516,7 @@ fn schematic_with_pins_on_named_net(
                         (
                             symbol_uuid,
                             PlacedSymbol {
+                                field_presentation: Default::default(),
                                 uuid: symbol_uuid,
                                 part: None,
                                 entity: None,
@@ -586,6 +592,7 @@ fn schematic_with_dangling_pin(
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,

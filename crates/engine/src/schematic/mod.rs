@@ -6,6 +6,8 @@ use uuid::Uuid;
 use crate::ir::geometry::{Arc, Point};
 
 mod check_disposition;
+mod field_presentation;
+pub use field_presentation::{FieldAppearance, SymbolFieldPresentation};
 
 pub use crate::pool::LibraryPinElectricalType as PinElectricalType;
 pub use check_disposition::{CheckDeviation, DeviationApprovalStatus};
@@ -75,6 +77,8 @@ pub struct PlacedSymbol {
     pub lib_id: Option<String>,
     pub reference: String,
     pub value: String,
+    #[serde(default, skip_serializing_if = "SymbolFieldPresentation::is_empty")]
+    pub field_presentation: SymbolFieldPresentation,
     pub fields: Vec<SymbolField>,
     pub pins: Vec<SymbolPin>,
     pub position: Point,

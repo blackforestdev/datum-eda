@@ -69,7 +69,6 @@ pub(super) fn parse_schematic_skeleton(
         let lib_id = extract_symbol_lib_id(&block);
         let reference = extract_symbol_property(&block, "Reference").unwrap_or_else(|| "?".into());
         let value = extract_symbol_property(&block, "Value").unwrap_or_default();
-        let fields = symbol_fields(uuid, &block);
         let pins = lib_id
             .as_ref()
             .and_then(|lib_id| library_pins.get(lib_id))
@@ -99,6 +98,7 @@ pub(super) fn parse_schematic_skeleton(
         symbols.insert(
             uuid,
             PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid,
                 part: None,
                 entity: None,
@@ -106,7 +106,7 @@ pub(super) fn parse_schematic_skeleton(
                 lib_id,
                 reference,
                 value,
-                fields,
+                fields: symbol_fields(uuid, &block),
                 pins,
                 position,
                 rotation,

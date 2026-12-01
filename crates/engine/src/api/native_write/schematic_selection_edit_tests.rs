@@ -48,6 +48,7 @@ fn write(
 fn fixture(name: &str) -> (PathBuf, DesignModel, Uuid, Uuid, PlacedSymbol) {
     let (root, mut model, schematic, sheet) = topology_tests::fixture(name);
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: Uuid::new_v4(),
         part: None,
         entity: None,

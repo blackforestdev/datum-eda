@@ -4,6 +4,8 @@ use datum_gui_viewport::{
     selection_acquisition::{AcquisitionEntry, AcquisitionMode},
     selection_gesture::SelectionGesture,
 };
+#[path = "runtime_selection_region/display_field.rs"]
+mod display_field;
 #[path = "runtime_selection_region/drag.rs"]
 mod drag;
 pub(super) use drag::SelectionMoveDrag;
@@ -87,6 +89,17 @@ impl Runtime {
             self.selection_release_suppressed = true;
             return true;
         }
+        if gesture.mode == AcquisitionMode::Replace
+            && !self.modifiers.alt_key()
+            && !self.modifiers.super_key()
+            && surface == SceneSurface::Schematic
+            && let Some(field) = self.pick_display_field(world, pane)
+        {
+            self.select_display_field(field);
+            self.selection_gesture = Some(gesture);
+            return true;
+        }
+        self.drop_display_field_selection();
         self.selection_move = if gesture.mode == AcquisitionMode::Replace {
             self.capture_selection_move(world, surface, pane)
         } else {
@@ -157,13 +170,23 @@ impl Runtime {
         if !gesture.motion(screen, world) {
             return false;
         }
+        let origin = gesture.origin;
         if gesture.mode == AcquisitionMode::Replace {
+            if self
+                .workspace()
+                .schematic_authoring
+                .selected_display_field
+                .is_some()
+            {
+                self.preview_field_drag(origin, world);
+                return true;
+            }
             return self.advance_selection_move(world);
         }
         let feedback = datum_gui_protocol::SelectionRegionFeedback {
             pane,
-            path: gesture.boundary(),
-            subtractive: gesture.mode == AcquisitionMode::Remove,
+            path: self.selection_gesture.as_ref().unwrap().boundary(),
+            subtractive: self.selection_gesture.as_ref().unwrap().mode == AcquisitionMode::Remove,
             evaluating: None,
             phase: self
                 .workspace()
@@ -180,6 +203,7 @@ impl Runtime {
         true
     }
     pub(super) fn cancel_native_selection_gesture(&mut self) -> bool {
+        self.clear_field_drag_preview();
         let move_changed = self.cancel_selection_move();
         let gesture_changed = self.selection_gesture.take().is_some();
         let evaluation_changed = self.selection_evaluation.take().is_some();
@@ -201,6 +225,17 @@ impl Runtime {
         let direct_move = self.selection_move.take();
         self.session.workspace_mut().ui.selection_region = None;
         self.selection_tick = None;
+        if let Some(field) = self
+            .workspace()
+            .schematic_authoring
+            .selected_display_field
+            .clone()
+        {
+            if gesture.kind.is_some() {
+                self.finish_field_drag(&field, gesture.origin);
+            }
+            return Some(true);
+        }
         gesture.kind?;
         self.invalidate_frame();
         if gesture.mode == AcquisitionMode::Replace {

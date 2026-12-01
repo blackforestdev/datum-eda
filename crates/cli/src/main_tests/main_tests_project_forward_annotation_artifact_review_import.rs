@@ -85,6 +85,7 @@ fn project_import_forward_annotation_artifact_review_imports_only_live_matching_
             (
                 c1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: c1_symbol_uuid,
                     part: Some(c1_part_uuid),
                     entity: None,
@@ -107,6 +108,7 @@ fn project_import_forward_annotation_artifact_review_imports_only_live_matching_
             (
                 r1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: r1_symbol_uuid,
                     part: Some(r1_part_uuid),
                     entity: None,

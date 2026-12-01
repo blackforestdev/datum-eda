@@ -85,6 +85,7 @@ fn project_plan_forward_annotation_artifact_apply_reports_self_sufficient_and_in
             (
                 c1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: c1_symbol_uuid,
                     part: Some(c1_part_uuid),
                     entity: None,
@@ -107,6 +108,7 @@ fn project_plan_forward_annotation_artifact_apply_reports_self_sufficient_and_in
             (
                 r1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: r1_symbol_uuid,
                     part: Some(r1_part_uuid),
                     entity: None,
@@ -129,6 +131,7 @@ fn project_plan_forward_annotation_artifact_apply_reports_self_sufficient_and_in
             (
                 q1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: q1_symbol_uuid,
                     part: Some(q1_part_uuid),
                     entity: None,

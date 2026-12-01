@@ -70,9 +70,8 @@ pub(super) fn push_hierarchical_port_graphic(
     );
 }
 
-// The schematic study gives port-style tags an 8.5-unit name beside a
-// 7-unit component reference. Both follow the same world-space zoom.
-const PORT_TEXT_HEIGHT_NM: i64 = REFDES_HEIGHT_NM * 17 / 14;
+// Accepted working-zoom port height, independent of editable symbol text sizes.
+const PORT_TEXT_HEIGHT_NM: i64 = 1_092_857;
 
 /// A pointed pentagon net-label / port tag: a flat body with one pointed end at the
 /// net attach point (`position`). `dir_sign` = +1 extends the body +x (tip on the

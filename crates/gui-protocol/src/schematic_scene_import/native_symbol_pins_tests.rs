@@ -4,6 +4,7 @@ use serde_json::json;
 
 fn placed(rotation: i32, mirrored: bool, terminal: (i64, i64)) -> PlacedSymbol {
     PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: Uuid::new_v4(),
         part: None,
         entity: None,

@@ -144,6 +144,7 @@ mod tests {
 
     fn fixture_symbol() -> PlacedSymbol {
         PlacedSymbol {
+            field_presentation: Default::default(),
             uuid: Uuid::new_v4(),
             part: None,
             entity: None,

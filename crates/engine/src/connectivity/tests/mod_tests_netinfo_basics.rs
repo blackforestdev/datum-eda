@@ -83,6 +83,7 @@ fn attaches_midwire_label_to_connected_pin_net() {
                 symbols: HashMap::from([(
                     Uuid::new_v4(),
                     crate::schematic::PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: Uuid::new_v4(),
                         part: None,
                         entity: None,

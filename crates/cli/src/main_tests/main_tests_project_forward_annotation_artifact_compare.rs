@@ -84,6 +84,7 @@ fn project_compare_forward_annotation_artifact_reports_applicable_drifted_and_st
             (
                 c1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: c1_symbol_uuid,
                     part: Some(c1_part_uuid),
                     entity: None,
@@ -106,6 +107,7 @@ fn project_compare_forward_annotation_artifact_reports_applicable_drifted_and_st
             (
                 r1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: r1_symbol_uuid,
                     part: Some(r1_part_uuid),
                     entity: None,
@@ -128,6 +130,7 @@ fn project_compare_forward_annotation_artifact_reports_applicable_drifted_and_st
             (
                 q1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: q1_symbol_uuid,
                     part: Some(q1_part_uuid),
                     entity: None,
@@ -393,6 +396,7 @@ fn project_compare_forward_annotation_artifact_treats_reference_rename_as_identi
         BTreeMap::from([(
             symbol_uuid.to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: symbol_uuid,
                 part: Some(part_uuid),
                 entity: None,

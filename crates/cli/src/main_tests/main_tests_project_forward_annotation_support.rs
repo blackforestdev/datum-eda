@@ -19,6 +19,7 @@ pub(super) fn native_symbol(
     entity: Option<Uuid>,
 ) -> PlacedSymbol {
     PlacedSymbol {
+        field_presentation: Default::default(),
         uuid,
         part,
         entity,

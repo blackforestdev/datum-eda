@@ -311,7 +311,7 @@ fn hierarchical_port_names_are_legible_and_flags_point_to_exact_terminals() {
         let (texts, geometry, _) = text.into_parts();
         let name = &texts[0];
         assert_eq!(name.text, port.name);
-        assert!(name.height_nm >= REFDES_HEIGHT_NM);
+        assert_eq!(name.height_nm, 1_092_857);
         assert!(path[3].y - path[2].y > name.height_nm);
         assert_eq!(name.position.y, anchor.y);
         assert_eq!((name.position.x - anchor.x).signum(), side);
@@ -366,6 +366,7 @@ fn power_symbols_project_rail_flag_and_ground_stack_geometry() {
     use std::collections::HashMap;
 
     let power_symbol = |uuid: Uuid, lib: &str, value: &str, x: i64| PlacedSymbol {
+        field_presentation: Default::default(),
         uuid,
         part: None,
         entity: None,

@@ -15,7 +15,9 @@ mod fields;
 mod labels;
 mod layers;
 mod power;
+mod symbol_text;
 mod symbols;
+mod text_bounds;
 
 use buses::*;
 pub(crate) use common::arc_path_points;

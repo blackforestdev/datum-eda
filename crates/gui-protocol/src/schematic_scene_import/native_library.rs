@@ -21,6 +21,7 @@ pub(crate) fn project_bodies(
     sheet_id: Uuid,
 ) -> Result<()> {
     let sheet = &source.sheets[&sheet_id];
+    let mut fields = super::symbol_text::ResolvedFields::default();
     for placed in sheet.symbols.values() {
         let Some(id) = placed.lib_id.as_ref().and_then(|s| s.parse::<Uuid>().ok()) else {
             continue;
@@ -57,8 +58,9 @@ pub(crate) fn project_bodies(
             None => model.materialized_source_shard_value_by_relative_path(&shard.relative_path)?,
         };
         let symbol: Symbol = serde_json::from_value(raw)?;
-        replace_body(scene, placed, &symbol)?;
+        replace_body_and_collect_fields(scene, placed, &symbol, &mut fields)?;
     }
+    fields.install(scene);
     Ok(())
 }
 // Preserve materialized electrical terminals and ordinary document inspection
@@ -79,28 +81,31 @@ pub(crate) fn unavailable_source(scene: &mut BoardReviewSceneV1, placed: &Placed
         SCHEMATIC_ANNOTATION_TEXT_LAYER_INT,
         0,
     );
-    let (texts, geometries, assets) = sink.into_parts();
-    scene.board_texts.extend(texts);
-    scene.board_text_geometries.extend(geometries);
-    for asset in assets {
-        if !scene
-            .glyph_mesh_assets
-            .iter()
-            .any(|existing| existing.handle == asset.handle)
-        {
-            scene.glyph_mesh_assets.push(asset);
-        }
-    }
+    sink.append_to(scene);
 }
 pub(crate) fn replace_body(
     scene: &mut BoardReviewSceneV1,
     placed: &PlacedSymbol,
     symbol: &Symbol,
 ) -> Result<()> {
+    let mut fields = super::symbol_text::ResolvedFields::default();
+    replace_body_and_collect_fields(scene, placed, symbol, &mut fields)?;
+    fields.install(scene);
+    Ok(())
+}
+
+fn replace_body_and_collect_fields(
+    scene: &mut BoardReviewSceneV1,
+    placed: &PlacedSymbol,
+    symbol: &Symbol,
+    fields: &mut super::symbol_text::ResolvedFields,
+) -> Result<()> {
+    let before = scene.board_graphics.len();
     let base_id = format!("schematic-symbol:{}", placed.uuid);
     scene.board_graphics.retain(|g| g.object_id != base_id);
+    let had_placed_body = scene.board_graphics.len() < before;
     let transform = |p| display_point(p, placed.position, placed.rotation, placed.mirrored);
-    pins::project(&mut scene.board_graphics, placed, symbol)?;
+    let mut field_bounds = pins::project(&mut scene.board_graphics, placed, symbol)?;
     let body_start = scene.board_graphics.len();
     let mut text = SchematicTextSink::default();
     let mut text_points = Vec::new();
@@ -202,18 +207,16 @@ pub(crate) fn replace_body(
             },
         });
     }
-    let (texts, geometries, assets) = text.into_parts();
-    scene.board_texts.extend(texts);
-    scene.board_text_geometries.extend(geometries);
-    for asset in assets {
-        if !scene
-            .glyph_mesh_assets
-            .iter()
-            .any(|existing| existing.handle == asset.handle)
-        {
-            scene.glyph_mesh_assets.push(asset);
-        }
+    // The stand-in envelope can be much smaller than the actual capacitor plates
+    // or resistor body. Lay out placed annotations against the resolved ink.
+    if had_placed_body {
+        field_bounds.include_graphics(
+            &scene.board_graphics[body_start..],
+            schematic_stroke::SYMBOL_OUTLINE_NM,
+        );
+        fields.add(placed, field_bounds);
     }
+    text.append_to(scene);
     pins::project_labels(scene, body_start, placed, symbol, Default::default())?;
     Ok(())
 }

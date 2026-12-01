@@ -76,6 +76,10 @@ pub enum HitTarget {
     CoordinateEntry(datum_gui_protocol::CoordinateEntryControl),
     SchematicPicker,
     SchematicName,
+    SchematicDisplayFieldHeight {
+        field: Box<datum_gui_protocol::schematic_authoring::SelectedDisplayField>,
+        height_nm: i64,
+    },
     SchematicCustomField(datum_gui_protocol::schematic_authoring::CustomFieldControl),
     SchematicBusEntryChoice,
     SchematicBusEntryDelete,

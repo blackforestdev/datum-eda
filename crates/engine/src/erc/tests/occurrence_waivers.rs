@@ -70,6 +70,7 @@ fn fixture() -> (PathBuf, DesignModel, Uuid, [Uuid; 2]) {
     // Author one source before repetition; both instances retain these pin UUIDs.
     for reference in ["U1", "U2"] {
         let symbol = PlacedSymbol {
+            field_presentation: Default::default(),
             uuid: Uuid::new_v4(),
             part: None,
             entity: None,

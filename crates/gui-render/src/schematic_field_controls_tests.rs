@@ -49,6 +49,7 @@ fn custom_metadata_shared_form_reports_display_limits_and_disables_removed_text(
         original_value: "22k".into(),
     };
     let original = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: id,
         reference: "R1".into(),
         value: "22k".into(),

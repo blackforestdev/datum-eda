@@ -35,6 +35,7 @@ struct Params {
     value: Option<String>,
     visible: Option<bool>,
     position: Option<Point>,
+    height_nm: Option<i64>,
     #[serde(default)]
     clear: bool,
 }
@@ -51,6 +52,11 @@ fn set_symbol_field(
     let params: Params = parse_verb_params("datum.schematic.set_symbol_field", params)?;
     if !matches!(params.field, Field::Custom) {
         return set_builtin_field(context, provenance, params);
+    }
+    if params.height_nm.is_some() {
+        return Err(invalid(
+            "Text height is only supported for reference and value",
+        ));
     }
     let presentation = params.visible.is_some() || params.position.is_some();
     if params.clear {
@@ -159,14 +165,23 @@ fn set_builtin_field(
     provenance: WriteProvenance,
     params: Params,
 ) -> Result<PreparedWrite, EngineError> {
-    if params.field_id.is_some()
-        || params.key.is_some()
-        || params.visible.is_some()
-        || params.position.is_some()
-    {
+    if params.field_id.is_some() || params.key.is_some() || params.visible.is_some() {
         return Err(invalid(
             "Reference and value edits forbid custom-field parameters",
         ));
+    }
+    if params.position.is_some() || params.height_nm.is_some() {
+        if params.value.is_some() || params.clear {
+            return Err(invalid(
+                "A text layout edit cannot also change the field content",
+            ));
+        }
+        let key = match params.field {
+            Field::Reference => "reference",
+            Field::Value => "value",
+            Field::Custom => unreachable!("custom fields use their metadata editor"),
+        };
+        return set_field_appearance(context, provenance, key, params);
     }
     let value = match (params.clear, params.value) {
         (true, None) => String::new(),
@@ -189,6 +204,51 @@ fn set_builtin_field(
             value,
         },
     )
+}
+
+/// Patch only the selected presentation attributes on the original raw member.
+fn set_field_appearance(
+    context: &NativeWriteContext<'_>,
+    provenance: WriteProvenance,
+    key: &str,
+    params: Params,
+) -> Result<PreparedWrite, EngineError> {
+    if params
+        .height_nm
+        .is_some_and(|nm| !(1..=i64::from(i32::MAX)).contains(&nm))
+    {
+        return Err(invalid(
+            "Field text height must be between 1 and 2147483647 nm",
+        ));
+    }
+    let (source, sheet) =
+        selected_source(context, "symbols", params.symbol, &params.instance_path)?;
+    let original = &source.sheets[&sheet].symbols[&params.symbol];
+    let mut symbol = source_symbol_payload(context.model, sheet, original)?;
+    super::schematic_selection_edit::require_unlocked(&symbol)?;
+    let before = symbol.clone();
+    let field = &mut symbol["field_presentation"][key];
+    if let Some(position) = params.position {
+        set_point(&mut field["position"], position);
+    }
+    if let Some(height) = params.height_nm {
+        field["height_nm"] = json!(height);
+    }
+    if symbol == before {
+        return Err(invalid("Field text layout is unchanged"));
+    }
+    BatchComposer::compose(context.model, provenance)
+        .push_op(Operation::SetSchematicSymbol {
+            sheet_id: sheet,
+            symbol_id: params.symbol,
+            symbol,
+        })
+        .push_ops(super::schematic_assignment::component::repin_field_symbols(
+            context.model,
+            std::slice::from_ref(original),
+        )?)
+        .primary_object(params.symbol)
+        .finish()
 }
 
 #[cfg(test)]

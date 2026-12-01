@@ -52,7 +52,7 @@ fn expected_terminal_entry(target: &HitTarget) -> bool {
         | HitTarget::ProjectOpenConfirm => false,
         HitTarget::MoveCoordinates | HitTarget::CoordinateEntry(_)
         | HitTarget::SchematicName | HitTarget::SchematicCreate
-        | HitTarget::SchematicCustomField(_)
+        | HitTarget::SchematicDisplayFieldHeight { .. } | HitTarget::SchematicCustomField(_)
         | HitTarget::SchematicBusEntryChoice | HitTarget::SchematicBusEntryDelete
             | HitTarget::SchematicLabelName | HitTarget::SchematicLabelKind | HitTarget::SchematicLabelPreview
         | HitTarget::SchematicPicker | HitTarget::SchematicLibraryPage(_)

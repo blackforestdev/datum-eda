@@ -25,6 +25,7 @@ fn reports_connectivity_diagnostics_for_dangling_and_anonymous_nets() {
                     (
                         Uuid::new_v4(),
                         crate::schematic::PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: Uuid::new_v4(),
                             part: None,
                             entity: None,
@@ -64,6 +65,7 @@ fn reports_connectivity_diagnostics_for_dangling_and_anonymous_nets() {
                     (
                         Uuid::new_v4(),
                         crate::schematic::PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: Uuid::new_v4(),
                             part: None,
                             entity: None,
@@ -197,6 +199,7 @@ fn disconnected_anonymous_nets_get_distinct_names_and_ids() {
                     (
                         Uuid::new_v4(),
                         crate::schematic::PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: Uuid::new_v4(),
                             part: None,
                             entity: None,
@@ -226,6 +229,7 @@ fn disconnected_anonymous_nets_get_distinct_names_and_ids() {
                     (
                         Uuid::new_v4(),
                         crate::schematic::PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: Uuid::new_v4(),
                             part: None,
                             entity: None,

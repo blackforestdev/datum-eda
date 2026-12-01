@@ -51,6 +51,7 @@ fn schematic_summary_counts_objects_across_sheets() {
                     symbols: HashMap::from([(
                         Uuid::new_v4(),
                         PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: Uuid::new_v4(),
                             part: None,
                             entity: None,

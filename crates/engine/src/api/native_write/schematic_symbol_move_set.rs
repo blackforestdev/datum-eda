@@ -75,6 +75,7 @@ impl SymbolMoveSetBasis {
             for pin in &mut symbol.pins {
                 pin.position = translate(pin.position)?;
             }
+            symbol.field_presentation.transform_positions(translate)?;
             for field in &mut symbol.fields {
                 field.position = field.position.map(translate).transpose()?;
             }
@@ -142,6 +143,7 @@ impl SymbolMoveSetBasis {
             for pin in &mut symbol.pins {
                 pin.position = transform(pin.position)?;
             }
+            symbol.field_presentation.transform_positions(transform)?;
             for field in &mut symbol.fields {
                 field.position = field.position.map(transform).transpose()?;
             }

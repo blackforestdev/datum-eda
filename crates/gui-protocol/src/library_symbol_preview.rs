@@ -38,6 +38,7 @@ fn preview_basis(raw: &Value, unit: Option<&Value>) -> Result<(Symbol, PlacedSym
         });
     }
     let placed = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: symbol.uuid,
         part: None,
         entity: None,

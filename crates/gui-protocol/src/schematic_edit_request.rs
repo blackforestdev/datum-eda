@@ -19,6 +19,13 @@ pub enum SchematicEditRequest {
         y_nm: Option<i64>,
         rotation_deg: Option<i32>,
     },
+    FieldPresentation {
+        symbol: Uuid,
+        instance_path: Vec<Uuid>,
+        field: DisplayField,
+        position: Option<PointNm>,
+        height_nm: Option<i64>,
+    },
     CustomField {
         symbol: Uuid,
         instance_path: Vec<Uuid>,
@@ -163,6 +170,22 @@ impl SchematicEditRequest {
                     params["rotation_deg"] = serde_json::json!(rotation);
                 }
                 ("datum.schematic.place_text", params)
+            }
+            Self::FieldPresentation {
+                symbol,
+                instance_path,
+                field,
+                position,
+                height_nm,
+            } => {
+                let mut params = serde_json::json!({"symbol": symbol, "instance_path": instance_path, "field": field});
+                if let Some(p) = position {
+                    params["position"] = serde_json::json!(p);
+                }
+                if let Some(h) = height_nm {
+                    params["height_nm"] = serde_json::json!(h);
+                }
+                ("datum.schematic.set_symbol_field", params)
             }
             Self::CustomField {
                 symbol,

@@ -188,6 +188,7 @@ fn native_label_params_reject_invalid_input_and_preserve_name_and_kind() {
 
 fn pin_symbol(reference: &str, kind: PinElectricalType) -> PlacedSymbol {
     PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: Uuid::new_v4(),
         part: None,
         entity: None,

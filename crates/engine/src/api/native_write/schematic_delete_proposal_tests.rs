@@ -117,6 +117,7 @@ fn fixture(name: &str) -> (PathBuf, DesignModel, Uuid, Vec<DeleteTarget>) {
         "sheet":sheet,"name":"ENABLE","direction":"input","x_nm":5000,"y_nm":5000}),
     );
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: Uuid::new_v4(),
         part: None,
         entity: None,

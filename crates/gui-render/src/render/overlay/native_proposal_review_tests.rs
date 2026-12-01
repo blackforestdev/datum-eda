@@ -387,6 +387,7 @@ fn part_assignment_inline_review_names_binding_without_deleting_symbol_geometry(
     };
     let (mut state, scene, _, symbol) = review_fixture();
     let original = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: symbol,
         reference: "R1".into(),
         value: "22k".into(),
@@ -554,6 +555,7 @@ fn gate_placement_review_uses_shared_ghost_and_explicit_accept_controls() {
     let (mut state, scene, _, symbol) = review_fixture();
     let review = state.schematic_authoring.delete_review.as_mut().unwrap();
     let posed = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: symbol,
         part: None,
         entity: None,

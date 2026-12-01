@@ -94,6 +94,7 @@ fn authored_waiver_marks_matching_object_finding_as_waived() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,
@@ -162,6 +163,7 @@ fn extra_waiver_matches_rule_objects_independent_of_order() {
                     (
                         a_uuid,
                         PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: a_uuid,
                             part: None,
                             entity: None,
@@ -190,6 +192,7 @@ fn extra_waiver_matches_rule_objects_independent_of_order() {
                     (
                         b_uuid,
                         PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: b_uuid,
                             part: None,
                             entity: None,

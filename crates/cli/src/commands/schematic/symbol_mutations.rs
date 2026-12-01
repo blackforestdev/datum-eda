@@ -79,12 +79,13 @@ pub(crate) fn place_native_project_symbol(
     let binding_resolution = resolve_pool_symbol_component_binding(root, lib_id.as_deref())?;
     let binding = binding_resolution.binding.clone();
 
+    // The symbol and its component instance use the same resolved Part.
+    let part_binding = binding.as_ref().and_then(part_binding_for_pool_symbol);
     let symbol_uuid = Uuid::new_v4();
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: symbol_uuid,
-        part: binding
-            .as_ref()
-            .and_then(|binding| binding.part.as_ref().map(|part| part.part_id)),
+        part: part_binding.as_ref().map(|part| part.part_id),
         entity: binding.as_ref().map(|binding| binding.entity_id),
         gate: binding.as_ref().map(|binding| binding.gate_id),
         lib_id,
@@ -100,7 +101,6 @@ pub(crate) fn place_native_project_symbol(
         pin_overrides: Vec::<PinDisplayOverride>::new(),
         hidden_power_behavior: HiddenPowerBehavior::SourceDefinedImplicit,
     };
-    let part_binding = binding.as_ref().and_then(part_binding_for_pool_symbol);
     let component_instance_uuid = binding.as_ref().and_then(|binding| {
         binding
             .part

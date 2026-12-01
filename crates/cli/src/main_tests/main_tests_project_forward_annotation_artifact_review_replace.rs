@@ -86,6 +86,7 @@ fn project_replace_forward_annotation_artifact_review_replaces_live_review_state
             (
                 c1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: c1_symbol_uuid,
                     part: Some(c1_part_uuid),
                     entity: None,
@@ -108,6 +109,7 @@ fn project_replace_forward_annotation_artifact_review_replaces_live_review_state
             (
                 r1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: r1_symbol_uuid,
                     part: Some(r1_part_uuid),
                     entity: None,

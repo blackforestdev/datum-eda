@@ -50,40 +50,12 @@ pub(super) fn push_symbol_graphics(
         );
     }
 
-    // 3. Refdes above the body, value below it.
-    let refdes = if symbol.reference.is_empty() {
-        symbol.lib_id.clone().unwrap_or_default()
-    } else {
-        symbol.reference.clone()
+    let bounds = super::symbol_text::BodyBounds {
+        right: center.x.saturating_add(half_w),
+        top: center.y.saturating_sub(half_h),
+        bottom: center.y.saturating_add(half_h),
     };
-    text.push(
-        points,
-        symbol.uuid,
-        "refdes",
-        &refdes,
-        PointNm {
-            x: center.x,
-            y: center.y - half_h - SYMBOL_TEXT_GAP_NM,
-        },
-        REFDES_HEIGHT_NM,
-        TextHAlign::Center,
-        TextVAlign::Bottom,
-        SCHEMATIC_REFDES_TEXT_LAYER_INT,
-    );
-    text.push(
-        points,
-        symbol.uuid,
-        "value",
-        &symbol.value,
-        PointNm {
-            x: center.x,
-            y: center.y + half_h + SYMBOL_TEXT_GAP_NM,
-        },
-        VALUE_HEIGHT_NM,
-        TextHAlign::Center,
-        TextVAlign::Top,
-        SCHEMATIC_VALUE_TEXT_LAYER_INT,
-    );
+    super::symbol_text::push_fields(text, points, symbol, bounds);
 }
 
 /// Derives the symbol body half-extents from the pin envelope. Pins that stick

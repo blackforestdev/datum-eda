@@ -38,6 +38,61 @@ fn install(f: &mut BindingFixture, symbol: Value) {
 }
 
 #[test]
+fn builtin_text_layout_changes_only_the_target_and_survives_history() {
+    let (mut f, _, _) = setup("builtin_text_layout");
+    let mut expected = raw(&f.model, f.symbol.uuid);
+    assert!(expected.get("field_presentation").is_none());
+    expected["field_presentation"] = json!({
+        "future": true,
+        "reference": {"height_nm": 750_000, "position":{"x":4,"y":6,"point_extension":true}},
+        "value": {"height_nm": 800_000, "style_extension":"retain"}
+    });
+    install(&mut f, expected.clone());
+    let prepared = build(&f, json!({"field":"reference","position":{"x":12,"y":24}})).unwrap();
+    expected["field_presentation"]["reference"]["position"]["x"] = json!(12);
+    expected["field_presentation"]["reference"]["position"]["y"] = json!(24);
+    roundtrip(&mut f, prepared, &expected);
+    let prepared = build(&f, json!({"field":"value","height_nm":1_250_000})).unwrap();
+    expected["field_presentation"]["value"]["height_nm"] = json!(1_250_000);
+    roundtrip(&mut f, prepared, &expected);
+    let copied = crate::api::native_write::design_clipboard_symbols::placed(
+        &expected,
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Point::zero(),
+        crate::api::native_write::design_clipboard::ClipboardPlacement {
+            position: Point::new(100, 200),
+            rotation_deg: 90,
+            mirrored: false,
+        },
+        "R2",
+    )
+    .unwrap();
+    let mut copied_presentation = expected["field_presentation"].clone();
+    copied_presentation["reference"]["position"]["x"] = json!(76);
+    copied_presentation["reference"]["position"]["y"] = json!(212);
+    assert_eq!(copied["field_presentation"], copied_presentation);
+    let before = bytes(&f.root);
+    for patch in [
+        json!({"field":"value","height_nm":0}),
+        json!({"field":"value","height_nm":i64::MAX}),
+        json!({"field":"value","height_nm":1_250_000}),
+        json!({"field":"value","value":"changed","height_nm":1_200_000}),
+        json!({"field":"reference","clear":true,"position":{"x":0,"y":0}}),
+    ] {
+        assert!(build(&f, patch).is_err());
+    }
+    assert_eq!(before, bytes(&f.root));
+    expected["locked"] = json!(true);
+    install(&mut f, expected);
+    let before = bytes(&f.root);
+    let refused = build(&f, json!({"field":"reference","height_nm":1_500_000})).unwrap_err();
+    assert!(refused.to_string().contains("locked"));
+    assert_eq!(before, bytes(&f.root));
+    std::fs::remove_dir_all(f.root).unwrap();
+}
+
+#[test]
 fn native_field_presentation_edits_position_visibility_and_metadata_atomically() {
     let (mut f, first, second) = setup("native_field_presentation_history");
     let mut expected = raw(&f.model, f.symbol.uuid);
@@ -102,6 +157,10 @@ fn native_field_presentation_parent_pose_carries_hidden_fields_and_preserves_raw
     let mut original = raw(&f.model, f.symbol.uuid);
     original["position"]["coordinate_extension"] = json!("origin");
     original["pins"][0]["position"]["coordinate_extension"] = json!("pin");
+    original["field_presentation"] = json!({
+        "reference":{"position":{"x":30,"y":10,"extra":42}, "height_nm":900_000},
+        "value":{"height_nm":720_000}
+    });
     original["fields"][0]["position"] = json!({"x":30,"y":10,"coordinate_extension":"field"});
     original["fields"][1]["position"] = json!({"x":-20,"y":40});
     original["fields"]
@@ -143,6 +202,14 @@ fn native_field_presentation_parent_pose_carries_hidden_fields_and_preserves_raw
             expected["fields"][index]["position"]["x"] = json!(position.x);
             expected["fields"][index]["position"]["y"] = json!(position.y);
         }
+        let (dx, dy) = positions[0];
+        let anchor = Point::new(at.x + dx, at.y + dy);
+        assert_eq!(
+            preview.symbol.field_presentation.reference.position,
+            Some(anchor)
+        );
+        expected["field_presentation"]["reference"]["position"]["x"] = json!(anchor.x);
+        expected["field_presentation"]["reference"]["position"]["y"] = json!(anchor.y);
         assert!(!preview.symbol.fields[1].visible);
         assert!(preview.symbol.fields[2].position.is_none());
         let prepared = move_request(&f, at, angle, mirrored).unwrap();

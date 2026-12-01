@@ -259,6 +259,7 @@ fn place_symbol(
         )?;
     }
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: Uuid::new_v4(),
         part: part_binding.as_ref().map(|part| part.part_id),
         entity: binding.map(|binding| binding.entity_id),

@@ -108,6 +108,7 @@ impl SymbolMoveBasis {
         for pin in &mut symbol.pins {
             pin.position = transform(pin.position)?;
         }
+        symbol.field_presentation.transform_positions(transform)?;
         for field in &mut symbol.fields {
             field.position = field.position.map(transform).transpose()?;
         }
@@ -210,6 +211,14 @@ pub(super) fn transform_write(
         for (index, field) in destination.fields.iter().enumerate() {
             if let Some(position) = field.position {
                 set_point(&mut symbol["fields"][index]["position"], position);
+            }
+        }
+        for (name, field) in destination.field_presentation.named_fields() {
+            if let Some(position) = field.position {
+                set_point(
+                    &mut symbol["field_presentation"][name]["position"],
+                    position,
+                );
             }
         }
         operations.push(Operation::SetSchematicSymbol {

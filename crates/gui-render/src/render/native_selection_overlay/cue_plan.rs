@@ -452,6 +452,16 @@ impl PreparedScene {
                 self.selection_masks
                     .push((pass.pane_id, pass.surface, request));
             }
+            if surface == datum_gui_protocol::PaneContent::Schematic {
+                display_field::push(
+                    &mut quads,
+                    scene,
+                    state,
+                    pass.pane_id,
+                    pass.scene_viewport,
+                    pass.camera,
+                );
+            }
             let before_text = self.text_runs.len();
             let before_strokes = self.selection_strokes.len();
             push_native_impl(

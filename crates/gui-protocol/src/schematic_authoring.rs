@@ -32,7 +32,10 @@ mod fields;
 pub use fields::FieldsEditDraft;
 #[path = "schematic_custom_field.rs"]
 mod custom_field;
+#[path = "schematic_display_field.rs"]
+mod display_field;
 pub use custom_field::{CustomFieldControl, CustomFieldDraft};
+pub use display_field::{DisplayField, SelectedDisplayField};
 #[path = "schematic_bus_entry.rs"]
 mod bus_entry;
 pub use bus_entry::BusEntryDraft;
@@ -169,6 +172,8 @@ pub struct SchematicAuthoring {
     pub assignment_draft: Option<delete_review::DeleteReview>,
     pub creation: Option<NewSchematicDraft>,
     pub editing: Option<FieldsEditDraft>,
+    pub selected_display_field: Option<SelectedDisplayField>,
+    pub display_field_preview: Option<PointNm>,
     pub named_edit: Option<selected::NamedPointEditDraft>,
     pub label: Option<LabelDraft>,
     pub marker: Option<MarkerKind>,

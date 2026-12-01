@@ -183,6 +183,7 @@ fn get_symbol_fields_returns_fields_for_matching_symbol() {
                     symbols: HashMap::from([(
                         symbol_uuid,
                         crate::schematic::PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: symbol_uuid,
                             part: None,
                             entity: None,

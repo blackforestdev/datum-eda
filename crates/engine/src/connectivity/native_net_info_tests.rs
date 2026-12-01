@@ -66,6 +66,7 @@ fn fixture(adopt: bool) -> Fixture {
     commit_prepared(&mut model, &root, p).unwrap();
     let pin = Uuid::new_v4();
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: Uuid::new_v4(),
         part: None,
         entity: None,

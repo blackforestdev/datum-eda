@@ -84,6 +84,7 @@ fn project_filter_forward_annotation_artifact_keeps_only_currently_applicable_ac
             (
                 c1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: c1_symbol_uuid,
                     part: Some(c1_part_uuid),
                     entity: None,
@@ -106,6 +107,7 @@ fn project_filter_forward_annotation_artifact_keeps_only_currently_applicable_ac
             (
                 r1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: r1_symbol_uuid,
                     part: Some(r1_part_uuid),
                     entity: None,
@@ -128,6 +130,7 @@ fn project_filter_forward_annotation_artifact_keeps_only_currently_applicable_ac
             (
                 q1_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: q1_symbol_uuid,
                     part: Some(q1_part_uuid),
                     entity: None,

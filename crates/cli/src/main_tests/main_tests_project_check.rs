@@ -102,6 +102,7 @@ pub(super) fn build_native_check_fixture(root: &Path) -> (Uuid, Uuid) {
             (
                 Uuid::new_v4().to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: Uuid::new_v4(),
                     part: None,
                     entity: None,
@@ -131,6 +132,7 @@ pub(super) fn build_native_check_fixture(root: &Path) -> (Uuid, Uuid) {
             (
                 Uuid::new_v4().to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: Uuid::new_v4(),
                     part: None,
                     entity: None,

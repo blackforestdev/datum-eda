@@ -58,12 +58,9 @@ pub(super) const PIN_TERMINAL_RADIUS_NM: i64 = 90_000;
 pub(super) const MIN_BODY_HALF_NM: i64 = 500_000;
 pub(super) const MIN_PIN_STUB_NM: i64 = 300_000;
 pub(super) const MAX_PIN_STUB_NM: i64 = 2_000_000;
-pub(super) const REFDES_HEIGHT_NM: i64 = 900_000;
-pub(super) const VALUE_HEIGHT_NM: i64 = 720_000;
 pub(super) const PIN_NAME_HEIGHT_NM: i64 = 520_000;
 pub(super) const PIN_NUMBER_HEIGHT_NM: i64 = 420_000;
 pub(super) const LABEL_TEXT_HEIGHT_NM: i64 = 640_000;
-pub(super) const SYMBOL_TEXT_GAP_NM: i64 = 320_000;
 pub(super) const PIN_NAME_INSET_NM: i64 = 260_000;
 pub(super) const PIN_NUMBER_OUTSET_NM: i64 = 180_000;
 pub(super) const LABEL_HALF_WIDTH_NM: i64 = 1_100_000;
@@ -212,6 +209,20 @@ impl SchematicTextSink {
             &mut self.geometries,
             &mut self.mesh_assets,
         );
+        if matches!(
+            layer_int,
+            SCHEMATIC_REFDES_TEXT_LAYER_INT | SCHEMATIC_VALUE_TEXT_LAYER_INT
+        ) && let Some(ink) = self
+            .geometries
+            .last()
+            .and_then(super::text_bounds::ink_bounds)
+        {
+            let coord = |n: i128| n.clamp(i64::MIN.into(), i64::MAX.into()) as i64;
+            points.extend([ink.min, ink.max].map(|[x, y]| PointNm {
+                x: coord(x),
+                y: coord(y),
+            }));
+        }
         for text in &mut self.texts[text_start..] {
             text.source_object_uuid = Some(object_uuid.to_string());
         }
@@ -220,6 +231,21 @@ impl SchematicTextSink {
     pub(super) fn bind_last_source(&mut self, source: Uuid) {
         if let Some(text) = self.texts.last_mut() {
             text.source_object_uuid = Some(source.to_string());
+        }
+    }
+
+    pub(super) fn append_to(self, scene: &mut BoardReviewSceneV1) {
+        let (texts, geometries, assets) = self.into_parts();
+        scene.board_texts.extend(texts);
+        scene.board_text_geometries.extend(geometries);
+        for asset in assets {
+            if !scene
+                .glyph_mesh_assets
+                .iter()
+                .any(|old| old.handle == asset.handle)
+            {
+                scene.glyph_mesh_assets.push(asset);
+            }
         }
     }
 

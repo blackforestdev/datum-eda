@@ -19,6 +19,7 @@ pub(crate) fn selected_related_state() -> (Fixture, ReviewWorkspaceState) {
         .uuid;
     let pin = uuid::Uuid::new_v4();
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: uuid::Uuid::new_v4(),
         part: None,
         entity: None,

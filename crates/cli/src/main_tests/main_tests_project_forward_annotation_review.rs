@@ -81,6 +81,7 @@ fn project_forward_annotation_review_persists_defer_and_reject_by_action_id() {
             (
                 missing_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: missing_symbol_uuid,
                     part: Some(part_uuid),
                     entity: None,
@@ -103,6 +104,7 @@ fn project_forward_annotation_review_persists_defer_and_reject_by_action_id() {
             (
                 matched_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: matched_symbol_uuid,
                     part: Some(part_uuid),
                     entity: None,

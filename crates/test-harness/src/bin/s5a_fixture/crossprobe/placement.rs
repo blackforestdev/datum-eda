@@ -45,6 +45,7 @@ pub(super) fn build(model: &mut DesignModel, project: &Path) -> Result<Placement
         "independent anchor ordering"
     );
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: id(1),
         part: Some(pool(0x90000000, 1)),
         entity: Some(pool(0x40000000, 1)),

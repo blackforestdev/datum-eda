@@ -52,6 +52,7 @@ fn setup() -> Fixture {
     let part = pool("90000000-0000-4000-8000-000000000001");
     let lib = "30000000-0000-4000-8000-000000000001";
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: id(1),
         part: Some(part),
         entity: Some(pool("40000000-0000-4000-8000-000000000001")),

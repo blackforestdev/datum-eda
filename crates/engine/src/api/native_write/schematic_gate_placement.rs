@@ -151,6 +151,7 @@ pub fn materialize(
         return Err(invalid("Prepared Gate identities are already occupied"));
     }
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: symbol_id,
         part: Some(fresh.part),
         entity: Some(fresh.entity),

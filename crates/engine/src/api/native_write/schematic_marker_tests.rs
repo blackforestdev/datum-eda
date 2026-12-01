@@ -45,6 +45,7 @@ fn place_params(sheet: Uuid, kind: &str) -> serde_json::Value {
 }
 fn add_pin(model: &mut DesignModel, root: &Path, sheet: Uuid) -> PlacedSymbol {
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: Uuid::new_v4(),
         part: None,
         entity: None,

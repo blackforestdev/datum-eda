@@ -31,6 +31,7 @@ impl SchematicAuthoring {
     pub fn cancel(&mut self) -> Option<BoardReviewSceneV1> {
         self.circuit_basis = None;
         self.circuit_preview = None;
+        self.display_field_preview = None;
         self.disposition_draft = None;
         self.assignment_draft = None;
         self.interface_draft = None;
@@ -87,6 +88,18 @@ impl SchematicAuthoring {
             .sheets
             .get_mut(&sheet)
             .ok_or_else(|| anyhow::anyhow!("Native sheet changed"))?;
+        if let (Some(field), Some(at)) = (&self.selected_display_field, self.display_field_preview)
+        {
+            let symbol = selected
+                .symbols
+                .get_mut(&field.symbol)
+                .ok_or_else(|| anyhow::anyhow!("Field owner disappeared"))?;
+            let layout = match field.role {
+                DisplayField::Reference => &mut symbol.field_presentation.reference,
+                DisplayField::Value => &mut symbol.field_presentation.value,
+            };
+            layout.position = Some(Point::new(at.x, at.y));
+        }
         if let Some(draft) = self.field_placement()
             && let Some(at) = self.position
         {
@@ -199,6 +212,7 @@ impl SchematicAuthoring {
                         )?;
                 }
                 PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: Uuid::nil(),
                     part: choice.explicit_part.as_ref().map(|s| s.part),
                     entity: choice.explicit_part.as_ref().map(|s| s.entity),

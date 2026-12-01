@@ -74,6 +74,7 @@ fn seed_native_symbol_with_pins(root: &Path, sheet_uuid: Uuid) -> Uuid {
     let pin_a_uuid = Uuid::new_v4();
     let pin_b_uuid = Uuid::new_v4();
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: symbol_uuid,
         part: None,
         entity: None,

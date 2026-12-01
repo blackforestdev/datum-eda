@@ -21,6 +21,15 @@ impl Runtime {
         Option<eda_engine::substrate::ObjectId>,
     )> {
         let e = &self.workspace().schematic_authoring;
+        if matches!(
+            e.pending_request,
+            Some(
+                datum_gui_protocol::schematic_authoring::SchematicEditRequest::FieldPresentation { .. }
+            )
+        ) && let Some(field) = &e.selected_display_field
+        {
+            return Some((&field.basis, field.tip));
+        }
         if let Some(draft) = &e.named_edit {
             return Some((draft.basis(), draft.tip()));
         }

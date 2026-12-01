@@ -112,6 +112,7 @@ pub(in crate::api::native_write) fn fixture(name: &str) -> BindingFixture {
     let prepared = BatchComposer::compose(&model, provenance()).push_op(Operation::CreateBoardPackage { package_id: package, package: json!({"uuid":package,"part":part,"package":library_package,"reference":"U1","value":"","position":{"x":0,"y":0},"rotation":0,"layer":1,"locked":false}), materialized: json!({}) }).finish().unwrap();
     commit_prepared(&mut model, &root, prepared).unwrap();
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: Uuid::new_v4(),
         part: Some(part),
         entity: Some(entity),

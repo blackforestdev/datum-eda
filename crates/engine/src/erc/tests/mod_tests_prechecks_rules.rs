@@ -116,6 +116,7 @@ fn reports_output_to_output_conflict() {
                     (
                         a_uuid,
                         PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: a_uuid,
                             part: None,
                             entity: None,
@@ -144,6 +145,7 @@ fn reports_output_to_output_conflict() {
                     (
                         b_uuid,
                         PlacedSymbol {
+                            field_presentation: Default::default(),
                             uuid: b_uuid,
                             part: None,
                             entity: None,
@@ -220,6 +222,7 @@ fn reports_power_in_without_source() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,
@@ -294,6 +297,7 @@ fn reports_undriven_input_pin() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,

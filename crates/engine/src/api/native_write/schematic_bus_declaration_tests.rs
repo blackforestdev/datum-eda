@@ -191,6 +191,7 @@ fn multiple_entries_share_one_native_query_net_and_keep_remaining_binding() {
             HiddenPowerBehavior, PinElectricalType, PlacedSymbol, SymbolDisplayMode, SymbolPin,
         };
         let symbol = PlacedSymbol {
+            field_presentation: Default::default(),
             uuid: Uuid::new_v4(),
             part: None,
             entity: None,

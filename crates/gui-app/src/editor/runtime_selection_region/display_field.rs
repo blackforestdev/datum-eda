@@ -1,0 +1,273 @@
+//! Direct manipulation of one source-qualified built-in symbol text field.
+use super::*;
+use datum_gui_protocol::{
+    AuthoringViewBasis, PaneId, SelectionTarget,
+    schematic_authoring::{DisplayField, SelectedDisplayField},
+};
+
+impl Runtime {
+    pub(super) fn pick_display_field(
+        &mut self,
+        point: PointNm,
+        pane: PaneId,
+    ) -> Option<SelectedDisplayField> {
+        let bindings = self
+            .native_binding_basis(SceneSurface::Schematic, Some(pane))
+            .ok()??;
+        let basis = AuthoringViewBasis::capture_qualified_schematic(self.workspace(), pane).ok()?;
+        // Focusing the clicked pane invalidates composition. Rebuild its pass
+        // so the very first press resolves the displayed occurrence's geometry.
+        self.prepared_scene()?;
+        let scene = datum_gui_protocol::camera_scene_for_pane(self.workspace(), pane)?;
+        let retained = self.renderer.render_session().schematic_for_pane(pane)?;
+        let target = retained.hit_test_authored_world_eligible(point, self.workspace(), |hit| {
+            let HitTarget::AuthoredObject(key) = hit else {
+                return false;
+            };
+            bindings
+                .bindings
+                .get(key)
+                .is_some_and(|b| b.eligible(&self.workspace().ui.filters))
+                && scene
+                    .board_texts
+                    .iter()
+                    .find(|t| &t.object_id == key)
+                    .is_some_and(|t| t.schematic_symbol_text_field().is_some())
+        })?;
+        let HitTarget::AuthoredObject(key) = target else {
+            return None;
+        };
+        let text = scene.board_texts.iter().find(|t| t.object_id == key)?;
+        let (symbol, role) = text.schematic_symbol_text_field()?;
+        let binding = bindings.bindings.get(&key)?;
+        if binding.acquired.class != datum_gui_protocol::AuthoredSelectionClass::Symbol
+            || binding.acquired.id != symbol
+            || basis.document.as_ref()?.instance_path != binding.acquired.instance_path
+        {
+            return None;
+        }
+        let role = match role {
+            "reference" => DisplayField::Reference,
+            "value" => DisplayField::Value,
+            _ => return None,
+        };
+        let native = self.native_selection.as_ref()?;
+        let shard = native.model.objects.get(&symbol)?.source_shard_id;
+        let raw = native
+            .authority
+            .snapshot()
+            .source_shard_value(&native.model.model_revision, shard)
+            .ok()?;
+        if raw.get("uuid")?.as_str()? != basis.source.to_string() {
+            return None;
+        }
+        let member = raw.get("symbols")?.get(symbol.to_string())?;
+        let locked = member.get("locked").and_then(serde_json::Value::as_bool) == Some(true);
+        Some(SelectedDisplayField {
+            locked,
+            basis,
+            symbol,
+            role,
+            key,
+            position: text.position,
+            height_nm: text.height_nm,
+            tip: self
+                .workspace()
+                .supervision
+                .journal
+                .accepted_transaction_tip
+                .as_deref()
+                .and_then(|t| t.parse().ok()),
+        })
+    }
+
+    pub(crate) fn restore_display_field_selection(&mut self, mut field: SelectedDisplayField) {
+        // Only rebind the exact owner, role and occurrence after its own successful edit.
+        let state = self.workspace();
+        let Ok(basis) = AuthoringViewBasis::capture_qualified_schematic(state, field.basis.pane)
+        else {
+            return;
+        };
+        if basis.project != field.basis.project || basis.document != field.basis.document {
+            return;
+        }
+        let Some(text) = datum_gui_protocol::camera_scene_for_pane(state, basis.pane)
+            .and_then(|scene| scene.board_texts.iter().find(|t| t.object_id == field.key))
+        else {
+            return;
+        };
+        if !text
+            .schematic_symbol_text_field()
+            .is_some_and(|(id, _)| id == field.symbol)
+        {
+            return;
+        }
+        field.basis = basis;
+        field.position = text.position;
+        field.height_nm = text.height_nm;
+        field.tip = state
+            .supervision
+            .journal
+            .accepted_transaction_tip
+            .as_deref()
+            .and_then(|t| t.parse().ok());
+        self.select_display_field(field);
+    }
+
+    pub(super) fn select_display_field(&mut self, field: SelectedDisplayField) {
+        if let Some(native) = &mut self.native_selection {
+            native.reset_click_depth();
+        }
+        let state = self.session.workspace_mut();
+        state.inspector_context.owner =
+            datum_gui_protocol::inspector_context::InspectorOwner::Selection;
+        state.selection = SelectionTarget::AuthoredObject(field.key.clone());
+        state.schematic_authoring.selected_display_field = Some(field);
+        self.refresh_selection_accessibility();
+        self.invalidate_frame();
+    }
+
+    pub(super) fn drop_display_field_selection(&mut self) {
+        let state = self.session.workspace_mut();
+        if let Some(field) = state.schematic_authoring.selected_display_field.take()
+            && matches!(&state.selection, SelectionTarget::AuthoredObject(k) if k == &field.key)
+        {
+            state.clear_selection();
+            self.refresh_selection_accessibility();
+            self.invalidate_frame();
+        }
+    }
+
+    fn field_position(
+        &self,
+        field: &SelectedDisplayField,
+        press: PointNm,
+        world: PointNm,
+    ) -> Option<PointNm> {
+        if field.locked || !field.current(self.workspace()) {
+            return None;
+        }
+        let snap = self.workspace().authoring.snap;
+        field.destination(
+            datum_gui_protocol::checked_snap_authoring_point(press, snap).ok()?,
+            datum_gui_protocol::checked_snap_authoring_point(world, snap).ok()?,
+        )
+    }
+
+    pub(super) fn preview_field_drag(&mut self, press: PointNm, world: PointNm) {
+        let Some(field) = self
+            .workspace()
+            .schematic_authoring
+            .selected_display_field
+            .clone()
+        else {
+            return;
+        };
+        let Some(at) = self.field_position(&field, press, world) else {
+            self.clear_field_drag_preview();
+            return;
+        };
+        if self.workspace().schematic_authoring.display_field_preview == Some(at) {
+            return;
+        }
+        let base = self
+            .workspace()
+            .schematic_documents
+            .scene_for_pane_with_primary(
+                field.basis.pane,
+                self.workspace().schematic_scene.as_ref(),
+            )
+            .cloned();
+        let Some(base) = base else {
+            return;
+        };
+        let root = self
+            .workspace()
+            .backing
+            .as_ref()
+            .unwrap()
+            .request
+            .project_root
+            .clone();
+        let e = &mut self.session.workspace_mut().schematic_authoring;
+        e.circuit_basis = Some(field.basis.clone());
+        e.display_field_preview = Some(at);
+        match e.preview_scene(&base, &root) {
+            Ok(scene) => self.publish_schematic_preview_scene(scene),
+            Err(error) => {
+                self.clear_field_drag_preview();
+                self.log_console_refusal(ConsoleFeedbackSource::Tool, error.to_string());
+            }
+        }
+    }
+
+    pub(super) fn clear_field_drag_preview(&mut self) {
+        let e = &mut self.session.workspace_mut().schematic_authoring;
+        if e.display_field_preview.take().is_some() {
+            e.circuit_basis = None;
+            e.circuit_preview = None;
+            self.invalidate_scene();
+        }
+    }
+
+    pub(super) fn finish_field_drag(&mut self, field: &SelectedDisplayField, origin: PointNm) {
+        let position = self.last_cursor_pos.and_then(|(x, y)| {
+            if self.pane_at_screen(x, y) != Some(field.basis.pane) {
+                return None;
+            }
+            let (world, SceneSurface::Schematic) =
+                self.prepared_scene()?.world_point_at_screen(x, y)?
+            else {
+                return None;
+            };
+            self.field_position(field, origin, world)
+        });
+        self.clear_field_drag_preview();
+        if let Some(at) = position.filter(|at| *at != field.position) {
+            self.submit_display_field(field, Some(at), None);
+        }
+    }
+
+    pub(crate) fn resize_display_field(
+        &mut self,
+        field: &SelectedDisplayField,
+        height: i64,
+    ) -> bool {
+        if height > 0 && height != field.height_nm {
+            self.submit_display_field(field, None, Some(height));
+        }
+        true
+    }
+
+    fn submit_display_field(
+        &mut self,
+        field: &SelectedDisplayField,
+        at: Option<PointNm>,
+        height: Option<i64>,
+    ) {
+        if field.locked
+            || !field.current(self.workspace())
+            || self.native_edit.pending()
+            || self
+                .workspace()
+                .schematic_authoring
+                .selected_display_field
+                .as_ref()
+                != Some(field)
+        {
+            return;
+        }
+        if let Some(reason) = datum_gui_protocol::gui_menu_model::native_edit_unavailable_reason(
+            self.workspace(),
+            "datum.schematic.set_symbol_field",
+        ) {
+            self.log_console_refusal(ConsoleFeedbackSource::Tool, reason);
+            return;
+        }
+        let state = self.session.workspace_mut();
+        state.authoring.gesture.view_basis = Some(field.basis.clone());
+        state.schematic_authoring.circuit_basis = Some(field.basis.clone());
+        state.schematic_authoring.pending_request = Some(field.request(at, height));
+        self.queue_native_edit(datum_gui_protocol::native_edit_client::NativeEditAction::Schematic);
+    }
+}

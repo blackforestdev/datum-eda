@@ -72,6 +72,9 @@ impl Runtime {
             }
             HitTarget::Library(control) => self.activate_library_pointer(control.clone()),
             HitTarget::SchematicFieldTable(control) => self.handle_field_table_control(*control),
+            HitTarget::SchematicDisplayFieldHeight { field, height_nm } => {
+                self.resize_display_field(field, *height_nm)
+            }
             HitTarget::SchematicPicker
             | HitTarget::SchematicCustomField(_)
             | HitTarget::SchematicBusEntryChoice

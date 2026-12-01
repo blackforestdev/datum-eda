@@ -244,6 +244,7 @@ fn custom_field_presentation_tether_is_selected_chrome_without_retained_paint_or
             original_value: "22k".into(),
         },
         original: eda_engine::schematic::PlacedSymbol {
+            field_presentation: Default::default(),
             uuid: owner,
             part: None,
             entity: None,

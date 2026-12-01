@@ -9,7 +9,8 @@ pub(super) fn project(
     graphics: &mut Vec<BoardGraphicPrimitive>,
     placed: &PlacedSymbol,
     symbol: &Symbol,
-) -> Result<()> {
+) -> Result<super::super::symbol_text::BodyBounds> {
+    let mut bounds = super::super::symbol_text::BodyBounds::at(point_nm(placed.position));
     let prefix = format!("schematic-symbol-pin:{}:", placed.uuid);
     graphics.retain(|graphic| {
         !graphic
@@ -28,7 +29,14 @@ pub(super) fn project(
             continue;
         };
         let id = format!("schematic-symbol-pin:{}:{index}", placed.uuid);
+        let decoration_start = graphics.len();
         let stop = decoration::append(graphics, &id, placed, pin.uuid, anchor)?.unwrap_or(to);
+        bounds.include_graphics(&graphics[decoration_start..], schematic_stroke::PIN_LINE_NM);
+        if from != to && from != stop {
+            let radius = schematic_stroke::PIN_LINE_NM / 2;
+            bounds.include(from, radius);
+            bounds.include(stop, radius);
+        }
         if from == to || from == stop {
             graphics.retain(|g| g.object_id != id);
         } else if let Some(graphic) = graphics.iter_mut().find(|g| g.object_id == id) {
@@ -46,7 +54,7 @@ pub(super) fn project(
             });
         }
     }
-    Ok(())
+    Ok(bounds)
 }
 
 fn declared_stub<'a>(

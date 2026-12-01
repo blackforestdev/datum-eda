@@ -2,6 +2,8 @@
 pub(super) mod cue_plan;
 #[path = "native_selection_overlay/diagnostics.rs"]
 mod diagnostics;
+#[path = "native_selection_overlay/display_field.rs"]
+mod display_field;
 #[path = "lock_cue.rs"]
 pub(crate) mod lock_cue;
 #[path = "native_selection_overlay/lod.rs"]

@@ -87,6 +87,7 @@ fn project_query_nets_reports_native_connectivity_inventory() {
         BTreeMap::from([(
             symbol_uuid.to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: symbol_uuid,
                 part: None,
                 entity: None,
@@ -184,6 +185,7 @@ fn project_query_diagnostics_reports_native_connectivity_findings() {
             (
                 symbol_a_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: symbol_a_uuid,
                     part: None,
                     entity: None,
@@ -213,6 +215,7 @@ fn project_query_diagnostics_reports_native_connectivity_findings() {
             (
                 symbol_b_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: symbol_b_uuid,
                     part: None,
                     entity: None,
@@ -242,6 +245,7 @@ fn project_query_diagnostics_reports_native_connectivity_findings() {
             (
                 symbol_c_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: symbol_c_uuid,
                     part: None,
                     entity: None,

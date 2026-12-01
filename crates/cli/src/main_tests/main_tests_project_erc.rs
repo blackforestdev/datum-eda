@@ -104,6 +104,7 @@ fn project_query_erc_reports_native_precheck_findings() {
             (
                 Uuid::new_v4().to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: Uuid::new_v4(),
                     part: None,
                     entity: None,
@@ -133,6 +134,7 @@ fn project_query_erc_reports_native_precheck_findings() {
             (
                 Uuid::new_v4().to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: Uuid::new_v4(),
                     part: None,
                     entity: None,
@@ -266,6 +268,7 @@ fn project_query_erc_honors_native_authored_waiver() {
         BTreeMap::from([(
             Uuid::new_v4().to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: Uuid::new_v4(),
                 part: None,
                 entity: None,

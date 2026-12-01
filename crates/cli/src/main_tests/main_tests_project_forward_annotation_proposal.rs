@@ -82,6 +82,7 @@ fn project_query_forward_annotation_proposal_reports_deterministic_actions() {
             (
                 matched_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: matched_symbol_uuid,
                     part: Some(matched_part_uuid),
                     entity: None,
@@ -104,6 +105,7 @@ fn project_query_forward_annotation_proposal_reports_deterministic_actions() {
             (
                 missing_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: missing_symbol_uuid,
                     part: Some(missing_part_uuid),
                     entity: None,
@@ -245,6 +247,7 @@ fn project_query_forward_annotation_proposal_reports_text_summary() {
         BTreeMap::from([(
             symbol_uuid.to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: symbol_uuid,
                 part: None,
                 entity: None,
@@ -300,6 +303,7 @@ fn project_query_forward_annotation_proposal_uses_resolver_materialized_board_st
         BTreeMap::from([(
             symbol_uuid.to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: symbol_uuid,
                 part: None,
                 entity: None,

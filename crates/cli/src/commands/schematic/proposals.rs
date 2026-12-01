@@ -105,6 +105,7 @@ pub(crate) fn propose_place_native_project_symbol(
     let binding = binding_resolution.binding.clone();
     let symbol_uuid = Uuid::new_v4();
     let symbol = PlacedSymbol {
+        field_presentation: Default::default(),
         uuid: symbol_uuid,
         part: binding
             .as_ref()

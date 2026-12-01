@@ -24,6 +24,7 @@ fn reports_unconnected_component_pin() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,
@@ -158,6 +159,7 @@ fn finding_ids_are_stable_for_same_input() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,
@@ -239,6 +241,7 @@ fn ignores_pin_on_named_net() {
                 symbols: HashMap::from([(
                     symbol_uuid,
                     PlacedSymbol {
+                        field_presentation: Default::default(),
                         uuid: symbol_uuid,
                         part: None,
                         entity: None,

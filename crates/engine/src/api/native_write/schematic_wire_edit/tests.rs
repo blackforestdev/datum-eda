@@ -31,6 +31,7 @@ pub(super) fn pin(sheet: &mut Sheet, n: u128, point: Point) {
     sheet.symbols.insert(
         id(n),
         PlacedSymbol {
+            field_presentation: Default::default(),
             uuid: id(n),
             part: None,
             entity: None,

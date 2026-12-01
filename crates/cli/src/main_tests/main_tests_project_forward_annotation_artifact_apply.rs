@@ -82,6 +82,7 @@ fn project_apply_forward_annotation_artifact_applies_self_sufficient_value_and_r
         BTreeMap::from([(
             r1_symbol_uuid.to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: r1_symbol_uuid,
                 part: Some(r1_part_uuid),
                 entity: None,
@@ -257,6 +258,7 @@ fn project_apply_forward_annotation_artifact_rejects_legacy_executable_without_p
         BTreeMap::from([(
             r1_symbol_uuid.to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: r1_symbol_uuid,
                 part: Some(r1_part_uuid),
                 entity: None,
@@ -399,6 +401,7 @@ fn project_apply_forward_annotation_artifact_rejects_input_bound_actions() {
         BTreeMap::from([(
             c1_symbol_uuid.to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: c1_symbol_uuid,
                 part: Some(c1_part_uuid),
                 entity: None,

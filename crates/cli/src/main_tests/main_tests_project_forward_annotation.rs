@@ -86,6 +86,7 @@ fn project_query_forward_annotation_audit_reports_native_reference_alignment() {
             (
                 matched_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: matched_symbol_uuid,
                     part: Some(matched_part_uuid),
                     entity: None,
@@ -115,6 +116,7 @@ fn project_query_forward_annotation_audit_reports_native_reference_alignment() {
             (
                 missing_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: missing_symbol_uuid,
                     part: Some(missing_part_uuid),
                     entity: None,
@@ -137,6 +139,7 @@ fn project_query_forward_annotation_audit_reports_native_reference_alignment() {
             (
                 unresolved_symbol_uuid.to_string(),
                 serde_json::to_value(PlacedSymbol {
+                    field_presentation: Default::default(),
                     uuid: unresolved_symbol_uuid,
                     part: None,
                     entity: None,
@@ -273,6 +276,7 @@ fn project_query_forward_annotation_audit_reports_text_summary() {
         BTreeMap::from([(
             symbol_uuid.to_string(),
             serde_json::to_value(PlacedSymbol {
+                field_presentation: Default::default(),
                 uuid: symbol_uuid,
                 part: None,
                 entity: None,
