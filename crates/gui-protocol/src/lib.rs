@@ -147,6 +147,8 @@ mod board_review_scene;
 mod known_good_demo;
 pub use board_review_scene::{BoardReviewSceneV1, ScenePadExpansionSetup};
 pub use known_good_demo::ensure_known_good_demo_request;
+mod board_layer_role;
+pub use board_layer_role::{BoardLayerRole, board_layer_role};
 mod scene_primitives;
 use scene_primitives::standard_layer_name;
 pub use scene_primitives::{
@@ -1886,7 +1888,7 @@ fn build_board_review_scene(
                     name: name.clone(),
                     kind: inferred_scene_layer_kind(&name).to_string(),
                     render_order: render_order as u32,
-                    visible_by_default: inferred_scene_layer_visible_by_default(&name),
+                    visible_by_default: true,
                 }
             })
             .collect(),
@@ -2466,14 +2468,12 @@ fn inferred_scene_layer_kind(layer_name: &str) -> &'static str {
     }
 }
 
-fn inferred_scene_layer_visible_by_default(layer_name: &str) -> bool {
-    layer_name == "F.Cu"
-        || layer_name == "B.Cu"
-        || layer_name.ends_with(".Cu")
-        || layer_name == "Edge.Cuts"
-        || layer_name == "F.SilkS"
-}
-
+/// Project the declared stackup into the PCB layer panel in its saved order.
+/// Native and imported boards may assign the same numeric ID to different
+/// materials. Preserve the source name and kind together so renderers can
+/// resolve display roles without treating an ID as a material or side.
+/// The initial visibility of a listed layer is independent of its order,
+/// its routing eligibility, and the designer's subsequent layer toggles.
 fn scene_layers_from_native_stackup_value(board: &Value) -> Option<Vec<SceneLayer>> {
     let layers = board
         .get("stackup")
@@ -2494,7 +2494,7 @@ fn scene_layers_from_native_stackup_value(board: &Value) -> Option<Vec<SceneLaye
             .unwrap_or_else(|| inferred_scene_layer_kind(&name));
         scene_layers.push(SceneLayer {
             layer_id: layer_id(id),
-            visible_by_default: kind == "copper" || inferred_scene_layer_visible_by_default(&name),
+            visible_by_default: true,
             name,
             kind: kind.to_string(),
             render_order: render_order as u32,
@@ -3653,10 +3653,10 @@ mod tests {
         assert!(scene.components[0].bounds.min_x < 40);
         assert_eq!(scene.board_uuid, "board-1");
         assert!(scene.layers.iter().any(|layer| {
-            layer.layer_id == "L39" && layer.name == "F.Mask" && !layer.visible_by_default
+            layer.layer_id == "L39" && layer.name == "F.Mask" && layer.visible_by_default
         }));
         assert!(scene.layers.iter().any(|layer| {
-            layer.layer_id == "L35" && layer.name == "F.Paste" && !layer.visible_by_default
+            layer.layer_id == "L35" && layer.name == "F.Paste" && layer.visible_by_default
         }));
         assert_eq!(scene.net_display[0].net_uuid, "net-1");
         assert_eq!(scene.net_display[0].airwire_color_rgb, [0.1, 0.2, 0.3]);
@@ -3695,7 +3695,7 @@ mod tests {
             layer.layer_id == "L13"
                 && layer.name == "F.Paste"
                 && layer.kind == "paste"
-                && !layer.visible_by_default
+                && layer.visible_by_default
         }));
         assert!(layers.iter().any(|layer| {
             layer.layer_id == "L25"

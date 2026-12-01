@@ -214,14 +214,6 @@ const CONTEXT_DIM_FACTOR: f32 = 0.90;
 const REVIEW_ROW_ACTIVE_BG: [f32; 3] = design_tokens::chrome::ACCENT_TINT;
 const REVIEW_ROW_BADGE: [f32; 3] = design_tokens::chrome::SURFACE_03;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LayerFamily {
-    TopCopper,
-    InnerCopper,
-    BottomCopper,
-    Unknown,
-}
-
 use layer_stages::{POST_COPPER_STAGES, RenderStage};
 
 #[derive(Debug, Clone, Copy, PartialEq)]

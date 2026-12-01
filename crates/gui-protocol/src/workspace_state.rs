@@ -39,7 +39,8 @@ impl ReviewWorkspaceState {
         let active_layer_id = scene
             .layers
             .iter()
-            .find(|layer| layer.visible_by_default)
+            .find(|layer| layer.kind == "copper" && layer.visible_by_default)
+            .or_else(|| scene.layers.iter().find(|layer| layer.visible_by_default))
             .or_else(|| scene.layers.first())
             .map(|layer| layer.layer_id.clone());
         let has_review_actions = !review.proposal_actions.is_empty();

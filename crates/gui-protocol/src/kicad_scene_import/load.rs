@@ -388,12 +388,7 @@ pub(super) fn load_scene_from_kicad_import(
             }
             .to_string(),
             render_order: i as u32,
-            visible_by_default: matches!(l.layer_type, eda_engine::board::StackupLayerType::Copper)
-                || l.name.ends_with(".Cu")
-                || l.name == "F.Cu"
-                || l.name == "B.Cu"
-                || l.name == "Edge.Cuts"
-                || l.name == "F.SilkS",
+            visible_by_default: true,
         })
         .collect();
     trace_protocol_timing(format!(

@@ -762,31 +762,6 @@ fn mix_color(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     ]
 }
 
-fn resolve_layer_family_with_scene(
-    layer_id: Option<&str>,
-    scene_layers: &[datum_gui_protocol::SceneLayer],
-) -> LayerFamily {
-    let Some(id) = layer_id else {
-        return LayerFamily::Unknown;
-    };
-    // Look up the real layer name from the scene
-    if let Some(layer) = scene_layers.iter().find(|l| l.layer_id == id) {
-        return match layer.name.as_str() {
-            "F.Cu" => LayerFamily::TopCopper,
-            "B.Cu" => LayerFamily::BottomCopper,
-            name if name.ends_with(".Cu") => LayerFamily::InnerCopper,
-            _ => LayerFamily::Unknown,
-        };
-    }
-    // Fallback
-    match id {
-        "L0" | "F.Cu" => LayerFamily::TopCopper,
-        "L31" | "B.Cu" => LayerFamily::BottomCopper,
-        name if name.ends_with(".Cu") => LayerFamily::InnerCopper,
-        _ => LayerFamily::Unknown,
-    }
-}
-
 /// Build a copper `LayerAppearance` from a single muted Design Book material
 /// token. `related`/`proposal` are bounded lightenings of that base and silk
 /// comes from the token seam, so no raw hex copper values live in the render
@@ -800,16 +775,23 @@ fn resolve_layer_appearance_with_scene(
     layer_id: Option<&str>,
     scene_layers: &[datum_gui_protocol::SceneLayer],
 ) -> LayerAppearance {
-    match resolve_layer_family_with_scene(layer_id, scene_layers) {
-        LayerFamily::TopCopper => copper_appearance_from_token(
+    use datum_gui_protocol::BoardLayerRole as R;
+    let role = match layer_id {
+        Some("L0") if !scene_layers.iter().any(|l| l.layer_id == "L0") => R::FrontCopper,
+        Some("L31") if !scene_layers.iter().any(|l| l.layer_id == "L31") => R::BackCopper,
+        Some(id) => layer_stages::layer_role(id, scene_layers),
+        None => R::Other,
+    };
+    match role {
+        R::FrontCopper => copper_appearance_from_token(
             design_tokens::content::COPPER_FRONT,
             design_tokens::content::SILK_TOP,
         ),
-        LayerFamily::InnerCopper => copper_appearance_from_token(
+        R::InnerCopper => copper_appearance_from_token(
             design_tokens::content::COPPER_IN2,
             design_tokens::content::SILK_TOP,
         ),
-        LayerFamily::BottomCopper => copper_appearance_from_token(
+        R::BackCopper => copper_appearance_from_token(
             design_tokens::content::COPPER_BACK,
             design_tokens::content::SILK_BOTTOM,
         ),
@@ -817,14 +799,18 @@ fn resolve_layer_appearance_with_scene(
         // known copper family keeps deliberately divergent fallback colors so
         // unresolved-layer drift stays visible instead of masquerading as a
         // real material lane.
-        LayerFamily::Unknown => LayerAppearance {
+        _ => LayerAppearance {
             authored_track: AUTHOR_BASE,
             pad_copper: PAD_COPPER,
             pad_related: PAD_COPPER_RELATED,
             zone_fill: [0.26, 0.12, 0.24],
             zone_outline: [0.57, 0.24, 0.53],
             proposal: PROPOSAL_BASE,
-            silkscreen: COMPONENT_SILK,
+            silkscreen: if role == R::BackSilkscreen {
+                design_tokens::content::SILK_BOTTOM
+            } else {
+                COMPONENT_SILK
+            },
         },
     }
 }
@@ -844,18 +830,28 @@ fn layer_swatch_color_with_scene(
     let Some(id) = layer_id else {
         return AUTHOR_BASE;
     };
-    let name = scene_layer_name(id, scene_layers).unwrap_or(id);
-    match name {
-        "F.Cu" => design_tokens::content::COPPER_FRONT,
-        "B.Cu" => design_tokens::content::COPPER_BACK,
-        "Edge.Cuts" => design_tokens::content::EDGE,
-        "Ratsnest" | "Airwires" => design_tokens::content::RATSNEST,
-        "F.SilkS" | "F.Silkscreen" => design_tokens::content::SILK_TOP,
-        "B.SilkS" | "B.Silkscreen" => design_tokens::content::SILK_BOTTOM,
-        name if name.ends_with(".Cu") => design_tokens::content::COPPER_IN2,
-        name if name.ends_with(".Mask") => design_tokens::content::MASK,
-        name if name.ends_with(".Paste") => design_tokens::content::PASTE,
-        _ => resolve_layer_appearance_with_scene(Some(id), scene_layers).authored_track,
+    use datum_gui_protocol::BoardLayerRole as R;
+    use design_tokens::content;
+    match layer_stages::layer_role(id, scene_layers) {
+        R::FrontCopper => content::COPPER_FRONT,
+        R::BackCopper => content::COPPER_BACK,
+        R::InnerCopper => content::COPPER_IN2,
+        R::FrontMask | R::BackMask | R::Mask => content::MASK,
+        R::FrontPaste | R::BackPaste | R::Paste => content::PASTE,
+        R::FrontSilkscreen | R::Silkscreen => content::SILK_TOP,
+        R::BackSilkscreen => content::SILK_BOTTOM,
+        R::Mechanical => COMPONENT_MECHANICAL,
+        R::BoardOutline => content::EDGE,
+        R::Other | R::UnresolvedCopper => {
+            let name = scene_layers
+                .iter()
+                .find(|layer| layer.layer_id == id)
+                .map_or(id, |layer| layer.name.as_str());
+            match name {
+                "Ratsnest" | "Airwires" => content::RATSNEST,
+                _ => resolve_layer_appearance_with_scene(Some(id), scene_layers).authored_track,
+            }
+        }
     }
 }
 
@@ -864,7 +860,7 @@ use layer_stages::render_stage_priority;
 #[path = "layer_stages.rs"]
 mod layer_stages;
 use layer_stages::{
-    copper_pass_priority_for_layer, graphic_render_stage, render_stage_for_layer, scene_layer_name,
+    copper_pass_priority_for_layer, graphic_render_stage, render_stage_for_layer,
     scene_layer_stack_priority,
 };
 
@@ -872,11 +868,11 @@ fn mask_or_paste_layer_color(
     layer_id: &str,
     scene_layers: &[datum_gui_protocol::SceneLayer],
 ) -> [f32; 3] {
-    match scene_layer_name(layer_id, scene_layers) {
-        Some("F.Mask") => TOP_MASK_OPENING,
-        Some("B.Mask") => BOTTOM_MASK_OPENING,
-        Some("F.Paste") => TOP_PASTE_OPENING,
-        Some("B.Paste") => BOTTOM_PASTE_OPENING,
+    match render_stage_for_layer(layer_id, scene_layers) {
+        stage @ (RenderStage::TopMask
+        | RenderStage::BottomMask
+        | RenderStage::TopPaste
+        | RenderStage::BottomPaste) => process_pad::native_process_color(stage),
         _ => resolve_layer_appearance_with_scene(Some(layer_id), scene_layers).pad_copper,
     }
 }

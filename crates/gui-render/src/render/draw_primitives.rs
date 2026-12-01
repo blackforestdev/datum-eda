@@ -351,13 +351,10 @@ fn board_graphic_world_color(
     if let Some(color) = schematic_layer_world_color(layer_name) {
         return dim_context_color(color, dimmed);
     }
-    let app = resolve_layer_appearance_with_scene(Some(layer_id), scene_layers);
-    let base_color = if layer_name.ends_with(".SilkS") {
-        app.silkscreen
-    } else {
-        app.authored_track
-    };
-    dim_context_color(base_color, dimmed)
+    dim_context_color(
+        layer_swatch_color_with_scene(Some(layer_id), scene_layers),
+        dimmed,
+    )
 }
 
 /// Maps a schematic net-role layer name to its prototype token colour

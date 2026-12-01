@@ -10,7 +10,7 @@ fn declared_copper_without_side_retains_fallback_material_and_atomic_layer_order
     let layers = vec![
         datum_gui_protocol::SceneLayer {
             layer_id: "a".into(),
-            name: "Top Copper".into(),
+            name: "Custom copper A".into(),
             kind: "copper".into(),
             render_order: 20,
             visible_by_default: true,
@@ -40,7 +40,7 @@ fn declared_copper_without_side_retains_fallback_material_and_atomic_layer_order
     );
     assert_eq!(
         render_stage_for_layer("noncopper", &layers),
-        RenderStage::Other
+        RenderStage::Mechanical
     );
     assert_eq!(
         resolve_layer_appearance_with_scene(Some("a"), &layers).authored_track,
@@ -106,6 +106,56 @@ fn actual_genesis_copper_track_is_painted_and_selected_without_mutation_or_resiz
 }
 
 #[test]
+fn fresh_native_stackup_swatch_and_board_artwork_use_the_same_material() {
+    let (_fixture, selection_fixture) =
+        crate::native_selection_overlay::tests::selected_track_state_with_layer(
+            10_000_000,
+            "Top Copper",
+        );
+    let request = &selection_fixture.backing.as_ref().unwrap().request;
+    let (state, _) = datum_gui_protocol::load_board_editor_workspace_with_model(request).unwrap();
+    use crate::design_tokens::content;
+    for (name, stage, token) in [
+        ("Top Copper", RenderStage::TopCopper, content::COPPER_FRONT),
+        (
+            "Mechanical 41",
+            RenderStage::Mechanical,
+            crate::COMPONENT_MECHANICAL,
+        ),
+        ("Top Mask", RenderStage::TopMask, content::MASK),
+        ("Top Silk", RenderStage::TopSilk, content::SILK_TOP),
+        ("Top Paste", RenderStage::TopPaste, content::PASTE),
+    ] {
+        let layer = state
+            .scene
+            .layers
+            .iter()
+            .find(|layer| layer.name == name)
+            .unwrap();
+        assert_eq!(
+            render_stage_for_layer(&layer.layer_id, &state.scene.layers),
+            stage
+        );
+        assert_eq!(
+            crate::layer_swatch_color_with_scene(Some(&layer.layer_id), &state.scene.layers),
+            token
+        );
+        assert_eq!(
+            board_graphic_world_color(&layer.layer_id, &state.scene.layers, false),
+            token
+        );
+    }
+    let retained = RetainedScene::from_workspace(&state, 1280, 800);
+    assert_eq!(state.scene.tracks.len(), 1);
+    assert!(
+        retained
+            .world_strokes
+            .iter()
+            .any(|stroke| stroke.color_min_px[..3] == content::COPPER_FRONT)
+    );
+}
+
+#[test]
 fn native_text_and_outline_unknown_layers_keep_existing_fallback_visible() {
     use datum_gui_protocol::{LiveReviewRequest, load_board_editor_workspace_with_model};
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -148,12 +198,12 @@ fn native_text_and_outline_unknown_layers_keep_existing_fallback_visible() {
     );
     let original_scene = format!("{:?}", state.scene);
     let assert_visible =
-        |state: &ReviewWorkspaceState| {
+        |state: &ReviewWorkspaceState, text_stage| {
             let retained = RetainedScene::from_workspace(state, 1280, 800);
             for text in &state.scene.board_text_geometries {
                 assert_eq!(
                     render_stage_for_layer(&text.layer_id, &state.scene.layers),
-                    RenderStage::Other
+                    text_stage
                 );
                 let span = retained
                     .presentation
@@ -194,8 +244,8 @@ fn native_text_and_outline_unknown_layers_keep_existing_fallback_visible() {
                 ));
             }
         };
-    assert_visible(&state);
-    // A declared custom non-copper layer keeps the same existing fallback.
+    assert_visible(&state, RenderStage::Other);
+    // A declared mechanical layer keeps its geometry and gains its material token.
     state.scene.layers.push(datum_gui_protocol::SceneLayer {
         layer_id: "L37".into(),
         name: "Custom annotation".into(),
@@ -203,7 +253,7 @@ fn native_text_and_outline_unknown_layers_keep_existing_fallback_visible() {
         render_order: 5,
         visible_by_default: true,
     });
-    assert_visible(&state);
+    assert_visible(&state, RenderStage::Mechanical);
     state.scene.layers.pop();
     assert_eq!(format!("{:?}", state.scene), original_scene);
     state
