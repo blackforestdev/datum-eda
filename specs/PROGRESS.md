@@ -733,6 +733,13 @@ source and execution scopes. The Net-query fix
 `dat-schematic-net-query-authored-identity-vbd3` preserves all five recorded
 active IDs and nine-pin partitions across the copied owner circuit's canonical
 move/Undo/Redo, without read-side adoption or source writes.
+The connected Port correction in `dat-38tv` addresses a separate amplifier QA
+finding. Moving the IN flag had left the endpoint of C2 pin 1's wire behind.
+The [schematic authoring contract](../docs/contracts/SCHEMATIC_AUTHORING_TOOL_CONTRACT.md)
+requires preview and commit to carry attached wire ends with the flag in one
+undoable edit. On a private copy of the amplifier, a 3 mm flag move kept the
+capacitor end fixed and C2 pin 1 on IN. Undo restored the wired sheet and net
+list exactly. Redo and cold reopen restored the moved sheet and net list.
 [The consolidated delivery record](../docs/reviews/workflow-delivery-rollout/native-schematic/ordinary-circuit-authoring-delivery.json)
 retains the earlier integrated source, build and review evidence; later task
 records bind the individual corrections. Broader owner usability QA, repeated or

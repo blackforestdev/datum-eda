@@ -248,8 +248,13 @@ Topology edits retain the explicit-Junction deletion law; a split or off-axis
 reshape that would erase an existing marker gate refuses. Bus Entry references,
 locks, overflow, duplicate edges, lost fixed contacts and unintended foreign net
 contacts remain guarded. Raw extensions, physical UUIDs and exact history inverse
-must survive. Port Move retains its existing position-only `SetSchematicPort`
-behavior and explicit membership; No-connect remains pin-owned.
+must survive. Moving a wired Port carries the endpoints attached to its tip.
+The preview shows the same wire geometry that the move commits. Each wire
+keeps its identity and its other endpoint. A connection from C2 pin 1 to the
+`IN` Port must therefore survive dragging the flag. Apply changes the Port and
+its wires in one undoable edit. If a lock or an ambiguous contact prevents
+that move, the edit must leave the previous connections intact. An unattached
+Port moves on its own. No-connect remains pin-owned.
 
 The earlier wire-editing clipboard increment covers explicit Wire/Junction objects.
 Copy is read-only; Cut uses reviewed canonical deletion. After the explicit
