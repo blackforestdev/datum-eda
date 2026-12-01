@@ -29,6 +29,19 @@ diagonal hatch clipped to the aperture. Keep copper legible when the layers
 overlap. Each layer can be inspected alone. Rotation, reflection and a change
 of board face carry the aperture geometry and layer assignment with the pad.
 
+Use the Rendering Book’s gold pad token for ordinary copper lands. The board
+layer swatches and routed copper use their assigned layer colors.
+
+At close zoom use the proportions of the L-D by-layer pad illustration.
+For the illustrated mask opening the outline is 2 units wide, with a 6-unit
+dash and a 3-unit gap across a 40-unit opening height. For the 30-unit-high
+paste illustration the diagonal pattern repeats every 6 units and is bounded
+by a fine, continuous line following the aperture perimeter. Use that shape
+for rounded and polygonal openings too. Keep the copper visible through the
+hatching and the mask distinguishable when both openings coincide. The pattern
+weight and spacing are display attributes. Draw each aperture edge at its
+resolved position, including for expanded mask and reduced paste.
+
 On ordinary first open, a placed pad with inherited sizing displays its
 openings immediately when the board supplies the applicable sizing inputs and
 the footprint source establishes layer membership. A saved zero clearance is

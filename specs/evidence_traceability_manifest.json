@@ -917,7 +917,8 @@
       "review_note_pcb_reference_drag": "dat-bihj adds direct placement Reference selection and drag to the PCB workspace, retaining existing region qualification and library definition ownership.",
       "review_note_placed_mask_paste": "dat-aj3p adds PM061 manual PCB review and L-D patterned aperture acceptance for the amplifier.",
       "review_note_first_open_openings": "dat-1sid requires inherited openings with existing board sizing and verified layer membership to be visible on first open.",
-      "reviewed_digest": "a34a7d0bebc7cc2e9bfd6bdced1f207d18a73520c874d96770386daa64c1219a",
+      "review_note_pad_overlay_weights": "dat-tiv6 ties mask line weight and paste hatch and perimeter to the by-layer L-D illustration.",
+      "reviewed_digest": "793dc2d2f4070f8a73f1f5fec29be0615525ef97b1a5d359eae218ef1065b6f2",
       "sources": [
         "docs/gui/prototypes/board-editor.html",
         "docs/gui/prototypes/schematic-editor.html",
