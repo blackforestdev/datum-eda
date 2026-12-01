@@ -361,9 +361,7 @@ impl Runtime {
                     if matches!(id.class, Class::Wire | Class::Junction | Class::Port) {
                         let edit = match wire_edit {Some(edit)=>Some(edit),None=>self.wire_edit_configuration(&base,id,world)?};
                         let mut preview = NativeMovePreview::connectivity_with_wire_edit(&base,&self.workspace().schematic_authoring,id,world,self.workspace().authoring.snap,root,edit)?;
-                        if matches!(id.class, Class::Wire | Class::Junction) {
-                            preview.set_wire_locked_members(self.wire_locked_source_members(&base, id)?);
-                        }
+                        preview.set_wire_locked_members(self.wire_locked_source_members(&base, id)?);
                         preview
                     } else {
                         let begin = match id.class {

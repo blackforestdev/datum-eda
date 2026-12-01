@@ -300,39 +300,27 @@ impl ElectricalSelectionSnapshotRef {
 
 /// A raw `"locked": true` extension on the authored member refuses the move,
 /// matching the selection view's lock derivation from the same raw source.
-fn require_unlocked(member: &serde_json::Value) -> Result<(), EngineError> {
+pub(super) fn require_unlocked(member: &serde_json::Value) -> Result<(), EngineError> {
     if member.get("locked").and_then(serde_json::Value::as_bool) == Some(true) {
         return Err(invalid("Selected schematic object is locked"));
     }
     Ok(())
 }
 
-/// Position-only Port relocation reusing the existing Port coordinate-edit
-/// Set semantics: name, direction, bindings and raw metadata are untouched
-/// and unselected wires stay fixed.
 fn move_port(
     context: &NativeWriteContext<'_>,
     provenance: WriteProvenance,
     p: &MoveParams,
 ) -> Result<PreparedWrite, EngineError> {
     let (source, sheet_id) = selected_source(context, "ports", p.object, &p.instance_path)?;
-    let port = &source.sheets[&sheet_id].ports[&p.object];
+    let sheet = &source.sheets[&sheet_id];
+    let mut port = sheet.ports[&p.object].clone();
     let position = crate::ir::geometry::Point::new(p.x_nm, p.y_nm);
     if port.position == position {
         return Err(invalid("Port move destination is unchanged"));
     }
-    let raw = source_sheet_payload(context.model, sheet_id, p.object)?;
-    let mut payload = member_payload(&raw, "ports", p.object, port)?;
-    require_unlocked(&payload)?;
-    set_point(&mut payload["position"], position);
-    BatchComposer::compose(context.model, provenance)
-        .push_op(Operation::SetSchematicPort {
-            sheet_id,
-            port_id: p.object,
-            port: payload,
-        })
-        .primary_object(p.object)
-        .finish()
+    port.position = position;
+    super::schematic_port_move::set_port(context.model, provenance, sheet, &port)
 }
 
 /// Junction relocation carries incident endpoints and keeps through-wires fixed.
@@ -376,27 +364,37 @@ fn move_junction(
             marker: moved,
         },
     ];
-    for wire in destination.wires {
-        let original = member_payload(&raw, "wires", wire.uuid, &sheet.wires[&wire.uuid])?;
+    append_moved_wires(&mut operations, &raw, sheet, destination.wires)?;
+    BatchComposer::compose(context.model, provenance)
+        .push_ops(operations)
+        .primary_object(p.object)
+        .finish()
+}
+
+pub(super) fn append_moved_wires(
+    operations: &mut Vec<Operation>,
+    raw: &serde_json::Value,
+    sheet: &crate::schematic::Sheet,
+    wires: Vec<crate::schematic::SchematicWire>,
+) -> Result<(), EngineError> {
+    for wire in wires {
+        let original = member_payload(raw, "wires", wire.uuid, &sheet.wires[&wire.uuid])?;
         require_unlocked(&original)?;
         let mut moved = original.clone();
         set_point(&mut moved["from"], wire.from);
         set_point(&mut moved["to"], wire.to);
         operations.push(Operation::DeleteSchematicWire {
-            sheet_id,
+            sheet_id: sheet.uuid,
             wire_id: wire.uuid,
             wire: original,
         });
         operations.push(Operation::CreateSchematicWire {
-            sheet_id,
+            sheet_id: sheet.uuid,
             wire_id: wire.uuid,
             wire: moved,
         });
     }
-    BatchComposer::compose(context.model, provenance)
-        .push_ops(operations)
-        .primary_object(p.object)
-        .finish()
+    Ok(())
 }
 
 #[derive(Deserialize)]

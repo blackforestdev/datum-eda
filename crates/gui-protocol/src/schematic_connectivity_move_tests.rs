@@ -27,6 +27,10 @@ fn wire_and_junction_move_previews_preserve_qualified_source_without_writes() {
             json!({"sheet":sheet,"instance_path":[],"points":[{"x":70_000_000,"y":80_000_000},{"x":80_000_000,"y":80_000_000}]}),
         ),
         (
+            "datum.schematic.place_port",
+            json!({"sheet":sheet,"instance_path":[],"x_nm":80_000_000,"y_nm":80_000_000,"name":"IN","direction":"input"}),
+        ),
+        (
             "datum.schematic.place_junction",
             json!({"sheet":sheet,"instance_path":[],"x_nm":70_000_000,"y_nm":80_000_000,"symbol":null,"pin":null}),
         ),
@@ -54,6 +58,11 @@ fn wire_and_junction_move_previews_preserve_qualified_source_without_writes() {
         .find(|w| w.from.x == 70_000_000 && w.from.y == 80_000_000)
         .unwrap()
         .clone();
+    let port = source.sheets[&sheet]
+        .ports
+        .values()
+        .find(|port| port.name == "IN")
+        .unwrap();
     let junction = source.sheets[&sheet]
         .junctions
         .values()
@@ -84,6 +93,7 @@ fn wire_and_junction_move_previews_preserve_qualified_source_without_writes() {
         .clone();
     for (class, id, anchor) in [
         (AuthoredSelectionClass::Wire, wire.uuid, wire.from),
+        (AuthoredSelectionClass::Port, port.uuid, port.position),
         (
             AuthoredSelectionClass::Junction,
             junction.uuid,
@@ -105,7 +115,7 @@ fn wire_and_junction_move_previews_preserve_qualified_source_without_writes() {
                 edit_seed: uuid::Uuid::new_v4(),
             }
         });
-        let preview = NativeMovePreview::connectivity_with_wire_edit(
+        let mut preview = NativeMovePreview::connectivity_with_wire_edit(
             &base,
             &authoring,
             &identity,
@@ -158,6 +168,40 @@ fn wire_and_junction_move_previews_preserve_qualified_source_without_writes() {
         }
         // Preview ink projects a scene; the authored source bytes never change.
         let moved = preview.scene_at(at).unwrap();
+        if class == AuthoredSelectionClass::Port {
+            let graphic = |object: uuid::Uuid, kind| {
+                moved
+                    .board_graphics
+                    .iter()
+                    .find(|g| g.source_object_uuid == object.to_string() && g.object_kind == kind)
+                    .unwrap()
+            };
+            assert_eq!(graphic(port.uuid, "schematic_port").path[0], at);
+            assert_eq!(
+                graphic(wire.uuid, "schematic_wire").path,
+                [
+                    PointNm {
+                        x: wire.from.x,
+                        y: wire.from.y
+                    },
+                    at
+                ]
+            );
+            for (locked, reason) in [
+                (wire.uuid, "attached to the Port is locked"),
+                (port.uuid, "Selected Port is locked"),
+            ] {
+                preview.set_wire_locked_members([locked].into_iter().collect());
+                assert!(
+                    preview
+                        .scene_at(at)
+                        .unwrap_err()
+                        .to_string()
+                        .contains(reason)
+                );
+                assert!(preview.action(at).unwrap_err().to_string().contains(reason));
+            }
+        }
         if class == AuthoredSelectionClass::Wire {
             let path = &moved
                 .board_graphics

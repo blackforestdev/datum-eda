@@ -7,7 +7,9 @@ use super::{
 use crate::{
     error::EngineError,
     ir::geometry::Point,
-    schematic::{Junction, NetLabel, PlacedSymbol, Schematic, SchematicWire, Sheet},
+    schematic::{
+        HierarchicalPort, Junction, NetLabel, PlacedSymbol, Schematic, SchematicWire, Sheet,
+    },
 };
 use std::{collections::HashSet, sync::Arc};
 use uuid::Uuid;
@@ -17,6 +19,7 @@ enum ContactOrigin {
     SymbolPins,
     Label,
     Junction(Uuid),
+    Port(Uuid),
 }
 
 /// Shared scalar attachment nodes used by the existing connectivity owner.
@@ -114,6 +117,20 @@ impl SymbolContactBasis {
         )
     }
 
+    pub(crate) fn capture_port(sheet: &Sheet, id: Uuid) -> Result<Self, EngineError> {
+        let port = sheet
+            .ports
+            .get(&id)
+            .ok_or_else(|| invalid("Port source unavailable"))?;
+        let points = sheet
+            .symbols
+            .values()
+            .flat_map(|s| s.pins.iter().map(|pin| pin.position))
+            .chain(sheet.labels.values().map(|label| label.position))
+            .collect();
+        Self::capture_points(sheet, vec![port.position], points, ContactOrigin::Port(id))
+    }
+
     fn capture_points(
         sheet: &Sheet,
         source_points: Vec<Point>,
@@ -121,7 +138,13 @@ impl SymbolContactBasis {
         origin: ContactOrigin,
     ) -> Result<Self, EngineError> {
         // All fixed scalar markers, including bus containers, qualify the move.
-        points.extend(sheet.ports.values().map(|p| p.position));
+        points.extend(
+            sheet
+                .ports
+                .values()
+                .filter(|port| !matches!(origin, ContactOrigin::Port(id) if port.uuid == id))
+                .map(|p| p.position),
+        );
         points.extend(sheet.junctions.values().filter(|junction| {
             !matches!(origin, ContactOrigin::Junction(id) if junction.uuid == id)
         }).map(|junction| junction.position));
@@ -141,6 +164,8 @@ impl SymbolContactBasis {
                         && point_on_wire_segment(*point, wire.from, wire.to)
                 })
             });
+        let can_slide_on_through_wire =
+            matches!(origin, ContactOrigin::Junction(_) | ContactOrigin::Port(_));
         let mut attached = Vec::new();
         let mut segments = Vec::new();
         for wire in sheet.wires.values() {
@@ -154,9 +179,7 @@ impl SymbolContactBasis {
                         && point_on_wire_segment(*point, wire.from, wire.to)
                 });
                 if wire.from == wire.to
-                    || (interior
-                        && !keep_wires_fixed
-                        && !matches!(origin, ContactOrigin::Junction(_)))
+                    || (interior && !keep_wires_fixed && !can_slide_on_through_wire)
                 {
                     return Err(invalid(
                         "Move has ambiguous geometric pin contact inside a wire",
@@ -164,8 +187,7 @@ impl SymbolContactBasis {
                 }
                 // A through-wire stays fixed when its junction slides; only
                 // wires ending at that junction acquire endpoint ownership.
-                if !keep_wires_fixed && !(interior && matches!(origin, ContactOrigin::Junction(_)))
-                {
+                if !keep_wires_fixed && !(interior && can_slide_on_through_wire) {
                     attached.push(wire.clone());
                 }
             }
@@ -241,6 +263,28 @@ impl SymbolContactBasis {
                 .iter()
                 .any(|point| point_on_wire_segment(*point, wire.from, wire.to))
         })
+    }
+
+    pub(crate) fn moved_port_wires(
+        &self,
+        port: &HierarchicalPort,
+    ) -> Result<Vec<SchematicWire>, EngineError> {
+        let origin = self.sheet.ports[&port.uuid].position;
+        for wire in self
+            .sheet
+            .wires
+            .values()
+            .filter(|w| w.from != origin && w.to != origin)
+        {
+            if point_on_wire_segment(origin, wire.from, wire.to)
+                != point_on_wire_segment(port.position, wire.from, wire.to)
+            {
+                return Err(invalid("Port Move would change a fixed wire contact"));
+            }
+        }
+        let mut sheet = self.sheet.as_ref().clone();
+        sheet.ports.insert(port.uuid, port.clone());
+        self.moved_geometry(sheet, vec![port.position])
     }
 
     pub(crate) fn moved_junction_wires(

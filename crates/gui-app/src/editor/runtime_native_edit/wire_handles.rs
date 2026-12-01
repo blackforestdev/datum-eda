@@ -100,6 +100,16 @@ impl Runtime {
         id: &Identity,
     ) -> Result<std::collections::BTreeSet<Uuid>> {
         let raw = self.wire_cached_source(scene, id)?;
+        if id.class == Class::Port {
+            let port = raw
+                .get("ports")
+                .and_then(|ports| ports.get(id.id.to_string()))
+                .context("Selected Port is missing from the captured sheet")?;
+            anyhow::ensure!(
+                port.get("locked").and_then(serde_json::Value::as_bool) != Some(true),
+                "Selected Port is locked"
+            );
+        }
         let mut locked = std::collections::BTreeSet::new();
         for class in ["wires", "junctions"] {
             if let Some(members) = raw.get(class).and_then(serde_json::Value::as_object) {

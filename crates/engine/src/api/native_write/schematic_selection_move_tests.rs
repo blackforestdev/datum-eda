@@ -277,6 +277,7 @@ fn port_move_relocates_position_only_with_set_semantics() {
     let mut vendor = template.clone();
     vendor["uuid"] = serde_json::json!(extended);
     vendor["name"] = serde_json::json!("EXT");
+    vendor["position"] = serde_json::json!({"x":12_000,"y":22_000});
     vendor["vendor_ext"] = serde_json::json!({"keep":true});
     let mut sealed = template.clone();
     sealed["uuid"] = serde_json::json!(locked);
@@ -364,5 +365,129 @@ fn port_move_relocates_position_only_with_set_semantics() {
         .unwrap();
     model = ProjectResolver::new(&root).resolve().unwrap();
     assert_eq!(source(&model), before);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn connected_port_move_carries_incident_endpoints_and_raw_history() {
+    use crate::api::native_write::schematic_connectivity::build_set_schematic_port;
+    use serde_json::json;
+    let (root, mut model, _, sheet) = topology_tests::fixture("connected_port_move");
+    let port = Uuid::new_v4();
+    let (a, b, foreign) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let anchor = json!({"x":0,"y":0,"vendor":"anchor"});
+    let mut ops = vec![Operation::CreateSchematicPort {
+        sheet_id: sheet,
+        port_id: port,
+        port: json!({"uuid":port,"name":"IN","direction":"Input","position":anchor,"vendor":{"part":1}}),
+    }];
+    for (id, from, to) in [
+        (a, anchor.clone(), json!({"x":5000,"y":0})),
+        (b, json!({"x":0,"y":5000}), anchor.clone()),
+        (
+            foreign,
+            json!({"x":20000,"y":20000}),
+            json!({"x":30000,"y":20000}),
+        ),
+    ] {
+        ops.push(Operation::CreateSchematicWire {
+            sheet_id: sheet,
+            wire_id: id,
+            wire: json!({"uuid":id,"from":from,"to":to,"vendor":{"wire":id}}),
+        });
+    }
+    let setup = BatchComposer::compose(&model, provenance())
+        .push_ops(ops)
+        .finish()
+        .unwrap();
+    let setup = prepare_native_birth(&model, setup).unwrap();
+    commit_prepared(&mut model, &root, setup).unwrap();
+    model = ProjectResolver::new(&root).resolve().unwrap();
+    let raw = |model: &DesignModel| source_sheet_payload(model, sheet, port).unwrap();
+    let before = raw(&model);
+    let prepare = |model: &DesignModel, x: i64, y: i64| {
+        write(
+            model,
+            &root,
+            "datum.schematic.move",
+            json!({"object":port,"instance_path":[],"x_nm":x,"y_nm":y}),
+        )
+    };
+    for (x, y) in [(5000, 0), (25000, 20000)] {
+        assert!(prepare(&model, x, y).is_err());
+        assert_eq!(raw(&ProjectResolver::new(&root).resolve().unwrap()), before);
+    }
+    let moved = prepare(&model, -1000, -2000).unwrap();
+    let mut desired = source(&model).sheets[&sheet].ports[&port].clone();
+    desired.position = Point::new(-1000, -2000);
+    let cli = build_set_schematic_port(&model, provenance(), sheet, &desired).unwrap();
+    let properties = write(
+        &model,
+        &root,
+        "datum.schematic.place_port",
+        json!({
+        "sheet":sheet,"port":port,"instance_path":[],"name":"IN","direction":"input",
+        "x_nm":-1000,"y_nm":-2000}),
+    )
+    .unwrap();
+    for candidate in [cli, properties] {
+        assert_eq!(
+            json!(candidate.batch.operations),
+            json!(moved.batch.operations)
+        );
+    }
+    let mut after = before.clone();
+    for (collection, id, endpoint) in [
+        ("ports", port, "position"),
+        ("wires", a, "from"),
+        ("wires", b, "to"),
+    ] {
+        let point = &mut after[collection][id.to_string()][endpoint];
+        point["x"] = json!(-1000);
+        point["y"] = json!(-2000);
+    }
+    commit_prepared(&mut model, &root, moved).unwrap();
+    model = ProjectResolver::new(&root).resolve().unwrap();
+    assert_eq!(raw(&model), after);
+    model
+        .commit_journal_undo(&root, provenance().into())
+        .unwrap();
+    model = ProjectResolver::new(&root).resolve().unwrap();
+    assert_eq!(raw(&model), before);
+    model
+        .commit_journal_redo(&root, provenance().into())
+        .unwrap();
+    model = ProjectResolver::new(&root).resolve().unwrap();
+    assert_eq!(raw(&model), after);
+
+    let locked = Uuid::new_v4();
+    let setup = BatchComposer::compose(&model, provenance())
+        .push_ops(vec![Operation::CreateSchematicWire {
+            sheet_id: sheet,
+            wire_id: locked,
+            wire: json!({
+            "uuid":locked,"locked":true,"from":{"x":-1000,"y":-2000},"to":{"x":-4000,"y":-5000}}),
+        }])
+        .finish()
+        .unwrap();
+    let setup = prepare_native_birth(&model, setup).unwrap();
+    commit_prepared(&mut model, &root, setup).unwrap();
+    let locked_before = raw(&model);
+    assert!(
+        prepare(&model, -1000, -3000)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("locked")
+    );
+    assert_eq!(
+        raw(&ProjectResolver::new(&root).resolve().unwrap()),
+        locked_before
+    );
+    desired.name = "RENAMED".into();
+    assert!(
+        build_set_schematic_port(&model, provenance(), sheet, &desired).is_ok(),
+        "field-only edits must not acquire or reshape any wire"
+    );
     std::fs::remove_dir_all(root).unwrap();
 }

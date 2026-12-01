@@ -5,6 +5,7 @@ use crate::schematic_authoring::{PlacementTransform, SchematicAuthoring};
 use eda_engine::api::native_write::{
     schematic_junction_move::JunctionMoveBasis,
     schematic_label_move::LabelMoveBasis,
+    schematic_port_move::{PortMoveBasis, PortMoveDestination},
     schematic_symbol_move::SymbolMoveBasis,
     schematic_wire_edit::{WireEditBasis, WireHandle},
     schematic_wire_edit_adapter::WireEditParams,
@@ -12,6 +13,10 @@ use eda_engine::api::native_write::{
 use std::path::PathBuf;
 use uuid::Uuid;
 
+#[path = "connectivity.rs"]
+mod connectivity;
+pub use connectivity::ConnectivityMoveTarget;
+use connectivity::port_destination;
 #[path = "group.rs"]
 pub mod group;
 use group::SymbolGroupPreview;
@@ -58,43 +63,6 @@ pub enum NativeMovePreview {
     },
 }
 
-/// Immutable source/configuration of one qualified connectivity edit.
-#[derive(Clone)]
-pub enum ConnectivityMoveTarget {
-    Wiring {
-        basis: WireEditBasis,
-        edit: WireEditParams,
-        anchor: eda_engine::ir::geometry::Point,
-        identity: crate::AuthoredSelectionIdentity,
-        locked_members: std::collections::BTreeSet<Uuid>,
-    },
-    Junction(JunctionMoveBasis),
-    Port(eda_engine::schematic::HierarchicalPort),
-}
-impl ConnectivityMoveTarget {
-    fn id(&self) -> Uuid {
-        match self {
-            Self::Wiring { identity, .. } => identity.id,
-            Self::Junction(basis) => basis.junction.uuid,
-            Self::Port(port) => port.uuid,
-        }
-    }
-    fn class(&self) -> crate::AuthoredSelectionClass {
-        match self {
-            Self::Wiring { identity, .. } => identity.class,
-            Self::Junction(_) => crate::AuthoredSelectionClass::Junction,
-            Self::Port(_) => crate::AuthoredSelectionClass::Port,
-        }
-    }
-    /// The anchor the engine verb's absolute destination applies to.
-    fn anchor(&self) -> eda_engine::ir::geometry::Point {
-        match self {
-            Self::Wiring { anchor, .. } => *anchor,
-            Self::Junction(basis) => basis.junction.position,
-            Self::Port(port) => port.position,
-        }
-    }
-}
 impl NativeMovePreview {
     pub fn symbol(
         base: &BoardReviewSceneV1,
@@ -196,7 +164,7 @@ impl NativeMovePreview {
             .context("Move requires its captured schematic occurrence")?;
         anyhow::ensure!(
             document.instance_path == id.instance_path,
-            "Select a Wire or Junction in the captured schematic occurrence"
+            "Select a Wire, Junction or Port in the captured schematic occurrence"
         );
         let sheet_id = document.source_sheet;
         let sheet = authoring
@@ -242,13 +210,10 @@ impl NativeMovePreview {
                     ConnectivityMoveTarget::Junction(JunctionMoveBasis::capture(sheet, id.id)?)
                 }
             }
-            crate::AuthoredSelectionClass::Port => ConnectivityMoveTarget::Port(
-                sheet
-                    .ports
-                    .get(&id.id)
-                    .context("Port Move source unavailable")?
-                    .clone(),
-            ),
+            crate::AuthoredSelectionClass::Port => ConnectivityMoveTarget::Port {
+                basis: PortMoveBasis::capture(sheet, id.id)?,
+                locked_members: Default::default(),
+            },
             _ => anyhow::bail!("Move supports a selected Wire, Junction or Port here"),
         };
         anyhow::ensure!(
@@ -314,7 +279,9 @@ impl NativeMovePreview {
     /// This is view admission only; canonical writes validate raw locks again.
     pub fn set_wire_locked_members(&mut self, locked: std::collections::BTreeSet<Uuid>) {
         if let Self::Connectivity {
-            target: ConnectivityMoveTarget::Wiring { locked_members, .. },
+            target:
+                ConnectivityMoveTarget::Wiring { locked_members, .. }
+                | ConnectivityMoveTarget::Port { locked_members, .. },
             ..
         } = self
         {
@@ -457,7 +424,14 @@ impl NativeMovePreview {
                         validate_wire_locks(&plan, locked_members)?;
                         Some(*edit)
                     }
-                    _ => None,
+                    ConnectivityMoveTarget::Port {
+                        basis,
+                        locked_members,
+                    } => {
+                        port_destination(basis, locked_members, at)?;
+                        None
+                    }
+                    ConnectivityMoveTarget::Junction(_) => None,
                 },
             },
         })
@@ -614,18 +588,6 @@ impl NativeMovePreview {
                     .sheets
                     .get_mut(sheet_id)
                     .context("Native sheet changed")?;
-                let translate = |point: eda_engine::ir::geometry::Point,
-                                 anchor: eda_engine::ir::geometry::Point|
-                 -> Result<eda_engine::ir::geometry::Point> {
-                    let shift = |p: i64, a: i64, c: i64| {
-                        i64::try_from(i128::from(p) + i128::from(c) - i128::from(a))
-                            .context("Move exceeds integer coordinates")
-                    };
-                    Ok(eda_engine::ir::geometry::Point {
-                        x: shift(point.x, anchor.x, at.x)?,
-                        y: shift(point.y, anchor.y, at.y)?,
-                    })
-                };
                 match target {
                     ConnectivityMoveTarget::Wiring {
                         basis,
@@ -648,10 +610,15 @@ impl NativeMovePreview {
                             sheet.wires.insert(wire.uuid, wire);
                         }
                     }
-                    ConnectivityMoveTarget::Port(port) => {
-                        let mut moved = port.clone();
-                        moved.position = translate(port.position, port.position)?;
-                        sheet.ports.insert(moved.uuid, moved);
+                    ConnectivityMoveTarget::Port {
+                        basis,
+                        locked_members,
+                    } => {
+                        let moved = port_destination(basis, locked_members, at)?;
+                        sheet.ports.insert(moved.port.uuid, moved.port);
+                        for wire in moved.wires {
+                            sheet.wires.insert(wire.uuid, wire);
+                        }
                     }
                 }
                 authoring.project_source(&source, *sheet_id, base, root)

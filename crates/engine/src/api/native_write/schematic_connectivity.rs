@@ -213,14 +213,28 @@ pub fn build_set_schematic_port(
     sheet_id: ObjectId,
     port: &HierarchicalPort,
 ) -> Result<PreparedWrite, EngineError> {
-    BatchComposer::compose(model, provenance)
-        .push_op(Operation::SetSchematicPort {
-            sheet_id,
-            port_id: port.uuid,
-            port: serde_json::to_value(port)?,
-        })
-        .primary_object(port.uuid)
-        .finish()
+    let snapshot = crate::substrate::ElectricalSelectionSnapshot::capture(model)
+        .map_err(|e| EngineError::Validation(format!("Port source unavailable: {e:?}")))?;
+    let source = snapshot
+        .schematic_source()
+        .ok_or_else(|| EngineError::Validation("Native schematic source unavailable".into()))?;
+    let sheet = source
+        .sheets
+        .get(&sheet_id)
+        .ok_or_else(|| EngineError::Validation("Port source sheet unavailable".into()))?;
+    if sheet
+        .ports
+        .get(&port.uuid)
+        .is_some_and(|original| original.position != port.position)
+        && crate::connectivity::occurrence_partition::sheet_occurrences(source)?
+            .get(&sheet_id)
+            .is_none_or(|paths| paths.len() != 1)
+    {
+        return Err(EngineError::Validation(
+            "Port move requires one exact, unrepeated sheet occurrence".into(),
+        ));
+    }
+    super::schematic_port_move::set_port(model, provenance, sheet, port)
 }
 
 /// Build the batch that deletes an existing hierarchical port (revision
