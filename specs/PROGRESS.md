@@ -471,6 +471,13 @@
    *Dependencies:* `dat-library-sql-core-migration-b3av`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
 <!-- ACTIVE FRONTIER:END -->
 
+**PCB layer visibility and colors** (`dat-4181`). A fresh amplifier board
+view shows all five listed layers, including the silkscreen references. The
+Layers panel uses distinct colors for copper, mask, paste, silk and mechanical
+artwork. In the release GUI each layer toggled independently and restoring
+each toggle reproduced the initial board image. The amplifier had separately
+visible artwork on copper and silk. [GUI conformance §2.4](../docs/gui/DATUM_GUI_CONFORMANCE_SPEC.md#24-layers-panel)
+
 **Main-window menu placement** (`dat-4awm`). The editor menus and desktop
 window controls share the title row. At narrow widths, **Menu** lists every
 top-level group. **F10** opens that list from the editor, Navigator or Inspector.

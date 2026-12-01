@@ -223,6 +223,13 @@ placeholder px not a token target.
 swatch→content-token mapping is value-gated but **not usage-gated** (which swatch
 binds which layer token is untested — §4).
 
+**PCB first open (owner QA, dat-4181).** A fresh PCB view shows every listed
+board layer. This lets the designer see the footprint references and the
+available artwork when moving from the schematic to board placement. The
+active editing layer is a separate choice. Each visibility toggle changes
+only its own layer. Use the board layer’s role for its swatch and retain its
+authored display name. Hidden rows dim their own swatch color.
+
 | Claim | Prototype value | Build state | Phase | Disposition | Check ref |
 |---|---|---|---|---|---|
 | Layers panel sits below the tree in the left column | `.panel` `flex:0 0 auto`, header "Layers" | left-column lower panel | P1 | ENFORCED | `layout_invariant_tests.rs` |
