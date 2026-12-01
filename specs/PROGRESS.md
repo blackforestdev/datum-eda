@@ -551,6 +551,13 @@ GUI moved R2's label by 3.10 mm. Escape discarded the preview, Undo restored
 the original position, and Redo and cold reopen retained the new position.
 The footprint, the other resistor labels and the schematic kept their positions.
 
+**First-open PCB mask and paste** (`dat-1sid`). File → Open displays the
+amplifier’s 19 pad openings across eight footprints using its existing board
+clearances and footprint layer assignments. Top Mask uses dashed outlines
+and Top Paste uses hatching. Each layer could be hidden independently and
+restoring both reproduced the first board view. Opening the private copy and
+toggling its layers preserved the board, schematic, nets and journal.
+
 **Placed solder mask and paste** (`dat-aj3p`). The PCB pane’s **Mask/Paste**
 control previews openings by pad and layer using the designer’s declared
 fabrication and assembly rule. On a private copy of the amplifier the release

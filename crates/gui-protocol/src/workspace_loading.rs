@@ -488,8 +488,13 @@ fn project_scene(request: &LiveReviewRequest, model: &DesignModel) -> Result<Nat
             }),
         )
     };
-    let native_processes =
+    let mut native_processes =
         placed_pad_projection::native_processes(&board_value, &exact_projection)?;
+    if exact_projection.query_pads.keys().any(|id| !native_processes.contains_key(id))
+        && let Some(mut display) = eda_engine::substrate::component_pad_source::process::board_display::BoardDisplayOpenings::new(model, &board_value)
+    {
+        display.append_missing(&mut native_processes, &exact_projection);
+    }
     board_value = placed_pad_projection::project(model, board_value)?;
     // --- Pads ---
     let pads = extract_pads(&board_value)?;

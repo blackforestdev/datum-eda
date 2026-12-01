@@ -80,6 +80,74 @@ pub(crate) fn capture_review(
     basis: &ConcreteProcessBasis,
     sources: &mut References<'_>,
 ) -> Result<FrozenProcessSnapshot, EngineError> {
+    let (binding, footprint, stack) = checked_inputs(model, board, pad, pose)?;
+    if footprint.get("process_basis").is_some() {
+        // Use the original selector and profile pins, including partial per-edge overrides.
+        let mut adopted = board.clone();
+        adopted["process_source_capability"] = serde_json::to_value(capability)?;
+        return capture(model, &adopted, pad, pose)?
+            .ok_or_else(|| invalid("existing process selector is unresolved"));
+    }
+    let frozen = &binding.frozen_geometry;
+    if frozen.has_footprint_features {
+        let mut adopted = board.clone();
+        adopted["process_source_capability"] = serde_json::to_value(capability)?;
+        let source = crate::pool::Footprint::from_persisted(footprint.clone())?;
+        super::validate_stencil_placement(&source, pose, &adopted)?;
+        if source
+            .mounting_holes
+            .iter()
+            .any(|hole| hole.mask_both_faces && hole.mask_margin_nm.is_none())
+        {
+            return Err(invalid(
+                "separate mounting-hole mask requires its footprint process selector",
+            ));
+        }
+    }
+    let retained = retained_source(model, binding, &stack, Some(sources))?;
+    let selection = PlacedSelection {
+        basis: basis.clone(),
+        retained,
+    };
+    let effective = selection.resolve(&footprint, &stack)?;
+    let stackup: Stackup = serde_json::from_value(board["stackup"].clone())?;
+    let copper = super::super::projection::project_pad(pad, pose, &stackup)?;
+    let (span, faces) = selection
+        .retained
+        .as_ref()
+        .map_or((&frozen.layer_span, frozen.process_faces), |s| {
+            (&s.layer_span, Some(s.process_faces))
+        });
+    let membership = capability.membership_for_span(
+        &stackup,
+        &copper.terminal().copper_layers,
+        &effective,
+        span,
+        faces.map(|f| (f, pose.layer != capability.front.copper_layer)),
+    )?;
+    let result = FrozenProcessSnapshot {
+        version: 2,
+        reviewed: Some(selection),
+        effective,
+        membership,
+        capability: capability.clone(),
+        stackup_value_hash: stackup_hash(&stackup, capability)?,
+        stackup,
+        profile: None,
+        raw_padstack: stack,
+        raw_footprint: footprint,
+        transform_basis: pose.clone(),
+    };
+    result.validate(pad)?;
+    Ok(result)
+}
+
+pub(super) fn checked_inputs<'a>(
+    model: &DesignModel,
+    board: &Value,
+    pad: &'a ComponentPadSource,
+    pose: &PlacedPackage,
+) -> Result<(&'a super::super::ComponentPadSourceBinding, Value, Value), EngineError> {
     let binding = pad
         .source_binding
         .as_ref()
@@ -124,76 +192,33 @@ pub(crate) fn capture_review(
     }
     let footprint = source_value(model, &binding.land_pattern)?;
     let stack = source_value(model, &binding.padstack)?;
-    if footprint.get("process_basis").is_some() {
-        // Use the original selector and profile pins, including partial per-edge overrides.
-        let mut adopted = board.clone();
-        adopted["process_source_capability"] = serde_json::to_value(capability)?;
-        return capture(model, &adopted, pad, pose)?
-            .ok_or_else(|| invalid("existing process selector is unresolved"));
-    }
+    Ok((binding, footprint, stack))
+}
+pub(super) fn retained_source(
+    model: &DesignModel,
+    binding: &super::super::ComponentPadSourceBinding,
+    stack: &Value,
+    sources: Option<&mut References<'_>>,
+) -> Result<Option<RetainedPadProcess>, EngineError> {
     let frozen = &binding.frozen_geometry;
-    if frozen.has_footprint_features {
-        let mut adopted = board.clone();
-        adopted["process_source_capability"] = serde_json::to_value(capability)?;
-        let source = crate::pool::Footprint::from_persisted(footprint.clone())?;
-        super::validate_stencil_placement(&source, pose, &adopted)?;
-        if source
-            .mounting_holes
-            .iter()
-            .any(|hole| hole.mask_both_faces && hole.mask_margin_nm.is_none())
+    Ok(
+        if frozen.process_faces.is_none()
+            && frozen.layer_span == PadstackLayerSpan::PadLayer
+            && frozen.drill_nm.is_none()
         {
-            return Err(invalid(
-                "separate mounting-hole mask requires its footprint process selector",
-            ));
-        }
-    }
-    let retained = if frozen.process_faces.is_none()
-        && frozen.layer_span == PadstackLayerSpan::PadLayer
-        && frozen.drill_nm.is_none()
-    {
-        Some(sources.process_source(
-            model,
-            &binding.land_pattern,
-            &binding.library_pad,
-            &binding.padstack,
-            &stack,
-        )?)
-    } else {
-        None
-    };
-    let selection = PlacedSelection {
-        basis: basis.clone(),
-        retained,
-    };
-    let effective = selection.resolve(&footprint, &stack)?;
-    let stackup: Stackup = serde_json::from_value(board["stackup"].clone())?;
-    let copper = super::super::projection::project_pad(pad, pose, &stackup)?;
-    let (span, faces) = selection
-        .retained
-        .as_ref()
-        .map_or((&frozen.layer_span, frozen.process_faces), |s| {
-            (&s.layer_span, Some(s.process_faces))
-        });
-    let membership = capability.membership_for_span(
-        &stackup,
-        &copper.terminal().copper_layers,
-        &effective,
-        span,
-        faces.map(|f| (f, pose.layer != capability.front.copper_layer)),
-    )?;
-    let result = FrozenProcessSnapshot {
-        version: 2,
-        reviewed: Some(selection),
-        effective,
-        membership,
-        capability: capability.clone(),
-        stackup_value_hash: stackup_hash(&stackup, capability)?,
-        stackup,
-        profile: None,
-        raw_padstack: stack,
-        raw_footprint: footprint,
-        transform_basis: pose.clone(),
-    };
-    result.validate(pad)?;
-    Ok(result)
+            Some(
+                sources
+                    .ok_or_else(|| invalid("historical footprint evidence unavailable"))?
+                    .process_source(
+                        model,
+                        &binding.land_pattern,
+                        &binding.library_pad,
+                        &binding.padstack,
+                        stack,
+                    )?,
+            )
+        } else {
+            None
+        },
+    )
 }

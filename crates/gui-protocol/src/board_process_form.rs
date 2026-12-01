@@ -2,7 +2,7 @@
 use super::{AuthoringViewBasis, board_authoring_controls::BoardFieldBuffer};
 use crate::{PaneContent, ReviewWorkspaceState};
 use eda_engine::ir::units::{LengthUnit, parse_fixed_length};
-use eda_engine::pool::process::{ProcessFace, ProcessSourceCapability};
+use eda_engine::pool::process::ProcessSourceCapability;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -119,27 +119,12 @@ impl BoardProcessForm {
             self.preview = Some(review);
         } else {
             self.capability = review.capability.clone().or_else(|| {
-                let mut copper = review.layers.iter().filter(|l| l.kind == "copper");
-                let front = copper.next()?.id;
-                let back = copper.next_back().map_or(front, |l| l.id);
-                use crate::BoardLayerRole::{BackMask, BackPaste, FrontMask, FrontPaste};
-                let unique = |role| {
-                    let mut matches = review.layers.iter().filter(|l| {
-                        crate::board_layer_role::declared_layer_role(&l.name, &l.kind) == role
-                    });
-                    let id = matches.next()?.id;
-                    matches.next().is_none().then_some(id)
-                };
-                let face = |copper_layer, mask, paste| ProcessFace {
-                    copper_layer,
-                    mask_layer: unique(mask),
-                    paste_layer: unique(paste),
-                };
-                Some(ProcessSourceCapability {
-                    version: 1,
-                    front: face(front, FrontMask, FrontPaste),
-                    back: face(back, BackMask, BackPaste),
-                })
+                ProcessSourceCapability::from_named_layers(
+                    review
+                        .layers
+                        .iter()
+                        .map(|l| (l.id, l.name.as_str(), l.kind.as_str())),
+                )
             });
             self.inspection = Some(review);
         }

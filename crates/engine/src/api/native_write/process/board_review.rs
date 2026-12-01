@@ -127,6 +127,13 @@ fn plan_from_board(
     } else {
         None
     };
+    let mut display = if settings.is_none() {
+        crate::substrate::component_pad_source::process::board_display::BoardDisplayOpenings::new(
+            model, &board,
+        )
+    } else {
+        None
+    };
     if let Some(packages) = board["component_pads"].as_object() {
         for (key, raws) in packages {
             let pose: Option<PlacedPackage> = board["packages"]
@@ -176,7 +183,10 @@ fn plan_from_board(
                         Ok(saved.cloned())
                     }
                 };
-                match resolve().and_then(|s| s.map(|s| s.project(&pad, pose)).transpose()) {
+                match resolve().and_then(|s| match s {
+                    Some(snapshot) => snapshot.project(&pad, pose).map(Some),
+                    None => display.as_mut().map(|d| d.geometry(&pad, pose)).transpose(),
+                }) {
                     Ok(Some(g)) => {
                         row["mask"] = json!(display::opening(
                             &g.effective.mask,

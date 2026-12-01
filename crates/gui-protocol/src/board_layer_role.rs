@@ -50,12 +50,17 @@ pub(crate) fn declared_layer_role(name: &str, kind: &str) -> BoardLayerRole {
             BackSilkscreen
         }
         "silkscreen" | "silk" => Silkscreen,
-        "mask" if named(&["Top Mask", "Top Solder Mask", "F.Mask"]) => FrontMask,
-        "mask" if named(&["Bottom Mask", "Bottom Solder Mask", "B.Mask"]) => BackMask,
-        "mask" => Mask,
-        "paste" if named(&["Top Paste", "F.Paste"]) => FrontPaste,
-        "paste" if named(&["Bottom Paste", "B.Paste"]) => BackPaste,
-        "paste" => Paste,
+        "mask" | "paste" => {
+            use eda_engine::pool::{FootprintFace, process::named_process_face};
+            match (kind, named_process_face(name, kind)) {
+                ("mask", Some(FootprintFace::Front)) => FrontMask,
+                ("mask", Some(FootprintFace::Back)) => BackMask,
+                ("mask", None) => Mask,
+                (_, Some(FootprintFace::Front)) => FrontPaste,
+                (_, Some(FootprintFace::Back)) => BackPaste,
+                (_, None) => Paste,
+            }
+        }
         "mechanical" | "edge" if named(&["Edge.Cuts"]) => BoardOutline,
         "mechanical" => Mechanical,
         _ => Other,

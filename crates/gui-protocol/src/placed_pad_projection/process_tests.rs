@@ -72,3 +72,56 @@ fn process_capable_raw_preserved_inputs_share_exact_geometry_and_refuse_missing_
     );
     assert!(native_processes(&board, &missing).unwrap().is_empty());
 }
+
+#[test]
+#[ignore = "requires an unchanged private copy of the amplifier before process adoption"]
+fn first_open_amplifier_displays_saved_board_openings_on_all_19_pads() {
+    use eda_engine::board::{nominal_geometry::Rational, quadratic3::Quadratic3};
+    use eda_engine::pool::process::EffectiveProcessAperture;
+    eda_engine::api::native_write::library_assets::initialize_library_service_from_environment()
+        .unwrap();
+    let root =
+        std::path::PathBuf::from(std::env::var_os("DATUM_PRIVATE_PROCESS_AMPLIFIER").unwrap());
+    let board_path = root.join("board/board.json");
+    let journal_path = eda_engine::substrate::transaction_journal_path(&root);
+    let before = std::fs::read(&board_path).unwrap();
+    let journal = std::fs::read(&journal_path).unwrap();
+    let board: serde_json::Value = serde_json::from_slice(&before).unwrap();
+    assert!(board.get("process_source_capability").is_none());
+    let scene = super::tests::scene(&root);
+    assert_eq!(scene.pads.len(), 19);
+    for pad in scene.pads {
+        let source = board["component_pads"][&pad.component_uuid]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["uuid"] == pad.pad_uuid)
+            .unwrap();
+        assert!(source["source_binding"].get("process_snapshot").is_none());
+        let process = pad.native_process.unwrap();
+        assert_eq!(process.membership.mask_layers, [2]);
+        assert_eq!(process.membership.paste_layers, [4]);
+        assert_eq!(pad.mask_layer_ids, ["L2"]);
+        assert_eq!(pad.paste_layer_ids, ["L4"]);
+        for opening in [process.effective.mask, process.effective.paste] {
+            let (EffectiveProcessAperture::RoundRect {
+                width_nm,
+                height_nm,
+                ..
+            }
+            | EffectiveProcessAperture::Rect {
+                width_nm,
+                height_nm,
+            }) = opening
+            else {
+                panic!("unexpected opening {opening:?}")
+            };
+            let nm = |k: &str| {
+                Quadratic3::rational(Rational::integer(source[k].as_i64().unwrap().into()))
+            };
+            assert_eq!((width_nm, height_nm), (nm("width_nm"), nm("height_nm")));
+        }
+    }
+    assert_eq!(std::fs::read(&board_path).unwrap(), before);
+    assert_eq!(std::fs::read(&journal_path).unwrap(), journal);
+}

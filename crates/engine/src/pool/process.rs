@@ -13,6 +13,8 @@ use super::{
 
 mod aperture;
 use aperture::effective_aperture;
+mod display_layers;
+pub use display_layers::named_process_face;
 mod faces;
 mod paste;
 use paste::DimensionRatio;
