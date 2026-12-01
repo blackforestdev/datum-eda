@@ -740,6 +740,15 @@ requires preview and commit to carry attached wire ends with the flag in one
 undoable edit. On a private copy of the amplifier, a 3 mm flag move kept the
 capacitor end fixed and C2 pin 1 on IN. Undo restored the wired sheet and net
 list exactly. Redo and cold reopen restored the moved sheet and net list.
+Amplifier QA also exposed that clicking the displayed R2 reference or its 10k
+value could leave document inspection active or select the entire resistor.
+The placed Symbol owns independent Reference and Value presentation under
+[symbol field authoring](../docs/contracts/SCHEMATIC_AUTHORING_TOOL_CONTRACT.md).
+On a private copy of the amplifier, the designer selected and dragged R2 and
+10k separately and set their heights to 1.77 mm and 1.52 mm. Five field edits
+preserved the complete net list across Undo, Redo and cold reopen. The first
+click from the focused Board into the Schematic also selected either field
+independently, with its own highlight and Inspector controls (`dat-w5n3`).
 [The consolidated delivery record](../docs/reviews/workflow-delivery-rollout/native-schematic/ordinary-circuit-authoring-delivery.json)
 retains the earlier integrated source, build and review evidence; later task
 records bind the individual corrections. Broader owner usability QA, repeated or

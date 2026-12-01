@@ -1082,6 +1082,17 @@ Bus's source binding. No names or surviving-entry heuristics reconstruct binding
   raw symbol/pin/field payload. Cancel/no-op do not write; accepted changes use
   canonical history.
 
+  On a placed Symbol, Select over its displayed Reference or Value picks that
+  individual field. The highlight follows the selected text when selection
+  changes between the two fields. Dragging the field moves its presentation
+  anchor. The designer can change its text height independently. The placed
+  Symbol owns these overrides. Its pins, connectivity, library definition and
+  field strings retain their identity and content during presentation edits.
+  Selection and cancelled gestures are transient. Accepted changes participate
+  in normal Undo/Redo and survive reopening. Default presentation follows the
+  Rendering Book's 1.27 mm text height and leaves space around passive bodies
+  and pin leads in both orientations. An explicit placement takes precedence.
+
   The existing native daemon `datum.schematic.set_symbol_field` verb accepts
   `field: reference|value|custom` (`dat-schematic-parametric-reference-value-kyzd`).
   Reference/value selectors reuse the selected-Symbol form's canonical builder,
