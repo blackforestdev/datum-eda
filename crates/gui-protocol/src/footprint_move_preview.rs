@@ -9,6 +9,7 @@ pub struct FootprintMovePreview {
     pub base: BoardReviewSceneV1,
     pub component: ComponentBounds,
     pub cursor_anchor: PointNm,
+    airwire_ends: Vec<(usize, bool, bool)>,
 }
 impl FootprintMovePreview {
     pub fn begin(
@@ -38,7 +39,35 @@ impl FootprintMovePreview {
         if component.locked {
             bail!("Cannot move a locked Footprint");
         }
+        let moved_pads: std::collections::HashSet<uuid::Uuid> = scene
+            .pads
+            .iter()
+            .filter(|pad| pad.component_uuid == component.component_uuid)
+            .filter_map(|pad| pad.pad_uuid.parse().ok())
+            .collect();
+        // Older scene snapshots identify endpoints only by their footprint reference.
+        let unique_reference = !component.reference.is_empty()
+            && !scene.components.iter().any(|other| {
+                other.component_uuid != component.component_uuid
+                    && other.reference == component.reference
+            });
+        let airwire_ends = scene
+            .unrouted_primitives
+            .iter()
+            .enumerate()
+            .filter_map(|(index, wire)| {
+                let (from, to) = match wire.endpoint_pad_uuids {
+                    Some([from, to]) => (moved_pads.contains(&from), moved_pads.contains(&to)),
+                    None => (
+                        unique_reference && wire.from_component == component.reference,
+                        unique_reference && wire.to_component == component.reference,
+                    ),
+                };
+                (from || to).then_some((index, from, to))
+            })
+            .collect();
         Ok(Self {
+            airwire_ends,
             base: scene.clone(),
             component,
             cursor_anchor: checked_snap_authoring_point(cursor, snap)?,
@@ -162,8 +191,22 @@ impl FootprintMovePreview {
                 path(polygon)?;
             }
         }
+        for &(index, from, to) in &self.airwire_ends {
+            let points = &mut scene.unrouted_primitives[index].path;
+            if let [first, .., last] = points.as_mut_slice() {
+                if from {
+                    *first = shift(*first)?;
+                }
+                if to {
+                    *last = shift(*last)?;
+                }
+            }
+        }
         // Existing copper is the unchanged source preimage during preview.
         // Tracks and vias remain fixed; commit refresh recomputes derived state.
         Ok(scene)
     }
 }
+
+#[cfg(test)]
+mod airwire_tests;

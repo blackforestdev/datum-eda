@@ -37,6 +37,9 @@ pub struct NetPinRef {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Airwire {
+    /// Physical pad identities used to place the GUI endpoints, in from/to order.
+    #[serde(skip)]
+    pub endpoint_pad_uuids: Option<[Uuid; 2]>,
     pub net: Uuid,
     pub net_name: String,
     pub from: NetPinRef,
@@ -194,6 +197,10 @@ impl Board {
                 };
                 connected[j] = true;
                 airwires.push(Airwire {
+                    endpoint_pad_uuids: Some([
+                        components[i][from_idx].uuid,
+                        components[j][to_idx].uuid,
+                    ]),
                     net: net.uuid,
                     net_name: net.name.clone(),
                     from: NetPinRef {

@@ -372,6 +372,7 @@ pub(super) fn unrouted_primitives_from_airwires(
                 airwire.to.pin
             );
             UnroutedPrimitive {
+                endpoint_pad_uuids: airwire.endpoint_pad_uuids,
                 object_id: format!("unrouted:{source}"),
                 object_kind: "unrouted".to_string(),
                 source_object_uuid: source,

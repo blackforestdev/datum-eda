@@ -225,6 +225,7 @@ fn retained_resize_reuse_matches_fresh_geometry_in_both_axes() {
 fn retained_resize_rejects_scale_dependent_unrouted_geometry() {
     let mut state = resize_independent_workspace();
     state.scene.unrouted_primitives.push(UnroutedPrimitive {
+        endpoint_pad_uuids: None,
         object_id: "resize-airwire".into(),
         object_kind: "unrouted".into(),
         source_object_uuid: "resize-airwire".into(),

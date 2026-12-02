@@ -2,6 +2,7 @@
 
 use crate::{BoardReviewSceneV1, PointNm, RectNm};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct BoardGraphicPrimitive {
@@ -20,6 +21,9 @@ pub struct BoardGraphicPrimitive {
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UnroutedPrimitive {
+    /// Physical pad identities in from/to order. Older payloads omit these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint_pad_uuids: Option<[Uuid; 2]>,
     pub object_id: String,
     pub object_kind: String,
     pub source_object_uuid: String,

@@ -3280,6 +3280,7 @@ mod tests {
     fn show_unrouted_toggle_changes_scene_when_unrouted_geometry_exists() {
         let mut workspace = load_fixture_workspace_state();
         workspace.scene.unrouted_primitives.push(UnroutedPrimitive {
+            endpoint_pad_uuids: None,
             object_id: "unrouted:test".to_string(),
             object_kind: "unrouted".to_string(),
             source_object_uuid: "test".to_string(),
