@@ -125,3 +125,65 @@ fn first_open_amplifier_displays_saved_board_openings_on_all_19_pads() {
     assert_eq!(std::fs::read(&board_path).unwrap(), before);
     assert_eq!(std::fs::read(&journal_path).unwrap(), journal);
 }
+
+#[test]
+fn footprint_move_preview_translates_native_openings_with_their_pad() {
+    use crate::footprint_move_preview::FootprintMovePreview;
+    use eda_engine::board::{nominal_geometry::Rational, quadratic3::Quadratic3};
+    use eda_engine::substrate::component_pad_source::process::preserved_placed_process;
+
+    let mut scene = crate::load_fixture_workspace_state().scene;
+    let component = &scene.components[0];
+    let origin = component.position;
+    let sibling = Uuid::new_v4();
+    scene.pads[1].component_uuid = sibling.to_string();
+    for pad in &mut scene.pads {
+        let center = pad.center.integer_point().unwrap();
+        let process = preserved_placed_process(&json!({
+            "uuid": Uuid::new_v4(), "package": sibling, "name": "1",
+            "net": null, "position": center, "layer": 1,
+            "shape": "rect", "width": 8_000_000, "height": 8_000_000,
+            "mask_layers": [2], "paste_layers": [4], "solder_mask_margin_nm": 50_000,
+            "solder_paste_margin_nm": -25_000, "solder_paste_margin_ratio_ppm": 0
+        }))
+        .unwrap();
+        pad.native_process = Some(process);
+    }
+    // Retain a fractional offset so copying the rounded copper center also fails.
+    let offset = Quadratic3::root(Rational::new(1, 2).unwrap());
+    let original_process = scene.pads[0].native_process.as_mut().unwrap();
+    original_process.center_nm[0] = original_process.center_nm[0].add(offset).unwrap();
+
+    let preview = FootprintMovePreview::begin(
+        &scene,
+        &component.object_id,
+        origin,
+        AuthoringSnapState::default(),
+    )
+    .unwrap();
+    for (dx, dy) in [(1_000_000, -500_000), (-900_000, 300_000)] {
+        let frame = preview
+            .scene_at(PointNm {
+                x: origin.x + dx,
+                y: origin.y + dy,
+            })
+            .unwrap();
+        let old_center = scene.pads[0].center.integer_point().unwrap();
+        let center = PointNm {
+            x: old_center.x + dx,
+            y: old_center.y + dy,
+        };
+        assert_eq!(frame.pads[0].center.integer_point(), Some(center));
+        let mut expected = scene.pads[0].native_process.clone().unwrap();
+        expected.center_nm = [
+            Quadratic3::rational(Rational::integer(center.x.into()))
+                .add(offset)
+                .unwrap(),
+            Quadratic3::rational(Rational::integer(center.y.into())),
+        ];
+        assert_eq!(frame.pads[0].native_process.as_ref(), Some(&expected));
+        assert_eq!(frame.pads[1], scene.pads[1]);
+    }
+    assert_eq!(preview.scene_at(origin).unwrap(), scene);
+    assert_eq!(preview.base, scene);
+}

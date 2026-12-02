@@ -87,6 +87,14 @@ impl FootprintMovePreview {
                     .context("Move geometry exceeds integer coordinates")?,
             })
         };
+        let shift_exact = |point: &mut [Quadratic3; 2]| -> Result<()> {
+            for (coordinate, delta) in point.iter_mut().zip([dx, dy]) {
+                *coordinate = coordinate
+                    .add(Quadratic3::rational(Rational::integer(delta.into())))
+                    .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            }
+            Ok(())
+        };
         let rect = |r: RectNm| -> Result<RectNm> {
             let a = shift(PointNm {
                 x: r.min_x,
@@ -123,28 +131,15 @@ impl FootprintMovePreview {
             .iter_mut()
             .filter(|p| p.component_uuid == self.component.component_uuid)
         {
-            pad.center = match pad.center {
-                PadCenter::Integer(point) => PadCenter::Integer(shift(point)?),
-                PadCenter::Exact {
-                    mut exact,
-                    local_width_nm,
-                    local_height_nm,
-                    back,
-                } => {
-                    exact[0] = exact[0]
-                        .add(Quadratic3::rational(Rational::integer(dx.into())))
-                        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-                    exact[1] = exact[1]
-                        .add(Quadratic3::rational(Rational::integer(dy.into())))
-                        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-                    PadCenter::Exact {
-                        exact,
-                        local_width_nm,
-                        local_height_nm,
-                        back,
-                    }
-                }
-            };
+            match &mut pad.center {
+                PadCenter::Integer(point) => *point = shift(*point)?,
+                PadCenter::Exact { exact, .. } => shift_exact(exact)?,
+            }
+            if let Some(process) = &mut pad.native_process {
+                shift_exact(&mut process.center_nm)?;
+            }
+            path(&mut pad.copper_polygon)?;
+            pad.routing_anchor = pad.routing_anchor.map(shift).transpose()?;
             pad.bounds = rect(pad.bounds)?;
         }
         for graphic in scene
