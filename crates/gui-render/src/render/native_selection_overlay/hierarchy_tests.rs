@@ -68,6 +68,7 @@ fn hierarchy_interface_ink_survives_retained_mask_selection() {
             camera,
             datum_gui_protocol::PaneContent::Schematic,
             mask,
+            &[],
         );
         quads
     };

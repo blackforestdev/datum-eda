@@ -158,15 +158,16 @@ impl Renderer {
                         pass.draw(0..6, span.range.start / 6..span.range.end / 6);
                     }
                 }
-                // Preserve the current band's viewport and pane scissor. Glyphs
-                // use the same full-window coordinates as retained screen quads.
-                if prepared.has_workspace_text() {
-                    self.text_renderer.render_selection_mask(
-                        &self.atlas,
-                        &mut pass,
-                        surface.pane_id,
-                    )?;
-                }
+            }
+            // Preserve the current band's viewport and pane scissor. Glyphs
+            // use the same full-window coordinates as retained screen quads.
+            if prepared.has_workspace_text() {
+                self.text_renderer.render_selection_mask(
+                    &self.atlas,
+                    &mut pass,
+                    surface.pane_id,
+                    binding.overflow,
+                )?;
             }
         }
         Ok(())

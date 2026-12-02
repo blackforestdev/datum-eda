@@ -435,7 +435,7 @@ impl Draw {
     pub(crate) fn selected_instances(&self, pane: datum_gui_protocol::PaneId) -> usize {
         self.batches
             .iter()
-            .filter(|(_, layer, _)| *layer == crate::TextLayer::Selection(pane))
+            .filter(|(_, layer, _)| matches!(*layer, crate::TextLayer::Selection(p) | crate::TextLayer::SelectedWorkspace(p) if p == pane))
             .map(|(_, _, range)| (range.end - range.start) as usize)
             .sum()
     }

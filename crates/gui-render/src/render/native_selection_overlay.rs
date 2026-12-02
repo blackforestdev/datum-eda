@@ -95,6 +95,7 @@ fn push_native_impl(
     camera: CameraState,
     surface: datum_gui_protocol::PaneContent,
     mask_world: bool,
+    reference_runs: &[(usize, usize)],
 ) {
     let SelectionTarget::Native(view) = &state.selection else {
         return;
@@ -235,7 +236,7 @@ fn push_native_impl(
             push_component_graphic_primitive(out, graphic, &projection, true, false, false);
         }
     }
-    for text in &scene.component_texts {
+    for (text_index, text) in scene.component_texts.iter().enumerate() {
         if mask_world && !text.cached_polygons.is_empty() {
             continue;
         }
@@ -245,6 +246,16 @@ fn push_native_impl(
                 .as_ref()
                 .is_none_or(|l| layer_visible(state, l))
         {
+            // Reuse the authored run after pane projection and display scaling.
+            // Its glyphs supply both visible text and the selection silhouette.
+            if let Ok(i) = reference_runs.binary_search_by_key(&text_index, |&(row, _)| row) {
+                let run = &mut text_runs[reference_runs[i].1];
+                if let TextOrigin::Viewport(pane) = run.origin {
+                    run.color = component_text_color(text, &scene.layers, true, false, false);
+                    run.layer = TextLayer::SelectedWorkspace(pane);
+                    continue;
+                }
+            }
             push_component_text_world(
                 out,
                 text_runs,

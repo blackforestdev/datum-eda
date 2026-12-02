@@ -20,6 +20,7 @@ pub(crate) fn push_native(
         camera,
         surface,
         false,
+        &[],
     );
 }
 

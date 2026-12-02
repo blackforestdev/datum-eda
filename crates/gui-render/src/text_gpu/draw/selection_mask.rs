@@ -44,6 +44,7 @@ impl Draw {
         atlas: &Atlas,
         pass: &mut wgpu::RenderPass<'_>,
         pane: datum_gui_protocol::PaneId,
+        overflow: bool,
     ) -> anyhow::Result<()> {
         if self.selected_instances(pane) == 0 {
             return Ok(());
@@ -60,7 +61,9 @@ impl Draw {
             );
             pass.set_vertex_buffer(0, instances.slice(..));
             for (page, layer, range) in self.batches.iter() {
-                if *layer != crate::TextLayer::Selection(pane) {
+                if *layer != crate::TextLayer::SelectedWorkspace(pane)
+                    && !(overflow && *layer == crate::TextLayer::Selection(pane))
+                {
                     continue;
                 }
                 pass.set_bind_group(0, &atlas.pages[*page].bind_group, &[]);
@@ -77,7 +80,7 @@ impl Draw {
         overflow: impl Fn(datum_gui_protocol::PaneId) -> bool,
     ) -> anyhow::Result<()> {
         self.render_filtered(atlas, pass, damage, |layer| match layer {
-            crate::TextLayer::Workspace => true,
+            crate::TextLayer::Workspace | crate::TextLayer::SelectedWorkspace(_) => true,
             crate::TextLayer::Selection(pane) => !overflow(pane),
             crate::TextLayer::Foreground => false,
         })

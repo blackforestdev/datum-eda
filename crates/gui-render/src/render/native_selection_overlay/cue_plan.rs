@@ -89,6 +89,7 @@ pub(crate) struct PanePlan {
     pub camera: CameraState,
     pub subject: Option<datum_gui_protocol::SelectionSubject>,
     pub basis: Vec<String>,
+    reference_runs: Metadata<(usize, usize)>,
     pub screen: Metadata<ScreenSpan>,
     pub detail: Metadata<std::ops::Range<u32>>,
     pub detail_primitives: usize,
@@ -176,6 +177,7 @@ impl PanePlan {
             camera,
             subject,
             basis,
+            reference_runs: Metadata::default(),
             screen: Metadata::default(),
             detail: Metadata::default(),
             detail_primitives: 0,
@@ -186,6 +188,12 @@ impl PanePlan {
             failure: None,
         })
     }
+    pub(crate) fn record_reference_run(&mut self, text_index: usize, run_index: usize) {
+        if let Err(error) = self.reference_runs.push((text_index, run_index)) {
+            self.failure = Some(error.to_string());
+        }
+    }
+
     pub(crate) fn freeze(self) -> anyhow::Result<Self> {
         anyhow::ensure!(
             self.failure.is_none(),
@@ -474,6 +482,10 @@ impl PreparedScene {
                 pass.camera,
                 surface,
                 true,
+                self.pane_cues
+                    .iter()
+                    .find(|(pane, _)| *pane == pass.pane_id)
+                    .map_or(&[], |(_, base)| &base.reference_runs[..]),
             );
             if surface == datum_gui_protocol::PaneContent::Board
                 && authored_visible(state)

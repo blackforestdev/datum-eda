@@ -118,7 +118,7 @@ pub(super) fn push_scene_overlay_and_hits(
         .selected_display_field
         .as_ref()
         .filter(|field| field.basis.pane == pane && field.current(state));
-    for text in &scene.component_texts {
+    for (text_index, text) in scene.component_texts.iter().enumerate() {
         if !authored_visible(state) {
             continue;
         }
@@ -172,6 +172,11 @@ pub(super) fn push_scene_overlay_and_hits(
             dimmed,
         );
         if reference.is_some() {
+            if matches!(&state.selection, SelectionTarget::Native(view) if !view.stale)
+                && text_runs.len() > start_runs
+            {
+                plan.record_reference_run(text_index, start_runs);
+            }
             if field_selected {
                 for quad in &mut out[start_quads..] {
                     quad.color = design_tokens::content::SELECTION;

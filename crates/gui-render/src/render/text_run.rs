@@ -15,6 +15,8 @@ pub enum TextOrigin {
 pub(crate) enum TextLayer {
     #[default]
     Workspace,
+    /// Authored glyphs drawn once in the workspace and replayed into its pane mask.
+    SelectedWorkspace(datum_gui_protocol::PaneId),
     Foreground,
     /// Actual selected fallback glyphs; pane-wide admission uses emitted instances.
     Selection(datum_gui_protocol::PaneId),

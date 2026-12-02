@@ -38,3 +38,81 @@ fn pcb_reference_hit_envelope_uses_rendered_run_and_clips_strokes_to_its_pane() 
     );
     assert!(bounds(&[], &[], pane).is_none());
 }
+
+#[test]
+fn selected_board_reference_uses_the_scaled_authored_run_once() {
+    let (_fixture, mut state) = crate::native_selection_overlay::tests::selected_state();
+    let mut part = datum_gui_protocol::load_fixture_workspace_state()
+        .scene
+        .components[0]
+        .clone();
+    let package = Uuid::from_u128(17);
+    let element = Uuid::from_u128(18);
+    part.component_uuid = package.to_string();
+    part.object_id = format!("component:{package}");
+    part.source_object_uuid = package.to_string();
+    part.placement_layer = "layer-1".into();
+    part.position = state.scene.tracks[0].path[0];
+    let SelectionTarget::Native(view) = &mut state.selection else {
+        unreachable!()
+    };
+    let owner = datum_gui_protocol::AuthoredSelectionIdentity {
+        class: datum_gui_protocol::AuthoredSelectionClass::Footprint,
+        id: package,
+        instance_path: Vec::new(),
+    };
+    view.subject = datum_gui_protocol::SelectionSubject::Object(owner.clone());
+    view.members = [owner.clone()].into();
+    view.authored_anchors.insert(owner.clone(), part.position);
+    view.board_keys = [part.object_id.clone()].into();
+    view.board_presentations = [(part.object_id.clone(), owner)].into();
+    let label = "REF17";
+    state.scene.component_texts.push(ComponentTextPrimitive {
+        text_id: format!("placed-reference:{package}:{element}"),
+        component_uuid: package.to_string(),
+        layer_id: Some("layer-1".into()),
+        render_role: "component_silkscreen".into(),
+        text: label.into(),
+        position: part.position,
+        rotation_degrees: 0.,
+        height_nm: 1_000_000,
+        face_name: None,
+        stroke_width_nm: None,
+        cached_polygons: Vec::new(),
+    });
+    state.scene.components.push(part);
+    let scale = 1.05;
+    let retained = RetainedScene::from_workspace_for_surface(&state, 1600, 1000, scale);
+    let mut frame = PreparedScene::from_workspace_for_surface(
+        &state,
+        1600,
+        1000,
+        scale,
+        CameraState::fit_to_bounds(&state.scene.bounds),
+        &retained,
+    )
+    .unwrap();
+    let authored = frame
+        .text_runs
+        .iter()
+        .find(|run| run.text == label)
+        .unwrap()
+        .clone();
+    frame.append_native_selection(&state).unwrap();
+    let runs: Vec<_> = frame
+        .text_runs
+        .iter()
+        .filter(|run| run.text == label)
+        .collect();
+    assert_eq!(runs.len(), 1);
+    let run = runs[0];
+    assert_eq!(
+        (run.x, run.y, run.size),
+        (authored.x, authored.y, authored.size)
+    );
+    assert_eq!(run.clip_bounds, authored.clip_bounds);
+    assert_ne!(run.color, authored.color);
+    assert!(
+        matches!((run.origin, run.layer), (TextOrigin::Viewport(p), TextLayer::SelectedWorkspace(s)) if p == s)
+    );
+}
