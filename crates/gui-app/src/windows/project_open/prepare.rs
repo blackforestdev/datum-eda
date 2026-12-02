@@ -15,7 +15,17 @@ impl Runtime {
         // Bind this action to the current Location/candidate, never an older scan.
         self.refresh_folder_browser();
         let directory = self.workspace().ui.project_open.directory.clone();
-        self.load_project_root(directory.into());
+        if self.project_open.locating_recent.is_some()
+            && !self.workspace().ui.project_open.open_enabled()
+        {
+            return false;
+        }
+        if let Some(name) = self.project_open.locating_recent.take() {
+            self.folder_browser.cancel();
+            self.start_recent_open(name, directory.into());
+        } else {
+            self.load_project_root(directory.into());
+        }
         true
     }
 
@@ -33,6 +43,10 @@ impl Runtime {
         if self.project_open.pending() {
             return;
         }
+        let recent = matches!(
+            self.workspace().ui.recent_open,
+            Some(RecentOpenState::Opening { .. })
+        );
         let choice = self.project_open.choice.clone();
         let copied = self.project_open.copied.clone();
         let check_upgrade =
@@ -51,7 +65,7 @@ impl Runtime {
                 "Open Project is already preparing"
             );
             anyhow::ensure!(
-                self.workspace().ui.project_open.open_enabled(),
+                recent || self.workspace().ui.project_open.open_enabled(),
                 "Choose a native Project directory"
             );
             let origin = if self.workspace().project_unopened {
@@ -95,7 +109,16 @@ impl Runtime {
                             basis.revalidate()?;
                             (*basis).clone()
                         }
-                        None => super::prepare_project_directory(&directory, include_review)?,
+                        None => {
+                            match super::prepare_project_directory(&directory, include_review) {
+                                Err(error)
+                                    if recent && matches!(directory.try_exists(), Ok(false)) =>
+                                {
+                                    return Ok(OpenOutcome::MissingRecent(format!("{error:#}")));
+                                }
+                                result => result?,
+                            }
+                        }
                     };
                     if let Some(receipt) = copied {
                         receipt.verify(&prepared)?;

@@ -45,6 +45,9 @@ impl Runtime {
             HitTarget::BoardAuthoringNavigation { .. } => true,
             HitTarget::BoardAuthoring(control) => self.handle_board_control(*control),
             HitTarget::BoardTransfer(action) => self.handle_board_transfer(*action),
+            HitTarget::RecentOpenLocate | HitTarget::RecentOpenBack => {
+                self.activate_recent_open_hit(target)
+            }
             HitTarget::MoveCoordinates => self.open_move_coordinates(),
             HitTarget::CoordinateEntry(control) => self.coordinate_field_click(*control),
             HitTarget::InspectorSectionToggle { .. }

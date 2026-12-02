@@ -5,6 +5,8 @@ mod marking_shell_tests;
 mod overlay_hit_tests;
 #[path = "production_proposal_tests.rs"]
 mod production_proposal_tests;
+#[path = "recent_open_tests.rs"]
+mod recent_open_tests;
 
 #[path = "board_text_control_hit_tests.rs"]
 mod board_text_control_hit_tests;

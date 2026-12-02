@@ -102,6 +102,8 @@ pub enum HitTarget {
     FolderBrowserMenuItem(usize),
     NewProjectFolderName,
     NewProjectUseName,
+    RecentOpenLocate,
+    RecentOpenBack,
     ProjectOpenModal,
     ProjectOpenCancel,
     ProjectOpenConfirm,

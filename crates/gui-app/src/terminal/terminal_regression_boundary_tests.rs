@@ -46,6 +46,7 @@ fn expected_terminal_entry(target: &HitTarget) -> bool {
         | HitTarget::FolderBrowserMenuItem(_)
             | HitTarget::FolderBrowserRow(_)
         | HitTarget::Library(_)
+        | HitTarget::RecentOpenLocate | HitTarget::RecentOpenBack
         | HitTarget::ProjectOpenModal
         | HitTarget::ProjectOpenCancel
         | HitTarget::ProjectOpenUpgradeCopy

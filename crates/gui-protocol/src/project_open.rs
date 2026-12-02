@@ -1,10 +1,13 @@
 //! Read-only native Project preparation and transient Open dialog state.
 #[path = "folder_browser.rs"]
 mod folder_browser;
+#[path = "recent_open.rs"]
+mod recent_open;
 use crate::{ReviewWorkspaceState, SelectionTarget};
 use anyhow::{Context, Result, ensure};
 use eda_engine::substrate::{DesignModel, ProjectResolver};
 pub use folder_browser::*;
+pub use recent_open::RecentOpenState;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

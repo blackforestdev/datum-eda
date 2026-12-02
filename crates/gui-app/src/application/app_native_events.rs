@@ -212,6 +212,19 @@ impl App {
         {
             return;
         }
+        if self
+            .runtime
+            .as_mut()
+            .is_some_and(|runtime| runtime.handle_recent_open_event(&event))
+        {
+            if matches!(
+                event,
+                WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. }
+            ) {
+                self.request_redraw_if_needed();
+            }
+            return;
+        }
         if self.runtime.as_ref().is_some_and(|runtime| {
             runtime.component_form_open()
                 || runtime.workspace().ui.global_preferences.open

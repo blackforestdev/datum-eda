@@ -19,6 +19,11 @@ impl Runtime {
         dialog.busy = false;
         dialog.copy_pending = false;
         let result = result.and_then(|outcome| match outcome {
+            OpenOutcome::MissingRecent(reason) => {
+                self.log_console_echo(ConsoleFeedbackSource::Viewport, reason.clone());
+                self.fail_recent_open(reason, true);
+                Ok(())
+            }
             OpenOutcome::Copied(receipt) => {
                 self.log_console_echo(
                     ConsoleFeedbackSource::Viewport,
@@ -29,7 +34,11 @@ impl Runtime {
             }
             OpenOutcome::Choice(basis) => {
                 self.folder_browser.cancel();
-                let dialog = &mut self.session.workspace_mut().ui.project_open;
+                let ui = &mut self.session.workspace_mut().ui;
+                ui.recent_open = None;
+                let dialog = &mut ui.project_open;
+                dialog.open = true;
+                dialog.directory = basis.root.display().to_string();
                 dialog.upgrade_choice = true;
                 dialog.focus = ProjectOpenFocus::Open;
                 self.project_open.choice = Some(basis);
@@ -53,9 +62,14 @@ impl Runtime {
     }
 
     fn publish_project_open(&mut self, answer: Answer) -> Result<()> {
+        let active = self.workspace().ui.project_open.open
+            || matches!(
+                self.workspace().ui.recent_open,
+                Some(RecentOpenState::Opening { .. })
+            );
         if self.workspace().project_unopened {
             anyhow::ensure!(
-                self.workspace().ui.project_open.open
+                active
                     && answer.ticket == self.project_open.generation
                     && answer
                         .origin
@@ -80,7 +94,7 @@ impl Runtime {
                 self.project_open.session_generation,
                 answer.ticket,
                 self.project_open.generation,
-                self.workspace().ui.project_open.open,
+                active,
                 self.native_edit.pending() || self.check_work.pending(),
             )?;
         }

@@ -218,6 +218,31 @@ fn project_terminal_handoff_preserves_dock_and_original_session_on_publication_a
             .binding_label(),
         "Independent shell"
     );
+    // A recent menu activation is the final user action. Observe the chooser,
+    // current terminal, and eventual project across a real worker handoff.
+    runtime
+        .session
+        .workspace_mut()
+        .ui
+        .recent_projects
+        .update(vec![datum_gui_protocol::gui_menu_model::RecentProject {
+            name: "Recorded project".into(),
+            path: root.0.clone(),
+        }])
+        .unwrap();
+    assert!(runtime.open_recent_project(0));
+    assert!(
+        !runtime.workspace().ui.project_open.open,
+        "Recent showed the directory chooser"
+    );
+    assert_eq!(runtime.terminal_sessions.active().session_id(), original);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !runtime.poll_project_open() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_ne!(runtime.terminal_sessions.active().session_id(), original);
+    assert!(!runtime.workspace().ui.project_open.open);
     let until = std::time::Instant::now()
         + std::time::Duration::from_millis(crate::terminal_transport::GLOBAL_SHUTDOWN_MS);
     runtime.terminal_sessions.terminate_all_by(until);

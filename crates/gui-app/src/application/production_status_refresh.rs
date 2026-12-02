@@ -130,6 +130,9 @@ fn refresh_workspace_after_terminal_output(
 #[path = "../terminal/terminal_output_damage.rs"]
 mod terminal_output_damage;
 
+#[path = "production_status_refresh/recent_open_feedback.rs"]
+mod recent_open_feedback;
+
 impl App {
     pub(super) fn poll_background_work(&mut self, event_loop: &ActiveEventLoop) {
         let mut changed = false;
@@ -156,6 +159,10 @@ impl App {
             browser_changed = runtime.poll_folder_browser();
             project_open_changed = runtime.poll_project_open();
             changed |= project_open_changed;
+            let (feedback_changed, next_tick) =
+                runtime.advance_recent_open_feedback(Instant::now());
+            changed |= feedback_changed;
+            self.frames.wake_at(next_tick);
             self.frames.wake_at(runtime.selection_tick);
             if runtime.application_terminal_shutdown_complete() {
                 event_loop.exit();

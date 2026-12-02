@@ -70,6 +70,7 @@ pub(super) fn render_terminal_tab_strip(
                 "running" | "running · no Project bound"
             ))
             .then_some(state.ui.terminal.status.as_str())
+            .filter(|status| *status != "No Project open" || state.ui.recent_open.is_none())
         })
         .or(state.ui.terminal.project_open_cleanup_failure.as_deref())
         .map(|label| {

@@ -2,7 +2,9 @@
 //! revalidation run off the event thread; publication is origin-qualified.
 use super::*;
 use crate::terminal_session::{PreparedProjectTerminal, ProjectTerminalReservation};
-use datum_gui_protocol::{PreparedProjectOpen, ProjectOpenFocus, ProjectOpenOrigin};
+use datum_gui_protocol::{
+    PreparedProjectOpen, ProjectOpenFocus, ProjectOpenOrigin, RecentOpenState,
+};
 use std::sync::mpsc;
 
 #[path = "project_open/prepare.rs"]
@@ -11,12 +13,15 @@ mod prepare;
 mod publication;
 #[path = "project_open/recent.rs"]
 pub(super) mod recent;
+#[path = "project_open/recent_input.rs"]
+mod recent_input;
 
 #[path = "project_open/upgrade.rs"]
 mod upgrade;
 pub(crate) use upgrade::upgrade_available;
 
 enum OpenOutcome {
+    MissingRecent(String),
     Copied(upgrade::UpgradedCopy),
     Choice(std::sync::Arc<PreparedProjectOpen>),
     Ready(Box<Answer>),
@@ -34,6 +39,9 @@ struct Answer {
 pub(super) struct OpenWork {
     generation: u64,
     pub(super) session_generation: u64,
+    locating_recent: Option<String>,
+    recent_pointer_down: bool,
+    recent_pressed_control: Option<HitTarget>,
     choice: Option<std::sync::Arc<PreparedProjectOpen>>,
     copied: Option<upgrade::UpgradedCopy>,
     pending: Option<mpsc::Receiver<Result<OpenOutcome, String>>>,
@@ -48,6 +56,9 @@ impl OpenWork {
         Self {
             generation: 0,
             session_generation: 0,
+            locating_recent: None,
+            recent_pointer_down: false,
+            recent_pressed_control: None,
             choice: None,
             copied: None,
             pending: None,
@@ -57,6 +68,7 @@ impl OpenWork {
     pub(super) fn cancel(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.pending = None;
+        self.locating_recent = None;
         self.choice = None;
         self.copied = None;
     }
@@ -72,6 +84,16 @@ pub(crate) fn prepare_project_directory(
 
 impl Runtime {
     pub(super) fn open_project(&mut self) -> bool {
+        if !self.prepare_project_open_ui() {
+            return false;
+        }
+        self.session.workspace_mut().ui.project_open.open = true;
+        self.init_project_navigation(datum_gui_protocol::FolderBrowserMode::Open, "");
+        self.invalidate_frame();
+        true
+    }
+
+    fn prepare_project_open_ui(&mut self) -> bool {
         if self.workspace().ui.project_open.copy_pending {
             return false;
         }
@@ -95,10 +117,8 @@ impl Runtime {
         ui.active_submenu = None;
         ui.new_project.open = false;
         ui.project_open = Default::default();
-        ui.project_open.open = true;
+        ui.recent_open = None;
         ui.focus = ApplicationFocus::Overlay;
-        self.init_project_navigation(datum_gui_protocol::FolderBrowserMode::Open, "");
-        self.invalidate_frame();
         true
     }
 
@@ -143,7 +163,9 @@ impl Runtime {
             None => reason,
         };
         self.log_console_echo(ConsoleFeedbackSource::Viewport, reason.clone());
-        self.session.workspace_mut().ui.project_open.refusal = Some(reason);
+        if !self.fail_recent_open(reason.clone(), false) {
+            self.session.workspace_mut().ui.project_open.refusal = Some(reason);
+        }
         self.invalidate_frame();
     }
 
@@ -155,6 +177,7 @@ impl Runtime {
         self.project_open.cancel();
         let ui = &mut self.session.workspace_mut().ui;
         ui.project_open = Default::default();
+        ui.recent_open = None;
         ui.focus = ApplicationFocus::Editor(ui.layout.focused);
         self.invalidate_frame();
         true

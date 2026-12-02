@@ -5,6 +5,8 @@ use crate::resource_consumers::{Consumer, FrameConsumers, Stream};
 mod board_transfer;
 #[path = "preparation_diagnostics.rs"]
 pub(crate) mod preparation_diagnostics;
+#[path = "recent_open.rs"]
+mod recent_open;
 
 impl PreparedScene {
     #[allow(clippy::too_many_arguments)]
@@ -510,6 +512,15 @@ impl PreparedScene {
                 &mut menu_overlay_text_runs,
                 &mut hit_regions,
             );
+            recent_open::render(
+                state,
+                &layout,
+                controls,
+                scale,
+                &mut menu_overlay_quads,
+                &mut menu_overlay_text_runs,
+                &mut hit_regions,
+            )?;
             global_preferences_dialog::render_global_preferences_dialog(
                 state,
                 &layout,

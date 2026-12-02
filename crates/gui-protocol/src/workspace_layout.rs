@@ -78,6 +78,7 @@ pub struct WorkspaceUiState {
     pub active_menu: Option<String>,
     /// Device-local remembered Project destinations; never design authority.
     pub recent_projects: crate::gui_menu_model::RecentProjects,
+    pub recent_open: Option<crate::RecentOpenState>,
     /// The open child of a menubar submenu, if any. Consumer-only menu state.
     pub active_submenu: Option<String>,
     pub menu_focus_index: usize,
@@ -137,6 +138,7 @@ impl WorkspaceUiState {
             active_dock_tab: None,
             active_menu: None,
             recent_projects: Default::default(),
+            recent_open: None,
             active_submenu: None,
             menu_focus_index: 0,
             marking_menu: None,

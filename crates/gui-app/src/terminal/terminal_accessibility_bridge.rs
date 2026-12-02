@@ -261,6 +261,8 @@ impl Runtime {
     pub(super) fn refresh_global_preferences_accessibility(&mut self) {
         let mut nodes = if self.workspace().ui.project_open.open {
             self.workspace().ui.project_open.accessibility_nodes()
+        } else if let Some(open) = &self.workspace().ui.recent_open {
+            open.accessibility_nodes(self.workspace().project_unopened)
         } else if self.workspace().ui.new_project.open {
             self.workspace().ui.new_project.accessibility_nodes()
         } else if self.workspace().ui.project_preferences.open {

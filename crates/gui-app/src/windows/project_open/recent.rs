@@ -123,13 +123,43 @@ impl Runtime {
         else {
             return false;
         };
-        let Some(path) = entry.path.to_str() else {
-            self.open_project();
-            self.session.workspace_mut().ui.project_open.refusal =
-                Some("Recent Project path cannot be displayed; use Open Project.".into());
-            return true;
+        if !self.prepare_project_open_ui() {
+            return false;
+        }
+        self.start_recent_open(entry.name, entry.path);
+        true
+    }
+
+    pub(super) fn start_recent_open(&mut self, name: String, path: PathBuf) {
+        let started = std::time::Instant::now();
+        append_gui_diagnostic_line(format!(
+            "Open Recent activated: {name} at {}",
+            path.display()
+        ));
+        let ui = &mut self.session.workspace_mut().ui;
+        ui.project_open = Default::default();
+        ui.recent_open = Some(RecentOpenState::Opening {
+            name,
+            path: path.clone(),
+            started,
+            elapsed: std::time::Duration::ZERO,
+        });
+        self.load_project_root(path);
+    }
+
+    pub(super) fn fail_recent_open(&mut self, reason: String, missing: bool) -> bool {
+        let ui = &mut self.session.workspace_mut().ui;
+        let Some(RecentOpenState::Opening { name, path, .. }) = &ui.recent_open else {
+            return false;
         };
-        self.open_project_path(path)
+        ui.recent_open = Some(RecentOpenState::Failed {
+            name: name.clone(),
+            path: path.clone(),
+            reason,
+            missing,
+            back_focused: !missing,
+        });
+        true
     }
 
     pub(crate) fn open_project_path(&mut self, path: &str) -> bool {
