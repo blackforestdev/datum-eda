@@ -227,6 +227,18 @@ No dependency/license/source adoption, HUMAN assessment, GUI visual ratification
 standards certification or fabricated manufacturing threshold follows from PM061.
 
 <!-- REQ:EFFECTIVE-PROCESS:PROCESS-P06 -->
+### Project fabrication settings (2026-12-01)
+
+Project Preferences exposes the board's physical mask margin, paste margin,
+relative paste adjustment and stencil thickness under the Project Preferences
+specification §8. A scoped canonical operation records the settings together,
+checks its preimage and supports Undo and Redo. New boards seed the owner-selected
+values for ordinary copper-defined SMT lands. The foil thickness is an input to
+manufacturing checks. An edit to thickness alone cannot resize an opening.
+Existing explicit process authority and saved placement geometry retain precedence.
+Use a same-face mask-web warning and evaluate actual stencil apertures before
+claiming qualification against any selected process.
+
 ## Complete delivery and acceptance
 
 The finite delivery contract covers native manual authoring and basis selection;

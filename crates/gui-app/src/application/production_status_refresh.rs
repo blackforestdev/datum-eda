@@ -269,6 +269,10 @@ impl Runtime {
         {
             return;
         }
+        self.schedule_workspace_refresh();
+    }
+
+    pub(super) fn schedule_workspace_refresh(&mut self) {
         self.terminal_workspace_refresh_pending = true;
         self.terminal_production_refresh_attempts = 0;
         self.terminal_production_refresh_due =

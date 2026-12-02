@@ -215,7 +215,8 @@
       "review_note_qqq9_drill": "Verified unchanged 23-member foundation baseline 23ece4fa. Independent Q6 review accepted manufacturing contract c2b7b085. Separate source-classified NC artifacts retain hole identities and supported slot geometry, with identified refusals for unknown plating or unsupported slots. Runtime qualification remains open.",
       "review_note_placed_process_rule": "dat-aj3p specifies explicit placement-scoped review of inherited sizing on pinned library inputs and authenticated historical face recovery.",
       "review_note_first_open_openings": "dat-1sid requires inherited openings with existing board sizing and verified layer membership to be visible on first open.",
-      "reviewed_digest": "ffea64dd577adad32fb141c0301941ce8fd9ba1eefff2cf69d13d9a8489422a0",
+      "review_note_fabrication_preferences": "Owner-directed Fabrication section in Project Preferences. Review covers physical per-edge margins, stencil thickness, process checks and editable project authority.",
+      "reviewed_digest": "9074c7fa4b0eb3f4bf025ca6e74a2a639092c1f8d9af7458f3c68ef3a0253b15",
       "sources": [
         "research/process-quality/FOUNDATION_CONSUMER_COMPLETION_REPAIR.md"
       ],
@@ -611,7 +612,8 @@
       "review_note_pcb_route_zone_target": "Bounded3qbp Route/Zone target reconciliation: accepted complete unchanged baseline a4ab6094e881a56b707bed3625fa611e407dfc4cf6ee6e61b8fff2c005dced1b reverified member-by-member at HEAD; distinct actual affected-clause review preserves existing authority and unrelated evidence scopes. Actual distinct visual review covered protected board80aef722 DOM and normal/narrow state captures, including scrolled Z1 actions; full new PCB contract consumer read and affected clauses independently reviewed. Only shared Inspector configuration, explicit inputs, persisted conservative clearance and separate boundary/Fill evidence are reconciled. Native Ruleu64 and Zoneu32 remain distinct; examples supply no runtime defaults. Shell adds the PCB contract consumer; other route membership and sources remain unchanged. Native GUI delivery, thermal/general fill solver, HUMAN and whole-PCB qualification remain pending; no new mechanism, global-status/context-menu/Console/revision/library authority or successor selection.",
       "review_note_verification_cadence_20261030": "Owner-directed milestone-only exhaustive qualification. Independent audit reviewed the changed cadence claims against verified unchanged HEAD route baselines and complete membership; final candidate identity, budgets, safety, independent review, protected visual/source authority and production acceptance remain unchanged. Routine corrections receive affected checks; complete proof is required when presenting the next designated milestone candidate. No runtime PASS or new authority inferred.",
       "review_note_red_copper_qa": "Owner PCB QA selected red top copper and land depictions for mask and paste legibility. Active prototype colors and shared styles follow the red palette.",
-      "reviewed_digest": "6d84fede47863b8b86399724e073661af3fb7a8a3a6e8dd9a249ea606ad96e5b",
+      "review_note_fabrication_preferences": "Owner-directed Fabrication section in Project Preferences. Review covers physical per-edge margins, stencil thickness, process checks and editable project authority.",
+      "reviewed_digest": "26b0450e246ed6c7b9a27d25d6be360e4752da1db14cd412abe098251b374ce4",
       "sources": [
         "research/documentation-system/PRODUCT_REVISION_ENGINE_RESEARCH.md",
         "research/documentation-system/PRODUCT_REVISION_ENGINE_AUTHORITY_MODEL.md",
@@ -774,7 +776,8 @@
       "review_note_open_courtyard": "qqq9 decision and independent clause review cover exact unjoined source artwork, review and unresolved placed clearance. Runtime verification remains open.",
       "review_note_placed_process_rule": "dat-aj3p specifies explicit placement-scoped review of inherited sizing on pinned library inputs and authenticated historical face recovery.",
       "review_note_first_open_openings": "dat-1sid requires inherited openings with existing board sizing and verified layer membership to be visible on first open.",
-      "reviewed_digest": "22f9db48da0a5945ea289c6f5a3ed8a8b3ed1f6a23e181eb453655b3d807a27f",
+      "review_note_fabrication_preferences": "Owner-directed Fabrication section in Project Preferences. Review covers physical per-edge margins, stencil thickness, process checks and editable project authority.",
+      "reviewed_digest": "69449c5f772722db11b74a2a698283f8162e44018ad39c366c6063b28249716c",
       "sources": [
         "research/parametric-footprint-editor/PARAMETRIC_FOOTPRINT_EDITOR_DXF_STOWAWAY_ADDENDUM.md",
         "research/parametric-footprint-editor/PARAMETRIC_FOOTPRINT_EDITOR_RESEARCH.md"

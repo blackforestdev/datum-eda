@@ -17,6 +17,9 @@ impl Runtime {
         if event.state != ElementState::Pressed {
             return Outcome::Consumed;
         }
+        if let Some(result) = self.handle_fabrication_key(event) {
+            return result;
+        }
         if matches!(event.logical_key, Key::Named(NamedKey::Escape)) {
             let dismissal = self
                 .session

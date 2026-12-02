@@ -126,6 +126,8 @@ pub struct GenesisBoardRoot {
     pub stackup: GenesisStackup,
     #[serde(default)]
     pub pad_expansion_setup: PadExpansionSetup,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stencil_thickness_nm: Option<i64>,
     pub outline: GenesisOutline,
     #[serde(default)]
     pub packages: BTreeMap<String, serde_json::Value>,
@@ -321,7 +323,13 @@ fn bootstrap_native_project_inner(
         stackup: GenesisStackup {
             layers: default_genesis_stackup_layers(),
         },
-        pad_expansion_setup: PadExpansionSetup::default(),
+        pad_expansion_setup: PadExpansionSetup {
+            solder_mask_min_width_nm: super::process::FabricationSettings::FACTORY.minimum_web_nm,
+            pad_to_mask_clearance_nm: super::process::FabricationSettings::FACTORY.mask_nm,
+            pad_to_paste_clearance_nm: super::process::FabricationSettings::FACTORY.paste_nm,
+            ..Default::default()
+        },
+        stencil_thickness_nm: Some(super::process::FabricationSettings::FACTORY.thickness_nm),
         outline: GenesisOutline {
             vertices: Vec::new(),
             closed: true,
@@ -501,10 +509,10 @@ mod tests {
     }
 
     #[test]
-    fn genesis_is_byte_identical_to_transcribed_cli_bootstrap_fixture() {
+    fn genesis_matches_historical_bootstrap_except_for_factory_fabrication_settings() {
         // The fixture under testdata/native_write/genesis was transcribed
         // from the historical CLI `project new` bootstrap output before this
-        // migration; engine genesis must reproduce it byte-for-byte.
+        // migration. New boards seed the current fabrication profile.
         let (root, _report) = bootstrap_fixture_project("genesis_bytes");
         for (written, fixture) in [
             ("project.json", "project.json"),
@@ -514,9 +522,17 @@ mod tests {
         ] {
             let actual =
                 std::fs::read_to_string(root.join(written)).expect("genesis shard should read");
+            let mut expected = read_fixture(fixture);
+            if fixture == "board.json" {
+                let mut board: serde_json::Value = serde_json::from_str(&expected).unwrap();
+                board["pad_expansion_setup"]["pad_to_mask_clearance_nm"] = 50_000.into();
+                board["pad_expansion_setup"]["pad_to_paste_clearance_nm"] = (-25_000).into();
+                board["pad_expansion_setup"]["solder_mask_min_width_nm"] = 75_000.into();
+                board["stencil_thickness_nm"] = 120_000.into();
+                expected = to_json_deterministic(&board).unwrap() + "\n";
+            }
             assert_eq!(
-                actual,
-                read_fixture(fixture),
+                actual, expected,
                 "genesis output for {written} drifted from the transcribed CLI bootstrap"
             );
         }

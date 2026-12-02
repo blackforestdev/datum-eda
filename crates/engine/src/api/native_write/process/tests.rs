@@ -227,3 +227,51 @@ fn process_inspection_rejects_wrong_library_family_without_mutation() {
     );
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn board_pad_margin_edit_round_trips_one_undoable_change() {
+    let (root, mut model) = project("board_pad_margins");
+    let read_board = |model: &DesignModel| {
+        model
+            .materialized_source_shard_value(SourceShardKind::BoardRoot)
+            .unwrap()
+    };
+    let original = read_board(&model);
+    assert_eq!(
+        FabricationSettings::read(&original).unwrap(),
+        FabricationSettings::FACTORY
+    );
+    let settings = FabricationSettings {
+        mask_nm: 40_000,
+        paste_nm: -20_000,
+        ratio_ppm: -10_000,
+        minimum_web_nm: 85_000,
+        thickness_nm: 127_000,
+    };
+    let prepared = build_set_fabrication_settings(&model, provenance(), settings).unwrap();
+    let stale = prepared.clone();
+    commit_prepared(&mut model, &root, prepared).unwrap();
+    let mut model = ProjectResolver::new(&root).resolve().unwrap();
+    assert_eq!(model.journal.len(), 1);
+    let mut expected = original.clone();
+    expected["pad_expansion_setup"]["pad_to_mask_clearance_nm"] = settings.mask_nm.into();
+    expected["pad_expansion_setup"]["pad_to_paste_clearance_nm"] = settings.paste_nm.into();
+    expected["pad_expansion_setup"]["pad_to_paste_ratio_ppm"] = settings.ratio_ppm.into();
+    expected["pad_expansion_setup"]["solder_mask_min_width_nm"] = settings.minimum_web_nm.into();
+    expected["stencil_thickness_nm"] = settings.thickness_nm.into();
+    assert_eq!(read_board(&model), expected);
+    assert!(commit_prepared(&mut model, &root, stale).is_err());
+    model
+        .commit_journal_undo(&root, provenance().into())
+        .unwrap();
+    let mut model = ProjectResolver::new(&root).resolve().unwrap();
+    assert_eq!(read_board(&model), original);
+    model
+        .commit_journal_redo(&root, provenance().into())
+        .unwrap();
+    assert_eq!(
+        read_board(&ProjectResolver::new(&root).resolve().unwrap()),
+        expected
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

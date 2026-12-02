@@ -2,7 +2,7 @@
 
 > **Status:** Pending specification under Product Mechanics 039. UNIT-I02R now
 > defines a buildable Units-only vertical slice, subject to corrected Claude-owned
-> visual truth and UNIT-I02V owner approval. Every other category still requires
+> visual truth and UNIT-I02V owner approval. The owner authorized the Fabrication slice in §8 on 2026-12-01. Each additional category requires
 > PPS-C01 through PPS-C04 before implementation.
 
 ## 1. Product boundary
@@ -159,8 +159,8 @@ Exact files and outcomes for Claude:
 - `preferences-window.html`, application-menu/Project-policy doorway region:
   show the approved two-command Preferences family and preserve Global scope;
 - `project-preferences-category-study.html`, status/category region: retain all
-  non-Units categories as clay, but add the bounded UNIT-I02R Units-only target
-  defined above without implying that code existence ratifies any other row;
+  unratified categories as clay. The authorized targets are the UNIT-I02R
+  Units slice and the Fabrication controls in §8;
 - `project-preferences-revision-gate.html`, whole artifact: preserve it as
   Revision-specific clay, state that Revision is absent from the initial
   Project Preferences build, and preserve the unmanaged/no-advertising law;
@@ -178,3 +178,44 @@ None. This pending specification adds no dependency and grants no Product
 Mechanics 029 exception.
 
 <!-- EVIDENCE:PROJECT-PREFERENCES:PENDING-DOORWAY-SPEC -->
+
+## 8. Fabrication settings for mask and paste
+
+In Edit → Preferences → Project Preferences, select Fabrication to inspect the
+current board settings. Opening the panel or searching changes no geometry.
+The Project owns these settings. The board journal records their exact values.
+
+| Control | New project value | Meaning |
+| --- | --- | --- |
+| Mask expansion per edge | 0.050 mm | Positive values widen an inherited opening on each edge. |
+| Minimum mask web | 0.075 mm | Minimum retained mask between same-face openings for the general-purpose direct-imaged mask profile. A saved zero leaves this check unqualified. |
+| Paste reduction per edge | 0.025 mm | Positive reductions narrow an inherited aperture on each edge. The stored signed margin is −0.025 mm. |
+| Relative paste adjustment | 0% | A signed fraction of each copper dimension, combined with the per-edge adjustment. |
+| Stencil thickness | 0.120 mm | Physical foil thickness used when checking paste release. A thickness edit leaves aperture dimensions intact. |
+
+Display stored project values, including an explicit zero. Resolve a missing
+historical thickness to the factory reference and identify its source. Opening
+an old design leaves its source data intact. A designer can explicitly apply
+factory settings or enter an override. Explicit pad or footprint process authority
+and frozen placement openings retain precedence.
+
+List the stencil presets in two groups, in ascending order within each group.
+Show the JLCPCB **standard** thicknesses first (0.10, 0.12, 0.15, 0.18,
+0.20 mm), then **special** thicknesses (0.03, 0.04, 0.05, 0.06, 0.08,
+0.25, 0.30, 0.40, 0.50 mm). The price classification refers to JLCPCB.
+Display metric first and support filtering by metric and imperial dimensions.
+Support custom positive thicknesses and preserve exact units through selection,
+save and reopen. A custom 5 mil entry means exactly 127000 nm.
+
+Keep edits local until Apply. Apply the draft through one typed, undoable
+project operation that checks the original revision. Cancel discards the draft.
+A stale, malformed or invalid draft leaves the saved project intact. Pointer
+and keyboard users must both be able to find a preset and enter a custom value.
+
+Acceptance includes opening an existing board through the normal GUI, selecting
+a preset, filtering in imperial units, applying an exact custom thickness and
+changing margins. Verify physical dimensions for affected inherited pads,
+preservation of explicit overrides, Undo, Redo and cold reopen. The reference
+profile also requires separate manufacturing checks of the minimum mask web
+between adjacent openings on each face, and paste area and aspect ratios using
+the selected foil thickness. Preset selection alone establishes no qualification.

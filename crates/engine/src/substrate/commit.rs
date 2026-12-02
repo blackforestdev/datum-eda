@@ -283,6 +283,7 @@ impl DesignModel {
         super::process_operations::validate_batch(self, project_root, &batch)?;
         if transaction_kind == TransactionKind::Normal {
             super::process_operations::placed::validate_batch(self, &batch)?;
+            super::process_operations::fabrication::validate_batch(self, &batch)?;
         }
         super::component_pad_source::process::validate_update_policy(
             self,

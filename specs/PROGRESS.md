@@ -551,6 +551,8 @@ GUI moved R2's label by 3.10 mm. Escape discarded the preview, Undo restored
 the original position, and Redo and cold reopen retained the new position.
 The footprint, the other resistor labels and the schematic kept their positions.
 
+**Fabrication settings in Project Preferences** (`dat-tus3`). New boards use +0.050 mm mask expansion per edge, 0.025 mm paste reduction per edge, zero relative paste adjustment, a 0.075 mm minimum mask web and a 0.120 mm foil. Existing boards keep their saved settings until Apply. The native amplifier demonstration selected the general SMT profile and an exact custom 0.005 inch foil, moved the mask outside the copper and the paste inside it, and restored the saved edit through Undo, Edit → Redo and cold reopen. All ten focused tests passed. Board DRC checks same-face mask webs and paste release with the selected thickness; unsupported geometry is reported unchecked. On the private amplifier, selecting a 0.50 mm foil and a 1.0 mm web produced 15 paste-release and 10 mask-web warnings through the ordinary project DRC command.
+
 **Red copper for overlay legibility** (`dat-y4yj`). Top Copper and ordinary
 land depictions use `#C83A34` in the release GUI and visual studies. On the
 amplifier all 19 pads showed mask and paste at first open. Isolated mask and

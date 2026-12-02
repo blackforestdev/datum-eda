@@ -11,7 +11,14 @@ use crate::substrate::{
 };
 use uuid::Uuid;
 
-pub(super) fn checks(model: &DesignModel, rules: &[RuleType]) -> Option<Vec<DrcViolation>> {
+mod fabrication;
+use fabrication::FabricationChecks;
+
+pub(super) fn checks(
+    model: &DesignModel,
+    projected: &crate::board::Board,
+    rules: &[RuleType],
+) -> Option<Vec<DrcViolation>> {
     if !rules.is_empty() && !rules.contains(&RuleType::ProcessAperture) {
         return None;
     }
@@ -24,8 +31,8 @@ pub(super) fn checks(model: &DesignModel, rules: &[RuleType]) -> Option<Vec<DrcV
         .cloned()
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or(model.project.project_id);
-    match capability_from_board(&board) {
-        Ok(None) => return None,
+    let adopted = match capability_from_board(&board) {
+        Ok(None) => false,
         Err(error) => {
             return Some(vec![finding(
                 board_id,
@@ -48,22 +55,39 @@ pub(super) fn checks(model: &DesignModel, rules: &[RuleType]) -> Option<Vec<DrcV
                     None,
                 )]);
             }
+            true
         }
-    }
-    let mut findings = Vec::new();
+    };
+    let missing_severity = if adopted {
+        DrcSeverity::Error
+    } else {
+        DrcSeverity::Warning
+    };
+    let mut findings = if adopted {
+        Vec::new()
+    } else {
+        super::checks::run_process_aperture_checks(projected)
+    };
+    let mut checks = FabricationChecks::new(&board);
     match component_pad_projection(model, &board) {
         Err(error) => findings.push(finding(
             board_id,
-            DrcSeverity::Error,
+            missing_severity,
             "native_process_unresolved",
             error.to_string(),
             None,
         )),
-        Ok(projection) => {
+        Ok(mut projection) => {
+            let frozen: std::collections::BTreeSet<_> =
+                projection.process_pads.keys().copied().collect();
+            let mut displayed = std::mem::take(&mut projection.process_pads);
+            if let Some(mut display) = crate::substrate::component_pad_source::process::board_display::BoardDisplayOpenings::new(model, &board) {
+                display.append_missing(&mut displayed, &projection);
+            }
             for (id, reason) in &projection.unavailable {
                 findings.push(finding(
                     *id,
-                    DrcSeverity::Error,
+                    missing_severity,
                     "native_process_unresolved",
                     reason.clone(),
                     None,
@@ -72,14 +96,32 @@ pub(super) fn checks(model: &DesignModel, rules: &[RuleType]) -> Option<Vec<DrcV
             for id in &projection.unadopted_packages {
                 findings.push(finding(
                     *id,
-                    DrcSeverity::Error,
+                    missing_severity,
                     "native_process_unresolved",
                     "placement requires explicit process materialization".into(),
                     None,
                 ));
             }
-            for id in projection.query_pads.keys() {
-                if let Some(process) = projection.process_pads.get(id) {
+            for (id, query) in &projection.query_pads {
+                let pad = query.terminal();
+                if let Some(process) = displayed.get(id) {
+                    checks.add(process, &board, pad.package, &pad.name, &mut findings);
+                } else if !adopted {
+                    findings.push(finding(
+                        *id,
+                        DrcSeverity::Warning,
+                        "fabrication_openings_unchecked",
+                        format!(
+                            "Pad {}: mask and paste openings could not be resolved",
+                            pad.name
+                        ),
+                        None,
+                    ));
+                }
+                if !adopted {
+                    continue;
+                }
+                if let Some(process) = displayed.get(id).filter(|_| frozen.contains(id)) {
                     findings.push(standards_finding(process));
                     if projection.statuses.get(id)
                         == Some(&ComponentPadMaterializationStatus::Stale)
@@ -106,19 +148,27 @@ pub(super) fn checks(model: &DesignModel, rules: &[RuleType]) -> Option<Vec<DrcV
         .flat_map(|p| p.values())
     {
         match preserved_placed_process(raw) {
-            Ok(process) => findings.push(standards_finding(&process)),
+            Ok(process) => {
+                if adopted {
+                    findings.push(standards_finding(&process));
+                }
+                if let Some(pad) = projected.pads.get(&process.pad_id) {
+                    checks.add(&process, &board, pad.package, &pad.name, &mut findings);
+                }
+            }
             Err(error) => findings.push(finding(
                 raw.get("uuid")
                     .cloned()
                     .and_then(|v| serde_json::from_value(v).ok())
                     .unwrap_or(model.project.project_id),
-                DrcSeverity::Error,
+                missing_severity,
                 "native_process_unresolved",
                 error.to_string(),
                 None,
             )),
         }
     }
+    checks.finish(board_id, &mut findings);
     Some(findings)
 }
 

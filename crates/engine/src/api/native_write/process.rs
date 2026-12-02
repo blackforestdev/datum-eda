@@ -17,6 +17,33 @@ use super::{BatchComposer, PreparedWrite, WriteProvenance};
 #[cfg(test)]
 mod tests;
 
+use crate::substrate::process_operations::fabrication::FabricationFields;
+pub use crate::substrate::process_operations::fabrication::FabricationSettings;
+
+pub fn build_set_fabrication_settings(
+    model: &DesignModel,
+    provenance: WriteProvenance,
+    settings: FabricationSettings,
+) -> Result<PreparedWrite, EngineError> {
+    let board = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
+    let board_id = serde_json::from_value(board["uuid"].clone())?;
+    let previous = FabricationFields::read(&board)?;
+    let settings = previous.updated(settings)?;
+    if settings == previous {
+        return Err(refusal("board fabrication settings already match"));
+    }
+    BatchComposer::compose(model, provenance)
+        .push_op(Operation::Process {
+            operation: ProcessOperation::SetFabricationSettings {
+                board_id,
+                previous,
+                settings,
+            },
+        })
+        .primary_object(board_id)
+        .finish()
+}
+
 pub fn build_set_process_profile(
     model: &DesignModel,
     provenance: WriteProvenance,

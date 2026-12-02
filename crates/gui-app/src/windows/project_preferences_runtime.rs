@@ -1,4 +1,4 @@
-//! Project-owned Units Preferences coordinator.
+//! Project-owned Units and Fabrication Preferences coordinator.
 //!
 //! The window is a consumer of the engine Units profile and native-write
 //! facade. It never writes Project files directly and never consults Global
@@ -31,6 +31,11 @@ use crate::Runtime;
 use crate::console_accessibility::{AccessibilityAnnouncement, AnnouncementPriority};
 use crate::global_preferences_projection::control_value_projection;
 
+#[path = "fabrication_preferences.rs"]
+mod fabrication;
+#[path = "fabrication_preferences_runtime.rs"]
+mod fabrication_runtime;
+
 #[path = "project_preferences_keyboard.rs"]
 mod keyboard;
 
@@ -39,6 +44,7 @@ mod read_cache;
 
 pub(super) struct ProjectPreferencesCoordinator {
     read_cache: read_cache::ReadCache,
+    fabrication: Option<fabrication::Draft>,
     registry: DescriptorRegistry,
     surface: PreferenceSurfaceCatalog,
     project_root: Option<PathBuf>,
@@ -54,6 +60,7 @@ impl ProjectPreferencesCoordinator {
             .expect("the governed Preferences surface catalog must construct");
         Self {
             read_cache: Default::default(),
+            fabrication: None,
             registry,
             surface,
             project_root: None,
@@ -77,6 +84,7 @@ impl ProjectPreferencesCoordinator {
             .map(|backing| backing.request.project_root.clone())
             .context("Project Preferences requires an open Project")?;
         self.return_focus = invoker;
+        workspace.ui.project_preferences.select_section("units");
         workspace.ui.project_preferences.reset_transient_view();
         if let Err(error) = self.load_or_migrate(&root, &mut workspace.ui.project_preferences) {
             self.publish_unavailable(&root, &error, &mut workspace.ui.project_preferences);
@@ -161,6 +169,7 @@ impl ProjectPreferencesCoordinator {
             reduced_motion: dialog.reduced_motion,
             high_contrast_noncolor: false,
         };
+        self.fabrication = None;
         self.project_root = None;
         self.expected_revision = None;
         self.receipt = None;
@@ -264,6 +273,19 @@ impl ProjectPreferencesCoordinator {
                 }
             })
             .collect();
+        let mut rows: Vec<_> = rows;
+        let board = model
+            .materialized_source_shard_value(eda_engine::substrate::SourceShardKind::BoardRoot)?;
+        let settings = eda_engine::api::native_write::process::FabricationSettings::read(&board)?;
+        let mut draft = fabrication::Draft::new(settings);
+        draft.legacy_foil = board.get("stencil_thickness_nm").is_none();
+        rows.extend(draft.rows(&format!("Project · {}", model.project.name)));
+        self.fabrication = Some(draft);
+        let (section_id, section_label) = if dialog.section_id == fabrication::SECTION {
+            (fabrication::SECTION, "Fabrication")
+        } else {
+            ("units", "Units")
+        };
         let was_open = dialog.open;
         let search_query = dialog.search_query.clone();
         let scroll_row = dialog.scroll_row;
@@ -274,9 +296,12 @@ impl ProjectPreferencesCoordinator {
             open: was_open,
             title: "Project Preferences — Datum".to_owned(),
             scope: format!("Project · {}", model.project.name),
-            sections: vec![("units".to_owned(), "Units".to_owned())],
-            section_id: "units".to_owned(),
-            section_label: "Units".to_owned(),
+            sections: vec![
+                ("units".into(), "Units".into()),
+                (fabrication::SECTION.into(), "Fabrication".into()),
+            ],
+            section_id: section_id.into(),
+            section_label: section_label.into(),
             search_query,
             scroll_row,
             rows,
@@ -329,7 +354,18 @@ impl ProjectPreferencesCoordinator {
         )?;
         commit_prepared(&mut model, &root, prepared)?;
         let model = ProjectResolver::new(&root).resolve()?;
+        // This write changes only Units. Keep a pending Fabrication draft while
+        // advancing its revision basis, provided the board settings still match.
+        let staged = self.fabrication.take();
         self.publish_model(&root, &model, dialog)?;
+        if let Some(draft) = staged
+            && self.fabrication.as_ref().is_some_and(|current| {
+                current.saved == draft.saved && current.legacy_foil == draft.legacy_foil
+            })
+        {
+            self.fabrication = Some(draft);
+            self.publish_draft(dialog);
+        }
         dialog.notice = Some(GlobalPreferencesNoticeUi::Polite(
             "Project Working Units changed. The Project journal can undo this change; geometry was not rescaled."
                 .to_owned(),
@@ -358,6 +394,7 @@ impl Runtime {
         let handled = match target {
             HitTarget::GlobalPreferencesModal => true,
             HitTarget::GlobalPreferencesSection(section_id) => {
+                self.end_fabrication_input();
                 self.session
                     .workspace_mut()
                     .ui
@@ -367,12 +404,14 @@ impl Runtime {
                 true
             }
             HitTarget::GlobalPreferencesSearch => {
+                self.end_fabrication_input();
                 self.session.workspace_mut().ui.project_preferences.focus =
                     GlobalPreferencesFocus::Search;
                 self.refresh_dialog_state();
                 true
             }
             HitTarget::GlobalPreferencesSettingName(key) => {
+                self.end_fabrication_input();
                 let dialog = &mut self.session.workspace_mut().ui.project_preferences;
                 dialog.open_explanation(key);
                 self.refresh_dialog_state();
@@ -413,7 +452,7 @@ impl Runtime {
                 self.project_preferences_raise_requested = true;
                 if opened {
                     self.announce_project_preferences(
-                        "Project Preferences opened. Units, eight settings. Changes save immediately to the Project journal and can be undone.",
+                        "Project Preferences opened. Units save immediately. Fabrication changes are saved with Apply to project.",
                         AnnouncementPriority::Medium,
                     );
                 }
@@ -447,6 +486,9 @@ impl Runtime {
     }
 
     pub(super) fn activate_project_preference_control(&mut self, key: &str) -> bool {
+        if key.starts_with("fabrication.") {
+            return self.activate_fabrication(key);
+        }
         if !self
             .session
             .workspace_mut()
@@ -461,6 +503,9 @@ impl Runtime {
     }
 
     pub(super) fn choose_project_preference_value(&mut self, key: &str, value: &str) -> bool {
+        if key.starts_with("fabrication.") {
+            return self.choose_fabrication(key, value);
+        }
         let mut coordinator = std::mem::replace(
             &mut self.project_preferences,
             ProjectPreferencesCoordinator::new(),

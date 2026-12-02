@@ -163,7 +163,11 @@ fn render_preferences_dialog_scrolled(
         text,
     )?;
     draw_header_chip(
-        "saves immediately",
+        if dialog.section_id == "fabrication" {
+            "apply to save"
+        } else {
+            "saves immediately"
+        },
         scope.x + scope.width + 8.0,
         header.y + 11.0,
         quads,
@@ -311,6 +315,8 @@ fn render_preferences_dialog_scrolled(
         if dialog.search_query.is_empty() {
             if dialog.section_id == "units" {
                 "search Units settings…"
+            } else if dialog.section_id == "fabrication" {
+                "search Fabrication settings…"
             } else {
                 "search Appearance settings…"
             }

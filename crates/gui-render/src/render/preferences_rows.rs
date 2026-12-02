@@ -343,11 +343,16 @@ pub(super) fn render_rows(
         if choice_count > 0
             && let GlobalPreferenceControlUi::SingleChoice { value, choices } = &row.control
         {
+            let choice_width = if row.key == "fabrication.stencil" {
+                330.0_f32.min(content_width - 24.0)
+            } else {
+                148.0
+            };
             for (index, (choice_value, choice_label)) in choices.iter().enumerate() {
                 let choice = RectPx {
-                    x: control_right - 148.0,
+                    x: control_right - choice_width,
                     y: setting_rect.y + setting_height + index as f32 * 28.0,
-                    width: 148.0,
+                    width: choice_width,
                     height: 28.0,
                 };
                 quads.push(Quad::from_rect(

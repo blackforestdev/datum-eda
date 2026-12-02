@@ -68,8 +68,12 @@ fn project_surface_reads_v2_product_genesis_receipt_without_migration() {
     dialog.reduced_motion = true;
     coordinator.load_or_migrate(&root, &mut dialog).unwrap();
     assert!(dialog.reduced_motion);
-    assert_eq!(dialog.rows.len(), 8);
-    assert!(dialog.rows.iter().all(|row| row.writable && !row.changed));
+    assert_eq!(dialog.visible_rows().count(), 8);
+    assert!(
+        dialog
+            .visible_rows()
+            .all(|row| row.writable && !row.changed)
+    );
     assert_eq!(
         ProjectResolver::new(&root).resolve().unwrap().journal.len(),
         0
@@ -90,9 +94,9 @@ fn project_surface_migrates_edits_resets_and_refuses_stale_writes() {
 
     coordinator.load_or_migrate(&root, &mut dialog).unwrap();
     assert!(dialog.reduced_motion);
-    assert_eq!(dialog.rows.len(), 8);
-    assert!(dialog.rows.iter().all(|row| row.section_id == "units"));
-    assert!(dialog.rows.iter().all(|row| row.writable));
+    assert_eq!(dialog.visible_rows().count(), 8);
+    assert!(dialog.visible_rows().all(|row| row.section_id == "units"));
+    assert!(dialog.visible_rows().all(|row| row.writable));
     let migrated = ProjectResolver::new(&root).resolve().unwrap();
     assert_eq!(migrated.journal.len(), 1);
     let receipt = migrated.project.project_units_seed_receipt.clone();
@@ -192,7 +196,7 @@ fn invalid_project_units_open_as_preserved_disabled_evidence() {
     let error = coordinator.load_or_migrate(&root, &mut dialog).unwrap_err();
     coordinator.publish_unavailable(&root, &error, &mut dialog);
     assert!(dialog.reduced_motion);
-    assert_eq!(dialog.rows.len(), 8);
+    assert_eq!(dialog.visible_rows().count(), 8);
     assert!(dialog.rows.iter().all(|row| !row.writable));
     assert!(
         dialog
@@ -207,4 +211,56 @@ fn invalid_project_units_open_as_preserved_disabled_evidence() {
     assert_eq!(std::fs::read(&manifest_path).unwrap(), before);
     assert!(coordinator.project_root.is_none());
     let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn fabrication_draft_stages_exact_dimensions_and_rejects_stale_apply() {
+    let root = bootstrap("fabrication");
+    let mut coordinator = ProjectPreferencesCoordinator::new();
+    let mut dialog = GlobalPreferencesDialogState::project_units_default();
+    coordinator.load_or_migrate(&root, &mut dialog).unwrap();
+    assert!(dialog.select_section(fabrication::SECTION));
+    let before = ProjectResolver::new(&root).resolve().unwrap();
+    let draft = coordinator.fabrication.as_mut().unwrap();
+    draft.mask = "0.06 mm".into();
+    draft.paste = "1 mil".into();
+    draft.ratio = "-1.5".into();
+    draft.foil = 127_000;
+    assert_eq!(
+        ProjectResolver::new(&root)
+            .resolve()
+            .unwrap()
+            .model_revision,
+        before.model_revision
+    );
+    coordinator.apply_fabrication(&mut dialog).unwrap();
+    let after = ProjectResolver::new(&root).resolve().unwrap();
+    assert_eq!(after.journal.len(), before.journal.len() + 1);
+    let board = after
+        .materialized_source_shard_value(eda_engine::substrate::SourceShardKind::BoardRoot)
+        .unwrap();
+    assert_eq!(
+        board["pad_expansion_setup"]["pad_to_mask_clearance_nm"],
+        60_000
+    );
+    assert_eq!(
+        board["pad_expansion_setup"]["pad_to_paste_clearance_nm"],
+        -25_400
+    );
+    assert_eq!(
+        board["pad_expansion_setup"]["pad_to_paste_ratio_ppm"],
+        -15_000
+    );
+    assert_eq!(board["stencil_thickness_nm"], 127_000);
+    coordinator.expected_revision = Some(before.model_revision);
+    coordinator.fabrication.as_mut().unwrap().mask = "0.08 mm".into();
+    assert!(coordinator.apply_fabrication(&mut dialog).is_err());
+    assert_eq!(
+        ProjectResolver::new(&root)
+            .resolve()
+            .unwrap()
+            .model_revision,
+        after.model_revision
+    );
+    std::fs::remove_dir_all(root).unwrap();
 }

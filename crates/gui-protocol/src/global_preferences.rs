@@ -204,7 +204,9 @@ impl GlobalPreferencesDialogState {
                 name: self.title.trim_end_matches(" — Datum").to_owned(),
                 role: GlobalPreferencesAccessibleRole::Dialog,
                 value: Some(self.scope.clone()),
-                description: format!("{}. Changes save immediately.", self.scope),
+                description: if self.section_id == "fabrication" {
+                    format!("{}. Fabrication changes save with Apply to project.",self.scope)
+                } else {format!("{}. Changes save immediately.", self.scope)},
                 available: true,
                 focused: false,
             },

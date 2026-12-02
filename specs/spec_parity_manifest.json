@@ -133,6 +133,13 @@
       "owner_spec": "docs/SOURCE_HEALTH_POLICY.md"
     },
     {
+      "id": "project_fabrication_settings",
+      "kind": "rust_struct_fields",
+      "path": "crates/engine/src/substrate/process_operations/fabrication.rs",
+      "struct": "FabricationSettings",
+      "owner_spec": "specs/PROJECT_PREFERENCES_SPEC.md"
+    },
+    {
       "id": "global_preferences_product_surface",
       "kind": "global_preferences_product_surface",
       "source": "GP-CM03 engine request/response/error schemas + active and seed keys + CLI commands/arguments + MCP tools/arguments",

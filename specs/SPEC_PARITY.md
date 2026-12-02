@@ -39,6 +39,7 @@ The gate is `python3 scripts/check_spec_parity.py`, wired through
 | `zone_fill_surface` | `specs/NATIVE_FORMAT_SPEC.md` | 19 | `0d9d4f46a6326aa551810d2f47ec11ada1fb4ed11712455d07d7320a1fa1ac84` |
 | `gui_supervision_surface` | `specs/PROGRESS.md` | 15 | `0cb536712554560e63413ee1eba3424c0b7b190ad008317609423153402f2ef9` |
 | `source_health_debt_surface` | `docs/SOURCE_HEALTH_POLICY.md` | 65 | `2906f7ccc7c3d37e4e41096a512776217e4b9a8c5c5e4dabf5fba236d254a0fa` |
+| `project_fabrication_settings` | `specs/PROJECT_PREFERENCES_SPEC.md` | 5 | `379289fca80e75136432e0c37fa63bf32b2a55a889820cbf3740b22a9b319485` |
 | `global_preferences_product_surface` | `specs/GLOBAL_PREFERENCES_PRODUCT_SURFACE_CONTRACT.md` | 227 | `92f922ba4dce0e737bd7b702ba2899cfccd4a8a707e620605706469ac06ef30e` |
 | `global_preferences_acceptance_contract` | `specs/GLOBAL_PREFERENCES_PRODUCTION_ACCEPTANCE_CONTRACT.md` | 1 | `84ef7b2bbe0f4dac20c00683b990ee74c078978b0c4339772beec6e1dea1f68d` |
 | `gui_performance_adoption_contract` | `specs/GUI_PERFORMANCE_IMPLEMENTATION_CONTRACT.md` | 2 | `29e36b6edfcb15a3c866db0b0b241ee8a55bec9b49eaacdce2e5d4ad5b36e22e` |

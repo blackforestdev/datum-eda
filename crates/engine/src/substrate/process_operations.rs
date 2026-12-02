@@ -15,6 +15,11 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ProcessOperation {
+    SetFabricationSettings {
+        board_id: Uuid,
+        previous: fabrication::FabricationFields,
+        settings: fabrication::FabricationFields,
+    },
     SetPlacedOpenings {
         board_id: Uuid,
         changes: Vec<placed::PadProcessChange>,
@@ -39,13 +44,15 @@ pub enum ProcessOperation {
     },
 }
 
+pub mod fabrication;
 pub(crate) mod placed;
 
 impl ProcessOperation {
     pub fn owner_id(&self) -> Uuid {
         match self {
             Self::SetProfiles { project_id, .. } => *project_id,
-            Self::SetPlacedOpenings { board_id, .. }
+            Self::SetFabricationSettings { board_id, .. }
+            | Self::SetPlacedOpenings { board_id, .. }
             | Self::AdoptCapability { board_id, .. }
             | Self::SetAssociations { board_id, .. }
             | Self::RefuseAdoptionInverse { board_id } => *board_id,
@@ -98,6 +105,15 @@ pub(super) fn apply_board(value: &mut Value, op: &Operation) -> Result<Option<bo
         return Ok(None);
     };
     let capability = match operation {
+        ProcessOperation::SetFabricationSettings {
+            board_id,
+            previous,
+            settings,
+        } => {
+            require_identity(value, *board_id)?;
+            settings.apply(value, *previous)?;
+            return Ok(Some(true));
+        }
         ProcessOperation::SetPlacedOpenings { board_id, changes } => {
             require_identity(value, *board_id)?;
             placed::apply(value, changes)?;
@@ -175,6 +191,15 @@ pub(super) fn inverse(
         return Ok(false);
     };
     let inverse_op = match operation {
+        ProcessOperation::SetFabricationSettings {
+            board_id,
+            previous,
+            settings,
+        } if board => ProcessOperation::SetFabricationSettings {
+            board_id: *board_id,
+            previous: *settings,
+            settings: *previous,
+        },
         ProcessOperation::SetPlacedOpenings { board_id, changes } if board => {
             ProcessOperation::SetPlacedOpenings {
                 board_id: *board_id,

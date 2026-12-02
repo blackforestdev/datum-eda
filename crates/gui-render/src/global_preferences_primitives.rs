@@ -608,7 +608,11 @@ pub(super) fn draw_preference_control(
             } => {
                 let rect = control_rect(right, y, 178.0);
                 button(
-                    &format!("{value_summary} · {action_label}"),
+                    &if value_summary.is_empty() {
+                        action_label.clone()
+                    } else {
+                        format!("{value_summary} · {action_label}")
+                    },
                     rect,
                     focused,
                     available,

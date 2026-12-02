@@ -2459,7 +2459,7 @@
     },
     "specs/PROJECT_PREFERENCES_SPEC.md": {
       "class": "governed",
-      "notes": "PM-039 doorway and authority baseline plus PPS-C01 through PPS-C04 work contract. PM-040 requires Project Working Units as Project-owned editor display/input context while Publish/document units remain separate. Exact Project setting inventory and protected visual truth remain incomplete; no implementation or Revision integration is authorized.",
+      "notes": "PM-039 doorway and authority baseline plus PPS-C01 through PPS-C04 work contract. PM-040 requires Project Working Units as Project-owned editor display/input context while Publish/document units remain separate. The owner authorized the bounded Fabrication settings and thickness chooser in §8 on 2026-12-01. Other category buildouts retain their separate approval requirements.",
       "progress_anchor": "PROJECT-PREFERENCES-SPEC"
     },
     "specs/PUBLISH_SPACE_SPEC.md": {

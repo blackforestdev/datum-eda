@@ -558,6 +558,8 @@ def inventory_items(spec: dict[str, str]) -> list[str]:
         return mcp_runtime_methods()
     if kind == "rust_enum_variants":
         return rust_enum_variants(ROOT / spec["path"], spec["enum"])
+    if kind == "rust_struct_fields":
+        return rust_struct_fields(ROOT / spec["path"], spec["struct"])
     if kind == "file_glob":
         return file_glob(spec["glob"])
     if kind == "cargo_workspace_members":
