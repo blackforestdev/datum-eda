@@ -75,7 +75,10 @@ obtained; no claim may rest on it.
 | IEC 61360 (series) | Standard data element types with associated classification scheme | via IDTA encoding, AAS Part 1 Metamodel 3.0.1 | **PROPOSED (DBV2 draft)** | `source/IDTA-01001-3-0-1-AAS-Part1-Metamodel.txt` (175,597 B) | `IEC_61360_DATA_SPEC.md` |
 | IEC 61360-4 | Common Data Dictionary — PCB-mounted components | introduction only, 2 pages | **REFERENCE** | `source/IEC-61360-4-introduction-excerpt.txt` (3,920 B, excerpt) | class content NOT obtained |
 | JEDEC JEP95 / MO-series | Registered package outlines | **none** | **UNVERIFIED** | none — all three PDFs failed with `SSLV3_ALERT_HANDSHAKE_FAILURE` | nothing claimed |
-| IPC-7351 | Generic Requirements for Surface Mount Design and Land Pattern Standard | **none** | **UNVERIFIED** | none | repeatedly cited by designation in prior sessions with no text obtained; see `docs/IPC_FOOTPRINT_SYSTEM.md` for what Datum actually implements |
+| IPC-7351 | Generic Requirements for Surface Mount Design and Land Pattern Standard | **none** (framework only, no source text) | **REFERENCE** | none — **knowledge extraction, not source** | `IPC_7351_LAND_PATTERNS.md`; factual framework (density levels, fillet-goal model, naming grammar) mapped onto the engine's IPC-7351B generators. See `docs/IPC_FOOTPRINT_SYSTEM.md` for implementation scope |
+| IPC-7525 | Stencil Design Guidelines — solder-paste aperture (area ratio, aspect ratio, thermal windowpaning) | **none** (framework only, no source text); revision not pinned | **REFERENCE** | none — **knowledge extraction, not source** | `IPC_7525_STENCIL_DESIGN.md`; governs the paste aperture. Datum implements **nothing** from it yet — paste is a caller input; the note maps a gap |
+| IPC-2221 | Generic Standard on Printed Board Design — **solder-mask provisions only** (clearance, SMD/NSMD, web/dam, via tenting) | **none** (framework only, no source text); revision not pinned | **REFERENCE** | none — **knowledge extraction, not source** | `IPC_2221_SOLDER_MASK.md`; mapped onto `PadstackMaskPolicy` / `mask_openings`. Other IPC-2221 domains would be sibling notes |
+| IPC-SM-840 | Qualification and Performance of Permanent Solder Mask | **none** | **REFERENCE** | none — **acquisition NOT recommended** | cured-mask material/performance qualification (adhesion, class T/H). Fabricator material-datasheet territory, like IPC-SM-817; Datum's mask geometry does not consume it. Board acceptance lands in IPC-6012 |
 | ANSI/EIA-649C | Configuration Management Standard (five CM functions) | **none** | **REFERENCE** | none | cited for CM function names only |
 | ISO 10007 | Quality management — guidelines for configuration management | **none** | **REFERENCE** | none | cited for CM guidance only |
 | IPC-2571 / 2581 / 2588 | PDX generic/package; design data; part list | **none** | **UNVERIFIED** | none | siblings of 2578, not obtained |
@@ -109,7 +112,18 @@ obtained; no claim may rest on it.
    read** and no redistribution right is claimed. The text sits in gitignored
    `source/` like the others. Whether it may be treated differently is a
    PM029-class owner decision, not an inference from "it was free to download."
-6. **IPC-SM-817 acquisition is explicitly NOT recommended** — see
+6. **`IPC_7351_LAND_PATTERNS.md`, `IPC_7525_STENCIL_DESIGN.md` and
+   `IPC_2221_SOLDER_MASK.md` are a new provenance class: KNOWLEDGE EXTRACTION,
+   not source extraction.** No IPC-7351, IPC-7525 or IPC-2221 text is held. At
+   owner instruction (2026-12-01) they record each standard's factual framework
+   from established public knowledge, flagging every numeric value not checkable
+   against a held source. The IPC-7351 and IPC-2221 notes map onto implemented
+   engine code; the IPC-7525 note maps onto a **gap** (Datum implements none of
+   it — paste is a caller input). All are REFERENCE only; none establishes
+   adoption nor may be cited as a source-backed extraction. A requirement that
+   needs an exact section, goal table, ratio threshold or clearance value
+   triggers acquisition under a PM029-class rights determination.
+7. **IPC-SM-817 acquisition is explicitly NOT recommended** — see
    `IPC_SM_817_ADHESIVES.md`. It is out of active revision, and its content is
    adhesive material qualification, which belongs to a supplier datasheet rather
    than to Datum. Recorded so the absence is a decision rather than a gap.
@@ -139,11 +153,27 @@ and should be promoted when the owner decides its placement.
 
 ## Adding a standard to this folder
 
-1. Put the obtained text in `source/`, named `<DESIGNATION>-<revision>-<date>`.
-2. Append its SHA-256 to `source/SHA256SUMS`.
-3. Add a register row above, with an honest status.
-4. Write or extend the Datum conformance note: exact field spellings, exact
-   enumeration literals, section citations, and every Datum deviation recorded
-   as a deliberate deviation rather than drift.
-5. If a requirement derives from it, the requirement cites the section — never
-   the designation alone.
+**Provenance first — fix the class before writing.**
+- **Source-backed** — the text is held: put it in `source/` named
+  `<DESIGNATION>-<revision>-<date>` and append its SHA-256 to `source/SHA256SUMS`.
+- **Extract-only** — no text held: `source/` stays empty for it. The note is
+  knowledge extraction (caution 6) and its status is at most REFERENCE.
+
+Then:
+1. Add a register row with an honest status and the provenance class.
+2. Write the Datum conformance note to the house rules below.
+3. If a requirement derives from it, that requirement cites the **section** (a
+   source-backed note) or the named implementation constant (an extract-only
+   note). A designation alone shapes no data.
+
+**House rules for the note body:**
+- **One note, one standard.** The note describes only its own standard, stated
+  positively — what that standard defines. A concern another standard owns is
+  simply absent. This is a hard rule: no "out of scope" section, and no pointer
+  to where another standard's specs live, even a positive one.
+- **Anchor to the engine.** Map the standard onto the real code — exact field
+  spellings, enumeration literals, `path.rs:line` citations — and record each
+  Datum difference as a deliberate deviation.
+- **Flag what you cannot verify.** Mark every numeric value not checkable
+  against a held source. An extract-only note flags its entire numeric content
+  this way; a source-backed note flags only the gaps.
