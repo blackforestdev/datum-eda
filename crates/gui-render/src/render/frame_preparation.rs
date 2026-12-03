@@ -328,6 +328,7 @@ impl PreparedScene {
                     board_pane_id,
                     scene_viewport,
                     camera,
+                    scale,
                     &mut viewport_overlay_quads,
                     &mut text_runs,
                     &mut hit_regions,

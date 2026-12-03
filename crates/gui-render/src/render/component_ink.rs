@@ -3,7 +3,7 @@ use super::{RectPx, TextRun, text_attrs};
 use glyphon::cosmic_text::skrifa::prelude::*;
 use glyphon::{AttrsList, FontSystem, ShapeLine, Shaping, Wrap};
 
-pub(super) fn bounds(fonts: &mut FontSystem, run: &TextRun) -> Option<RectPx> {
+pub(super) fn bounds(fonts: &mut FontSystem, run: &TextRun, size: f32) -> Option<RectPx> {
     let attributes = AttrsList::new(&text_attrs(run.face));
     let shape = ShapeLine::new(fonts, &run.text, &attributes, Shaping::Basic, 8);
     let width = run.clip_bounds.map(|clip| clip.width.ceil().max(1.0));
@@ -14,9 +14,9 @@ pub(super) fn bounds(fonts: &mut FontSystem, run: &TextRun) -> Option<RectPx> {
         f32::NEG_INFINITY,
     ];
     let mut top = 0.;
-    for line in shape.layout(run.size, width, Wrap::WordOrGlyph, None, None) {
+    for line in shape.layout(size, width, Wrap::WordOrGlyph, None, None) {
         // Match the line leading and baseline used by TextLayout::append_layout.
-        let height = line.line_height_opt.unwrap_or(run.size * 1.22);
+        let height = line.line_height_opt.unwrap_or(size * 1.22);
         let baseline = top + (height - line.max_ascent - line.max_descent) / 2. + line.max_ascent;
         if run
             .clip_bounds

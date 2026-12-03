@@ -74,11 +74,14 @@ pub(super) fn measure(
     with_current(|owner| owner.measure(text, size, face, width))
 }
 
-pub(super) fn measure_ink(run: &crate::TextRun) -> anyhow::Result<Option<crate::RectPx>> {
+pub(super) fn measure_ink(
+    run: &crate::TextRun,
+    size: f32,
+) -> anyhow::Result<Option<crate::RectPx>> {
     with_current(|owner| {
-        owner
-            .fonts()?
-            .measure_with(&run.text, |fonts| super::component_ink::bounds(fonts, run))
+        owner.fonts()?.measure_with(&run.text, |fonts| {
+            super::component_ink::bounds(fonts, run, size)
+        })
     })
 }
 

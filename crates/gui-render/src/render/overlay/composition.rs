@@ -17,6 +17,7 @@ pub(super) fn push_scene_overlay_and_hits(
     pane: datum_gui_protocol::PaneId,
     scene_viewport: RectPx,
     camera: CameraState,
+    text_scale: f32,
     state: &ReviewWorkspaceState,
     text_runs: &mut Vec<TextRun>,
     hit_regions: &mut Vec<HitRegion>,
@@ -191,12 +192,14 @@ pub(super) fn push_scene_overlay_and_hits(
                     &text_runs[start_runs..],
                     projection.project_point(owner.position),
                     scene_viewport,
+                    text_scale,
                 )
             } else {
                 placed_reference::bounds(
                     &out[start_quads..],
                     &text_runs[start_runs..],
                     scene_viewport,
+                    text_scale,
                 )
             };
             if let Some(rect) = hit {

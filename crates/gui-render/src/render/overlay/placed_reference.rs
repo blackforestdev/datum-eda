@@ -1,11 +1,16 @@
 //! Bounds for the exact screen glyph or projected strokes drawn for a placed RefDes.
 use super::*;
 
-pub(super) fn bounds(quads: &[Quad], runs: &[TextRun], clip: RectPx) -> Option<RectPx> {
-    envelope(quads, runs)?.intersect(clip)
+pub(super) fn bounds(
+    quads: &[Quad],
+    runs: &[TextRun],
+    clip: RectPx,
+    text_scale: f32,
+) -> Option<RectPx> {
+    envelope(quads, runs, text_scale)?.intersect(clip)
 }
 
-fn envelope(quads: &[Quad], runs: &[TextRun]) -> Option<RectPx> {
+fn envelope(quads: &[Quad], runs: &[TextRun], text_scale: f32) -> Option<RectPx> {
     let mut left = f32::INFINITY;
     let mut top = f32::INFINITY;
     let mut right = f32::NEG_INFINITY;
@@ -22,9 +27,10 @@ fn envelope(quads: &[Quad], runs: &[TextRun]) -> Option<RectPx> {
         }
     }
     for run in runs {
-        let width = measured_text_run_width_px(&run.text, run.size, run.face).ok()?;
+        let size = run.surface_font_size(text_scale);
+        let width = measured_text_run_width_px(&run.text, size, run.face).ok()?;
         include(run.x, run.y);
-        let (dx, dy) = run.rotation.offset(width, run.size * 1.22);
+        let (dx, dy) = run.rotation.offset(width, size * 1.22);
         include(run.x + dx, run.y + dy);
     }
     (right > left && bottom > top).then_some(RectPx {
@@ -43,14 +49,15 @@ pub(super) fn draw_selected(
     runs: &[TextRun],
     origin: (f32, f32),
     viewport: RectPx,
+    text_scale: f32,
 ) -> Option<RectPx> {
     let glyph_quads = &out[glyph_start..];
     // Component text is emitted as either one shaped run or a set of strokes.
     let ink = if let Some(run) = runs.first() {
-        crate::text_metrics::component_run_ink_bounds(run)
-            .or_else(|| envelope(glyph_quads, runs))?
+        crate::text_metrics::component_run_ink_bounds(run, run.surface_font_size(text_scale))
+            .or_else(|| envelope(glyph_quads, runs, text_scale))?
     } else {
-        envelope(glyph_quads, &[])?
+        envelope(glyph_quads, &[], text_scale)?
     };
     let padding = (ink.width.min(ink.height) * 0.22).clamp(3.0, 14.0);
     let frame = inset_rect(ink, -padding, -padding, -padding, -padding);

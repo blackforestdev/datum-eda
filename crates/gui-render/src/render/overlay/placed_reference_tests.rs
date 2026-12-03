@@ -20,7 +20,7 @@ fn pcb_reference_hit_envelope_uses_rendered_run_and_clips_strokes_to_its_pane() 
         &mut runs,
     );
     let width = measured_text_run_width_px("R2", 12., TextFace::Mono).unwrap();
-    let hit = bounds(&[], &runs, pane).unwrap();
+    let hit = bounds(&[], &runs, pane, 1.).unwrap();
     assert_eq!(hit.x, 40.);
     assert_eq!(hit.y, 55.);
     assert!((hit.width - (width - 5.)).abs() < 0.001);
@@ -33,10 +33,10 @@ fn pcb_reference_hit_envelope_uses_rendered_run_and_clips_strokes_to_its_pane() 
         height: 25.,
     };
     assert_eq!(
-        bounds(&[Quad::from_rect(slab, [1.; 3])], &[], pane),
+        bounds(&[Quad::from_rect(slab, [1.; 3])], &[], pane, 1.),
         slab.intersect(pane)
     );
-    assert!(bounds(&[], &[], pane).is_none());
+    assert!(bounds(&[], &[], pane, 1.).is_none());
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn selected_reference_frame_preserves_strokes_and_tether_is_outside_hit() {
     };
     let glyph = Quad::from_rect(ink, COMPONENT_SILK);
     let mut quads = vec![glyph];
-    let frame = draw_selected(&mut quads, 0, &[], (8., 40.), viewport).unwrap();
+    let frame = draw_selected(&mut quads, 0, &[], (8., 40.), viewport, 1.).unwrap();
     assert_eq!(frame, inset_rect(ink, -3., -3., -3., -3.));
     assert!(!frame.contains(8., 40.));
     assert_eq!(quads.last().unwrap().points, glyph.points);
@@ -166,4 +166,42 @@ fn selected_reference_frame_preserves_strokes_and_tether_is_outside_hit() {
             .iter()
             .all(|q| q.points.iter().all(|(x, _)| (-1.1..=121.1).contains(x)))
     );
+}
+
+#[test]
+fn selected_reference_frame_fits_final_glyphs_at_fractional_surface_scale() {
+    let pane = RectPx {
+        x: 0.,
+        y: 0.,
+        width: 900.,
+        height: 800.,
+    };
+    let mut runs = Vec::new();
+    draw_text_clipped(
+        "R3",
+        400.,
+        380.,
+        128.,
+        [1.; 3],
+        TextFace::Mono,
+        pane,
+        &mut runs,
+    );
+    for turn in [
+        TextRotation::Upright,
+        TextRotation::Right,
+        TextRotation::Inverted,
+        TextRotation::Left,
+    ] {
+        runs[0].rotation = turn;
+        for scale in [1., 1.05, 1.25] {
+            let frame =
+                draw_selected(&mut Vec::new(), 0, &runs, (300., 500.), pane, scale).unwrap();
+            let mut presented = runs.clone();
+            scale_text_run_sizes(&mut presented, scale);
+            let run = &presented[0];
+            let ink = crate::text_metrics::component_run_ink_bounds(run, run.size).unwrap();
+            assert_eq!(frame, inset_rect(ink, -14., -14., -14., -14.));
+        }
+    }
 }

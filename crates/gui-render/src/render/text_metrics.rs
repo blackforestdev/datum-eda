@@ -9,8 +9,8 @@ pub(crate) mod text_shape;
 #[path = "component_ink.rs"]
 mod component_ink;
 
-pub(crate) fn component_run_ink_bounds(run: &TextRun) -> Option<RectPx> {
-    measurement_owner::measure_ink(run).ok().flatten()
+pub(crate) fn component_run_ink_bounds(run: &TextRun, size: f32) -> Option<RectPx> {
+    measurement_owner::measure_ink(run, size).ok().flatten()
 }
 
 #[path = "measurement_owner.rs"]
