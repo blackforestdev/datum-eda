@@ -68,8 +68,7 @@
   .sw{width:10px;height:10px;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
   .note{margin-top:9px;font-size:12.5px;color:var(--tx3);display:flex;gap:8px;align-items:flex-start}
   .note svg{flex:0 0 15px;margin-top:1px}
-  footer{margin-top:54px;padding-top:20px;border-top:1px solid var(--bd-sub);color:var(--tx3);font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-family:var(--mono)}
-  footer .b{color:var(--acc)}
+  code{font-family:var(--mono);font-size:.92em;color:var(--tx2)}
   @media (max-width:760px){.grid2,.laws{grid-template-columns:1fr}}
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
   .iec .ansi-sym{display:none}
@@ -84,10 +83,10 @@ letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentC
 
 <div class="wrap iec" id="root">
 <header>
-  <div class="brand">Datum<b>·</b>EDA · Rendering Study</div>
+  <div class="brand">Datum<b>·</b>EDA</div>
   <h1>Modernizing symbols &amp; footprints without breaking the standard</h1>
 <div style="margin:7px 0 11px"><span class="statusmark" data-state="open">⚠ PENDING OWNER REVIEW · S5-C09</span></div>
-  <p class="lede">A design study for the <b>Datum Rendering Book</b>, in the shipped board-editor visual language. The look is re-skinned — filled symbol bodies, rounded copper, teardrops, real typography — while every standard-governed invariant (IEEE&nbsp;315 topology, IPC land-pattern metrics) stays exact. Nothing here is decorative: what you see is what the CAM emits.</p>
+  <p class="lede">A design study for the <b>Datum Rendering Book</b>, in the shipped board-editor visual language. The look is re-skinned — filled symbol bodies, rounded copper, teardrops, real typography — while every standard-governed invariant (IEEE&nbsp;315 topology, IPC land-pattern metrics) stays exact. Nothing here is decorative: what you see is what the CAM emits. Governed reference: <code>docs/gui/DATUM_RENDER_FIDELITY_AND_DFM_GEOMETRY.md</code>. <b style="color:var(--warn)">Not a manufactured preview — geometry is illustrative pending the solver.</b></p>
 
   <div class="laws">
     <div class="law"><div class="n">Law 1 — Fidelity</div><div class="t">One geometry, screen &amp; fab</div>
@@ -347,12 +346,6 @@ letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentC
     <div class="cap">Every glyph is one declared entry in <b>icon_set.json</b> — 24px grid, 1.7 stroke, no fill, round caps &amp; joins. The gate forbids an undeclared icon; Phase 1 renders missing ones via a declared fallback so the shell never blocks on art. &#8224;&#8202;<b>sel&#183;lock</b> (selection-lock-anchor) is the S5 anchor-padlock canvas glyph candidate — pending HUMAN review (S5-C09).</div>
   </div>
 </section>
-
-<footer>
-  <span class="b">Datum·EDA</span><span>·</span><span>rendering study — design pass 2</span><span>·</span>
-  <span>governs → docs/gui/DATUM_RENDER_FIDELITY_AND_DFM_GEOMETRY.md</span><span>·</span>
-  <span style="color:var(--warn)">not a manufactured preview — geometry is illustrative pending the solver</span>
-</footer>
 
 <!-- schematic §01 is inlined above (no <use>, so the IEC/ANSI toggle CSS applies) -->
 </div>
