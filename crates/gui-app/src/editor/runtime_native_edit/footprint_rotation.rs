@@ -1,89 +1,20 @@
 //! PCB quarter-turn commands share the footprint Move pose and native writer.
 use super::*;
 use datum_gui_protocol::gui_menu_model::selected_board_footprint;
-use eda_engine::substrate::ObjectId;
 
 impl Runtime {
-    fn preview_reference_turns(&mut self, identity: (ObjectId, ObjectId), turns: usize) {
-        let turns = turns % 4;
-        if turns == 0 {
-            return;
-        }
-        let mut scene = self.workspace().scene.clone();
-        let Some(text) = scene
-            .component_texts
-            .iter_mut()
-            .find(|text| text.pcb_reference_owner() == Some(identity))
-        else {
-            return;
-        };
-        if !text.cached_polygons.is_empty() {
-            return;
-        }
-        text.rotation_degrees = (text.rotation_degrees - 90.0 * turns as f32).rem_euclid(360.0);
-        if self.native_edit.pending_move_base.is_none() {
-            self.native_edit.pending_move_base = Some((false, self.workspace().scene.clone()));
-        }
-        self.set_move_scene(false, scene);
-    }
-
-    pub(super) fn continue_reference_turns(&mut self, applied: bool) {
-        let Some((identity, repeats)) = self.native_edit.reference_rotation.take() else {
-            return;
-        };
-        if applied
-            && repeats > 0
-            && self
-                .workspace()
-                .schematic_authoring
-                .selected_display_field
-                .as_ref()
-                .is_some_and(|field| {
-                    field
-                        .board_reference_element
-                        .map(|element| (field.symbol, element))
-                        == Some(identity)
-                })
-        {
-            self.rotate_board_footprint();
-            if let Some((_, queued)) = &mut self.native_edit.reference_rotation {
-                *queued = repeats - 1;
-                self.preview_reference_turns(identity, repeats - 1);
-            }
-        }
-    }
     pub(crate) fn rotate_board_footprint(&mut self) -> bool {
         if self.workspace().ui.layout.focused_content() != PaneContent::Board {
             return false;
         }
-        if let Some(field) = self
+        if self
             .workspace()
             .schematic_authoring
             .selected_display_field
             .as_ref()
-            && let Some(element) = field.board_reference_element
+            .is_some_and(|field| field.board_reference_element.is_some())
         {
-            let Some(action) = field.board_reference_rotation(self.workspace()) else {
-                return self.board_authoring_error("Select a current, visible, unlocked Reference");
-            };
-            let identity = (field.symbol, element);
-            let basis = field.basis.clone();
-            if let Some((pending, repeats)) = &mut self.native_edit.reference_rotation
-                && *pending == identity
-                && self.native_edit.pending.is_some()
-            {
-                *repeats += 1;
-                self.preview_reference_turns(identity, 1);
-                return true;
-            }
-            let idle = !self.native_edit.pending();
-            self.session.workspace_mut().authoring.gesture.view_basis = Some(basis);
-            self.queue_native_edit(action);
-            if idle && self.native_edit.pending.is_some() {
-                self.native_edit.reference_rotation = Some((identity, 0));
-                self.preview_reference_turns(identity, 1);
-            }
-            return true;
+            return self.turn_board_reference();
         }
         let component = match selected_board_footprint(self.workspace()) {
             Ok(id) => id,

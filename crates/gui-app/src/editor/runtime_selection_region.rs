@@ -17,7 +17,9 @@ impl Runtime {
             self.workspace().tool,
             WorkspaceTool::Select | WorkspaceTool::Move
         ) || self.native_edit.preview.is_some()
-            || self.native_edit.pending() && !self.can_chain_footprint_pose()
+            || self.native_edit.pending()
+                && !self.can_chain_footprint_pose()
+                && !self.can_chain_reference_edit()
             || self.workspace().ui.active_menu.is_some()
             || self.workspace().schematic_authoring.active()
             || self.workspace().schematic_authoring.picker
@@ -85,6 +87,17 @@ impl Runtime {
             self.swap_pane_focus(|l| l.focused = pane);
         }
         if self.native_edit.pending() {
+            if surface == SceneSurface::Board
+                && gesture.mode == AcquisitionMode::Replace
+                && !self.modifiers.alt_key()
+                && !self.modifiers.super_key()
+                && self.can_chain_reference_edit()
+                && matches!(self.presented_hits.hit_test(x,y), Some(HitTarget::AuthoredObject(key))
+                    if self.workspace().schematic_authoring.selected_display_field.as_ref().is_some_and(|field| &field.key == key))
+            {
+                self.selection_gesture = Some(gesture);
+                return true;
+            }
             if surface == SceneSurface::Board
                 && gesture.mode == AcquisitionMode::Replace
                 && !matches!(self.presented_hits.hit_test(x,y), Some(HitTarget::AuthoredObject(key))

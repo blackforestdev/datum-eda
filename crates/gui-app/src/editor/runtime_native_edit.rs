@@ -22,6 +22,8 @@ mod component_configuration;
 mod footprint_pose_queue;
 #[path = "runtime_native_edit/footprint_rotation.rs"]
 mod footprint_rotation;
+#[path = "runtime_native_edit/reference_edits.rs"]
+mod reference_edits;
 #[path = "runtime_schematic_alignment.rs"]
 mod schematic_alignment;
 use catalog::native_write_verb_ids;
@@ -396,7 +398,6 @@ impl Runtime {
             Err(mpsc::TryRecvError::Empty) => return false,
             Err(_) => {
                 self.native_edit.pending = None;
-                self.native_edit.reference_rotation = None;
                 self.native_edit.blocked = true;
                 self.restore_pending_move_base();
                 self.component_edit_worker_stopped();
@@ -405,7 +406,7 @@ impl Runtime {
         };
         self.native_edit.pending = None;
         if self.workspace().scene.project_uuid != answer.intent.project_id.to_string() {
-            self.native_edit.reference_rotation = None;
+            self.native_edit.reference_edits = None;
             self.native_edit.footprint_poses.clear();
             self.native_edit.pending_move_base = None;
             return false;
@@ -520,9 +521,10 @@ impl Runtime {
                     _ => false,
                 }
             }).cloned();
+            let held_preview = self.workspace().schematic_authoring.display_field_preview;
             self.publish_edit_refresh(next, prepared, acquired);
             if let Some(field) = field {
-                self.restore_display_field_selection(field);
+                self.restore_display_field_selection(field, held_preview);
             }
         } else {
             self.native_edit.blocked = true;
@@ -590,7 +592,7 @@ impl Runtime {
                 self.log_console_refusal(ConsoleFeedbackSource::Tool, message);
             }
         }
-        self.continue_reference_turns(applied);
+        self.continue_reference_edits(applied);
         self.continue_footprint_poses(applied);
         self.invalidate_frame();
         true

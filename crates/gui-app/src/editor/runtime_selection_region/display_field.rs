@@ -82,7 +82,11 @@ impl Runtime {
         })
     }
 
-    pub(crate) fn restore_display_field_selection(&mut self, mut field: SelectedDisplayField) {
+    pub(crate) fn restore_display_field_selection(
+        &mut self,
+        mut field: SelectedDisplayField,
+        held_preview: Option<PointNm>,
+    ) {
         // Only rebind the exact owner, role and occurrence after its own successful edit.
         let state = self.workspace();
         let Some(basis) = field.current_basis(state) else {
@@ -127,6 +131,12 @@ impl Runtime {
             .as_deref()
             .and_then(|t| t.parse().ok());
         self.select_display_field(field);
+        if self.selection_gesture.is_some() && self.can_chain_reference_edit() {
+            self.session
+                .workspace_mut()
+                .schematic_authoring
+                .display_field_preview = held_preview;
+        }
     }
 
     pub(super) fn select_display_field(&mut self, field: SelectedDisplayField) {
@@ -142,7 +152,7 @@ impl Runtime {
         self.invalidate_frame();
     }
 
-    pub(super) fn drop_display_field_selection(&mut self) {
+    pub(crate) fn drop_display_field_selection(&mut self) {
         let state = self.session.workspace_mut();
         if let Some(field) = state.schematic_authoring.selected_display_field.take()
             && matches!(&state.selection, SelectionTarget::AuthoredObject(k) if k == &field.key)
@@ -276,7 +286,7 @@ impl Runtime {
     ) {
         if field.locked
             || !field.current(self.workspace())
-            || self.native_edit.pending()
+            || self.native_edit.pending() && !self.can_chain_reference_edit()
             || self
                 .workspace()
                 .schematic_authoring
@@ -298,21 +308,14 @@ impl Runtime {
             self.log_console_refusal(ConsoleFeedbackSource::Tool, reason);
             return;
         }
-        let state = self.session.workspace_mut();
-        state.authoring.gesture.view_basis = Some(field.basis.clone());
         if field.board_reference_element.is_some() {
-            if let Some(action) = at
-                .and_then(|position| {
-                    state
-                        .scene
-                        .pcb_reference_local_position(&field.key, position)
-                })
-                .and_then(|local| field.board_reference_move(local))
-            {
-                self.queue_native_edit(action);
+            if let Some(position) = at {
+                self.move_board_reference(position);
             }
             return;
         }
+        let state = self.session.workspace_mut();
+        state.authoring.gesture.view_basis = Some(field.basis.clone());
         state.schematic_authoring.circuit_basis = Some(field.basis.clone());
         state.schematic_authoring.pending_request = Some(field.request(at, height));
         self.queue_native_edit(datum_gui_protocol::native_edit_client::NativeEditAction::Schematic);
