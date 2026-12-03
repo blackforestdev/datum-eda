@@ -151,6 +151,34 @@ PROPOSED (DBV2 draft) rather than ADOPTED. Note that it currently lives in a
 gitignored scratch directory; a consumer in an untracked location is a weak link
 and should be promoted when the owner decides its placement.
 
+## Standards-basis links — grounding a prototype (or surface) in a note
+
+For document control, a GUI prototype or other surface that is **grounded in**
+an interpreted standard declares it in **both** directions, so neither side
+drifts silently:
+
+1. **In the prototype** (`docs/gui/prototypes/<name>.html`):
+   - a machine-readable attribute on one element —
+     `data-standards-basis="docs/standards/<NOTE>.md[;docs/standards/<NOTE2>.md]"`
+     (repo-relative note paths; the crawlable seam for document-control tooling);
+   - a visible line, e.g.
+     `Standards basis: IPC-2221 marking (Datum interpretation · REFERENCE) —
+     grounded in, not a compliance claim`.
+2. **In the note** (`docs/standards/<NOTE>.md`): a row in its consumers table
+   naming the prototype.
+
+**What the link asserts.** That the surface is grounded in Datum's
+interpretation of the standard, carrying the note's **status**
+(REFERENCE/extract-only today). It becomes a **compliance** statement only when
+the note is ADOPTED against a held source cited by section — not before, or it
+overclaims.
+
+**Cost.** Adding or changing a `data-standards-basis` link is a prototype edit:
+it runs under the visual-truth lane marker and reconciles the prototype's ETM
+consumers in the same change, per the GUI prototype rules. This is the
+lightweight tier; an ETM-registered or numbered-decision mechanism is a separate
+owner-ratified step this convention is designed to grow into.
+
 ## Adding a standard to this folder
 
 **Provenance first — fix the class before writing.**
