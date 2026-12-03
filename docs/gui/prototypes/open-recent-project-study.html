@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Datum · Open Recent Project — opening feedback &amp; timing study</title>
+<style>
+  :root{
+    --canvas:#0B0C0E; --bg:#121318; --s01:#181B21; --s02:#1F232A; --s03:#272C35;
+    --bd-sub:#2E343E; --bd-str:#3A414D;
+    --tx:#E4E7EB; --tx2:#B2B8C3; --tx3:#717885; --onAccent:#141619;
+    --err:#E5534B; --warn:#E0A23A; --ok:#4FA75A; --info:#5B8BD0;
+    --cu-f:#C83A34; --cu-b:#4D7FC4; --silk:#E8E6DC; --pad:#C83A34; --via:#C77B3C; --edge:#CBB24A;
+    --wire:#4FA75A; --sym:#AEB4BB;
+    --sans:ui-sans-serif,"Segoe UI",Roboto,Helvetica,Arial,system-ui,sans-serif; /* placeholder — production = IBM Plex Sans */
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;   /* placeholder — production = IBM Plex Mono */
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--sans);font-size:14px;line-height:1.55;
+    -webkit-font-smoothing:antialiased;padding:34px 24px 90px}
+  .wrap{max-width:1160px;margin:0 auto}
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#CE5A92;margin:0 0 8px}
+  h1{font-size:26px;font-weight:650;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
+  .sub{color:var(--tx2);font-size:15px;margin:0 0 4px;max-width:80ch}
+  .sub b{color:var(--tx)}
+  .statusmark{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentColor;font-weight:600}
+  .statusmark[data-state="open"]{color:#E0A23A}
+
+  /* accent is held locally (ring + controls) */
+  :root{--acc:#CE5A92;--acc-h:#D86EA0;--acc-tint:#2A1D25}
+
+  /* ---------- controls ---------- */
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:22px 0 14px;padding:12px 14px;
+    background:var(--s01);border:1px solid var(--bd-sub);border-radius:10px}
+  .controls .grp{display:flex;align-items:center;gap:7px}
+  .controls .lbl{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);margin-right:2px}
+  .btn{font-family:var(--sans);font-size:13px;font-weight:550;color:var(--tx);background:var(--s02);
+    border:1px solid var(--bd-str);border-radius:7px;padding:6px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+  .btn:hover{border-color:var(--acc)}
+  .btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+  .btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onAccent)}
+  .btn.pri:hover{background:var(--acc-h);border-color:var(--acc-h)}
+  .btn.rec{border-color:rgba(224,162,58,.5);color:var(--warn)}
+  .btn.rec:hover{border-color:var(--warn)}
+  .btn .ms{font-family:var(--mono);font-size:10.5px;color:var(--tx3)}
+  .btn.pri .ms{color:rgba(20,22,25,.65)}
+  .sep{width:1px;align-self:stretch;background:var(--bd-sub);margin:0 2px}
+  .chk{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--tx2);cursor:pointer;user-select:none}
+  .chk input{accent-color:var(--acc);width:15px;height:15px}
+  .readout{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--tx3);display:flex;align-items:center;gap:10px}
+  .readout b{color:var(--acc-h);font-weight:600}
+  .readout .ph{color:var(--tx2)}
+
+  /* ---------- the window (fresh-launch scale) ---------- */
+  .stage{position:relative}
+  .win{background:var(--bg);border:1px solid var(--bd-sub);border-radius:10px;overflow:hidden;
+    box-shadow:0 18px 50px rgba(0,0,0,.45);display:flex;flex-direction:column;height:560px}
+  .menubar{display:flex;align-items:center;gap:1px;height:34px;flex:0 0 34px;background:var(--bg);
+    border-bottom:1px solid var(--bd-sub);padding:0 9px;position:relative;z-index:20}
+  .brand{font-weight:600;color:var(--tx);margin-right:12px;font-size:14px}
+  .brand b{color:var(--acc)}
+  .menu{padding:4px 9px;color:var(--tx2);border-radius:5px;font-size:13.5px;cursor:default}
+  .menu.on{background:var(--s02);color:var(--tx)}
+  .spacer{flex:1}
+  .pill{font-family:var(--mono);font-size:12px;color:var(--tx3);border:1px solid var(--bd-sub);border-radius:5px;padding:3px 10px;background:var(--s01);
+    display:inline-flex;align-items:center;gap:8px}
+  .pill .st{width:7px;height:7px;border-radius:50%;background:var(--bd-str);flex:0 0 7px}
+  .pill[data-mode="ready"]{color:var(--tx2)}.pill[data-mode="ready"] .st{background:var(--ok)}
+  .pill[data-mode="moved"]{color:var(--warn);border-color:rgba(224,162,58,.5)}.pill[data-mode="moved"] .st{background:var(--warn)}
+
+  /* dropdown menus (replay intro only) */
+  .menulayer{position:absolute;inset:0;z-index:30;pointer-events:none}
+  .dd{position:absolute;background:var(--s03);border:1px solid var(--bd-str);border-radius:8px;padding:5px;
+    box-shadow:0 14px 38px rgba(0,0,0,.6);min-width:210px}
+  .dd.file{top:33px;left:62px}
+  .dd.recent{top:96px;left:276px;min-width:262px}
+  .mi{display:flex;align-items:center;height:29px;padding:0 10px;border-radius:5px;font-size:13px;color:var(--tx);white-space:nowrap}
+  .mi .chev{margin-left:auto;color:var(--tx3);padding-left:18px}
+  .mi .kb{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--tx3);padding-left:18px}
+  .mi.mut{color:var(--tx3)}
+  .mi.hot{background:var(--acc-tint);box-shadow:inset 2px 0 0 var(--acc);color:var(--tx)}
+  .msep{height:1px;background:var(--bd-sub);margin:5px 6px}
+  .mlabel{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--tx3);padding:4px 10px 3px;font-weight:600}
+  .ri{display:flex;flex-direction:column;gap:1px;padding:5px 10px;border-radius:5px}
+  .ri .nm{font-size:13px;color:var(--tx)}
+  .ri .pa{font-family:var(--mono);font-size:10.5px;color:var(--tx3)}
+  .ri .pa .warnp{color:var(--warn)}
+  .ri .mt{font-family:var(--mono);font-size:10px;color:var(--tx3);margin-top:1px}
+  .ri.hot{background:var(--acc-tint);box-shadow:inset 2px 0 0 var(--acc)}
+  .ri.gone{opacity:.72}
+  .locchip{font-family:var(--mono);font-size:9.5px;color:var(--tx3);border:1px dashed var(--bd-str);border-radius:3px;padding:0 6px;line-height:15px}
+
+  /* body: project rail | center( editor-area + docked terminal ) */
+  .body{flex:1;display:flex;min-height:0}
+  .rail{flex:0 0 194px;background:var(--s01);border-right:1px solid var(--bd-sub);display:flex;flex-direction:column;min-width:0}
+  .rail .rh{height:28px;display:flex;align-items:center;padding:0 12px;font-size:11px;font-weight:600;letter-spacing:.06em;
+    text-transform:uppercase;color:var(--tx2);border-bottom:1px solid var(--bd-sub)}
+  .rail .rbody{padding:7px 0;font-size:13px;min-height:0;overflow:hidden}
+  .rail .none{color:var(--tx3);font-size:12.5px;padding:8px 12px;font-style:italic}
+  .trow{display:flex;align-items:center;gap:8px;height:26px;padding:0 12px;color:var(--tx2)}
+  .trow.l2{padding-left:28px}.trow.l3{padding-left:44px}
+  .trow.sel{background:var(--acc-tint);box-shadow:inset 2px 0 0 var(--acc);color:var(--tx)}
+  .trow .c{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--tx3)}
+  .trow .ic{width:13px;height:13px;flex:0 0 13px;border-radius:2px;border:1px solid var(--bd-str)}
+  .trow .ic.sch{border-color:var(--wire)}.trow .ic.brd{border-color:var(--edge)}.trow .ic.lib{border-color:var(--info)}
+
+  .center{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+  /* editor area — the region the project fills; the ring centers HERE, not in the whole window */
+  .editorarea{flex:1;position:relative;background:var(--canvas);min-height:0;overflow:hidden}
+  .fresh{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--tx3);
+    font-family:var(--mono);font-size:12px}
+
+  /* the single spinning ring + project name, centered */
+  .opening{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:13px}
+  .opening.show{display:flex}
+  .oline{display:flex;align-items:center;gap:14px}
+  .ring{width:48px;height:48px;flex:0 0 48px}
+  .ring .track{fill:none;stroke:var(--bd-str);stroke-width:4.2}
+  .ring .arc{fill:none;stroke:var(--acc);stroke-width:4.2;stroke-linecap:round;stroke-dasharray:34 120;transform-origin:center}
+  .otext{font-size:16px;color:var(--tx2);letter-spacing:.005em}
+  .otext b{color:var(--tx);font-weight:620}
+  .oelapsed{font-family:var(--mono);font-size:12px;color:var(--tx3);visibility:hidden}
+
+  /* recovery card (kept) */
+  .card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:380px;max-width:calc(100% - 36px);
+    background:var(--s01);border:1px solid rgba(224,162,58,.5);border-radius:12px;padding:20px 22px 18px;
+    box-shadow:0 10px 34px rgba(0,0,0,.5);display:none}
+  .card.show{display:block}
+  .card .ctitle{display:flex;align-items:center;gap:10px;margin-bottom:3px}
+  .card .ctitle .ico{color:var(--warn);font-size:17px}
+  .card .ctitle .nm{font-size:16px;font-weight:620;color:var(--tx)}
+  .card .cpath{font-family:var(--mono);font-size:11.5px;color:var(--tx3);margin:0 0 14px;overflow-wrap:anywhere}
+  .card .reason{color:var(--tx2);font-size:13px;line-height:1.55;margin:0 0 16px}
+  .card .reason code{font-family:var(--mono);font-size:11.5px;color:var(--warn);background:var(--s02);border:1px solid var(--bd-sub);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+  .card .cacts{display:flex;gap:9px;flex-wrap:wrap}
+
+  /* editor revealed when ready */
+  .editor{position:absolute;inset:0;display:none;background:var(--canvas)}
+  .editor.show{display:flex}
+  .edpanes{flex:1;display:flex;gap:1px;background:var(--bd-str);min-width:0}
+  .edpane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--canvas)}
+  .edhd{display:flex;align-items:center;gap:8px;height:28px;flex:0 0 28px;padding:0 11px;background:var(--bg);border-bottom:1px solid var(--bd-sub);
+    font-family:var(--mono);font-size:11.5px;color:var(--tx2)}
+  .edhd.foc{color:var(--tx);box-shadow:inset 0 0 0 1.5px var(--acc)}
+  .edbody{flex:1;position:relative;overflow:hidden}
+  .edbody svg{position:absolute;inset:0;width:100%;height:100%}
+  .reveal{animation:fadeIn .18s ease-out}
+
+  /* docked terminal (first-party native terminal) */
+  .terminal{flex:0 0 152px;display:flex;flex-direction:column;background:var(--canvas);border-top:1px solid var(--bd-sub)}
+  .terminal .tabs{display:flex;align-items:stretch;background:var(--s01);border-bottom:1px solid var(--bd-sub);min-height:27px;font-size:12px;color:var(--tx3)}
+  .terminal .tab{display:flex;align-items:center;gap:6px;padding:0 13px;border-right:1px solid var(--bd-sub)}
+  .terminal .tab.on{color:var(--tx);background:var(--canvas);box-shadow:inset 0 2px 0 var(--acc)}
+  .terminal .tsl{display:flex;gap:12px;padding:3px 13px;background:var(--s02);border-bottom:1px solid var(--bd-sub);
+    font-family:var(--mono);font-size:10.5px;color:var(--tx3)}
+  .terminal .tsl .r{margin-left:auto}
+  .terminal .scr{flex:1;font-family:var(--mono);font-size:12px;line-height:1.55;color:var(--tx2);padding:8px 13px;white-space:pre-wrap;overflow:hidden}
+  .terminal .scr .p{color:var(--ok)}.terminal .scr .d{color:var(--tx3)}
+  .cur{display:inline-block;width:7px;height:13px;vertical-align:-2px;background:var(--acc)}
+
+  /* status bar */
+  .statusbar{flex:0 0 27px;display:flex;align-items:center;background:var(--s01);border-top:1px solid var(--bd-sub);
+    font-family:var(--mono);font-size:11.5px;color:var(--tx2)}
+  .statusbar .seg{padding:0 13px;height:100%;display:flex;align-items:center;gap:7px;border-right:1px solid var(--bd-sub)}
+  .statusbar .seg .l{color:var(--tx3)}
+  .statusbar .grow{flex:1;border:none}
+  .statusbar .right{border:none;border-left:1px solid var(--bd-sub);color:var(--tx3)}
+
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  /* motion only when the user allows it; reduced motion keeps the ring static and leans on text + elapsed */
+  @media (prefers-reduced-motion:no-preference){ .stage:not(.rm) .ring .arc{animation:spin .9s linear infinite} }
+  .stage.rm .reveal{animation:none}
+  @media (prefers-reduced-motion:reduce){ .reveal{animation:none} }
+
+  /* ---------- rationale ---------- */
+  section.doc{margin-top:44px;border-top:1px solid var(--bd-sub);padding-top:26px}
+  .doc h2{font-size:17px;font-weight:620;margin:0 0 10px}
+  .doc h2 .n{font-family:var(--mono);font-size:12px;color:var(--acc);border:1px solid var(--acc);border-radius:6px;padding:2px 8px;margin-right:9px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:820px){.grid2{grid-template-columns:1fr}}
+  .panel{background:var(--s01);border:1px solid var(--bd-sub);border-radius:10px;padding:16px 18px}
+  .panel.lead{border-left:2px solid var(--acc)}
+  .panel p{margin:0 0 10px}.panel p:last-child{margin:0}
+  .panel b{color:var(--tx)}
+  .tl{list-style:none;margin:0;padding:0;font-size:13px}
+  .tl li{display:grid;grid-template-columns:92px 1fr;gap:12px;padding:7px 0;border-top:1px solid var(--bd-sub)}
+  .tl li:first-child{border-top:none}
+  .tl .t{font-family:var(--mono);font-size:11.5px;color:var(--acc-h);padding-top:1px}
+  .tl .d{color:var(--tx2)}.tl .d b{color:var(--tx)}
+  code{font-family:var(--mono);font-size:.86em;background:var(--s02);border:1px solid var(--bd-sub);border-radius:4px;padding:1px 5px;color:var(--tx)}
+  .lean{margin-top:14px;font-size:13.5px;color:var(--tx);background:var(--acc-tint);border:1px solid var(--acc);border-radius:8px;padding:11px 14px}
+  .lean b{color:var(--acc-h)}
+  .before{margin-top:16px;background:var(--s01);border:1px solid var(--bd-sub);border-radius:10px;padding:14px 16px}
+  .before .bh{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--warn);margin-bottom:9px}
+  .chooser{background:var(--s02);border:1px solid var(--bd-str);border-radius:8px;max-width:420px;overflow:hidden}
+  .chooser .ct{display:flex;align-items:center;gap:7px;height:28px;padding:0 10px;background:var(--bg);border-bottom:1px solid var(--bd-sub);font-size:12px;color:var(--tx2)}
+  .chooser .ct .d{width:8px;height:8px;border-radius:50%;background:var(--bd-str)}
+  .chooser .cb{padding:13px 14px;font-size:12.5px;color:var(--tx3)}
+  .chooser .cb .prompt{color:var(--tx2);margin-bottom:9px}
+  .chooser .cb .fakebtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+  .chooser .cb .fb{font-size:11.5px;border:1px solid var(--bd-str);border-radius:5px;padding:3px 11px;color:var(--tx2)}
+  .before .cap{color:var(--tx3);font-size:12px;margin-top:9px;max-width:62ch}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Datum GUI · interaction &amp; timing study</p>
+  <h1>Opening a recent project</h1>
+  <div style="margin:4px 0 10px"><span class="statusmark" data-state="open">⚠ OPEN · pending owner review — Claude-owned visual-truth lane</span></div>
+  <p class="sub">Choosing a valid project from <b>File → Open Recent</b> is the user's <b>final action</b>; it opens directly into the main window — no folder chooser. The success path is deliberately plain: <b>one spinning ring beside the project name</b>, centred in the editor area. Rendered at fresh-launch scale <b>with the docked terminal</b>, so placement is judged in the space users actually see. Replay the same interaction at four speeds and the moved-project recovery.</p>
+
+  <!-- ================= CONTROLS ================= -->
+  <div class="controls">
+    <div class="grp">
+      <span class="lbl">Replay</span>
+      <button class="btn pri" id="bInstant">Nearly instant<span class="ms">~0.12s</span></button>
+      <button class="btn pri" id="bThresh">Threshold<span class="ms">~0.25s</span></button>
+      <button class="btn pri" id="bTypical">Typical<span class="ms">~2s</span></button>
+      <button class="btn pri" id="bSlow">Slow<span class="ms">&gt;10s</span></button>
+    </div>
+    <div class="sep"></div>
+    <button class="btn rec" id="bMoved">Project moved · recovery</button>
+    <div class="sep"></div>
+    <label class="chk"><input type="checkbox" id="rmToggle"> Preview reduced motion</label>
+    <div class="readout">
+      <span class="ph" id="phase">idle</span>
+      <span>elapsed <b id="elapsed">0.0s</b></span>
+    </div>
+  </div>
+
+  <!-- ================= STAGE ================= -->
+  <div class="stage" id="stage">
+    <div class="win">
+      <!-- menu bar -->
+      <div class="menubar">
+        <span class="brand">Datum<b>·</b>EDA</span>
+        <span class="menu" id="mFile">File</span>
+        <span class="menu">Edit</span><span class="menu">View</span><span class="menu">Place</span>
+        <span class="menu">Route</span><span class="menu">Project</span><span class="menu">Window</span><span class="menu">Help</span>
+        <span class="spacer"></span>
+        <span class="pill" id="pill" data-mode="idle"><span class="st"></span><span id="pillTxt">no project open</span></span>
+      </div>
+
+      <!-- dropdown menu layer (shown only during the intro of a replay) -->
+      <div class="menulayer" id="menuLayer" style="display:none">
+        <div class="dd file">
+          <div class="mi mut">New Project…<span class="kb">⌘N</span></div>
+          <div class="mi mut">Open Project…<span class="kb">⌘O</span></div>
+          <div class="mi hot" id="miRecent">Open Recent<span class="chev">▸</span></div>
+          <div class="msep"></div>
+          <div class="mi mut">Import a design…</div>
+        </div>
+        <div class="dd recent" id="ddRecent">
+          <div class="mlabel">Recent projects</div>
+          <div class="ri hot" id="riTarget">
+            <div class="nm">today_project01</div>
+            <div class="pa">~/Documents/datum/today_project01</div>
+            <div class="mt">15 min ago</div>
+          </div>
+          <div class="ri">
+            <div class="nm">sensor-node</div>
+            <div class="pa">~/Documents/datum/sensor-node</div>
+            <div class="mt">yesterday · 14:22</div>
+          </div>
+          <div class="ri gone">
+            <div class="nm">bench-jig</div>
+            <div class="pa"><span class="warnp">· not found at /mnt/archive/bench-jig</span></div>
+            <div class="mt">2 months ago <span class="locchip">locate…</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="body">
+        <!-- project rail (fresh launch: nothing open; populates when the project is ready) -->
+        <div class="rail">
+          <div class="rh">Project</div>
+          <div class="rbody" id="rail">
+            <div class="none">No project open</div>
+          </div>
+        </div>
+
+        <!-- centre: editor area over the docked terminal -->
+        <div class="center">
+          <div class="editorarea" id="editorarea" aria-live="polite">
+            <!-- fresh/empty -->
+            <div class="fresh" id="fresh">no project open — pick a replay above</div>
+
+            <!-- SUCCESS PATH: one ring + the project name -->
+            <div class="opening" id="opening" role="status" aria-live="polite">
+              <div class="oline">
+                <svg class="ring" viewBox="0 0 40 40" aria-hidden="true">
+                  <circle class="track" cx="20" cy="20" r="16"/>
+                  <circle class="arc" cx="20" cy="20" r="16"/>
+                </svg>
+                <span class="otext">Opening <b id="openNm">today_project01</b>…</span>
+              </div>
+              <div class="oelapsed" id="oelapsed">opening for <span id="oElapsedVal">0s</span></div>
+            </div>
+
+            <!-- RECOVERY PATH: the card is kept -->
+            <div class="card" id="card" role="alert">
+              <div class="ctitle"><span class="ico">⚠</span><span class="nm" id="cardNm">Can't find today_project01</span></div>
+              <div class="cpath" id="cardPath">~/Documents/datum/today_project01</div>
+              <div class="reason">The folder <code id="cardCode">~/Documents/datum/today_project01</code> isn't there anymore. It may have been moved, renamed, or is on a drive that isn't connected. Nothing was opened.</div>
+              <div class="cacts">
+                <button class="btn pri" id="bLocate">Locate…</button>
+                <button class="btn" id="bBack">Back to Start</button>
+              </div>
+            </div>
+
+            <!-- the editor, revealed when ready -->
+            <div class="editor" id="editor">
+              <div class="edpanes">
+                <div class="edpane">
+                  <div class="edhd foc">Schematic · Sheet 1/3</div>
+                  <div class="edbody">
+                    <svg viewBox="0 0 300 260" preserveAspectRatio="xMidYMid meet">
+                      <rect width="300" height="260" fill="#0B0C0E"/>
+                      <g stroke="#141821" stroke-width="1"><path d="M0 50h300M0 110h300M0 170h300M0 230h300M60 0v260M120 0v260M180 0v260M240 0v260"/></g>
+                      <rect x="110" y="70" width="80" height="130" rx="3" fill="#161a24" stroke="var(--acc)" stroke-width="1.6"/>
+                      <text x="150" y="64" fill="var(--acc)" font-size="11" text-anchor="middle" font-family="monospace" font-weight="700">U1</text>
+                      <g stroke="var(--wire)" stroke-width="1.4" fill="none"><path d="M110 92h-30"/><path d="M110 130h-30"/><path d="M110 180h-30"/><path d="M190 92h30"/><path d="M190 160h30"/></g>
+                      <g fill="var(--tx2)" font-size="8" font-family="monospace"><text x="116" y="95">VDD</text><text x="116" y="133">NRST</text><text x="116" y="183">VSS</text></g>
+                      <g stroke="#B7BEC9" stroke-width="1.4" fill="none"><path d="M80 92v-14M72 78h16"/></g>
+                      <text x="80" y="72" fill="#B7BEC9" font-size="8" text-anchor="middle" font-family="monospace">+3V3</text>
+                      <circle cx="80" cy="92" r="2.2" fill="var(--wire)"/>
+                    </svg>
+                  </div>
+                </div>
+                <div class="edpane">
+                  <div class="edhd">Board · Layout</div>
+                  <div class="edbody">
+                    <svg viewBox="0 0 300 260" preserveAspectRatio="xMidYMid meet">
+                      <rect width="300" height="260" fill="#0B0C0E"/>
+                      <rect x="30" y="30" width="240" height="200" rx="6" fill="#0E1013" stroke="var(--edge)" stroke-opacity=".7"/>
+                      <path d="M90 120 H150 V80" stroke="var(--cu-f)" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+                      <path d="M150 160 H210 V110 H238" stroke="var(--cu-f)" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+                      <path d="M70 190 H130" stroke="var(--cu-b)" stroke-width="3.6" fill="none" stroke-linecap="round" opacity=".85"/>
+                      <rect x="128" y="94" width="36" height="36" rx="3" fill="#161a24" stroke="var(--acc)" stroke-width="1.5"/>
+                      <g fill="var(--pad)"><rect x="86" y="116" width="7" height="9"/><rect x="233" y="105" width="7" height="9"/><rect x="66" y="186" width="7" height="9"/></g>
+                      <text x="146" y="116" fill="var(--silk)" font-size="8" text-anchor="middle" font-family="monospace">U1</text>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- docked terminal -->
+          <div class="terminal">
+            <div class="tabs">
+              <span class="tab on">Terminal</span>
+              <span class="tab">Problems</span>
+              <span class="tab">Output</span>
+            </div>
+            <div class="tsl"><span id="tcwd">~</span><span>datum-shell</span><span class="r">native PTY · first-party</span></div>
+            <div class="scr" id="tscr"><span class="d">Datum native terminal — ready</span>
+<span class="p">~ $</span> <span class="cur"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- status bar -->
+      <div class="statusbar">
+        <span class="seg"><span class="l">focus</span><span id="sbFocusVal">—</span></span>
+        <span class="seg"><span class="l">state</span><span id="sbStateVal">idle</span></span>
+        <span class="grow seg"></span>
+        <span class="right seg">open-recent-project study</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= RATIONALE ================= -->
+  <section class="doc">
+    <h2><span class="n">QA</span>What this fixes</h2>
+    <div class="before">
+      <div class="bh">⚠ What QA saw — the defect being designed out</div>
+      <div class="chooser">
+        <div class="ct"><span class="d"></span><span class="d"></span><span class="d"></span>&nbsp;Open Project</div>
+        <div class="cb">
+          <div class="prompt">Choose a native Project directory.</div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--tx3)">~/Documents/datum/ &nbsp;▸ &nbsp;(no selection)</div>
+          <div class="fakebtns"><span class="fb">Cancel</span><span class="fb">Choose</span></div>
+        </div>
+      </div>
+      <p class="cap">On a fresh launch, <code>File → Open Recent → today_project01</code> brought up the full folder chooser still prompting “Choose a native Project directory,” even though the project was already loading — so it looked as if Datum was waiting for another click. This study removes that second step entirely: the recent choice is the only action.</p>
+    </div>
+
+    <h2 style="margin-top:34px"><span class="n">1</span>The simpler treatment, and its timing</h2>
+    <div class="grid2">
+      <div class="panel lead">
+        <p><b>One ring, one name.</b> On the success path there is no card, no sweeping bar, and no title-bar cue. When a wait is long enough to notice, a single ring spins beside <b>Opening today_project01…</b> in the centre of the editor area — the space the editor will fill, so it gives way rather than being dismissed. The project name tells you <i>which</i> project; the ring tells you Datum is <i>working</i>. That is all the two-second wait needs.</p>
+      </div>
+      <div class="panel">
+        <ul class="tl">
+          <li><span class="t">0 ms</span><span class="d">Click registered. Nothing is drawn yet.</span></li>
+          <li><span class="t">&lt; 200 ms</span><span class="d"><b>Nearly instant:</b> ready before the ring would appear — the editor shows directly, <b>no flash</b>.</span></li>
+          <li><span class="t">~200 ms</span><span class="d"><b>Threshold:</b> still working → the ring fades in. If ready lands right after, the editor replaces it at once — no minimum hold.</span></li>
+          <li><span class="t">~2 s</span><span class="d">Ring + name carry the wait. The typical QA case.</span></li>
+          <li><span class="t">~3 s+</span><span class="d">A quiet <b>elapsed-time</b> readout appears under the name and ticks. No estimate, no cause.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <h2 style="margin-top:34px"><span class="n">2</span>Staying responsive past ten seconds, &amp; reduced motion</h2>
+    <div class="grid2">
+      <div class="panel">
+        <p>Datum has <b>no reliable percentage or estimate</b>, so the only honest extra signal on a long wait is <b>elapsed time</b> — a fact, not a guess. After a few seconds a quiet <code>opening for 14s</code> appears and keeps ticking; its movement is the proof the open hasn't stalled, with no claim about why it's slow.</p>
+      </div>
+      <div class="panel">
+        <p><b>Reduced motion</b> (OS setting <i>or</i> the in-page toggle): the ring doesn't spin. The wait is carried by the <b>text and the elapsed count</b>, which appears immediately and ticks once a second — discrete content changes, not motion — so liveness is never lost.</p>
+      </div>
+    </div>
+
+    <h2 style="margin-top:34px"><span class="n">3</span>Moved-project recovery</h2>
+    <div class="panel">
+      <p>Opening begins optimistically; when Datum finds the path gone (~700&nbsp;ms) the <b>recovery card</b> explains what happened and that nothing was opened, with <b>Locate…</b> and <b>Back to Start</b>. <b>Locate…</b> simulates finding the project and carries straight through the normal opening ring into the editor. A later successful replay always starts from a clean <b>Opening today_project01…</b> — the “Can't find” text never bleeds into the next open. Ordinary <code>File → Open Project</code> remains the folder-browsing workflow and is never summoned by choosing a valid recent.</p>
+      <div class="lean"><b>Review question:</b> at two seconds the ring + name read as a clear, deliberate “opening,” not a stall; and because the same treatment simply keeps spinning and then surfaces a ticking elapsed count, it still reads as responsive — not frozen — at ten seconds and beyond.</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const stage=$("stage"), menuLayer=$("menuLayer"), riTarget=$("riTarget"),
+        fresh=$("fresh"), opening=$("opening"), card=$("card"), editor=$("editor"),
+        oelapsed=$("oelapsed"), oElapsedVal=$("oElapsedVal"),
+        pill=$("pill"), pillTxt=$("pillTxt"), rail=$("rail"), tscr=$("tscr"), tcwd=$("tcwd"),
+        phase=$("phase"), elapsed=$("elapsed"), sbFocusVal=$("sbFocusVal"), sbStateVal=$("sbStateVal");
+
+  // choreography (ms)
+  const GRACE=200;        // ring is suppressed below this — fast opens never flash
+  const T_ELAPSED=3000;   // quiet elapsed readout appears (normal motion)
+  const MOVED_AT=700;     // path-gone discovered
+  const LOCATE_DUR=1300;  // Locate… → opening → editor
+  const PROJECT="today_project01", PATH="~/Documents/datum/today_project01";
+
+  let timers=[], raf=0, liveTimer=0, t0=0, running=false, reduced=false;
+  const after=(ms,fn)=>{const id=setTimeout(fn,ms);timers.push(id);return id;};
+  function clearAll(){timers.forEach(clearTimeout);timers=[];if(raf)cancelAnimationFrame(raf);raf=0;
+    if(liveTimer){clearInterval(liveTimer);liveTimer=0;}}
+  const isReduced=()=>$("rmToggle").checked || window.matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+  function reset(){
+    clearAll(); running=false;
+    menuLayer.style.display="none";
+    fresh.style.display="flex";
+    opening.classList.remove("show");
+    card.classList.remove("show");
+    editor.classList.remove("show","reveal");
+    oelapsed.style.visibility="hidden"; oElapsedVal.textContent="0s";
+    // success path never reuses the card, so no stale "Can't find" can survive — but keep DOM pristine:
+    $("openNm").textContent=PROJECT;
+    pill.dataset.mode="idle"; pillTxt.textContent="no project open";
+    rail.innerHTML='<div class="none">No project open</div>';
+    tcwd.textContent="~";
+    tscr.innerHTML='<span class="d">Datum native terminal — ready</span>\n<span class="p">~ $</span> <span class="cur"></span>';
+    sbFocusVal.textContent="—"; sbStateVal.textContent="idle";
+    phase.textContent="idle"; elapsed.textContent="0.0s";
+  }
+
+  const tickReadout=()=>{elapsed.textContent=((performance.now()-t0)/1000).toFixed(1)+"s";
+    raf=requestAnimationFrame(tickReadout);};
+
+  // ---- intro: open File → Open Recent, highlight the target, then "click" ----
+  function play(mode){
+    reset(); running=true; phase.textContent="menu";
+    after(300,()=>{ menuLayer.style.display="block"; });
+    after(1100,()=>{ phase.textContent="selecting"; riTarget.classList.add("hot"); });
+    after(1600,()=>{ menuLayer.style.display="none"; beginOpen(mode); });
+  }
+
+  // begin opening — no menu, used by replays (after intro) and by Locate…
+  function beginOpen(mode){
+    clearAll(); running=true;
+    t0=performance.now(); reduced=isReduced();
+    stage.classList.toggle("rm", $("rmToggle").checked); // OS pref handled separately by CSS @media
+    fresh.style.display="none";
+    card.classList.remove("show");
+    opening.classList.remove("show");
+    editor.classList.remove("show","reveal");
+    oelapsed.style.visibility="hidden";
+    pill.dataset.mode="idle"; pillTxt.textContent="no project open"; // no title-bar cue during the wait
+    sbStateVal.textContent="opening…"; sbFocusVal.textContent=PROJECT;
+    phase.textContent="opening"; tickReadout();
+
+    const dur = mode==="instant"?120 : mode==="thresh"?250 : mode==="typical"?2000
+              : mode==="slow"?11000 : mode==="locate"?LOCATE_DUR : 2000;
+
+    after(GRACE,()=>{ if(running) showRing(); });
+    if(mode==="moved"){ after(MOVED_AT,()=>{ if(running) showMoved(); }); }
+    else{ after(dur,()=>{ if(running) revealEditor(); }); }
+  }
+
+  function showRing(){
+    if(opening.classList.contains("show")) return;
+    opening.classList.add("show");
+    reduced=isReduced();
+    if(reduced){
+      // no motion: show the elapsed count right away and tick it — this is the liveness signal
+      oelapsed.style.visibility="visible";
+      startElapsed();
+    }else{
+      // motion: the ring carries early liveness; the quiet elapsed count joins after a few seconds
+      after(T_ELAPSED,()=>{ if(running){ oelapsed.style.visibility="visible"; startElapsed(); } });
+    }
+  }
+  function startElapsed(){
+    const upd=()=>{ oElapsedVal.textContent=Math.max(0,Math.floor((performance.now()-t0)/1000))+"s"; };
+    upd(); if(liveTimer) clearInterval(liveTimer); liveTimer=setInterval(upd,1000);
+  }
+
+  function revealEditor(){
+    running=false; clearAll();
+    opening.classList.remove("show"); card.classList.remove("show");
+    editor.classList.add("show");
+    if(!isReduced()) editor.classList.add("reveal");
+    pill.dataset.mode="ready"; pillTxt.textContent=PROJECT+" · rev a3f19c";
+    rail.innerHTML=
+      '<div class="trow"><span class="ic"></span>today_project01</div>'+
+      '<div class="trow l2 sel"><span class="ic sch"></span>Schematic</div>'+
+      '<div class="trow l2"><span class="ic brd"></span>Board</div>'+
+      '<div class="trow l2"><span class="ic lib"></span>Library <span class="c">pool</span></div>';
+    tcwd.textContent="~/Documents/datum/today_project01";
+    tscr.innerHTML='<span class="d">Datum native terminal — ready</span>\n'+
+      '<span class="p">~ $</span> <span class="d">opened today_project01 (rev a3f19c)</span>\n'+
+      '<span class="p">today_project01 $</span> <span class="cur"></span>';
+    sbFocusVal.textContent="Schematic · Sheet 1"; sbStateVal.textContent="ready";
+    phase.textContent="ready — editor shown";
+    elapsed.textContent=((performance.now()-t0)/1000).toFixed(1)+"s";
+  }
+
+  function showMoved(){
+    running=false; clearAll();
+    opening.classList.remove("show");
+    card.classList.add("show");
+    pill.dataset.mode="moved"; pillTxt.textContent=PROJECT+" · not found";
+    sbFocusVal.textContent="—"; sbStateVal.textContent="open failed";
+    phase.textContent="recovery — project moved";
+    elapsed.textContent=((performance.now()-t0)/1000).toFixed(1)+"s";
+  }
+
+  // wire controls
+  $("bInstant").onclick=()=>play("instant");
+  $("bThresh").onclick =()=>play("thresh");
+  $("bTypical").onclick=()=>play("typical");
+  $("bSlow").onclick   =()=>play("slow");
+  $("bMoved").onclick  =()=>play("moved");
+  // Locate… simulates finding the project and carries through to the editor, from a clean opening label
+  $("bLocate").onclick =()=>{ card.classList.remove("show"); beginOpen("locate"); };
+  $("bBack").onclick   =()=>reset();
+  $("rmToggle").onchange=()=>{ if(!running) reset(); };
+
+  reset();
+})();
+</script>
+</body>
+</html>
