@@ -245,6 +245,16 @@ impl Fonts {
         size: f32,
         width: Option<f32>,
     ) -> anyhow::Result<(f32, usize)> {
+        self.measure_with(text, |fonts| {
+            crate::text_metrics::text_shape::measure(fonts, text, attrs, size, width)
+        })
+    }
+
+    pub(crate) fn measure_with<T: Copy>(
+        &mut self,
+        text: &str,
+        measure: impl FnOnce(&mut FontSystem) -> T,
+    ) -> anyhow::Result<T> {
         let scratch_bytes = bidi_scratch::required(text)?;
         self.release_for(scratch_bytes);
         let scratch = bidi_scratch::reserve(scratch_bytes, &self.host)?;
@@ -252,15 +262,7 @@ impl Fonts {
         let scope = self.scope.clone();
         let lock = scope.output_lifetimes();
         let call = self.call(scratch_bytes)?;
-        let measured = scope.with(|| {
-            crate::text_metrics::text_shape::measure(
-                self.fonts.as_mut().expect("font owner initialized"),
-                text,
-                attrs,
-                size,
-                width,
-            )
-        });
+        let measured = scope.with(|| measure(self.fonts.as_mut().expect("font owner initialized")));
         let result = self.finish_call(call, Some(scratch));
         drop(lock);
         if let Err(error) = result {

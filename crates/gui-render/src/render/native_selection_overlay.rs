@@ -439,7 +439,7 @@ fn push_native_impl(
         viewport,
     );
 }
-fn push_screen_line(
+pub(super) fn push_screen_line(
     out: &mut Vec<Quad>,
     a: (f32, f32),
     b: (f32, f32),

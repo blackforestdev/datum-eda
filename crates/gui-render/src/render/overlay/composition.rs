@@ -140,11 +140,13 @@ pub(super) fn push_scene_overlay_and_hits(
             SelectionTarget::AuthoredObject(ref id)
                 if id == &format!("component:{}", text.component_uuid)
         ) || component_is_selection_active(&text.component_uuid, scene, state);
-        let dimmed = dim_unrelated_active(state) && !selected && !related;
         let reference = text.pcb_reference_owner();
         let field_selected = selected_field.is_some_and(|field| {
             field.key == text.text_id
-                && reference.is_some_and(|(package, _)| package == field.symbol)
+                && reference
+                    == field
+                        .board_reference_element
+                        .map(|element| (field.symbol, element))
         });
         let mut preview;
         let text = if let Some(at) = state
@@ -169,7 +171,7 @@ pub(super) fn push_scene_overlay_and_hits(
             scene_viewport,
             selected,
             related,
-            dimmed,
+            dim_unrelated_active(state) && !selected && !related && !field_selected,
         );
         if reference.is_some() {
             if matches!(&state.selection, SelectionTarget::Native(view) if !view.stale)
@@ -177,26 +179,31 @@ pub(super) fn push_scene_overlay_and_hits(
             {
                 plan.record_reference_run(text_index, start_runs);
             }
-            if field_selected {
-                for quad in &mut out[start_quads..] {
-                    quad.color = design_tokens::content::SELECTION;
-                }
-                for run in &mut text_runs[start_runs..] {
-                    run.color = design_tokens::content::SELECTION;
-                }
-            }
-            if let Some(rect) = placed_reference::bounds(
-                &out[start_quads..],
-                &text_runs[start_runs..],
-                scene_viewport,
-            ) {
+            let hit = if field_selected
+                && let Some(owner) = scene
+                    .components
+                    .iter()
+                    .find(|c| c.component_uuid == text.component_uuid)
+            {
+                placed_reference::draw_selected(
+                    out,
+                    start_quads,
+                    &text_runs[start_runs..],
+                    projection.project_point(owner.position),
+                    scene_viewport,
+                )
+            } else {
+                placed_reference::bounds(
+                    &out[start_quads..],
+                    &text_runs[start_runs..],
+                    scene_viewport,
+                )
+            };
+            if let Some(rect) = hit {
                 hit_regions.push(HitRegion {
                     target: HitTarget::AuthoredObject(text.text_id.clone()),
                     rect,
                 });
-                if field_selected {
-                    push_rect_border(out, rect, design_tokens::content::SELECTION, 1.0);
-                }
             }
             continue;
         }

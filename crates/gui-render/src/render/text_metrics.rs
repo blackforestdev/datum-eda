@@ -6,6 +6,13 @@ use glyphon::{Attrs, Color, Family, Weight};
 #[path = "text_shape.rs"]
 pub(crate) mod text_shape;
 
+#[path = "component_ink.rs"]
+mod component_ink;
+
+pub(crate) fn component_run_ink_bounds(run: &TextRun) -> Option<RectPx> {
+    measurement_owner::measure_ink(run).ok().flatten()
+}
+
 #[path = "measurement_owner.rs"]
 pub(crate) mod measurement_owner;
 

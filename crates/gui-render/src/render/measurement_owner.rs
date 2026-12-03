@@ -21,6 +21,12 @@ impl Owner {
             fonts.release_for(bytes);
         }
     }
+    fn fonts(&mut self) -> anyhow::Result<&mut Fonts> {
+        if self.fonts.is_none() {
+            self.fonts = Some(Fonts::measurement(self.host.clone())?);
+        }
+        Ok(self.fonts.as_mut().expect("initialized measurement owner"))
+    }
     fn measure(
         &mut self,
         text: &str,
@@ -28,12 +34,7 @@ impl Owner {
         face: crate::TextFace,
         width: Option<f32>,
     ) -> anyhow::Result<(f32, usize)> {
-        if self.fonts.is_none() {
-            self.fonts = Some(Fonts::measurement(self.host.clone())?);
-        }
-        self.fonts
-            .as_mut()
-            .expect("initialized measurement owner")
+        self.fonts()?
             .measure(text, &crate::text_attrs(face), size, width)
     }
 }
@@ -70,10 +71,21 @@ pub(super) fn measure(
     face: crate::TextFace,
     width: Option<f32>,
 ) -> anyhow::Result<(f32, usize)> {
+    with_current(|owner| owner.measure(text, size, face, width))
+}
+
+pub(super) fn measure_ink(run: &crate::TextRun) -> anyhow::Result<Option<crate::RectPx>> {
+    with_current(|owner| {
+        owner
+            .fonts()?
+            .measure_with(&run.text, |fonts| super::component_ink::bounds(fonts, run))
+    })
+}
+
+fn with_current<T>(work: impl FnOnce(&mut Owner) -> T) -> T {
     CURRENT.with(|current| {
         let mut current = current.borrow_mut();
-        let owner = current.get_or_insert_with(|| Owner::new(Budget::new(16 * 1024 * 1024)));
-        owner.measure(text, size, face, width)
+        work(current.get_or_insert_with(|| Owner::new(Budget::new(16 * 1024 * 1024))))
     })
 }
 

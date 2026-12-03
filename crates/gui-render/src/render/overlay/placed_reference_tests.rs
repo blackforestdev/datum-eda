@@ -131,3 +131,39 @@ fn selected_board_reference_uses_the_scaled_authored_run_once() {
         assert_eq!(authored.rotation, rotation);
     }
 }
+
+#[test]
+fn selected_reference_frame_preserves_strokes_and_tether_is_outside_hit() {
+    let viewport = RectPx {
+        x: 0.,
+        y: 0.,
+        width: 120.,
+        height: 80.,
+    };
+    let ink = RectPx {
+        x: 80.,
+        y: 36.,
+        width: 20.,
+        height: 8.,
+    };
+    let glyph = Quad::from_rect(ink, COMPONENT_SILK);
+    let mut quads = vec![glyph];
+    let frame = draw_selected(&mut quads, 0, &[], (8., 40.), viewport).unwrap();
+    assert_eq!(frame, inset_rect(ink, -3., -3., -3., -3.));
+    assert!(!frame.contains(8., 40.));
+    assert_eq!(quads.last().unwrap().points, glyph.points);
+    assert_eq!(quads.last().unwrap().color, COMPONENT_SILK);
+    assert!(
+        quads
+            .iter()
+            .any(|q| q.color == design_tokens::chrome::ACCENT_TINT)
+    );
+    let mut dashes = Vec::new();
+    draw_tether(&mut dashes, (-1e10, 40.), (1e10, 40.), viewport);
+    assert!((16..=19).contains(&dashes.len()));
+    assert!(
+        dashes
+            .iter()
+            .all(|q| q.points.iter().all(|(x, _)| (-1.1..=121.1).contains(x)))
+    );
+}
