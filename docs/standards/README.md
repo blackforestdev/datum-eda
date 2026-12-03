@@ -162,8 +162,8 @@ drifts silently:
      `data-standards-basis="docs/standards/<NOTE>.md[;docs/standards/<NOTE2>.md]"`
      (repo-relative note paths; the crawlable seam for document-control tooling);
    - a visible line, e.g.
-     `Standards basis: IPC-2221 marking (Datum interpretation · REFERENCE) —
-     grounded in, not a compliance claim`.
+     `Standards basis: IPC-7351 land patterns (Datum interpretation · REFERENCE)
+     — grounded in, not a compliance claim`.
 2. **In the note** (`docs/standards/<NOTE>.md`): a row in its consumers table
    naming the prototype.
 
