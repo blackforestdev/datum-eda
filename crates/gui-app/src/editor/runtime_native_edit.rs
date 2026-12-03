@@ -18,6 +18,8 @@ mod board_transfer;
 mod catalog;
 #[path = "runtime_native_edit/component_configuration.rs"]
 mod component_configuration;
+#[path = "runtime_native_edit/footprint_pose_queue.rs"]
+mod footprint_pose_queue;
 #[path = "runtime_native_edit/footprint_rotation.rs"]
 mod footprint_rotation;
 #[path = "runtime_schematic_alignment.rs"]
@@ -100,6 +102,9 @@ impl Runtime {
             );
             return true;
         }
+        let footprint_pose = self.footprint_pose(action);
+        let followup = footprint_pose
+            .filter(|_| self.native_edit.pending() && self.can_chain_footprint_pose());
         let creating = matches!(action, NativeEditAction::Schematic)
             && matches!(
                 self.workspace().schematic_authoring.pending_request,
@@ -108,14 +113,14 @@ impl Runtime {
                 )
             );
         if !creating
-            && !self.native_edit.pending()
+            && (!self.native_edit.pending() || followup.is_some())
             && (action.is_move() || matches!(action, NativeEditAction::Schematic))
             && !self.guard_native_authoring_view(Some(self.workspace().ui.layout.focused))
         {
             return true;
         }
         if !self.native_edit_available()
-            || self.native_edit.pending()
+            || (self.native_edit.pending() && followup.is_none())
             || self.check_work.pending()
             || self.native_edit.blocked
             || self.application_shutdown_started.is_some()
@@ -160,6 +165,9 @@ impl Runtime {
                 "Finish or cancel the library preview first",
             );
             return true;
+        }
+        if let Some(pose) = followup {
+            return self.enqueue_footprint_pose(pose);
         }
         let Some(backing) = self.workspace().backing.clone() else {
             return false;
@@ -333,6 +341,9 @@ impl Runtime {
             .start(intent, backing.request, inputs, previous)
         {
             Ok(()) => {
+                if let Some(pose) = footprint_pose {
+                    self.native_edit.footprint_poses.push_front(pose);
+                }
                 self.mark_board_authoring_pending(action);
                 self.restore_context_move_tool();
                 if let Some((schematic, base, scene)) = pending_move {
@@ -393,6 +404,7 @@ impl Runtime {
         };
         self.native_edit.pending = None;
         if self.workspace().scene.project_uuid != answer.intent.project_id.to_string() {
+            self.native_edit.footprint_poses.clear();
             self.native_edit.pending_move_base = None;
             return false;
         }
@@ -576,7 +588,7 @@ impl Runtime {
                 self.log_console_refusal(ConsoleFeedbackSource::Tool, message);
             }
         }
-        self.continue_footprint_rotation(applied);
+        self.continue_footprint_poses(applied);
         self.invalidate_frame();
         true
     }

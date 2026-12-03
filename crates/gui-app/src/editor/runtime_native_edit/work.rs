@@ -24,7 +24,7 @@ pub(crate) struct EditWork {
     pub(super) catalog_failure: Option<String>,
     pub(super) client: Arc<Mutex<Option<NativeProjectClient>>>,
     pub(super) wake: winit::event_loop::EventLoopProxy<()>,
-    pub(super) repeating_rotation: Option<(eda_engine::substrate::ObjectId, usize)>,
+    pub(super) footprint_poses: std::collections::VecDeque<footprint_pose_queue::Pose>,
     pub blocked: bool,
 }
 impl EditWork {
@@ -49,7 +49,7 @@ impl EditWork {
             catalog_failure: None,
             client: Arc::new(Mutex::new(None)),
             wake,
-            repeating_rotation: None,
+            footprint_poses: Default::default(),
             blocked: false,
         }
     }
@@ -65,7 +65,7 @@ impl EditWork {
         self.coordinate_escape_release = false;
         self.preview_awaiting_presentation = false;
         self.pending_move_base = None;
-        self.repeating_rotation = None;
+        self.footprint_poses.clear();
         self.blocked = false;
         self.catalog_pending = None;
         self.catalog_project = None;

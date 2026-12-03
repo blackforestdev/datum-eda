@@ -27,6 +27,13 @@ impl Runtime {
         false
     }
     pub(super) fn restore_pending_move_base(&mut self) {
+        // A live grab may already be using the optimistic pose. End its input
+        // lifetime before restoring the last confirmed scene after worker loss.
+        if !self.native_edit.footprint_poses.is_empty() {
+            self.cancel_native_selection_gesture();
+            self.cancel_native_move();
+            self.native_edit.footprint_poses.clear();
+        }
         if let Some((schematic, base)) = self.native_edit.pending_move_base.take()
             && base.project_uuid == self.workspace().scene.project_uuid
         {

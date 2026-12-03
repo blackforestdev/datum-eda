@@ -17,6 +17,21 @@ pub(crate) struct SelectionMoveDrag {
 }
 
 impl Runtime {
+    pub(crate) fn rebind_footprint_press(&mut self, owner: eda_engine::substrate::ObjectId) {
+        let scene = &self.session.workspace().scene;
+        if let (Some(drag), Some(gesture)) = (&mut self.selection_move, &mut self.selection_gesture)
+            && let Some((SelectionSubject::Object(id), project, revision)) =
+                &mut drag.selection_at_press
+            && id.class == AuthoredSelectionClass::Footprint
+            && id.id == owner
+            && project.to_string() == scene.project_uuid
+            && drag.acquisition.is_none()
+        {
+            revision.clone_from(&scene.source_revision);
+            gesture.source_revision = format!("{}@{}", scene.scene_id, scene.source_revision);
+        }
+    }
+
     pub(crate) fn capture_selection_move(
         &mut self,
         world: PointNm,
@@ -46,6 +61,9 @@ impl Runtime {
         let binding = basis.bindings.get(&key)?;
         let current = selection_at_press.as_ref().map(|(subject, _, _)| subject);
         let subject = drag_subject(current, &binding.acquired)?;
+        if self.native_edit.pending() && current != Some(&subject) {
+            return None;
+        }
         if binding.acquired.class == AuthoredSelectionClass::Wire {
             let scene = datum_gui_protocol::camera_scene_for_pane(self.workspace(), pane)?;
             let allow_segment = current == Some(&subject);

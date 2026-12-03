@@ -135,6 +135,7 @@ impl Runtime {
         if id.class != AuthoredSelectionClass::Footprint {
             return;
         }
+        let selected_id = id.id;
         let Some(target) = self
             .workspace()
             .scene
@@ -154,6 +155,22 @@ impl Runtime {
         else {
             return;
         };
+        // A keyboard pickup beside an in-flight placement may continue that
+        // placement. An intervening click on another part cannot retarget it.
+        if anchor.is_none() && self.can_chain_footprint_pose() {
+            let pane = self.workspace().ui.layout.focused;
+            let Ok(hit) = self.selection_world_hit(world, SceneSurface::Board, Some(pane)) else {
+                return;
+            };
+            if let (Some(HitTarget::AuthoredObject(key)), Some(basis)) = (hit.target, hit.basis)
+                && basis
+                    .bindings
+                    .get(&key)
+                    .is_some_and(|b| b.acquired.id != selected_id)
+            {
+                return;
+            }
+        }
         self.native_move_click(anchor.unwrap_or(world), Some(target));
     }
     pub(crate) fn native_move_click(&mut self, world: PointNm, target: Option<String>) -> bool {
@@ -161,7 +178,10 @@ impl Runtime {
             return true;
         }
 
-        if self.native_edit.pending() || self.check_work.pending() || self.native_edit.blocked {
+        if (self.native_edit.pending() && !self.can_chain_footprint_pose())
+            || self.check_work.pending()
+            || self.native_edit.blocked
+        {
             self.log_console_refusal(
                 ConsoleFeedbackSource::Tool,
                 "Wait for the current edit or reopen the Project after an unconfirmed outcome",

@@ -93,7 +93,12 @@ impl Runtime {
         surface: SceneSurface,
         pane: Option<datum_gui_protocol::PaneId>,
     ) -> Result<SelectionWorldHit, ()> {
-        let basis = match self.native_binding_basis(surface, pane) {
+        let result = if surface == SceneSurface::Board && self.can_chain_footprint_pose() {
+            self.read_native_binding_basis(surface, pane)
+        } else {
+            self.native_binding_basis(surface, pane)
+        };
+        let basis = match result {
             Ok(basis) => basis,
             Err(error) => {
                 self.selection_notice(error.to_string());

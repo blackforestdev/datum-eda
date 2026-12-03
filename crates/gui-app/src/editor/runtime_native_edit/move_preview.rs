@@ -2,7 +2,7 @@
 use super::*;
 impl Runtime {
     pub(crate) fn native_move_pointer(&mut self, world: PointNm) -> bool {
-        if self.native_edit.pending() {
+        if self.native_edit.pending() && !self.can_chain_footprint_pose() {
             return true;
         }
         if self.workspace().authoring.coordinates.is_some() {

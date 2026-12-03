@@ -17,7 +17,7 @@ impl Runtime {
             self.workspace().tool,
             WorkspaceTool::Select | WorkspaceTool::Move
         ) || self.native_edit.preview.is_some()
-            || self.native_edit.pending()
+            || self.native_edit.pending() && !self.can_chain_footprint_pose()
             || self.workspace().ui.active_menu.is_some()
             || self.workspace().schematic_authoring.active()
             || self.workspace().schematic_authoring.picker
@@ -83,6 +83,19 @@ impl Runtime {
         self.set_application_focus(keyboard_focus::focus_after_canvas_click(pane));
         if pane != self.workspace().ui.layout.focused {
             self.swap_pane_focus(|l| l.focused = pane);
+        }
+        if self.native_edit.pending() {
+            if surface == SceneSurface::Board
+                && gesture.mode == AcquisitionMode::Replace
+                && !matches!(self.presented_hits.hit_test(x,y), Some(HitTarget::AuthoredObject(key))
+                    if self.workspace().scene.pcb_reference_field(key).is_some())
+                && let Some(drag) = self.capture_selection_move(world, surface, pane)
+            {
+                self.selection_move = Some(drag);
+                self.selection_gesture = Some(gesture);
+                return true;
+            }
+            return false;
         }
         if gesture.mode != AcquisitionMode::Replace
             && let Err(reason) = self.prepare_native_region_basis(surface, pane)
@@ -238,6 +251,9 @@ impl Runtime {
             if gesture.kind.is_some() {
                 self.finish_field_drag(&field, gesture.origin);
             }
+            return Some(true);
+        }
+        if gesture.kind.is_none() && direct_move.is_some() && self.can_chain_footprint_pose() {
             return Some(true);
         }
         gesture.kind?;
