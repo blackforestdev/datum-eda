@@ -326,8 +326,13 @@ read named below folds under DatumQueryTool (`datum-eda query pcb.*`); every
 
 ### 2. move_rotate_flip_component
 
-- **Manual UI action:** drag = move; Space/handle = rotate; L/F = flip to
-  the opposite side (mirrors pads). Local visible undoable → direct
+- **Manual UI action:** With a single unlocked footprint selected on the PCB,
+  press R for one 90° clockwise turn about the footprint origin. Each press
+  advances one quarter-turn. Four turns return the pads to their starting
+  orientation. During Move, R turns the live preview at its current placement.
+  A placement click applies translation and rotation as one undoable edit.
+  Escape discards the preview. L/F targets a flip to the opposite side
+  (mirrors pads). Local visible undoable → direct
   commit. Multi-select = one `OperationBatch`.
 - **Operation emitted:** `MoveComponent` / `RotateComponent` /
   `SetComponentSide`. The first `SetComponentSide` substrate slice now
@@ -397,7 +402,9 @@ read named below folds under DatumQueryTool (`datum-eda query pcb.*`); every
 
 ### 4. draw_track / delete_track
 
-- **Manual UI action:** start from a clicked Pad's resolved Net on the current
+- **Manual UI action:** X activates Route Track on the PCB canvas. Delete acts
+  on an eligible selected track. Escape returns an armed PCB tool to Select,
+  including after a refused pick. Start routing from a clicked Pad's resolved Net on the current
   conductive layer, then place waypoints and finish the chain. Show an applicable
   persisted preferred width when available; otherwise require explicit width.
   The bounded interaction uses Stop/refuse with persisted-clearance feedback;

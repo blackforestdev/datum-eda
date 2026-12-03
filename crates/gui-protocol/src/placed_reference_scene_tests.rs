@@ -1,5 +1,8 @@
 use super::*;
-use crate::{BoardComponentPayload, extract_component_graphics};
+use crate::{
+    BoardComponentPayload, ComponentGraphicLinePayload, ComponentSilkscreenPayload,
+    component_silkscreen_primitives, extract_component_graphics,
+};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -87,11 +90,12 @@ fn rotated_front_and_back_reference_retains_silk_anchor_and_drag_destination() {
         assert_eq!(
             stroke,
             PointNm {
-                x: 10_200_000,
-                y: 19_500_000
+                x: 9_800_000,
+                y: 20_500_000
             }
         );
         assert_eq!(field.position, stroke);
+        assert_eq!(field.rotation_degrees, 270.0);
         assert_eq!(field.pcb_reference_owner(), Some((package, element)));
         let cursor = PointNm {
             x: 12_000_000,
@@ -124,8 +128,8 @@ fn rotated_front_and_back_reference_retains_silk_anchor_and_drag_destination() {
         assert_eq!(
             moved_local,
             PointNm {
-                x: -3_000_000,
-                y: 2_000_000
+                x: 3_000_000,
+                y: -2_000_000
             }
         );
         let (same_stroke, moved) = project(moved_local);
@@ -133,4 +137,36 @@ fn rotated_front_and_back_reference_retains_silk_anchor_and_drag_destination() {
         assert_eq!(same_stroke, stroke);
         assert_eq!(moved.text_id, field.text_id);
     }
+}
+
+#[test]
+fn component_graphics_transform_into_board_space() {
+    let component = BoardComponentPayload {
+        uuid: "U1".to_string(),
+        reference: "U1".to_string(),
+        value: "IC".to_string(),
+        position: PointNm { x: 1_000, y: 2_000 },
+        rotation: 90,
+        layer: 1,
+        locked: false,
+    };
+    let payload = ComponentSilkscreenPayload {
+        component_uuid: "U1".to_string(),
+        lines: vec![ComponentGraphicLinePayload {
+            from: PointNm { x: 100, y: 0 },
+            to: PointNm { x: 100, y: 200 },
+            width_nm: 10,
+            layer: 1,
+        }],
+        arcs: vec![],
+        circles: vec![],
+        polygons: vec![],
+        polylines: vec![],
+        texts: vec![],
+    };
+    let (graphics, texts) = component_silkscreen_primitives(&component, payload);
+    assert_eq!(graphics.len(), 1);
+    assert!(texts.is_empty());
+    assert_eq!(graphics[0].path[0], PointNm { x: 1_000, y: 2_100 });
+    assert_eq!(graphics[0].path[1], PointNm { x: 800, y: 2_100 });
 }

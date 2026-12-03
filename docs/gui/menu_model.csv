@@ -57,7 +57,7 @@ menubar,Route,pcb,,1,Move,move,datum.pcb.move_component,,,,,M
 menubar,Route,pcb,,2,Rotate,rotate,datum.pcb.rotate_component,,,,,R
 menubar,Route,pcb,,3,Flip,flip,datum.pcb.flip_component,,,,,
 menubar,Route,pcb,,4,Align / Distribute,align,datum.pcb.align_components,,,,,
-menubar,Route,pcb,,5,Route Track,track,datum.pcb.draw_track,,,,,
+menubar,Route,pcb,,5,Route Track,track,datum.pcb.draw_track,,,,,X
 menubar,Route,pcb,,6,Via,via,datum.pcb.place_via,,,,,
 menubar,Route,pcb,,7,Zone,zone,datum.pcb.place_zone,,,,,
 menubar,Route,pcb,,8,Fill Zones,fill,datum.check.fill_zones,,,,,

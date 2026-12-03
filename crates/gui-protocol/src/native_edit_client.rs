@@ -40,6 +40,8 @@ pub enum NativeEditAction {
         component: Uuid,
         x_nm: i64,
         y_nm: i64,
+        #[serde(default)]
+        quarter_turns: u8,
     },
     MoveBoardReference {
         component: Uuid,
@@ -450,10 +452,14 @@ impl NativeProjectClient {
                 component,
                 x_nm,
                 y_nm,
-            } => (
-                "datum.pcb.move_component",
-                json!({"component":component,"x_nm":x_nm,"y_nm":y_nm}),
-            ),
+                quarter_turns,
+            } => {
+                let mut params = json!({"component":component,"x_nm":x_nm,"y_nm":y_nm});
+                if quarter_turns != 0 {
+                    params["clockwise_quarter_turns"] = json!(quarter_turns);
+                }
+                ("datum.pcb.move_component", params)
+            }
             NativeEditAction::MoveBoardReference {
                 component,
                 reference_element,

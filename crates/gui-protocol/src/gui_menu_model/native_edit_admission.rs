@@ -15,6 +15,7 @@ pub(super) fn native_edit_verb(verb: &str) -> bool {
     matches!(
         verb,
         "datum.pcb.move_component"
+            | "datum.pcb.rotate_component"
             | "datum.pcb.draw_track"
             | "datum.pcb.delete_track"
             | "datum.pcb.place_zone"
@@ -80,6 +81,42 @@ pub(super) fn native_project_verb_unavailable_reason(
     None
 }
 
+/// The Board Rotate action operates on one current, visible footprint body.
+pub fn selected_board_footprint(
+    state: &crate::ReviewWorkspaceState,
+) -> Result<uuid::Uuid, &'static str> {
+    use crate::{AuthoredSelectionClass, SelectionSubject, SelectionTarget};
+    if state.ui.layout.focused_content() != crate::PaneContent::Board
+        || state.authoring.board_controls.is_some()
+    {
+        return Err("Select a Footprint in the Board editor");
+    }
+    let SelectionTarget::Native(view) = &state.selection else {
+        return Err("Select a Footprint to rotate");
+    };
+    let SelectionSubject::Object(id) = &view.subject else {
+        return Err("Select one Footprint to rotate");
+    };
+    if id.class != AuthoredSelectionClass::Footprint
+        || !id.instance_path.is_empty()
+        || view.members.len() != 1
+        || !view.members.contains(id)
+    {
+        return Err("Select one Footprint body to rotate");
+    }
+    if view.stale
+        || view.revision.0 != state.scene.source_revision
+        || view.project.to_string() != state.scene.project_uuid
+        || view.locked.contains(id)
+        || view.hidden.contains(id)
+        || view.unprojected.contains(id)
+        || view.dropped.contains(id)
+    {
+        return Err("Select a current, visible, unlocked Footprint");
+    }
+    Ok(id.id)
+}
+
 pub fn native_edit_unavailable_reason(
     state: &crate::ReviewWorkspaceState,
     verb: &str,
@@ -99,6 +136,11 @@ pub fn native_edit_unavailable_reason(
     ) && state.schematic_authoring.sheet.is_none()
     {
         return Some("This Project needs a native schematic sheet before authoring.");
+    }
+    if verb == "datum.pcb.rotate_component" {
+        // The same atomic Move writer applies an in-place or translated quarter-turn.
+        return native_project_verb_unavailable_reason(state, "datum.pcb.move_component")
+            .or_else(|| selected_board_footprint(state).err());
     }
     if let Some(reason) = native_project_verb_unavailable_reason(state, verb) {
         return Some(reason);

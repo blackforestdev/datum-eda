@@ -928,7 +928,8 @@
       "review_note_pad_overlay_weights": "dat-tiv6 ties mask line weight and paste hatch and perimeter to the by-layer L-D illustration.",
       "review_note_gold_top_copper": "Owner selected gold for the full Top Copper role in dat-tiv6. Synchronize the rendering and board token across its existing consumers.",
       "review_note_red_copper_qa": "Owner PCB QA selected red top copper and land depictions for mask and paste legibility. Active prototype colors and shared styles follow the red palette.",
-      "reviewed_digest": "3184a6ff25730074a882b443b7e243922c1830da2bdfa5d84bac319d784c0919",
+      "review_note_board_quarter_turn": "PCB layout tool contract sections 2 and 4 record the owner QA shortcut mapping, clockwise footprint pose, placement commit and Escape behavior (dat-55yf).",
+      "reviewed_digest": "5022e8f190a669dd008d12dbe5f0d09f41d263c150b00240a7a9a69a4c6dcc52",
       "sources": [
         "docs/gui/prototypes/board-editor.html",
         "docs/gui/prototypes/schematic-editor.html",

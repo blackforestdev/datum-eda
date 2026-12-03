@@ -44,6 +44,7 @@ impl Runtime {
             "datum.pcb.set_outline" => self.set_workspace_tool(WorkspaceTool::DrawBoardOutline),
             "datum.pcb.place_zone" => self.set_workspace_tool(WorkspaceTool::DrawBoardZone),
             "datum.check.fill_zones" => self.handle_board_control(datum_gui_protocol::board_authoring_controls::BoardControl::Fill),
+            "datum.pcb.rotate_component" => self.rotate_board_footprint(),
             "datum.pcb.move_component" => self.set_workspace_tool(WorkspaceTool::Move),
             _ => return None,
         })

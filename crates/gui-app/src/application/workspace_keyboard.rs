@@ -6,6 +6,7 @@ use datum_gui_protocol::{SessionCommand, WorkspaceTool};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WorkspaceCharacterAction {
     SetTool(WorkspaceTool),
+    RotateFootprint,
     SelectAll,
     CopyDesign,
     CutDesign,
@@ -52,10 +53,10 @@ pub(super) fn character_action(text: &str, control: bool) -> Option<WorkspaceCha
         value if value.eq_ignore_ascii_case("m") => {
             WorkspaceCharacterAction::SetTool(WorkspaceTool::Move)
         }
-        value if value.eq_ignore_ascii_case("x") => {
-            WorkspaceCharacterAction::SetTool(WorkspaceTool::Delete)
+        value if value.eq_ignore_ascii_case("r") && !control => {
+            WorkspaceCharacterAction::RotateFootprint
         }
-        value if value.eq_ignore_ascii_case("r") => {
+        value if value.eq_ignore_ascii_case("x") && !control => {
             WorkspaceCharacterAction::SetTool(WorkspaceTool::DrawBoardTrack)
         }
         value if value.eq_ignore_ascii_case("f") => WorkspaceCharacterAction::FitCamera,
@@ -89,6 +90,21 @@ pub(super) fn apply(runtime: &mut Runtime, action: WorkspaceCharacterAction) -> 
         }
         WorkspaceCharacterAction::Redo => runtime.queue_native_history(true),
         WorkspaceCharacterAction::SelectAll => runtime.native_select_all(),
+        WorkspaceCharacterAction::RotateFootprint => {
+            !runtime.modifiers.intersects(
+                winit::keyboard::ModifiersState::ALT
+                    | winit::keyboard::ModifiersState::SUPER
+                    | winit::keyboard::ModifiersState::CONTROL,
+            ) && runtime.rotate_board_footprint()
+        }
+        WorkspaceCharacterAction::SetTool(WorkspaceTool::DrawBoardTrack)
+            if runtime.workspace().ui.layout.focused_content()
+                != datum_gui_protocol::PaneContent::Board
+                || runtime.modifiers.alt_key()
+                || runtime.modifiers.super_key() =>
+        {
+            false
+        }
         WorkspaceCharacterAction::SetTool(tool) => runtime.set_workspace_tool(tool),
         WorkspaceCharacterAction::FitCamera => runtime.activate_gui_local_menu_action(
             "view.fit",
@@ -139,12 +155,9 @@ mod tests {
             ("m", WorkspaceCharacterAction::SetTool(WorkspaceTool::Move)),
             (
                 "x",
-                WorkspaceCharacterAction::SetTool(WorkspaceTool::Delete),
-            ),
-            (
-                "r",
                 WorkspaceCharacterAction::SetTool(WorkspaceTool::DrawBoardTrack),
             ),
+            ("r", WorkspaceCharacterAction::RotateFootprint),
             ("f", WorkspaceCharacterAction::FitCamera),
             ("t", WorkspaceCharacterAction::FitReviewTarget),
             ("z", WorkspaceCharacterAction::TogglePaneZoom),

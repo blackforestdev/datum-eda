@@ -125,7 +125,7 @@ fn exact_numeric_footprint_action_bypasses_enabled_grid_without_rebuilding_autho
     let exact = checked_move_delta(reference, 2731, 5019).unwrap();
     let action = preview.action(exact).unwrap();
     assert!(
-        matches!(action,NativeEditAction::Move{component,x_nm,y_nm} if component==Uuid::from_u128(301) && x_nm==exact.x && y_nm==exact.y)
+        matches!(action,NativeEditAction::Move{component,x_nm,y_nm,quarter_turns:0} if component==Uuid::from_u128(301) && x_nm==exact.x && y_nm==exact.y)
     );
     preview.scene_at(exact).unwrap();
     assert_eq!(

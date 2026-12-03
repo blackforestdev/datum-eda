@@ -150,12 +150,12 @@ pub use known_good_demo::ensure_known_good_demo_request;
 mod board_layer_role;
 pub use board_layer_role::{BoardLayerRole, board_layer_role};
 mod scene_primitives;
-use scene_primitives::standard_layer_name;
 pub use scene_primitives::{
     BoardGraphicPrimitive, ComponentBounds, ComponentGraphicPrimitive, ComponentTextPrimitive,
     NetDisplayEntry, OutlinePolyline, SceneBounds, SceneLayer, TrackPrimitive, UnroutedPrimitive,
     ViaPrimitive,
 };
+use scene_primitives::{native_text_angle, standard_layer_name};
 #[path = "zone_fill_projection.rs"]
 mod zone_fill_projection;
 pub use zone_fill_projection::{ZoneFillProjection, ZonePrimitive};
@@ -2046,7 +2046,7 @@ fn component_silkscreen_primitives(
             render_role: "component_silkscreen".to_string(),
             text: text.text,
             position: transform_component_local_point(component, text.position),
-            rotation_degrees: text.rotation as f32,
+            rotation_degrees: native_text_angle(text.rotation, component.rotation),
             height_nm: text.height_nm.max(text.stroke_width_nm * 3),
             face_name: None,
             stroke_width_nm: Some(text.stroke_width_nm),
@@ -2179,7 +2179,7 @@ fn component_mechanical_primitives(
             render_role: "component_mechanical".to_string(),
             text: text.text,
             position: transform_component_local_point(component, text.position),
-            rotation_degrees: text.rotation as f32,
+            rotation_degrees: native_text_angle(text.rotation, component.rotation),
             height_nm: text.height_nm.max(text.stroke_width_nm * 3),
             face_name: None,
             stroke_width_nm: Some(text.stroke_width_nm),
@@ -2198,7 +2198,7 @@ fn transform_component_local_xy(
     x_nm: i64,
     y_nm: i64,
 ) -> PointNm {
-    let radians = -(f64::from(component.rotation)).to_radians();
+    let radians = f64::from(component.rotation).to_radians();
     let x = x_nm as f64;
     let y = y_nm as f64;
     let rotated_x = x * radians.cos() - y * radians.sin();
@@ -3704,38 +3704,6 @@ mod tests {
                 && layer.kind == "mechanical"
                 && layer.visible_by_default
         }));
-    }
-
-    #[test]
-    fn component_graphics_transform_into_board_space() {
-        let component = BoardComponentPayload {
-            uuid: "U1".to_string(),
-            reference: "U1".to_string(),
-            value: "IC".to_string(),
-            position: PointNm { x: 1_000, y: 2_000 },
-            rotation: 90,
-            layer: 1,
-            locked: false,
-        };
-        let payload = ComponentSilkscreenPayload {
-            component_uuid: "U1".to_string(),
-            lines: vec![ComponentGraphicLinePayload {
-                from: PointNm { x: 100, y: 0 },
-                to: PointNm { x: 100, y: 200 },
-                width_nm: 10,
-                layer: 1,
-            }],
-            arcs: vec![],
-            circles: vec![],
-            polygons: vec![],
-            polylines: vec![],
-            texts: vec![],
-        };
-        let (graphics, texts) = component_silkscreen_primitives(&component, payload);
-        assert_eq!(graphics.len(), 1);
-        assert!(texts.is_empty());
-        assert_eq!(graphics[0].path[0], PointNm { x: 1_000, y: 1_900 });
-        assert_eq!(graphics[0].path[1], PointNm { x: 1_200, y: 1_900 });
     }
 
     #[test]

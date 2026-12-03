@@ -355,7 +355,8 @@ fn wayland_first_edit_dispatch_preview_cancel_commit_history_save_reopen() {
     assert!(runtime.queue_native_edit(NativeEditAction::Move {
         component: uuid::Uuid::new_v4(),
         x_nm: 0,
-        y_nm: 0
+        y_nm: 0,
+        quarter_turns: 0,
     }));
     finish(&mut runtime);
     retained(&runtime);

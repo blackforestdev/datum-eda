@@ -689,7 +689,9 @@ fn push_component_text_world(
             x: text.position.x,
             y: text.position.y,
         },
-        rotation,
+        // Footprint text stores a Y-up bearing. The stroke layout already
+        // returns Y-down glyph coordinates for the board.
+        rotation: -rotation.rem_euclid(360),
         layer: 0 as LayerId,
         render_intent: eda_engine::text::TextRenderIntent::Manufacturing,
         family: eda_engine::text::TextFamilyId::default(),
@@ -711,10 +713,7 @@ fn push_component_text_world(
     match render_silkscreen_text_strokes(&board_text) {
         Ok(strokes) if !strokes.is_empty() => {
             for stroke in strokes {
-                let path = [
-                    stroke_text_point_to_board_space(text.position, stroke.from),
-                    stroke_text_point_to_board_space(text.position, stroke.to),
-                ];
+                let path = [stroke.from, stroke.to].map(|p| PointNm { x: p.x, y: p.y });
                 let thickness_px = projection
                     .world_length_to_px(stroke.width_nm)
                     .clamp(1.0, 6.0);
@@ -731,16 +730,6 @@ fn push_component_text_world(
             related,
             dimmed,
         ),
-    }
-}
-
-fn stroke_text_point_to_board_space(origin: PointNm, point: Point) -> PointNm {
-    // The engine silkscreen stroke font is authored in a conventional
-    // Cartesian Y-up frame. Datum's board/world render space is Y-down, so
-    // reflected text strokes are needed before projection into the viewport.
-    PointNm {
-        x: point.x,
-        y: origin.y * 2 - point.y,
     }
 }
 

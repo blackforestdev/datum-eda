@@ -57,6 +57,8 @@ pub(crate) fn render(
     let group = target.strip_prefix("schematic-symbols:");
     let title = if fixed_alignment {
         "Align Symbols".into()
+    } else if basis.content == datum_gui_protocol::PaneContent::Board {
+        "Move footprint · R: rotate clockwise".into()
     } else {
         group
             .map(|count| format!("Move {count} symbols · R: rotate · X/Y: flip"))

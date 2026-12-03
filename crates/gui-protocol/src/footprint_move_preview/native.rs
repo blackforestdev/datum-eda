@@ -390,6 +390,7 @@ impl NativeMovePreview {
                 component: p.component.component_uuid.parse()?,
                 x_nm: at.x,
                 y_nm: at.y,
+                quarter_turns: p.clockwise_quarter_turns(),
             },
             Self::Label { basis, .. } => NativeEditAction::MoveLabel {
                 label: basis.label.uuid,

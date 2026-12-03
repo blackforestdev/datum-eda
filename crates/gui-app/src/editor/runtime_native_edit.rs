@@ -18,6 +18,8 @@ mod board_transfer;
 mod catalog;
 #[path = "runtime_native_edit/component_configuration.rs"]
 mod component_configuration;
+#[path = "runtime_native_edit/footprint_rotation.rs"]
+mod footprint_rotation;
 #[path = "runtime_schematic_alignment.rs"]
 mod schematic_alignment;
 use catalog::native_write_verb_ids;
@@ -556,6 +558,7 @@ impl Runtime {
         {
             self.resume_library_placement(origin, placement_symbol);
         }
+        let applied = answer.result.is_ok() && !self.native_edit.blocked;
         match answer.result {
             Ok(message) => {
                 self.session.workspace_mut().last_command_status = Some(EditorCommandStatus {
@@ -574,6 +577,7 @@ impl Runtime {
                 self.log_console_refusal(ConsoleFeedbackSource::Tool, message);
             }
         }
+        self.continue_footprint_rotation(applied);
         self.invalidate_frame();
         true
     }

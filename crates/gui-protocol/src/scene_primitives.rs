@@ -74,6 +74,11 @@ pub struct ComponentTextPrimitive {
     pub cached_polygons: Vec<Vec<PointNm>>,
 }
 
+/// Native footprints turn clockwise in board space; stroke text uses Y-up bearings.
+pub(super) fn native_text_angle(local_angle: i32, footprint_angle: i32) -> f32 {
+    (local_angle.rem_euclid(360) - footprint_angle.rem_euclid(360)).rem_euclid(360) as f32
+}
+
 impl ComponentTextPrimitive {
     /// Attach the evidence produced by the active engine projection. The row
     /// index belongs to this import pass only; editing/rebinding uses the
@@ -144,7 +149,7 @@ impl BoardReviewSceneV1 {
 fn display_to_local(origin: PointNm, rotation: f32, at: PointNm) -> Option<PointNm> {
     let x = at.x.checked_sub(origin.x)?;
     let y = at.y.checked_sub(origin.y)?;
-    let angle = rotation.rem_euclid(360.0);
+    let angle = (-rotation).rem_euclid(360.0);
     let (x, y) = match angle {
         0.0 => (x, y),
         90.0 => (y.checked_neg()?, x),

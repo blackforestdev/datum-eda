@@ -1,7 +1,8 @@
-//! Complete source-qualified footprint translation preview. This is consumer
+//! Complete source-qualified footprint placement preview. This is consumer
 //! scene state only; the native Project bytes remain unchanged until commit.
 use crate::*;
-use eda_engine::board::nominal_geometry::Rational;
+mod pose;
+use pose::FootprintPose;
 
 pub mod native;
 
@@ -9,6 +10,7 @@ pub struct FootprintMovePreview {
     pub base: BoardReviewSceneV1,
     pub component: ComponentBounds,
     pub cursor_anchor: PointNm,
+    quarter_turns: u8,
     airwire_ends: Vec<(usize, bool, bool)>,
 }
 impl FootprintMovePreview {
@@ -67,6 +69,7 @@ impl FootprintMovePreview {
             })
             .collect();
         Ok(Self {
+            quarter_turns: 0,
             airwire_ends,
             base: scene.clone(),
             component,
@@ -97,63 +100,42 @@ impl FootprintMovePreview {
             )?,
         })
     }
+    pub fn rotate_clockwise(&mut self) -> Result<()> {
+        anyhow::ensure!(
+            !self
+                .base
+                .pads
+                .iter()
+                .any(|pad| pad.component_uuid == self.component.component_uuid
+                    && matches!(pad.center, PadCenter::Exact { .. })),
+            "Footprint rotation would require an unsupported exact pad frame"
+        );
+        self.quarter_turns = (self.quarter_turns + 1) % 4;
+        Ok(())
+    }
+
+    pub fn clockwise_quarter_turns(&self) -> u8 {
+        self.quarter_turns
+    }
+
+    pub fn rotation_degrees(&self) -> i32 {
+        let original = self.component.rotation_degrees as i32;
+        (original.rem_euclid(360) + i32::from(self.quarter_turns) * 90) % 360
+    }
+
     pub fn scene_at(&self, destination: PointNm) -> Result<BoardReviewSceneV1> {
-        let dx = destination
-            .x
-            .checked_sub(self.component.position.x)
-            .context("Move exceeds integer coordinates")?;
-        let dy = destination
-            .y
-            .checked_sub(self.component.position.y)
-            .context("Move exceeds integer coordinates")?;
-        let shift = |p: PointNm| -> Result<PointNm> {
-            Ok(PointNm {
-                x: p.x
-                    .checked_add(dx)
-                    .context("Move geometry exceeds integer coordinates")?,
-                y: p.y
-                    .checked_add(dy)
-                    .context("Move geometry exceeds integer coordinates")?,
-            })
-        };
-        let shift_exact = |point: &mut [Quadratic3; 2]| -> Result<()> {
-            for (coordinate, delta) in point.iter_mut().zip([dx, dy]) {
-                *coordinate = coordinate
-                    .add(Quadratic3::rational(Rational::integer(delta.into())))
-                    .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-            }
-            Ok(())
-        };
-        let rect = |r: RectNm| -> Result<RectNm> {
-            let a = shift(PointNm {
-                x: r.min_x,
-                y: r.min_y,
-            })?;
-            let b = shift(PointNm {
-                x: r.max_x,
-                y: r.max_y,
-            })?;
-            Ok(RectNm {
-                min_x: a.x,
-                min_y: a.y,
-                max_x: b.x,
-                max_y: b.y,
-            })
-        };
-        let path = |p: &mut Vec<PointNm>| -> Result<()> {
-            for q in p {
-                *q = shift(*q)?;
-            }
-            Ok(())
-        };
+        let pose = FootprintPose::new(self.component.position, destination, self.quarter_turns);
         let mut scene = self.base.clone();
         for component in scene
             .components
             .iter_mut()
             .filter(|c| c.component_uuid == self.component.component_uuid)
         {
-            component.position = shift(component.position)?;
-            component.bounds = rect(component.bounds)?;
+            component.position = destination;
+            if self.quarter_turns != 0 {
+                component.rotation_degrees = self.rotation_degrees() as f32;
+            }
+            component.bounds = pose.bounds(component.bounds)?;
         }
         for pad in scene
             .pads
@@ -161,24 +143,48 @@ impl FootprintMovePreview {
             .filter(|p| p.component_uuid == self.component.component_uuid)
         {
             match &mut pad.center {
-                PadCenter::Integer(point) => *point = shift(*point)?,
-                PadCenter::Exact { exact, .. } => shift_exact(exact)?,
+                PadCenter::Integer(point) => *point = pose.point(*point)?,
+                PadCenter::Exact { exact, .. } => *exact = pose.exact(*exact)?,
             }
             if let Some(process) = &mut pad.native_process {
-                shift_exact(&mut process.center_nm)?;
+                process.center_nm = pose.exact(process.center_nm)?;
+                if self.quarter_turns != 0 {
+                    process.rotation = (process.rotation.rem_euclid(360) + pose.degrees()) % 360;
+                }
             }
-            path(&mut pad.copper_polygon)?;
-            pad.routing_anchor = pad.routing_anchor.map(shift).transpose()?;
-            pad.bounds = rect(pad.bounds)?;
+            pose.path(&mut pad.copper_polygon)?;
+            pad.routing_anchor = pad.routing_anchor.map(|p| pose.point(p)).transpose()?;
+            // For integer analytic pads the renderer reads the *local* dimensions
+            // from bounds, then applies rotation_degrees. Polygon pads own a world AABB.
+            pad.bounds =
+                if pad.copper_polygon.is_empty() && matches!(pad.center, PadCenter::Integer(_)) {
+                    pose.pad_dimension_bounds(pad.bounds)?
+                } else {
+                    pose.bounds(pad.bounds)?
+                };
+            if self.quarter_turns != 0 && pad.copper_polygon.is_empty() {
+                pad.rotation_degrees =
+                    (pad.rotation_degrees + pose.degrees() as f32).rem_euclid(360.0);
+            }
         }
         for graphic in scene
             .component_graphics
             .iter_mut()
             .filter(|g| g.component_uuid == self.component.component_uuid)
         {
-            path(&mut graphic.path)?;
+            pose.path(&mut graphic.path)?;
             for hole in &mut graphic.holes {
-                path(hole)?;
+                pose.path(hole)?;
+            }
+        }
+        for graphic in &mut scene.board_graphics {
+            if graphic.object_kind == "footprint"
+                && graphic.source_object_uuid == self.component.component_uuid
+            {
+                pose.path(&mut graphic.path)?;
+                for hole in &mut graphic.holes {
+                    pose.path(hole)?;
+                }
             }
         }
         for text in scene
@@ -186,19 +192,24 @@ impl FootprintMovePreview {
             .iter_mut()
             .filter(|t| t.component_uuid == self.component.component_uuid)
         {
-            text.position = shift(text.position)?;
+            text.position = pose.point(text.position)?;
+            if self.quarter_turns != 0 {
+                // Text strokes are in a Cartesian Y-up frame.
+                text.rotation_degrees =
+                    (text.rotation_degrees - pose.degrees() as f32).rem_euclid(360.0);
+            }
             for polygon in &mut text.cached_polygons {
-                path(polygon)?;
+                pose.path(polygon)?;
             }
         }
         for &(index, from, to) in &self.airwire_ends {
             let points = &mut scene.unrouted_primitives[index].path;
             if let [first, .., last] = points.as_mut_slice() {
                 if from {
-                    *first = shift(*first)?;
+                    *first = pose.point(*first)?;
                 }
                 if to {
-                    *last = shift(*last)?;
+                    *last = pose.point(*last)?;
                 }
             }
         }
@@ -210,3 +221,6 @@ impl FootprintMovePreview {
 
 #[cfg(test)]
 mod airwire_tests;
+
+#[cfg(test)]
+mod rotation_tests;

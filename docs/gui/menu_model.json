@@ -381,7 +381,8 @@
         {
           "label": "Route Track",
           "icon": "track",
-          "verb": "datum.pcb.draw_track"
+          "verb": "datum.pcb.draw_track",
+          "shortcut": "X"
         },
         {
           "label": "Via",

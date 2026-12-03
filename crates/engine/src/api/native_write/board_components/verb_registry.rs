@@ -10,6 +10,8 @@ enum MoveParams {
         component: Uuid,
         x_nm: i64,
         y_nm: i64,
+        #[serde(default)]
+        clockwise_quarter_turns: u8,
     },
     Reference {
         component: Uuid,
@@ -42,11 +44,13 @@ fn build_move(
             component,
             x_nm,
             y_nm,
-        } => build_edit_board_package(
+            clockwise_quarter_turns,
+        } => super::move_pose::build(
             context.model,
             provenance,
             component,
-            BoardPackageEdit::Position { x: x_nm, y: y_nm },
+            Point::new(x_nm, y_nm),
+            clockwise_quarter_turns,
         ),
     }
 }

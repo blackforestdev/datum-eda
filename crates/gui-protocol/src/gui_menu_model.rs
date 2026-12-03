@@ -14,6 +14,7 @@ pub fn native_project_edit_available(state: &crate::ReviewWorkspaceState) -> boo
         .is_some_and(|b| b.request.board_file.is_none() && b.request.kicad_board_source.is_none())
 }
 mod native_edit_admission;
+pub use native_edit_admission::selected_board_footprint;
 pub use native_edit_admission::{NATIVE_CATALOG_UNAVAILABLE, native_edit_unavailable_reason};
 use native_edit_admission::{
     first_edit_verb, journal_verb, native_edit_verb, native_project_verb_unavailable_reason,

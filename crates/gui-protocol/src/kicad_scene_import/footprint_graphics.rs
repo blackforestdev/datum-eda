@@ -32,6 +32,13 @@ pub(super) fn extract_kicad_footprint_graphics(
             None => continue,
         };
 
+        // KiCad footprint angles increase counterclockwise in the board view.
+        // Convert its drawing pose at the import boundary.
+        let drawing = BoardComponentPayload {
+            rotation: -component.rotation.rem_euclid(360),
+            ..component.clone()
+        };
+
         let mut graphic_index = 0usize;
         let mut text_index = 0usize;
         let fp_blocks = kicad_nested_blocks_by_form(
@@ -76,8 +83,8 @@ pub(super) fn extract_kicad_footprint_graphics(
                 width_nm: Some(width),
                 closed: false,
                 path: vec![
-                    transform_component_local_point(component, start),
-                    transform_component_local_point(component, end),
+                    transform_component_local_point(&drawing, start),
+                    transform_component_local_point(&drawing, end),
                 ],
                 holes: Vec::new(),
             });
@@ -125,7 +132,7 @@ pub(super) fn extract_kicad_footprint_graphics(
                 closed: true,
                 path: corners
                     .iter()
-                    .map(|p| transform_component_local_point(component, *p))
+                    .map(|p| transform_component_local_point(&drawing, *p))
                     .collect(),
                 holes: Vec::new(),
             });
@@ -163,7 +170,7 @@ pub(super) fn extract_kicad_footprint_graphics(
                 render_role: role.to_string(),
                 width_nm: Some(width),
                 closed: true,
-                path: approximate_circle_path(component, center, radius),
+                path: approximate_circle_path(&drawing, center, radius),
                 holes: Vec::new(),
             });
             graphic_index += 1;
@@ -196,13 +203,13 @@ pub(super) fn extract_kicad_footprint_graphics(
             let path = if let Some((center, radius, start_angle, end_angle)) =
                 kicad_arc_from_three_points(&start, &mid, &end)
             {
-                approximate_arc_path(component, center, radius, start_angle, end_angle)
+                approximate_arc_path(&drawing, center, radius, start_angle, end_angle)
             } else {
                 // Collinear fallback — just draw start→mid→end.
                 vec![
-                    transform_component_local_point(component, start),
-                    transform_component_local_point(component, mid),
-                    transform_component_local_point(component, end),
+                    transform_component_local_point(&drawing, start),
+                    transform_component_local_point(&drawing, mid),
+                    transform_component_local_point(&drawing, end),
                 ]
             };
             all_graphics.push(ComponentGraphicPrimitive {
@@ -245,7 +252,7 @@ pub(super) fn extract_kicad_footprint_graphics(
                 closed: true,
                 path: vertices
                     .into_iter()
-                    .map(|p| transform_component_local_point(component, p))
+                    .map(|p| transform_component_local_point(&drawing, p))
                     .collect(),
                 holes: Vec::new(),
             });
@@ -293,7 +300,7 @@ pub(super) fn extract_kicad_footprint_graphics(
             let lid = kicad_resolve_layer_id(&layer_name, layer_table);
             let height = kicad_parse_font_height_nm(block);
             let stroke_width_nm = kicad_parse_font_thickness_nm(block);
-            let board_pos = transform_component_local_point(component, local_pos);
+            let board_pos = transform_component_local_point(&drawing, local_pos);
             let board_rot = kicad_text_rotation_degrees(component.rotation + local_rot);
             let mut justify = kicad_parse_text_justify(block);
             justify.keep_upright = true;
@@ -374,7 +381,7 @@ pub(super) fn extract_kicad_footprint_graphics(
                 Some(v) => v,
                 None => continue,
             };
-            let board_pos = transform_component_local_point(component, local_pos);
+            let board_pos = transform_component_local_point(&drawing, local_pos);
             let height_nm = kicad_parse_font_height_nm(prop_section);
             let stroke_width_nm = kicad_parse_font_thickness_nm(prop_section);
             let board_rot = kicad_text_rotation_degrees(component.rotation + local_rot);
