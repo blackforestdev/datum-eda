@@ -139,8 +139,15 @@ pub fn native_edit_unavailable_reason(
     }
     if verb == "datum.pcb.rotate_component" {
         // The same atomic Move writer applies an in-place or translated quarter-turn.
-        return native_project_verb_unavailable_reason(state, "datum.pcb.move_component")
-            .or_else(|| selected_board_footprint(state).err());
+        return native_project_verb_unavailable_reason(state, "datum.pcb.move_component").or_else(
+            || match &state.schematic_authoring.selected_display_field {
+                Some(field) if field.board_reference_element.is_some() => field
+                    .board_reference_rotation(state)
+                    .is_none()
+                    .then_some("Select a current, visible, unlocked Reference"),
+                _ => selected_board_footprint(state).err(),
+            },
+        );
     }
     if let Some(reason) = native_project_verb_unavailable_reason(state, verb) {
         return Some(reason);

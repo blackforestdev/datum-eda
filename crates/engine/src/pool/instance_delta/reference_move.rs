@@ -22,12 +22,17 @@ pub(super) fn historical_match(
     )
 }
 
+pub(crate) enum ReferenceEdit {
+    Position(Point),
+    RotateClockwise,
+}
+
 pub(crate) fn build(
     model: &DesignModel,
     provenance: WriteProvenance,
     component: Uuid,
     element: Uuid,
-    local: Point,
+    change: ReferenceEdit,
 ) -> Result<PreparedWrite, EngineError> {
     let board = model.materialized_source_shard_value(SourceShardKind::BoardRoot)?;
     let key = component.to_string();
@@ -49,25 +54,29 @@ pub(crate) fn build(
         .chain(&fp.mechanical)
         .filter_map(|p| match p {
             Primitive::Text {
-                options, position, ..
+                options,
+                position,
+                rotation,
+                ..
             } if options.uuid == Some(element)
                 && options.placement_field == Some(PlacementTextField::Reference) =>
             {
-                Some(*position)
+                Some((*position, *rotation))
             }
             _ => None,
         });
-    let (original, edit) = if let Some(point) = matched.next() {
+    let edit = if let Some((mut point, mut angle)) = matched.next() {
         if matched.next().is_some() {
             return Err(invalid("Ambiguous reference text occurrence"));
         }
-        let mut point = point;
+
         if let Some(ElementDelta {
             edit:
                 ElementEdit::Text {
                     visible,
                     local_position,
                     element_offset,
+                    rotation,
                     ..
                 },
             ..
@@ -76,6 +85,7 @@ pub(crate) fn build(
             if *visible == Some(false) {
                 return Err(invalid("This reference is hidden"));
             }
+            angle = rotation.unwrap_or(angle);
             if let Some(anchor) = local_position {
                 point = *anchor;
             }
@@ -92,17 +102,15 @@ pub(crate) fn build(
                 );
             }
         }
-        (
-            point,
-            ElementEdit::Text {
-                local_position: Some(local),
-                element_offset: None,
-                height_nm: None,
-                rotation: None,
-                visible: None,
-            }
-            .overlay(prior),
-        )
+        let (local_position, rotation) = change.apply(point, angle)?;
+        ElementEdit::Text {
+            local_position,
+            rotation,
+            element_offset: None,
+            height_nm: None,
+            visible: None,
+        }
+        .overlay(prior)
     } else {
         let mut cache = References::new(model).ok();
         let bindings = legacy_reference::bindings(model, &board, &part, &stack, &mut cache)?;
@@ -115,23 +123,22 @@ pub(crate) fn build(
         if matching.next().is_some() {
             return Err(invalid("Ambiguous historical reference occurrence"));
         }
-        let point = match prior {
-            Some(ElementDelta {
-                edit: ElementEdit::RecoveredReferencePosition { local_position },
-                ..
-            }) => *local_position,
-            _ => binding.position,
+        let (anchor, angle) = match prior.map(|delta| &delta.edit) {
+            Some(ElementEdit::RecoveredReferencePosition {
+                local_position,
+                rotation,
+            }) => (*local_position, *rotation),
+            _ => (None, None),
         };
-        (
-            point,
-            ElementEdit::RecoveredReferencePosition {
-                local_position: local,
-            },
-        )
+        let (local_position, rotation) = change.apply(
+            anchor.unwrap_or(binding.position),
+            angle.unwrap_or(binding.rotation),
+        )?;
+        ElementEdit::RecoveredReferencePosition {
+            local_position: local_position.or(anchor),
+            rotation: rotation.or(angle),
+        }
     };
-    if local == original {
-        return Err(invalid("Reference anchor is unchanged"));
-    }
     let value = Some(ElementDelta {
         footprint: fp.uuid,
         edit,
@@ -145,4 +152,21 @@ pub(crate) fn build(
         })
         .primary_object(component)
         .finish()
+}
+
+impl ReferenceEdit {
+    fn apply(
+        &self,
+        position: Point,
+        angle: i32,
+    ) -> Result<(Option<Point>, Option<i32>), EngineError> {
+        match *self {
+            Self::Position(local) if local == position => {
+                Err(invalid("Reference anchor is unchanged"))
+            }
+            Self::Position(local) => Ok((Some(local), None)),
+            // Text uses Cartesian Y-up, with positive angles counterclockwise.
+            Self::RotateClockwise => Ok((None, Some((angle.rem_euclid(360) + 270) % 360))),
+        }
+    }
 }

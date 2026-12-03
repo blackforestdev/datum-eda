@@ -59,6 +59,7 @@ pub(crate) fn draw_text(
     out: &mut Vec<TextRun>,
 ) {
     out.push(TextRun {
+        rotation: Default::default(),
         origin: Default::default(),
         layer: Default::default(),
         text: text.to_string(),
@@ -93,6 +94,7 @@ pub(crate) fn draw_rich_text(
         text
     );
     out.push(TextRun {
+        rotation: Default::default(),
         origin: Default::default(),
         layer: Default::default(),
         text: text.to_string(),
@@ -120,6 +122,7 @@ pub(crate) fn draw_text_clipped(
     out: &mut Vec<TextRun>,
 ) {
     out.push(TextRun {
+        rotation: Default::default(),
         origin: Default::default(),
         layer: Default::default(),
         text: text.to_string(),

@@ -103,6 +103,7 @@ fn owned_draw_matches_installed_text_renderer() {
                     }
                     buffer.shape_until_scroll(&mut fonts, false);
                     let mut run = crate::TextRun {
+                        rotation: Default::default(),
                         origin: Default::default(),
                         layer: Default::default(),
                         text: text.into(),
@@ -428,6 +429,7 @@ fn owned_area<'a>(
     rich_spans: &'a [crate::TextRunSpan],
 ) -> super::Area<'a, crate::text_layout::Runs<'a>> {
     super::Area {
+        rotation: Default::default(),
         layer: Default::default(),
         rich_spans,
         rows: layout.layout_runs(),

@@ -82,37 +82,52 @@ fn selected_board_reference_uses_the_scaled_authored_run_once() {
     });
     state.scene.components.push(part);
     let scale = 1.05;
-    let retained = RetainedScene::from_workspace_for_surface(&state, 1600, 1000, scale);
-    let mut frame = PreparedScene::from_workspace_for_surface(
-        &state,
-        1600,
-        1000,
-        scale,
-        CameraState::fit_to_bounds(&state.scene.bounds),
-        &retained,
-    )
-    .unwrap();
-    let authored = frame
-        .text_runs
-        .iter()
-        .find(|run| run.text == label)
-        .unwrap()
-        .clone();
-    frame.append_native_selection(&state).unwrap();
-    let runs: Vec<_> = frame
-        .text_runs
-        .iter()
-        .filter(|run| run.text == label)
-        .collect();
-    assert_eq!(runs.len(), 1);
-    let run = runs[0];
-    assert_eq!(
-        (run.x, run.y, run.size),
-        (authored.x, authored.y, authored.size)
-    );
-    assert_eq!(run.clip_bounds, authored.clip_bounds);
-    assert_ne!(run.color, authored.color);
-    assert!(
-        matches!((run.origin, run.layer), (TextOrigin::Viewport(p), TextLayer::SelectedWorkspace(s)) if p == s)
-    );
+    for (bearing, rotation) in [
+        (0.0, TextRotation::Upright),
+        (270.0, TextRotation::Right),
+        (180.0, TextRotation::Inverted),
+        (90.0, TextRotation::Left),
+    ] {
+        state
+            .scene
+            .component_texts
+            .last_mut()
+            .unwrap()
+            .rotation_degrees = bearing;
+        let retained = RetainedScene::from_workspace_for_surface(&state, 1600, 1000, scale);
+        let mut frame = PreparedScene::from_workspace_for_surface(
+            &state,
+            1600,
+            1000,
+            scale,
+            CameraState::fit_to_bounds(&state.scene.bounds),
+            &retained,
+        )
+        .unwrap();
+        let authored = frame
+            .text_runs
+            .iter()
+            .find(|run| run.text == label)
+            .unwrap()
+            .clone();
+        frame.append_native_selection(&state).unwrap();
+        let runs: Vec<_> = frame
+            .text_runs
+            .iter()
+            .filter(|run| run.text == label)
+            .collect();
+        assert_eq!(runs.len(), 1);
+        let run = runs[0];
+        assert_eq!(
+            (run.x, run.y, run.size),
+            (authored.x, authored.y, authored.size)
+        );
+        assert_eq!(run.clip_bounds, authored.clip_bounds);
+        assert_ne!(run.color, authored.color);
+        assert!(
+            matches!((run.origin, run.layer), (TextOrigin::Viewport(p), TextLayer::SelectedWorkspace(s)) if p == s)
+        );
+        assert_eq!(run.rotation, rotation);
+        assert_eq!(authored.rotation, rotation);
+    }
 }

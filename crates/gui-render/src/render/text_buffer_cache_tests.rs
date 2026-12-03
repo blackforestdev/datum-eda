@@ -4,6 +4,7 @@ use super::*;
 
 pub(super) fn run() -> TextRun {
     TextRun {
+        rotation: Default::default(),
         origin: Default::default(),
         layer: Default::default(),
         text: "Cache label".into(),
@@ -329,6 +330,7 @@ fn indexed_lookup_checks_collisions_and_tracks_retirement() {
     let mut cache = TextBufferCache::default();
     let runs: Vec<_> = (0..640)
         .map(|index| TextRun {
+            rotation: Default::default(),
             origin: Default::default(),
             layer: Default::default(),
             text: format!("indexed label {index}"),

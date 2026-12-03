@@ -117,8 +117,11 @@ struct TextRunSpan {
     italic: bool,
 }
 
+#[path = "text_rotation.rs"]
+mod text_rotation;
 #[path = "text_run.rs"]
 mod text_run;
+use text_rotation::TextRotation;
 use text_run::{TextLayer, TextOrigin, TextRun};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

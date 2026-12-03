@@ -547,33 +547,6 @@ fn inferred_component_body_geometry(
     Some((center, width, height, rotation_degrees))
 }
 
-// Render helper threads many quad/text-run/hit-region sinks.
-#[allow(clippy::too_many_arguments)]
-fn push_component_text_primitive(
-    text_runs: &mut Vec<TextRun>,
-    text: &ComponentTextPrimitive,
-    scene_layers: &[datum_gui_protocol::SceneLayer],
-    projection: &Projection,
-    clip_bounds: RectPx,
-    selected: bool,
-    related: bool,
-    dimmed: bool,
-) {
-    let (x, y) = project_point(text.position, projection);
-    let color = component_text_color(text, scene_layers, selected, related, dimmed);
-    let size = footprint_text_size_px(text.height_nm, projection);
-    draw_text_clipped(
-        &truncate_text(&text.text.to_uppercase(), 10),
-        x - size * 1.2,
-        y - size * 0.45,
-        size,
-        color,
-        TextFace::Mono,
-        clip_bounds,
-        text_runs,
-    );
-}
-
 fn component_text_color(
     text: &ComponentTextPrimitive,
     scene_layers: &[datum_gui_protocol::SceneLayer],
@@ -667,16 +640,16 @@ fn push_component_text_world(
     }
 
     let rotation = text.rotation_degrees.round() as i32;
-    if rotation.rem_euclid(180) == 0 {
-        push_component_text_primitive(
+    let reference_rotation = text
+        .pcb_reference_owner()
+        .and_then(|_| TextRotation::from_board_bearing(text.rotation_degrees));
+    if rotation.rem_euclid(180) == 0 || reference_rotation.is_some() {
+        reference_rotation.unwrap_or_default().push_component_run(
             text_runs,
             text,
-            scene_layers,
             projection,
             clip_bounds,
-            selected,
-            related,
-            dimmed,
+            color,
         );
         return;
     }
@@ -720,15 +693,12 @@ fn push_component_text_world(
                 push_polyline_segments(out, &path, projection, color, thickness_px);
             }
         }
-        _ => push_component_text_primitive(
+        _ => TextRotation::Upright.push_component_run(
             text_runs,
             text,
-            scene_layers,
             projection,
             clip_bounds,
-            selected,
-            related,
-            dimmed,
+            color,
         ),
     }
 }

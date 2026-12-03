@@ -12,6 +12,7 @@ pub(super) struct TextPrepareSignature {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct TextPrepareRunKey {
     buffer_index: usize,
+    rotation: TextRotation,
     layer: TextLayer,
     x_bits: u32,
     y_bits: u32,
@@ -48,6 +49,7 @@ pub(super) fn text_prepare_signature(
             .zip(runs.iter())
             .map(|(index, run)| TextPrepareRunKey {
                 buffer_index: *index,
+                rotation: run.rotation,
                 layer: run.layer,
                 x_bits: run.x.to_bits(),
                 y_bits: run.y.to_bits(),

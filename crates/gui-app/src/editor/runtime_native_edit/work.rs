@@ -1,5 +1,6 @@
 //! Native edit worker lifecycle and shared client ownership.
 use super::*;
+use eda_engine::substrate::ObjectId;
 
 pub(crate) struct EditWork {
     pub preview: Option<NativeMovePreview>,
@@ -25,6 +26,7 @@ pub(crate) struct EditWork {
     pub(super) client: Arc<Mutex<Option<NativeProjectClient>>>,
     pub(super) wake: winit::event_loop::EventLoopProxy<()>,
     pub(super) footprint_poses: std::collections::VecDeque<footprint_pose_queue::Pose>,
+    pub(super) reference_rotation: Option<((ObjectId, ObjectId), usize)>,
     pub blocked: bool,
 }
 impl EditWork {
@@ -50,6 +52,7 @@ impl EditWork {
             client: Arc::new(Mutex::new(None)),
             wake,
             footprint_poses: Default::default(),
+            reference_rotation: None,
             blocked: false,
         }
     }
@@ -66,6 +69,7 @@ impl EditWork {
         self.preview_awaiting_presentation = false;
         self.pending_move_base = None;
         self.footprint_poses.clear();
+        self.reference_rotation = None;
         self.blocked = false;
         self.catalog_pending = None;
         self.catalog_project = None;

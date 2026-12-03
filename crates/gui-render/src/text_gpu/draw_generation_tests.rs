@@ -27,6 +27,7 @@ fn prepare(
         raster,
         [4096, 4096],
         [Area {
+            rotation: Default::default(),
             layer: Default::default(),
             rich_spans: &[],
             rows: buffer.layout_runs(),

@@ -11,6 +11,7 @@ pub(super) struct Binding {
     pub footprint: Uuid,
     pub element: Uuid,
     pub position: Point,
+    pub rotation: i32,
     layer: i32,
     index: usize,
 }
@@ -96,6 +97,7 @@ pub(super) fn bindings(
                     footprint: pin.object_id,
                     element,
                     position: *position,
+                    rotation: *rotation,
                     layer,
                 });
             }
@@ -202,16 +204,24 @@ pub(super) fn overlays(
         };
         let changes = selected(pkg)?;
         for b in bindings(model, board, &part, stack, &mut references)? {
-            let position = match changes.get(&b.element) {
+            let (position, rotation) = match changes.get(&b.element) {
                 Some(ElementDelta {
                     footprint,
-                    edit: ElementEdit::RecoveredReferencePosition { local_position },
-                }) if *footprint == b.footprint => *local_position,
-                _ => b.position,
+                    edit:
+                        ElementEdit::RecoveredReferencePosition {
+                            local_position,
+                            rotation,
+                        },
+                }) if *footprint == b.footprint => (
+                    local_position.unwrap_or(b.position),
+                    rotation.unwrap_or(b.rotation),
+                ),
+                _ => (b.position, b.rotation),
             };
             let mut row = board["component_silkscreen_texts"][key][b.index].clone();
             row["text"] = Value::String(part.reference.clone());
             row["position"] = serde_json::to_value(position)?;
+            row["rotation"] = Value::from(rotation);
             row["layer"] = Value::from(b.layer);
             row["placed_reference_element"] = serde_json::to_value(b.element)?;
             replacements.push((

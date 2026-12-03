@@ -11,6 +11,7 @@ use super::atlas::Atlas;
 use super::lifetime::{Kind, RetirementReason, SubmissionRef, Tracked};
 
 pub(crate) struct Area<'a, R> {
+    pub rotation: crate::TextRotation,
     pub layer: crate::TextLayer,
     pub rich_spans: &'a [crate::TextRunSpan],
     pub rows: R,
@@ -27,7 +28,7 @@ struct Instance {
     rect: [f32; 4],
     tex: [u32; 4],
     color: u32,
-    is_color: u32,
+    flags: u32,
 }
 
 /// Counts from the last successful glyph preparation, not raster-visible pixels.
@@ -185,6 +186,8 @@ impl Draw {
                 area.bounds.right.min(resolution[0] as i32),
                 area.bounds.bottom.min(resolution[1] as i32),
             ];
+            let pivot = [area.left.round() as i32, area.top.round() as i32];
+            let bounds = area.rotation.inverse().pixel_rect(bounds, pivot);
             for row in area.rows {
                 counts.layout_rows += 1;
                 counts.shaped_instances += row.glyphs.len();
@@ -214,14 +217,16 @@ impl Draw {
                         counts.clipped_instances += 1;
                         continue;
                     }
+                    let [screen_left, screen_top, screen_right, screen_bottom] =
+                        area.rotation.pixel_rect([left, top, right, bottom], pivot);
                     let index = instances.len() as u32;
                     instances.try_push(
                         Instance {
                             rect: [
-                                2.0 * left as f32 / resolution[0] as f32 - 1.0,
-                                1.0 - 2.0 * top as f32 / resolution[1] as f32,
-                                2.0 * (right - left) as f32 / resolution[0] as f32,
-                                -2.0 * (bottom - top) as f32 / resolution[1] as f32,
+                                2.0 * screen_left as f32 / resolution[0] as f32 - 1.0,
+                                1.0 - 2.0 * screen_top as f32 / resolution[1] as f32,
+                                2.0 * (screen_right - screen_left) as f32 / resolution[0] as f32,
+                                -2.0 * (screen_bottom - screen_top) as f32 / resolution[1] as f32,
                             ],
                             tex: [
                                 location.origin[0] + (left - x) as u32,
@@ -237,7 +242,7 @@ impl Draw {
                                 .or(glyph.color_opt)
                                 .unwrap_or(area.default_color)
                                 .0,
-                            is_color: u32::from(location.color),
+                            flags: ((area.rotation as u32) << 1) | u32::from(location.color),
                         },
                         &atlas.staging_budget,
                     )?;

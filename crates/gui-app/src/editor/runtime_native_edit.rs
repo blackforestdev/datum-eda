@@ -396,6 +396,7 @@ impl Runtime {
             Err(mpsc::TryRecvError::Empty) => return false,
             Err(_) => {
                 self.native_edit.pending = None;
+                self.native_edit.reference_rotation = None;
                 self.native_edit.blocked = true;
                 self.restore_pending_move_base();
                 self.component_edit_worker_stopped();
@@ -404,6 +405,7 @@ impl Runtime {
         };
         self.native_edit.pending = None;
         if self.workspace().scene.project_uuid != answer.intent.project_id.to_string() {
+            self.native_edit.reference_rotation = None;
             self.native_edit.footprint_poses.clear();
             self.native_edit.pending_move_base = None;
             return false;
@@ -510,7 +512,7 @@ impl Runtime {
             self.native_edit.pending_move_base = None;
             let field = self.workspace().schematic_authoring.selected_display_field.as_ref().filter(|field| {
                 field.current(self.workspace()) && answer.result.is_ok() && match answer.intent.action {
-                    NativeEditAction::MoveBoardReference { component, reference_element, .. } =>
+                    NativeEditAction::MoveBoardReference { component, reference_element, .. } | NativeEditAction::RotateBoardReference {component, reference_element} =>
                         field.symbol == component && field.board_reference_element == Some(reference_element),
                     NativeEditAction::Schematic => matches!(&answer.intent.schematic,
                         Some(datum_gui_protocol::schematic_authoring::SchematicEditRequest::FieldPresentation { symbol, field: role, .. })
@@ -588,6 +590,7 @@ impl Runtime {
                 self.log_console_refusal(ConsoleFeedbackSource::Tool, message);
             }
         }
+        self.continue_reference_turns(applied);
         self.continue_footprint_poses(applied);
         self.invalidate_frame();
         true

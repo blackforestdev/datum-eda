@@ -10,7 +10,7 @@ use crate::{
     ir::geometry::Point,
 };
 pub(crate) use admission::retain_non_element_changes;
-pub(crate) use reference_move::build as move_reference;
+pub(crate) use reference_move::{ReferenceEdit, build as edit_reference};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -21,7 +21,10 @@ use uuid::Uuid;
 pub enum ElementEdit {
     /// Reference proved from an exact historical import whose native row lost its UUID.
     RecoveredReferencePosition {
-        local_position: Point,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        local_position: Option<Point>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rotation: Option<i32>,
     },
     ReassignLayer {
         layer: i32,
@@ -110,6 +113,10 @@ impl ElementEdit {
     }
     pub fn validate(&self, stack: &Stackup) -> Result<(), EngineError> {
         match self {
+            Self::RecoveredReferencePosition {
+                local_position: None,
+                rotation: None,
+            } => return Err(invalid("Reference edit requires a position or rotation")),
             Self::RecoveredReferencePosition { .. } => (),
             Self::ReassignLayer { layer } => {
                 let selected = stack
@@ -596,6 +603,7 @@ pub(crate) fn validate_target(
         let part: PlacedPackage =
             serde_json::from_value(board["packages"][component.to_string()].clone())?;
         let stack = serde_json::from_value(board["stackup"].clone())?;
+        delta.edit.validate(&stack)?;
         if part.locked
             || delta.footprint != fp.uuid
             || !reference_move::historical_match(model, board, &part, &stack, fp.uuid, element)?

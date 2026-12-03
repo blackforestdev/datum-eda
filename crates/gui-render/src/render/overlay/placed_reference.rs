@@ -20,7 +20,8 @@ pub(super) fn bounds(quads: &[Quad], runs: &[TextRun], clip: RectPx) -> Option<R
     for run in runs {
         let width = measured_text_run_width_px(&run.text, run.size, run.face).ok()?;
         include(run.x, run.y);
-        include(run.x + width, run.y + run.size * 1.22);
+        let (dx, dy) = run.rotation.offset(width, run.size * 1.22);
+        include(run.x + dx, run.y + dy);
     }
     RectPx {
         x: left,

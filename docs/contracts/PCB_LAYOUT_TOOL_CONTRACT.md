@@ -334,6 +334,14 @@ read named below folds under DatumQueryTool (`datum-eda query pcb.*`); every
   Escape discards the preview. L/F targets a flip to the opposite side
   (mirrors pads). Local visible undoable → direct
   commit. Multi-select = one `OperationBatch`.
+- **Placed Reference selected directly:** With PCB canvas focus, click the
+  visible Reference of an unlocked footprint and press R. Each press turns
+  that field 90° clockwise about its placed text anchor and keeps the field
+  selected. Each turn is one undoable placement override. The footprint
+  pose, pads, neighboring references and library definition retain their
+  authored geometry. At each cardinal angle, both footprint rotation and
+  field rotation use the same glyph shapes and weight as horizontal text.
+  The hit area and selection outline follow the displayed orientation.
 - **Operation emitted:** `MoveComponent` / `RotateComponent` /
   `SetComponentSide`. The first `SetComponentSide` substrate slice now
   journals package side changes, mirrors owned `pads` and persisted
@@ -365,7 +373,9 @@ read named below folds under DatumQueryTool (`datum-eda query pcb.*`); every
   placement-locked guard rejects move/flip on a locked package.
 - **Proof slice:** datum-test — move then undo == identity; rotate
   90/270/0 round-trips pad geometry; flip moves the package to bottom and
-  mirrors pad coords, undo restores byte-for-byte.
+  mirrors pad coords, undo restores byte-for-byte. For a directly selected
+  Reference on the rotated footprint, verify four clockwise turns, a fixed
+  anchor, and the saved orientation after Undo, Redo and reopening.
 - **Explicitly not-supported-yet:** richer GUI flip UX and multi-select flip
   batching remain pending.
 

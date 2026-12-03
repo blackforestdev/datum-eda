@@ -24,6 +24,7 @@ pub(crate) enum TextLayer {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TextRun {
+    pub(crate) rotation: super::TextRotation,
     pub(crate) origin: TextOrigin,
     pub(crate) layer: TextLayer,
     pub(crate) text: String,

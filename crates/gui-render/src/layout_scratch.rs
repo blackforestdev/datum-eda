@@ -155,6 +155,7 @@ mod tests {
         let mut fonts = crate::load_datum_fonts();
         let mut scratch = LayoutScratch::default();
         let run = crate::TextRun {
+            rotation: Default::default(),
             origin: Default::default(),
             layer: Default::default(),
             text: "wrapped private scratch and surviving public glyphs ".repeat(40),

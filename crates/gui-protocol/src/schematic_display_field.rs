@@ -59,6 +59,38 @@ impl SelectedDisplayField {
         }
     }
 
+    pub fn board_reference_rotation(
+        &self,
+        state: &crate::ReviewWorkspaceState,
+    ) -> Option<crate::native_edit_client::NativeEditAction> {
+        let (text, component, reference_element) = state.scene.pcb_reference_field(&self.key)?;
+        let package = state
+            .scene
+            .components
+            .iter()
+            .find(|p| p.source_object_uuid == text.component_uuid)?;
+        let layer = text.layer_id.as_deref().unwrap_or(&package.placement_layer);
+        (self.current(state)
+            && self.basis.pane == state.ui.layout.focused
+            && self.role == DisplayField::Reference
+            && !self.locked
+            && !package.locked
+            && state.authoring.board_controls.is_none()
+            && component == self.symbol
+            && Some(reference_element) == self.board_reference_element
+            && crate::selection_scene::acquisition_eligible(
+                crate::AuthoredSelectionClass::Footprint,
+                [layer],
+                &state.ui.filters,
+            ))
+        .then_some(
+            crate::native_edit_client::NativeEditAction::RotateBoardReference {
+                component,
+                reference_element,
+            },
+        )
+    }
+
     pub fn board_reference_move(
         &self,
         local_position: PointNm,

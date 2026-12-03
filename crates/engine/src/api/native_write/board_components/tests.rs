@@ -607,5 +607,38 @@ fn direct_board_reference_move_preserves_style_history_and_refuses_literal_or_lo
     model = cold();
     assert_eq!(raw(&model), moved);
     assert_eq!(display(&model), saved);
+    let rotate = |m: &DesignModel, element| {
+        (find_native_write_verb("datum.pcb.move_component")
+            .unwrap()
+            .build)(
+            &NativeWriteContext {
+                model: m,
+                project_root: &root,
+            },
+            test_provenance(),
+            json!({"component":component,"reference_element":element,"reference_transform":"rotate_clockwise"}),
+        )
+    };
+    assert!(rotate(&model, literal).is_err());
+    let original_angle = saved[0]["rotation"].as_i64().unwrap();
+    for turn in 1..=4 {
+        let edit = rotate(&model, reference).unwrap();
+        commit_prepared(&mut model, &root, edit).unwrap();
+        let angle = (original_angle - turn * 90).rem_euclid(360);
+        let mut expected_display = saved.clone();
+        expected_display[0]["rotation"] = json!(angle);
+        assert_eq!(display(&model), expected_display);
+        let mut expected_board = moved.clone();
+        expected_board["packages"][&key]["footprint_overrides"][reference.to_string()]["edit"]["rotation"] =
+            json!(angle);
+        assert_eq!(raw(&model), expected_board);
+    }
+    model
+        .commit_journal_undo(&root, test_provenance().into())
+        .unwrap();
+    assert_eq!(
+        display(&cold())[0]["rotation"],
+        json!((original_angle + 90).rem_euclid(360))
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
