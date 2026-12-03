@@ -40,9 +40,8 @@
   .cap b{color:var(--tx);font-weight:600}.cap .good{color:var(--ok);font-weight:600}.cap .bad{color:var(--err);font-weight:600}
   .note{margin-top:9px;font-size:12.5px;color:var(--tx3);display:flex;gap:8px;align-items:flex-start}
   .note svg{flex:0 0 15px;margin-top:1px}
-  footer{margin-top:54px;padding-top:20px;border-top:1px solid var(--bd-sub);color:var(--tx3);font-size:12.5px;font-family:var(--mono);display:flex;gap:8px;flex-wrap:wrap}
-  footer .b{color:var(--acc)}
   @media (max-width:760px){.grid2{grid-template-columns:1fr}}
+  code{font-family:var(--mono);font-size:.92em;color:var(--tx2)}
 
 .statusmark{display:inline-block;font-family:ui-monospace,"PlexMono",monospace;font-size:10px;
 letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentColor;font-weight:600}
@@ -53,10 +52,10 @@ letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentC
 
 <div class="wrap">
 <header>
-  <div class="brand">Datum<b>·</b>EDA · Text &amp; Placement Study</div>
+  <div class="brand">Datum<b>·</b>EDA</div>
   <h1>Text scales to the part — the tool advises, never dictates</h1>
 <div style="margin:6px 0 10px"><span class="statusmark" data-state="retired">○ HISTORICAL STUDY · not a live decision</span></div>
-  <p class="lede">A study for the Rendering Book's text chapter. Silk text has <b>no forced minimum height</b>: the only hard limit is what the fab can physically image; legibility is a soft hint you can turn off. Reference text is a movable label tethered to its device. All type is IBM&nbsp;Plex, rendered at true relative scale below.</p>
+  <p class="lede">A study for the Rendering Book's text chapter. Silk text has <b>no forced minimum height</b>: the only hard limit is what the fab can physically image; legibility is a soft hint you can turn off. Reference text is a movable label tethered to its device. All type is IBM&nbsp;Plex, rendered at true relative scale below. Companion research: <code>research/gui-typography/TEXT_PLACEMENT_CLEARSPACE_RESEARCH.md</code>.</p>
 </header>
 
 <!-- 01 SIZING SCALES TO THE PART -->
@@ -174,34 +173,62 @@ letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentC
   </div>
 </section>
 
-<!-- 03 PLACEMENT + TETHER -->
+<!-- 03 SELECTION-BOUND TETHER THROUGH EDITING -->
 <section>
-  <div class="sec-hd"><span class="k">03</span><h2>Moving text is moving a label</h2><span class="tag">tethered to its device · nets untouched</span></div>
+  <div class="sec-hd"><span class="k">03</span><h2>Editing the text keeps it tethered to its part</h2><span class="tag">link on select · nets untouched</span></div>
   <div class="card">
-    <div class="card-hd"><span class="dot" style="background:var(--acc)"></span>RefDes / value = a movable field owned by the part<span class="r">drag → tether</span></div>
-    <svg class="stage" viewBox="0 0 640 240" role="img" aria-label="Footprint with default and dragged reference designators showing tether line">
-      <rect width="640" height="240" fill="var(--sub)"/>
-      <!-- default placement -->
-      <g transform="translate(150,130)">
+    <div class="card-hd"><span class="dot" style="background:var(--acc)"></span>RefDes / value = a field owned by the part<span class="r">select · move · rotate</span></div>
+    <svg class="stage" viewBox="0 0 720 270" role="img" aria-label="One reference designator shown selected, then moved, then rotated a quarter turn — the dashed tether to the footprint origin stays active through each edit">
+      <rect width="720" height="270" fill="var(--sub)"/>
+      <!-- stage dividers -->
+      <line x1="250" y1="34" x2="250" y2="236" stroke="var(--bd-sub)" stroke-width="1"/>
+      <line x1="490" y1="34" x2="490" y2="236" stroke="var(--bd-sub)" stroke-width="1"/>
+
+      <!-- A · SELECTED — the link appears the moment the field is selected -->
+      <g transform="translate(130,150)">
         <rect x="-45" y="-30" width="90" height="60" rx="4" fill="var(--body)" stroke="var(--bodybd)"/>
         <g fill="var(--cu)"><rect x="-58" y="-22" width="16" height="10" rx="2.5"/><rect x="-58" y="12" width="16" height="10" rx="2.5"/><rect x="42" y="-22" width="16" height="10" rx="2.5"/><rect x="42" y="12" width="16" height="10" rx="2.5"/></g>
         <circle cx="-38" cy="-22" r="2.6" fill="var(--silk)"/>
-        <text x="0" y="-40" fill="var(--silk)" font-family="var(--sans)" font-size="22" text-anchor="middle" font-weight="600">U7</text>
-        <text x="0" y="62" fill="var(--tx3)" font-family="var(--mono)" font-size="10" text-anchor="middle">default position</text>
-      </g>
-      <!-- dragged with tether -->
-      <g transform="translate(440,130)">
-        <rect x="-45" y="-30" width="90" height="60" rx="4" fill="var(--body)" stroke="var(--bodybd)"/>
-        <g fill="var(--cu)"><rect x="-58" y="-22" width="16" height="10" rx="2.5"/><rect x="-58" y="12" width="16" height="10" rx="2.5"/><rect x="42" y="-22" width="16" height="10" rx="2.5"/><rect x="42" y="12" width="16" height="10" rx="2.5"/></g>
-        <circle cx="-38" cy="-22" r="2.6" fill="var(--silk)"/>
-        <!-- tether from field to footprint origin -->
-        <path d="M0 0 L96 -66" stroke="var(--acc)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".85"/>
+        <!-- live tether, present from the moment of selection -->
+        <path d="M0 0 L0 -34" stroke="var(--acc)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".85"/>
         <circle cx="0" cy="0" r="2.4" fill="var(--acc)"/>
-        <text x="96" y="-60" fill="var(--silk)" font-family="var(--sans)" font-size="22" text-anchor="middle" font-weight="600">U8</text>
-        <text x="0" y="62" fill="var(--tx3)" font-family="var(--mono)" font-size="10" text-anchor="middle">nudged for clarity — tethered</text>
+        <!-- selected field: selection chrome around the designator -->
+        <rect x="-19" y="-64" width="38" height="30" rx="3" fill="var(--acc-tint)" stroke="var(--acc)" stroke-width="1.2"/>
+        <text x="0" y="-49" fill="var(--silk)" font-family="var(--sans)" font-size="22" text-anchor="middle" dominant-baseline="central" font-weight="600">U7</text>
+        <text x="0" y="64" fill="var(--tx3)" font-family="var(--mono)" font-size="10" text-anchor="middle">selected — link appears</text>
+      </g>
+
+      <!-- B · MOVING — the link follows the field as it is dragged -->
+      <g transform="translate(370,150)">
+        <rect x="-45" y="-30" width="90" height="60" rx="4" fill="var(--body)" stroke="var(--bodybd)"/>
+        <g fill="var(--cu)"><rect x="-58" y="-22" width="16" height="10" rx="2.5"/><rect x="-58" y="12" width="16" height="10" rx="2.5"/><rect x="42" y="-22" width="16" height="10" rx="2.5"/><rect x="42" y="12" width="16" height="10" rx="2.5"/></g>
+        <circle cx="-38" cy="-22" r="2.6" fill="var(--silk)"/>
+        <path d="M0 0 L84 -54" stroke="var(--acc)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".85"/>
+        <circle cx="0" cy="0" r="2.4" fill="var(--acc)"/>
+        <rect x="73" y="-80" width="38" height="30" rx="3" fill="var(--acc-tint)" stroke="var(--acc)" stroke-width="1.2"/>
+        <text x="92" y="-65" fill="var(--silk)" font-family="var(--sans)" font-size="22" text-anchor="middle" dominant-baseline="central" font-weight="600">U7</text>
+        <text x="0" y="64" fill="var(--tx3)" font-family="var(--mono)" font-size="10" text-anchor="middle">moving — link follows</text>
+      </g>
+
+      <!-- C · ROTATING — the link stays bound as the field turns a quarter turn -->
+      <g transform="translate(600,150)">
+        <rect x="-45" y="-30" width="90" height="60" rx="4" fill="var(--body)" stroke="var(--bodybd)"/>
+        <g fill="var(--cu)"><rect x="-58" y="-22" width="16" height="10" rx="2.5"/><rect x="-58" y="12" width="16" height="10" rx="2.5"/><rect x="42" y="-22" width="16" height="10" rx="2.5"/><rect x="42" y="12" width="16" height="10" rx="2.5"/></g>
+        <circle cx="-38" cy="-22" r="2.6" fill="var(--silk)"/>
+        <path d="M0 0 L54 0" stroke="var(--acc)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".85"/>
+        <circle cx="0" cy="0" r="2.4" fill="var(--acc)"/>
+        <!-- field rotated a quarter turn; the selection chrome turns with it -->
+        <g transform="translate(66,0) rotate(-90)">
+          <rect x="-19" y="-15" width="38" height="30" rx="3" fill="var(--acc-tint)" stroke="var(--acc)" stroke-width="1.2"/>
+          <text x="0" y="0" fill="var(--silk)" font-family="var(--sans)" font-size="22" text-anchor="middle" dominant-baseline="central" font-weight="600">U7</text>
+        </g>
+        <!-- rotation affordance -->
+        <path d="M70 -26 A 18 18 0 0 1 92 -14" fill="none" stroke="var(--acc-h)" stroke-width="1.4"/>
+        <path d="M92 -14 l1.5 -7 l-6.5 3 z" fill="var(--acc-h)"/>
+        <text x="0" y="64" fill="var(--tx3)" font-family="var(--mono)" font-size="10" text-anchor="middle">rotating — link follows</text>
       </g>
     </svg>
-    <div class="cap"><b>A designator is a field owned by its footprint/symbol</b> — nine auto-positions plus free drag. Nudge it and a <span style="color:var(--acc-h)">tether</span> shows what it belongs to (like every EDA tool). The move is journaled (undo/provenance) but <b>can't touch your netlist</b> — it's a label, not a connection.</div>
+    <div class="cap"><b>The field is owned by its footprint.</b> Selecting the reference designator reveals a <span style="color:var(--acc-h)">live tether</span> to the part origin, and that link stays bound through the whole edit — it <b>follows the field as you move it</b> and <b>turns with it as you rotate it</b>, so the relationship is never lost mid-edit. Each edit is journaled (undo/provenance) but <b>can't touch your netlist</b> — it's a label, not a connection.</div>
   </div>
 </section>
 
@@ -233,9 +260,4 @@ letter-spacing:.06em;border-radius:4px;padding:2px 9px;border:1px solid currentC
     <div class="cap"><b>Everything lands on the 1.27&nbsp;mm (50&nbsp;mil) grid</b> — ref, value, pin name, net label — matching the tool your users know, and finely nudgeable off-grid when a sheet gets tight. Pin numbers use IBM Plex Mono (they're data); names and labels use Sans.</div>
   </div>
 </section>
-
-<footer>
-  <span class="b">Datum·EDA</span><span>·</span><span>text &amp; placement study — design pass 1</span><span>·</span>
-  <span>research → research/gui-typography/TEXT_PLACEMENT_CLEARSPACE_RESEARCH.md</span>
-</footer>
 </div>
