@@ -217,21 +217,33 @@ impl Renderer {
                 )?;
             }
             let span = measurement.as_mut().map(|m| m.pass("suffix")).transpose()?;
-            for band in 0..self.selection_mask.bands() {
+            let mut band = 0;
+            while band < self.selection_mask.bands() {
+                let occupied = self.selection_mask.band_has_ink(band);
                 self.selection_mask.begin_band(band);
-                self.encode_selection_mask(
-                    encoder,
-                    prepared,
-                    [width, height],
-                    span.as_ref()
-                        .filter(|_| band == 0)
-                        .map(|s| wgpu::RenderPassTimestampWrites {
-                            query_set: s.query_set,
-                            beginning_of_pass_write_index: s.beginning_of_pass_write_index,
-                            end_of_pass_write_index: None,
+                let mut end = band + 1;
+                if occupied {
+                    self.encode_selection_mask(
+                        encoder,
+                        prepared,
+                        [width, height],
+                        span.as_ref().filter(|_| band == 0).map(|s| {
+                            wgpu::RenderPassTimestampWrites {
+                                query_set: s.query_set,
+                                beginning_of_pass_write_index: s.beginning_of_pass_write_index,
+                                end_of_pass_write_index: None,
+                            }
                         }),
-                )?;
-                let last = band + 1 == self.selection_mask.bands();
+                    )?;
+                } else {
+                    // Paint the normal suffix once across adjacent mask-free stripes.
+                    while end < self.selection_mask.bands()
+                        && !self.selection_mask.band_has_ink(end)
+                    {
+                        end += 1;
+                    }
+                }
+                let last = end == self.selection_mask.bands();
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("datum-mask-full-suffix"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -248,13 +260,18 @@ impl Renderer {
                             },
                         },
                     })],
-                    timestamp_writes: span.as_ref().filter(|_| last).map(|s| {
-                        wgpu::RenderPassTimestampWrites {
+                    timestamp_writes: span
+                        .as_ref()
+                        .filter(|_| last || (band == 0 && !occupied))
+                        .map(|s| wgpu::RenderPassTimestampWrites {
                             query_set: s.query_set,
-                            beginning_of_pass_write_index: None,
-                            end_of_pass_write_index: s.end_of_pass_write_index,
-                        }
-                    }),
+                            beginning_of_pass_write_index: (band == 0 && !occupied)
+                                .then_some(s.beginning_of_pass_write_index)
+                                .flatten(),
+                            end_of_pass_write_index: last
+                                .then_some(s.end_of_pass_write_index)
+                                .flatten(),
+                        }),
                     ..Default::default()
                 });
                 let top = band as u32 * BAND;
@@ -262,7 +279,7 @@ impl Renderer {
                     [width, height],
                     target.raster_extent([width, height]),
                     top,
-                    (top + BAND).min(height),
+                    (end as u32 * BAND).min(height),
                 );
                 elapsed += self.draw_frame_suffix(
                     &mut pass,
@@ -272,6 +289,7 @@ impl Renderer {
                     &damage.group,
                     clip,
                 )?;
+                band = end;
             }
         }
         if let Some(images) = images {

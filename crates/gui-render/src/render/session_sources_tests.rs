@@ -163,6 +163,19 @@ fn schematic_pane_admission_and_same_revision_replacement_are_owned_dependencies
     let mut session = RenderSession::default();
     submit(&mut session, &state, &epoch);
     let original = session.schematic().unwrap().clone();
+    let board = session.board().unwrap().clone();
+    state.scene.tracks[0].width_nm += 10_000;
+    session.board_pose_changed(&mut epoch);
+    assert!(session.board().is_none());
+    submit(&mut session, &state, &epoch);
+    assert!(!std::sync::Arc::ptr_eq(
+        &board.world_hit_index,
+        &session.board().unwrap().world_hit_index
+    ));
+    assert!(std::sync::Arc::ptr_eq(
+        &original.world_hit_index,
+        &session.schematic().unwrap().world_hit_index
+    ));
     epoch.replaced(); // Import source_revision can encode identity rather than content.
     submit(&mut session, &state, &epoch);
     assert!(!std::sync::Arc::ptr_eq(

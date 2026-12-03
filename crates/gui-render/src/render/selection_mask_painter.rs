@@ -75,10 +75,7 @@ impl Renderer {
             else {
                 continue;
             };
-            if !region.set(
-                &mut pass,
-                immediate_admission::screen_admission::scissor(surface.scene_viewport),
-            ) {
+            if !region.set(&mut pass, binding.scissor) {
                 continue;
             }
             pass.set_bind_group(0, &self.surface_scene_uniforms[index].bind_group, &[]);
@@ -190,7 +187,7 @@ impl Renderer {
         pass.set_pipeline(&pipelines.lift);
         pass.set_bind_group(0, &self.uniform_bind_group, &[]);
         pass.set_bind_group(1, damage, &[]);
-        for (index, surface) in prepared.surface_passes().iter().enumerate() {
+        for index in 0..prepared.surface_passes().len() {
             let Some(binding) = self
                 .selection_mask
                 .bindings
@@ -199,10 +196,7 @@ impl Renderer {
             else {
                 continue;
             };
-            if !clip.set(
-                pass,
-                immediate_admission::screen_admission::scissor(surface.scene_viewport),
-            ) {
+            if !clip.set(pass, binding.scissor) {
                 continue;
             }
             pass.set_bind_group(
@@ -231,7 +225,7 @@ impl Renderer {
         pass.set_pipeline(&pipelines.cue);
         pass.set_bind_group(0, &self.uniform_bind_group, &[]);
         pass.set_bind_group(1, damage, &[]);
-        for (index, surface) in prepared.surface_passes().iter().enumerate() {
+        for index in 0..prepared.surface_passes().len() {
             let Some(binding) = self
                 .selection_mask
                 .bindings
@@ -240,10 +234,7 @@ impl Renderer {
             else {
                 continue;
             };
-            if !clip.set(
-                pass,
-                immediate_admission::screen_admission::scissor(surface.scene_viewport),
-            ) {
+            if !clip.set(pass, binding.scissor) {
                 continue;
             }
             pass.set_bind_group(

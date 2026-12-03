@@ -13,12 +13,10 @@ impl Runtime {
         };
         let pane = self.workspace().ui.layout.focused;
         if self.native_edit.pending() {
-            // Replay physical presses after the previous turn publishes its new basis.
-            if let Some((owner, queued)) = self.native_edit.repeating_rotation.as_mut()
-                && *owner == component
+            if let Some((owner, queued)) = self.native_edit.repeating_rotation
+                && owner == component
             {
-                *queued = queued.saturating_add(1);
-                return true;
+                return self.show_queued_footprint_turns(owner, queued.saturating_add(1));
             }
             return self.board_authoring_error("Wait for the pending edit before rotating");
         }
@@ -92,6 +90,38 @@ impl Runtime {
         true
     }
 
+    // The saved edit advances one turn per journal entry. While it catches up,
+    // project the whole accepted key sequence from the current write's base.
+    fn show_queued_footprint_turns(
+        &mut self,
+        owner: eda_engine::substrate::ObjectId,
+        queued: usize,
+    ) -> bool {
+        let Some((false, base)) = &self.native_edit.pending_move_base else {
+            return self.board_authoring_error("The original footprint pose is unavailable");
+        };
+        let scene = (|| -> Result<_> {
+            let mut preview = FootprintMovePreview::begin(
+                base,
+                &owner.to_string(),
+                PointNm { x: 0, y: 0 },
+                self.workspace().authoring.snap,
+            )?;
+            for _ in 0..(1 + queued % 4) % 4 {
+                preview.rotate_clockwise()?;
+            }
+            preview.scene_at(preview.component.position)
+        })();
+        match scene {
+            Ok(scene) => {
+                self.native_edit.repeating_rotation = Some((owner, queued));
+                self.set_move_scene(false, scene);
+                true
+            }
+            Err(error) => self.board_authoring_error(error.to_string()),
+        }
+    }
+
     pub(super) fn continue_footprint_rotation(&mut self, applied: bool) {
         if let Some((owner, queued)) = self.native_edit.repeating_rotation.take()
             && applied
@@ -101,8 +131,8 @@ impl Runtime {
             && selected_board_footprint(self.workspace()) == Ok(owner)
         {
             self.rotate_board_footprint();
-            if let Some((_, remaining)) = self.native_edit.repeating_rotation.as_mut() {
-                *remaining = queued - 1;
+            if queued > 1 && self.native_edit.repeating_rotation.is_some() {
+                self.show_queued_footprint_turns(owner, queued - 1);
             }
         }
     }

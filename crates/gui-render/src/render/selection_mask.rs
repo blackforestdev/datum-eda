@@ -4,6 +4,8 @@ use super::*;
 use crate::presentation_ranges::Role;
 use crate::text_gpu::{budget::Budget, staging_vec::StagingVec};
 use std::sync::Arc;
+#[path = "selection_mask_bounds.rs"]
+mod bounds;
 #[path = "selection_mask_painter.rs"]
 mod painter;
 pub(crate) const BAND: u32 = 96;
@@ -28,6 +30,7 @@ pub(super) struct Binding {
     pub images: StagingVec<wgpu::BindGroup>,
     pub pane: datum_gui_protocol::PaneId,
     pub overflow: bool,
+    pub scissor: [u32; 4],
 }
 impl Owner {
     pub(crate) fn new(
@@ -63,6 +66,13 @@ impl Owner {
     }
     pub(crate) fn bands(&self) -> usize {
         self.bands
+    }
+    pub(crate) fn band_has_ink(&self, band: usize) -> bool {
+        let top = band as u32 * BAND;
+        self.bindings.iter().flatten().any(|binding| {
+            let [_, y, width, height] = binding.scissor;
+            width != 0 && height != 0 && y < top + BAND && y + height > top
+        })
     }
     pub(crate) fn begin_band(&self, index: usize) {
         assert!(index < self.bands);
@@ -363,6 +373,14 @@ impl Owner {
                 self.bindings[index] = Some(Binding {
                     table,
                     images,
+                    scissor: bounds::scissor(
+                        retained,
+                        pass,
+                        request,
+                        overflow,
+                        prepared.has_workspace_text().then_some(glyphs),
+                        extent,
+                    ),
                     pane: pass.pane_id,
                     overflow,
                 });

@@ -90,7 +90,6 @@ impl Runtime {
                 self.publish_move_handle_feedback(position);
                 self.set_move_scene(schematic, scene);
                 self.native_edit.preview_awaiting_presentation = true;
-                self.invalidate_scene();
             }
             Err(error) => self.log_console_refusal(ConsoleFeedbackSource::Tool, error.to_string()),
         }

@@ -18,6 +18,13 @@ impl Runtime {
         self.renderer.render_session_mut().clear_content();
     }
 
+    pub(crate) fn invalidate_footprint_pose(&mut self) {
+        self.refresh_inspector_activity();
+        self.renderer
+            .render_session_mut()
+            .board_pose_changed(&mut self.render_sources);
+    }
+
     pub(super) fn invalidate_surface_size(&mut self) {
         self.presented_console_layout = None;
         self.presented_hits.clear();

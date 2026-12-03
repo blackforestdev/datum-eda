@@ -346,7 +346,6 @@ impl Runtime {
                     self.native_edit.preview_awaiting_presentation = false;
                     self.set_move_scene(schematic, scene);
                     self.session.workspace_mut().cancel_authoring_gesture();
-                    self.invalidate_scene();
                 } else {
                     self.cancel_native_move();
                 }

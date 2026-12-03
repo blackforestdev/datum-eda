@@ -73,6 +73,23 @@ pub(super) struct Active {
 }
 
 impl RenderSession {
+    /// Replace a board pose while retaining the schematic payload of this exact
+    /// producer revision. Other consumers still see an ordinary replacement.
+    pub fn board_pose_changed(&mut self, producer: &mut SourceEpoch) {
+        let previous = producer.revision();
+        producer.replaced();
+        if self.sources.revision != Some(previous) || self.sources.active.is_none() {
+            self.clear_content();
+            return;
+        }
+        self.sources.revision = Some(producer.revision());
+        self.revisions.update(Change::Content);
+        self.prepared = None;
+        self.preparation = None;
+        self.board = None;
+        self.board_history.clear();
+    }
+
     /// A full input is authoritative even when an editor supplied a weak damage hint.
     /// Source epochs are independent of device recovery and of source identity strings.
     pub fn ensure_sources(
@@ -158,8 +175,12 @@ impl RenderSession {
                             || active.key.same_projection(&next, true)
                     }));
             if active.key == next && self.board.is_some() {
-                drop(next);
-                drop(charge);
+                // The board can have fresh storage after an in-place pose change
+                // even while every key field is equal. Charge its own observer.
+                self.sources.active = Some(Active {
+                    key: next,
+                    _charge: charge,
+                });
                 anyhow::ensure!(
                     self.ensure_schematic(state, width, height, scale),
                     "shared retained schematic preparation refused"

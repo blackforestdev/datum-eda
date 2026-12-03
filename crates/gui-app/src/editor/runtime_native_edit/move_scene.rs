@@ -22,7 +22,6 @@ impl Runtime {
             }
             self.session.workspace_mut().cancel_authoring_gesture();
             self.restore_context_move_tool();
-            self.invalidate_scene();
             return true;
         }
         false
@@ -32,7 +31,6 @@ impl Runtime {
             && base.project_uuid == self.workspace().scene.project_uuid
         {
             self.set_move_scene(schematic, base);
-            self.invalidate_scene();
         }
     }
     pub(super) fn set_move_scene(
@@ -57,8 +55,10 @@ impl Runtime {
             {
                 self.session.workspace_mut().schematic_scene = Some(scene);
             }
+            self.invalidate_scene();
         } else {
             self.session.workspace_mut().scene = scene;
+            self.invalidate_footprint_pose();
         }
     }
 }

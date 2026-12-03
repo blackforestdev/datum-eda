@@ -1,6 +1,28 @@
 //! Replay actual clipped fallback glyph instances into the shared silhouette mask.
 use super::*;
 impl Draw {
+    pub(crate) fn visit_selected_workspace_rects(
+        &self,
+        pane: datum_gui_protocol::PaneId,
+        [width, height]: [u32; 2],
+        mut visit: impl FnMut([f32; 2], [f32; 2]),
+    ) {
+        let instances = self.pending_instances.as_ref().unwrap_or(&self.snapshot);
+        for (_, layer, range) in self.batches.iter() {
+            if *layer == crate::TextLayer::SelectedWorkspace(pane) {
+                for instance in &instances[range.start as usize..range.end as usize] {
+                    let [x, y, dx, dy] = instance.rect;
+                    let pixel = |x, y| {
+                        [
+                            (1. + x) * width as f32 * 0.5,
+                            (1. - y) * height as f32 * 0.5,
+                        ]
+                    };
+                    visit(pixel(x, y), pixel(x + dx, y + dy));
+                }
+            }
+        }
+    }
     pub(crate) fn prepare_selection_mask(
         &self,
         device: &wgpu::Device,
