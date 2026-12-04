@@ -115,13 +115,7 @@ impl EditWork {
                         .selection
                         .take()
                         .context("Qualified selection basis unavailable")?;
-                    let model = prepared.session.model.clone();
-                    answer.selection = Some(native_edit_selection::prepare_from_model(
-                        next,
-                        inputs,
-                        model,
-                        prepared.cache,
-                    )?);
+                    answer.selection = Some(prepared.with_inputs(next, inputs)?);
                     if let Some(shared) = &working {
                         let owner = shared
                             .lock()

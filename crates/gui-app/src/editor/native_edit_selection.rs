@@ -51,16 +51,42 @@ pub(super) fn prepare_from_model(
     model: Arc<eda_engine::substrate::DesignModel>,
     cache: runtime_selection::SelectionReadCache,
 ) -> Result<Prepared> {
+    let authority = Arc::new(
+        NativeSelectionResolution::capture_shared(model.clone())
+            .map_err(|e| anyhow::anyhow!("{e:?}"))?,
+    );
+    prepare_selection(next, inputs, model, authority, cache)
+}
+
+impl Prepared {
+    pub(super) fn with_inputs(
+        self,
+        next: &mut datum_gui_protocol::ReviewWorkspaceState,
+        inputs: Inputs,
+    ) -> Result<Self> {
+        prepare_selection(
+            next,
+            inputs,
+            self.session.model,
+            self.session.authority,
+            self.cache,
+        )
+    }
+}
+
+fn prepare_selection(
+    next: &mut datum_gui_protocol::ReviewWorkspaceState,
+    inputs: Inputs,
+    model: Arc<eda_engine::substrate::DesignModel>,
+    authority: Arc<NativeSelectionResolution>,
+    cache: runtime_selection::SelectionReadCache,
+) -> Result<Prepared> {
     anyhow::ensure!(
         model.model_revision.0 == next.scene.source_revision
             && model.project.project_id.to_string() == next.scene.project_uuid
             && eda_engine::revision::transaction_tip(&model.journal).map(|t| t.to_string())
                 == next.supervision.journal.accepted_transaction_tip,
         "Selection source changed during edit refresh"
-    );
-    let authority = Arc::new(
-        NativeSelectionResolution::capture_shared(model.clone())
-            .map_err(|e| anyhow::anyhow!("{e:?}"))?,
     );
     next.ui.filters = inputs.filters.clone();
     next.ui.layout = inputs.layout.clone();
