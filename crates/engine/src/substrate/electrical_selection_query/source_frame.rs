@@ -248,6 +248,12 @@ pub(super) fn validate(
             reason: "certified pending sources required".into(),
         });
     }
+    validate_basis(snapshot)
+}
+
+pub(super) fn validate_basis(
+    snapshot: &ElectricalSelectionSnapshot,
+) -> Result<(), ElectricalQueryFailure> {
     let check = || -> Result<(), EngineError> {
         if let Some(source) = &snapshot.schematic {
             crate::substrate::schematic_net_declarations::validate_source(&snapshot.model, source)?;

@@ -22,6 +22,9 @@ impl DesignModel {
                 "captured source belongs to a different root".into(),
             ));
         }
+        if let Some(sources) = &self.working_sources {
+            return sources.read(self, shard, limit);
+        }
         let bytes = crate::substrate::source_shard::io::read_regular_file(
             root,
             &shard.relative_path,
@@ -53,6 +56,9 @@ pub(in crate::substrate) fn materialized_shard_value(
     model: &DesignModel,
     shard: &SourceShardRef,
 ) -> Result<serde_json::Value, EngineError> {
+    if let Some(sources) = &model.working_sources {
+        return Ok(sources.read(model, shard, usize::MAX)?.0);
+    }
     // Keep the same UTF-8/JSON error conversion as read_json_value, but retain
     // the original hash from that single read instead of reopening the source.
     let observed = (|| -> Result<_, EngineError> {
@@ -105,6 +111,9 @@ pub(in crate::substrate) fn capture_shard_value(
     model: &DesignModel,
     shard: &SourceShardRef,
 ) -> Result<serde_json::Value, EngineError> {
+    if let Some(sources) = &model.working_sources {
+        return Ok(sources.read(model, shard, usize::MAX)?.0);
+    }
     let bytes = std::fs::read(&shard.path)?;
     capture_shard_value_from_bytes(model, shard, &bytes)
 }

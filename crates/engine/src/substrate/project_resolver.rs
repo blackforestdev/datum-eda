@@ -1,4 +1,5 @@
 mod journal_integrity;
+mod leased;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -98,22 +99,16 @@ impl ProjectResolver {
         self.resolve_with_lease(&lease)
     }
 
-    pub(crate) fn resolve_for_write_with_lease(
+    pub(super) fn resolve_with_library_profile(
         &self,
         lease: &ProjectWriteLease,
-    ) -> Result<DesignModel, EngineError> {
-        lease.validate(&self.project_root)?;
-        let journal_path = super::transaction_journal_path(&self.project_root);
-        if journal_path.exists() {
-            super::journal_io::recover_torn_journal_tail(&journal_path)?;
-        }
-        self.resolve_with_lease(lease)
-    }
-
-    pub fn resolve_with_lease(
-        &self,
-        lease: &ProjectWriteLease,
-    ) -> Result<DesignModel, EngineError> {
+    ) -> Result<
+        (
+            DesignModel,
+            Option<super::library_asset_resolver::LibraryAssetSnapshot>,
+        ),
+        EngineError,
+    > {
         lease.validate(&self.project_root)?;
         let trace = std::env::var_os("DATUM_TRACE_TIMING").is_some();
         let mut phase = std::time::Instant::now();
@@ -502,6 +497,7 @@ impl ProjectResolver {
             },
             model_revision,
             source_shards: shards,
+            working_sources: Default::default(),
             objects,
             component_instances,
             electrical_identities,
@@ -563,7 +559,7 @@ impl ProjectResolver {
                 phase.elapsed().as_millis()
             );
         }
-        Ok(model)
+        Ok((model, library_profile))
     }
 }
 
