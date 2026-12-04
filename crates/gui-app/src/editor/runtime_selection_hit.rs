@@ -20,6 +20,21 @@ impl Runtime {
         surface: SceneSurface,
         pane: datum_gui_protocol::PaneId,
     ) -> anyhow::Result<Option<Arc<BindingBasis>>> {
+        // File > Open Project publishes the resolved model before the first pick.
+        if self.native_selection.is_none()
+            && self.native_edit_available()
+            && let Some(model) = self.workspace().library.basis.clone()
+            && model.project.project_id.to_string() == self.workspace().scene.project_uuid
+            && model.model_revision.0 == self.workspace().scene.source_revision
+        {
+            let authority = datum_gui_protocol::selection_resolution::NativeSelectionResolution::capture_shared(model.clone())
+                .map_err(|error| anyhow::anyhow!("Selection source unavailable: {error:?}"))?;
+            self.native_selection = Some(runtime_selection::NativeSelectionSession::prepared(
+                model,
+                Arc::new(authority),
+                None,
+            ));
+        }
         if let Ok(Some(basis)) = self.read_native_binding_basis(surface, Some(pane)) {
             return Ok(Some(basis));
         }
