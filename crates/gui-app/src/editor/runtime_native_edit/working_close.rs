@@ -19,11 +19,12 @@ impl Runtime {
     fn working_close_needs_save(&self) -> bool {
         // Projection can fail after the engine has accepted an edit. An
         // unavailable owner must also keep the designer in the close workflow.
-        self.native_edit.working.as_ref().is_some_and(|handle| {
-            handle.try_lock().map_or(true, |working| {
-                working.as_ref().is_some_and(|design| design.is_dirty())
+        self.native_edit.checkpoint.needs_confirmation()
+            || self.native_edit.working.as_ref().is_some_and(|handle| {
+                handle.try_lock().map_or(true, |working| {
+                    working.as_ref().is_some_and(|design| design.is_dirty())
+                })
             })
-        })
     }
 
     pub(crate) fn request_working_close(&mut self, target: Destination) -> bool {
@@ -92,6 +93,14 @@ impl Runtime {
             return;
         };
         if self.native_edit.pending() || self.native_edit.checkpoint.pending() {
+            return;
+        }
+        if choice == Choice::Discard && self.native_edit.checkpoint.needs_confirmation() {
+            self.cancel_working_close();
+            self.log_console_refusal(
+                ConsoleFeedbackSource::Workspace,
+                "The last Save could not be confirmed. Retry Save before discarding later edits.",
+            );
             return;
         }
         if choice == Choice::Save && self.working_close_needs_save() {

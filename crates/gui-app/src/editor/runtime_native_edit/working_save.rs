@@ -11,12 +11,19 @@ struct CheckpointReceipt {
 #[derive(Default)]
 pub(super) struct CheckpointWork {
     pending: Option<mpsc::Receiver<Result<CheckpointReceipt>>>,
+    /// Replay this exact capture after an uncertain publication before saving any later edit.
+    unconfirmed: Option<WorkingSnapshot>,
+    in_flight: Option<WorkingSnapshot>,
     queued: std::collections::VecDeque<(PathBuf, WorkingSnapshot)>,
     /// Number of submitted gestures still preceding each explicit Save.
     boundaries: std::collections::VecDeque<usize>,
 }
 
 impl CheckpointWork {
+    pub(super) fn needs_confirmation(&self) -> bool {
+        self.unconfirmed.is_some()
+    }
+
     pub(super) fn pending(&self) -> bool {
         self.pending.is_some() || !self.boundaries.is_empty()
     }
@@ -86,7 +93,19 @@ impl Runtime {
             }
             return Ok(());
         }
-        self.start_checkpoint(root, snapshot)?;
+        if let Some(prior) = self.native_edit.checkpoint.unconfirmed.clone() {
+            if let Some(next) = snapshot
+                && prior.generation() != next.generation()
+            {
+                self.native_edit
+                    .checkpoint
+                    .queued
+                    .push_back((root.clone(), next));
+            }
+            self.start_checkpoint(root, Some(prior))?;
+        } else {
+            self.start_checkpoint(root, snapshot)?;
+        }
         self.log_console_echo(ConsoleFeedbackSource::Workspace, "Saving Project…");
         Ok(())
     }
@@ -100,6 +119,7 @@ impl Runtime {
         let wake = self.native_edit.wake.clone();
         let session = self.native_edit.recovery_session_id;
         let restored = self.recovery_work.restored_from;
+        let in_flight = snapshot.clone();
         let (send, recv) = mpsc::sync_channel(1);
         std::thread::Builder::new()
             .name("datum-project-save".into())
@@ -141,6 +161,7 @@ impl Runtime {
                 let _ = send.send(result);
                 let _ = wake.send_event(());
             })?;
+        self.native_edit.checkpoint.in_flight = in_flight;
         self.native_edit.checkpoint.pending = Some(recv);
         Ok(())
     }
@@ -161,14 +182,27 @@ impl Runtime {
         };
         let receipt = match receiver.try_recv() {
             Err(mpsc::TryRecvError::Empty) => return false,
-            Err(_) => Err(anyhow::anyhow!(
-                "Save worker stopped; verify the saved Project before closing"
-            )),
+            Err(_) => {
+                self.native_edit.checkpoint.unconfirmed =
+                    self.native_edit.checkpoint.in_flight.take();
+                Err(anyhow::anyhow!(
+                    "Save worker stopped. Retry Save to verify the Project before closing"
+                ))
+            }
             Ok(receipt) => receipt,
         };
         self.native_edit.checkpoint.pending = None;
+        self.native_edit.checkpoint.in_flight = None;
         let completed = receipt.and_then(|receipt| {
-            receipt.result?;
+            if let Err(error) = receipt.result {
+                if matches!(
+                    error.downcast_ref::<eda_engine::error::EngineError>(),
+                    Some(eda_engine::error::EngineError::CommitOutcomeUncertain { .. })
+                ) {
+                    self.native_edit.checkpoint.unconfirmed = Some(receipt.snapshot);
+                }
+                return Err(error);
+            }
             let shared = self
                 .native_edit
                 .working
@@ -181,6 +215,7 @@ impl Runtime {
                 .as_mut()
                 .context("Working Project closed during Save")?;
             design.acknowledge_saved(&receipt.snapshot)?;
+            self.native_edit.checkpoint.unconfirmed = None;
             Ok((
                 receipt.snapshot,
                 design.is_dirty(),
@@ -211,7 +246,8 @@ impl Runtime {
                 ConsoleFeedbackSource::Workspace,
                 format!("Save failed: {error:#}"),
             );
-            if let Some((root, next)) = self.native_edit.checkpoint.queued.pop_front()
+            if !self.native_edit.checkpoint.needs_confirmation()
+                && let Some((root, next)) = self.native_edit.checkpoint.queued.pop_front()
                 && let Err(error) = self.start_checkpoint(root, Some(next))
             {
                 self.log_console_refusal(
