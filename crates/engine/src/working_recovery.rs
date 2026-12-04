@@ -89,6 +89,30 @@ impl RecoveryStore {
         root: &Path,
         project: Uuid,
     ) -> Result<Option<RecoveryVersion>, EngineError> {
+        self.find_version(root, project, |_| Some(true))
+    }
+
+    /// Prefer outstanding edits that can be replayed against this saved copy.
+    /// Keep an externally diverged version available when none can be replayed.
+    pub fn latest_for_model(
+        &self,
+        root: &Path,
+        model: &crate::substrate::DesignModel,
+    ) -> Result<Option<RecoveryVersion>, EngineError> {
+        self.find_version(root, model.project.project_id, |version| {
+            version
+                .remaining_after(model)
+                .map(|remaining| !remaining.is_empty())
+        })
+    }
+
+    fn find_version(
+        &self,
+        root: &Path,
+        project: Uuid,
+        applicable: impl Fn(&RecoveryVersion) -> Option<bool>,
+    ) -> Result<Option<RecoveryVersion>, EngineError> {
+        let mut diverged = None;
         let path = root.canonicalize()?;
         let mut candidates = self.0.prepare("SELECT session, max(sequence) AS last FROM versions WHERE root=?1 AND project=?2 GROUP BY session ORDER BY last DESC")?;
         let sessions = candidates.query_map(
@@ -109,11 +133,16 @@ impl RecoveryStore {
                     )
                     .optional()?;
                 if let Some(bytes) = payload {
-                    return Ok(Some(serde_json::from_slice(&bytes)?));
+                    let version = serde_json::from_slice(&bytes)?;
+                    match applicable(&version) {
+                        Some(true) => return Ok(Some(version)),
+                        None if diverged.is_none() => diverged = Some(version),
+                        _ => {}
+                    }
                 }
             }
         }
-        Ok(None)
+        Ok(diverged)
     }
 
     /// An open editor keeps this descriptor alive while its recovery versions are eligible.

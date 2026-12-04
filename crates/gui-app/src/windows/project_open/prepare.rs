@@ -170,10 +170,8 @@ impl Runtime {
                                 working = Some(design);
                                 recovered_from = Some(version.session);
                             }
-                        } else if let Some(version) = crate::working_recovery::lookup(&prepared.root, prepared.model.project.project_id)? {
-                            if version.remaining_after(&prepared.model) != Some(&[][..]) {
-                                return Ok(OpenOutcome::Recovery(std::sync::Arc::new(prepared),version));
-                            }
+                        } else if let Some(version) = crate::working_recovery::lookup(&prepared.root, &prepared.model)? {
+                            return Ok(OpenOutcome::Recovery(std::sync::Arc::new(prepared),version));
                         }
                     }
                     if working_enabled && working.is_none() {

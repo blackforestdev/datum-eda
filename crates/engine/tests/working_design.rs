@@ -155,6 +155,55 @@ fn a_stale_field_preimage_preserves_the_edit_and_recovery_restores_its_history()
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[test]
+fn recovery_chooses_replayable_work_when_a_newer_session_diverged() {
+    use eda_engine::working_recovery::{RecoveryStore, RecoveryVersion};
+    let root = temp_project_root("working_replay_choice");
+    let state = temp_project_root("working_recovery_store");
+    let project = Uuid::new_v4();
+    let package = Uuid::new_v4();
+    write_project_with_board_package(&root, project, Uuid::new_v4(), package);
+    let mut design = WorkingDesign::open(&root).unwrap();
+    let base = design.shared_model();
+    let record = rotate(&mut design, package, 90).unwrap().transaction;
+    let valid = RecoveryVersion {
+        project,
+        session: Uuid::new_v4(),
+        generation: 1,
+        base_tip: None,
+        base_revision: base.model_revision.clone(),
+        records: vec![record],
+    };
+    let diverged = RecoveryVersion {
+        session: Uuid::new_v4(),
+        base_tip: Some(Uuid::new_v4()),
+        ..valid.clone()
+    };
+    let mut store = RecoveryStore::open(&state).unwrap();
+    store.publish(&root, &valid, 1).unwrap();
+    store.publish(&root, &diverged, 1).unwrap();
+    assert_eq!(
+        store
+            .latest_for_model(&root, &base)
+            .unwrap()
+            .unwrap()
+            .session,
+        valid.session
+    );
+    store.discard(valid.session).unwrap();
+    assert_eq!(
+        store
+            .latest_for_model(&root, &base)
+            .unwrap()
+            .unwrap()
+            .session,
+        diverged.session
+    );
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+    std::fs::remove_dir_all(state).unwrap();
+}
+
 /// Exercise the original cross-pane field/footprint sequence on a private
 /// ordinary Project, including its retained library authority and history.
 #[test]

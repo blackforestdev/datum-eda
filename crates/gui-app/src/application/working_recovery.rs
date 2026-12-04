@@ -31,12 +31,15 @@ fn store_directory() -> Result<PathBuf> {
     Ok(state.join("datum-eda/recovery"))
 }
 
-pub(super) fn lookup(root: &Path, project: Uuid) -> Result<Option<RecoveryVersion>> {
+pub(super) fn lookup(
+    root: &Path,
+    model: &eda_engine::substrate::DesignModel,
+) -> Result<Option<RecoveryVersion>> {
     let directory = store_directory()?;
     if !directory.join("working-recovery-v1.sqlite").try_exists()? {
         return Ok(None);
     }
-    Ok(RecoveryStore::open(&directory)?.latest(root, project)?)
+    Ok(RecoveryStore::open(&directory)?.latest_for_model(root, model)?)
 }
 
 /// Runs on the checkpoint worker after publication. A late timer write must
