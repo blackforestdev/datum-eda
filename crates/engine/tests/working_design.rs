@@ -266,3 +266,33 @@ fn save_writes_only_to_the_attached_copy_of_a_project() {
     std::fs::remove_dir_all(root).unwrap();
     std::fs::remove_dir_all(copy).unwrap();
 }
+
+#[test]
+fn reopening_a_checkpoint_preserves_each_gesture_and_its_redo() {
+    let root = temp_project_root("working_cold_history");
+    let package = Uuid::new_v4();
+    write_project_with_board_package(&root, Uuid::new_v4(), Uuid::new_v4(), package);
+    {
+        let mut design = WorkingDesign::open(&root).unwrap();
+        for angle in [90, 180, 270, 0] {
+            rotate(&mut design, package, angle).unwrap();
+        }
+        design.snapshot().save(&root).unwrap();
+    }
+    let mut design = WorkingDesign::open(&root).unwrap();
+    assert_eq!(design.model().journal.len(), 4);
+    for expected in [270, 180, 90, 0] {
+        design.undo(provenance()).unwrap();
+        assert_eq!(angle(design.model(), package), expected);
+    }
+    for expected in [90, 180, 270, 0] {
+        design.redo(provenance()).unwrap();
+        assert_eq!(angle(design.model(), package), expected);
+    }
+    assert!(!design.is_dirty());
+    assert_eq!(
+        ProjectResolver::new(&root).resolve().unwrap().journal.len(),
+        4
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
