@@ -12,6 +12,7 @@ pub(super) use sources::WorkingSources;
 /// One immutable capture for readers and checkpoint writers.
 #[derive(Clone)]
 pub struct WorkingSnapshot {
+    root: PathBuf,
     session: Uuid,
     generation: u64,
     state: Option<Uuid>,
@@ -29,6 +30,20 @@ impl WorkingSnapshot {
     }
     pub fn base(&self) -> &DesignModel {
         &self.base
+    }
+    /// Publish this capture to the Project that supplied its saved base.
+    pub fn save(&self, root: &Path) -> Result<(), EngineError> {
+        if root.canonicalize()? != self.root {
+            return Err(EngineError::Operation(
+                "Save target differs from the attached Project".into(),
+            ));
+        }
+        crate::revision::save_working_checkpoint(
+            &self.root,
+            self.base(),
+            self.model(),
+            self.generations(),
+        )
     }
     /// A queued Save may have captured its edits while the previous Save was still writing.
     pub fn after_saved(&self, previous: &Self) -> Result<Self, EngineError> {
@@ -71,7 +86,6 @@ impl WorkingSnapshot {
 pub struct WorkingDesign {
     snapshot: WorkingSnapshot,
     library: Option<super::library_asset_resolver::LibraryAssetSnapshot>,
-    root: PathBuf,
     saved_state: Option<Uuid>,
     // A compensating transaction returns to the state immediately before its target.
     previous_states: BTreeMap<Uuid, Option<Uuid>>,
@@ -79,6 +93,8 @@ pub struct WorkingDesign {
 
 impl WorkingDesign {
     pub fn open(root: &Path) -> Result<Self, EngineError> {
+        let canonical_root = root.canonicalize()?;
+        let root = canonical_root.as_path();
         let lease = crate::revision::ProjectWriteLease::acquire(root)?;
         let (mut model, library) =
             ProjectResolver::new(root).resolve_with_library_profile(&lease)?;
@@ -102,6 +118,7 @@ impl WorkingDesign {
         let model = Arc::new(model);
         Ok(Self {
             snapshot: WorkingSnapshot {
+                root: canonical_root,
                 session: Uuid::new_v4(),
                 generation: 0,
                 state,
@@ -109,7 +126,6 @@ impl WorkingDesign {
                 model,
                 postimages: Vec::new(),
             },
-            root: root.to_owned(),
             library,
             saved_state: state,
             previous_states,

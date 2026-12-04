@@ -123,7 +123,7 @@ impl WorkingDesign {
         let candidate = Arc::new(candidate);
         if let Some(library) = &self.library {
             super::super::library_asset_journal_ops::admission::validate_working_layout(
-                &self.root,
+                &self.snapshot.root,
                 model,
                 candidate.clone(),
                 library,

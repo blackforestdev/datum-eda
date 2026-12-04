@@ -239,3 +239,30 @@ fn managed_project_field_and_footprint_edits_share_a_generation() {
     assert_eq!(detached.journal, opened.model().journal);
     assert_eq!(detached.model_revision, opened.model().model_revision);
 }
+
+#[test]
+fn save_writes_only_to_the_attached_copy_of_a_project() {
+    let root = temp_project_root("working_save_origin");
+    let copy = temp_project_root("working_save_copy");
+    let project = Uuid::new_v4();
+    let board = Uuid::new_v4();
+    let package = Uuid::new_v4();
+    for path in [&root, &copy] {
+        write_project_with_board_package(path, project, board, package);
+    }
+    let mut design = WorkingDesign::open(&root).unwrap();
+    rotate(&mut design, package, 90).unwrap();
+    let snapshot = design.snapshot();
+    assert!(snapshot.save(&copy).is_err());
+    assert_eq!(
+        angle(&ProjectResolver::new(&copy).resolve().unwrap(), package),
+        0
+    );
+    snapshot.save(&root).unwrap();
+    assert_eq!(
+        angle(&ProjectResolver::new(&root).resolve().unwrap(), package),
+        90
+    );
+    std::fs::remove_dir_all(root).unwrap();
+    std::fs::remove_dir_all(copy).unwrap();
+}
