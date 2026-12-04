@@ -1,9 +1,9 @@
 //! The recovery clock is independent of input and production Save.
 use super::*;
+use eda_engine::substrate::ObjectId as Uuid;
 use eda_engine::working_recovery::{RecoveryStore, RecoveryVersion};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RecoveryState {
@@ -142,7 +142,7 @@ impl Runtime {
         let completed = self.recovery_work.completed;
         self.recovery_work.writing = Some((session, rx));
         std::thread::spawn(move || {
-            let result = (|| -> Result<()> {
+            let result = (|| -> Result<Option<RecoveryState>> {
                 let (snapshot, state) = {
                     let guard = handle
                         .lock()

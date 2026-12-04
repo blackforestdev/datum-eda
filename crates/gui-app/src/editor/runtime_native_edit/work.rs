@@ -3,7 +3,7 @@ use super::*;
 
 pub(crate) struct EditWork {
     pub(crate) working: Option<working::SharedDesign>,
-    pub(crate) recovery_session_id: uuid::Uuid,
+    pub(crate) recovery_session_id: eda_engine::substrate::ObjectId,
     pub(super) closing: Option<working_close::CloseRequest>,
     pub(super) checkpoint: working_save::CheckpointWork,
     pub preview: Option<NativeMovePreview>,
@@ -36,7 +36,7 @@ impl EditWork {
     pub fn new(wake: winit::event_loop::EventLoopProxy<()>) -> Self {
         Self {
             working: working::attachment(),
-            recovery_session_id: uuid::Uuid::new_v4(),
+            recovery_session_id: eda_engine::substrate::ObjectId::new_v4(),
             closing: None,
             checkpoint: Default::default(),
             preview: None,
@@ -68,7 +68,7 @@ impl EditWork {
         if self.working.is_some() {
             self.working = Some(Arc::new(Mutex::new(None)));
         }
-        self.recovery_session_id = uuid::Uuid::new_v4();
+        self.recovery_session_id = eda_engine::substrate::ObjectId::new_v4();
         self.preview = None;
         self.previous_context_tool = None;
         self.preview_tip = None;

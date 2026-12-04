@@ -486,7 +486,7 @@ fn ensure_session_capacity(live_sessions: usize) -> Result<()> {
 mod host_protection;
 #[path = "terminal_session/project_open.rs"]
 mod project_open;
-pub(super) use project_open::{PreparedProjectTerminal, ProjectTerminalReservation};
+pub(super) use project_open::PreparedProjectTerminal;
 
 #[path = "terminal_session_drain.rs"]
 mod drain;
