@@ -51,7 +51,19 @@ impl WorkingDesign {
             let source = match sources.entry(owning) {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(model.capture_source_shard_value(owning)?)
+                    let value = if self.library.is_some() && edit.is_manifest() {
+                        let limits = super::super::library_asset_resolver::server_policy()?;
+                        model
+                            .capture_source_shard_value_bounded(
+                                &self.root,
+                                owning,
+                                limits.metadata_bytes,
+                            )?
+                            .0
+                    } else {
+                        model.capture_source_shard_value(owning)?
+                    };
+                    entry.insert(value)
                 }
             };
             edit.apply(model, kind, source, op, inverses.entry(owning).or_default())?;
@@ -101,11 +113,12 @@ impl WorkingDesign {
         candidate.journal_cursor.applied_transaction_count = candidate.journal.len();
         let candidate = Arc::new(candidate);
         if let Some(library) = &self.snapshot.library {
-            super::super::library_asset_journal_ops::admission::validate_working_layout(
+            super::super::library_asset_journal_ops::admission::validate_working_edit(
                 &self.snapshot.root,
                 model,
                 candidate.clone(),
                 library,
+                &report.transaction.operations,
             )?;
         }
         let tx = &report.transaction;

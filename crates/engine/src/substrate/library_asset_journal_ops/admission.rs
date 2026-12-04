@@ -37,6 +37,7 @@ mod bindings;
 mod legacy_text_basis;
 mod physical;
 mod projection;
+mod working;
 use bindings::{coherent_component_records, validate_frame};
 pub(in crate::substrate) use physical::geometry_only as qualify_geometry_delta;
 pub(crate) use physical::planned_sources as planned_physical_sources;
@@ -422,37 +423,35 @@ impl PreparedLibraryAdmission {
     }
 }
 
-/// Working layout and pose operations cannot edit the manifest, pool, managed
-/// lock, or catalog. Retain their already verified closure from open and check
-/// every final occurrence and materialization against it on the edited model.
-pub(in crate::substrate) fn validate_working_layout(
+/// Preserve the verified managed closure from open. Bind any mutable header
+/// to its typed operations and check the edited occurrence frame.
+pub(in crate::substrate) fn validate_working_edit(
     root: &Path,
     before: &DesignModel,
     candidate: std::sync::Arc<DesignModel>,
     snapshot: &LibraryAssetSnapshot,
+    operations: &[Operation],
 ) -> Result<(), EngineError> {
-    let managed_heads = |m: &DesignModel| {
-        m.source_shards
-            .iter()
-            .filter(|h| {
-                !matches!(
-                    h.kind,
-                    SourceShardKind::BoardRoot | SourceShardKind::SchematicSheet
-                )
-            })
-            .cloned()
-            .collect::<Vec<_>>()
+    let protected = |head: &&crate::substrate::SourceShardRef| {
+        !matches!(
+            head.kind,
+            SourceShardKind::BoardRoot
+                | SourceShardKind::SchematicSheet
+                | SourceShardKind::ProjectManifest
+        )
     };
-    if before.project != candidate.project || managed_heads(before) != managed_heads(&candidate) {
-        return Err(refusal("working layout changed a managed source"));
-    }
-    let manifest = before
+    if before
         .source_shards
         .iter()
-        .find(|h| h.kind == SourceShardKind::ProjectManifest)
-        .ok_or_else(|| refusal("missing managed project manifest"))?;
-    verify_metadata_heads(&candidate, snapshot, &manifest.content_hash)?;
+        .filter(protected)
+        .ne(candidate.source_shards.iter().filter(protected))
+    {
+        return Err(refusal("working layout changed a managed source"));
+    }
     let limits = crate::substrate::library_asset_resolver::server_policy()?;
+    let hash =
+        working::verify_manifest(root, before, &candidate, operations, limits.metadata_bytes)?;
+    verify_metadata_heads(&candidate, snapshot, &hash)?;
     let sources = ElectricalSelectionSnapshot::capture_working(root, candidate.clone(), limits)
         .map_err(query_error)?;
     if !snapshot.lock().assets.is_empty() || !snapshot.lock().bindings.is_empty() {

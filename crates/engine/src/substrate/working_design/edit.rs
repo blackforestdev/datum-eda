@@ -3,6 +3,7 @@ use super::*;
 use serde_json::Value;
 
 enum Partition {
+    Manifest(Uuid),
     Board,
     Sheet(Uuid),
 }
@@ -23,6 +24,12 @@ impl<'a> Edit<'a> {
         use Operation::*;
         use Partition::*;
         let (partition, change) = match op {
+            SetProjectName { project_id, .. }
+            | InitializeProjectDisplayUnits { project_id, .. }
+            | SetProjectDisplayUnits { project_id, .. }
+            | RemoveProjectDisplayUnits { project_id } => {
+                (Manifest(*project_id), Set(*project_id, None))
+            }
             SetSchematicFieldPresentation(edit) => (Sheet(edit.sheet_id), Set(edit.sheet_id, None)),
             CreateSchematicText {
                 sheet_id,
@@ -117,12 +124,18 @@ impl<'a> Edit<'a> {
         };
         Ok(Self { partition, change })
     }
+    pub(super) fn is_manifest(&self) -> bool {
+        matches!(self.partition, Partition::Manifest(_))
+    }
     pub(super) fn source_id(
         &self,
         model: &DesignModel,
         membership: &mut BTreeMap<Uuid, Option<Uuid>>,
     ) -> Result<Uuid, EngineError> {
         let head = match self.partition {
+            Partition::Manifest(id) => model.source_shards.iter().find(|s| {
+                s.kind == SourceShardKind::ProjectManifest && id == model.project.project_id
+            }),
             Partition::Board => model
                 .source_shards
                 .iter()
@@ -185,6 +198,15 @@ impl<'a> Edit<'a> {
         inverse: &mut Vec<Operation>,
     ) -> Result<(), EngineError> {
         match self.partition {
+            Partition::Manifest(_) => {
+                if !super::super::project_manifest_journal_ops::inverse_project_manifest_operation(
+                    value, op, inverse,
+                )? {
+                    return Err(EngineError::Operation(
+                        "Operation does not belong to the Project manifest".into(),
+                    ));
+                }
+            }
             Partition::Sheet(_) => {
                 if !super::super::schematic_sheet_journal_ops::inverse_schematic_sheet_operation(
                     value, op, inverse,
