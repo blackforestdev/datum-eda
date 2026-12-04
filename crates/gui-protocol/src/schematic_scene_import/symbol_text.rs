@@ -114,6 +114,10 @@ pub(super) fn push_fields(
                 TextHAlign::Center,
             )
         };
+        if content.trim().is_empty() {
+            continue;
+        }
+        let point_start = points.len();
         sink.push(
             points,
             placed.uuid,
@@ -129,6 +133,9 @@ pub(super) fn push_fields(
             },
             layer,
         );
+        if let Some(angle) = appearance.rotation_deg.filter(|a| a.rem_euclid(360) != 0) {
+            sink.turn_field(points, point_start, angle);
+        }
     }
 }
 
@@ -172,3 +179,54 @@ impl ResolvedFields {
 #[cfg(test)]
 #[path = "symbol_text_tests.rs"]
 mod tests;
+
+impl BoardReviewSceneV1 {
+    /// Update only the selected field while its canonical layout edit is pending.
+    pub fn preview_symbol_field(&mut self, key: &str, at: Option<PointNm>) -> bool {
+        let Some(text) = self
+            .board_texts
+            .iter_mut()
+            .find(|t| t.object_id == key && t.schematic_symbol_text_field().is_some())
+        else {
+            return false;
+        };
+        let Some(g) = self
+            .board_text_geometries
+            .iter_mut()
+            .find(|g| g.object_id == key)
+        else {
+            return false;
+        };
+        if let Some(at) = at {
+            let shift = |x: i64, old: i64, new: i64| {
+                (i128::from(x) + i128::from(new) - i128::from(old))
+                    .clamp(i64::MIN.into(), i64::MAX.into()) as i64
+            };
+            let translate = |x: i64, y: i64| {
+                (
+                    shift(x, text.position.x, at.x),
+                    shift(y, text.position.y, at.y),
+                )
+            };
+            if let Some(t) = &mut g.world_transform_nm {
+                (t.tx_nm, t.ty_nm) = translate(t.tx_nm, t.ty_nm);
+            }
+            for p in g
+                .fills
+                .iter_mut()
+                .flat_map(|f| f.outer.iter_mut().chain(f.holes.iter_mut().flatten()))
+                .chain(g.strokes.iter_mut().flat_map(|s| [&mut s.from, &mut s.to]))
+            {
+                (p.x, p.y) = translate(p.x, p.y);
+            }
+            text.position = at;
+        } else {
+            if super::text_bounds::turn_about_center(g, 90).is_none() {
+                return false;
+            }
+            text.rotation_degrees = (text.rotation_degrees + 90).rem_euclid(360);
+            text.keep_upright = false;
+        }
+        true
+    }
+}

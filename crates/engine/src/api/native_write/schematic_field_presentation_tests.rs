@@ -55,6 +55,11 @@ fn builtin_text_layout_changes_only_the_target_and_survives_history() {
     let prepared = build(&f, json!({"field":"value","height_nm":1_250_000})).unwrap();
     expected["field_presentation"]["value"]["height_nm"] = json!(1_250_000);
     roundtrip(&mut f, prepared, &expected);
+    let epoch = f.model.objects[&f.symbol.uuid].object_revision;
+    let prepared = build(&f, json!({"field":"value","rotate_clockwise":true})).unwrap();
+    expected["field_presentation"]["value"]["rotation_deg"] = json!(90);
+    roundtrip(&mut f, prepared, &expected);
+    assert_eq!(f.model.objects[&f.symbol.uuid].object_revision, epoch);
     let copied = crate::api::native_write::design_clipboard_symbols::placed(
         &expected,
         Uuid::new_v4(),

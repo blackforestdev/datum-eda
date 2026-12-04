@@ -112,7 +112,10 @@ fn roundtrip(f: &mut BindingFixture, prepared: PreparedWrite, expected: &Value) 
             .batch
             .operations
             .iter()
-            .filter(|op| matches!(op, Operation::SetSchematicSymbol { .. }))
+            .filter(|op| matches!(
+                op,
+                Operation::SetSchematicSymbol { .. } | Operation::SetSchematicFieldPresentation(_)
+            ))
             .count(),
         1
     );

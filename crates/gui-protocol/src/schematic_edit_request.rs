@@ -25,6 +25,7 @@ pub enum SchematicEditRequest {
         field: DisplayField,
         position: Option<PointNm>,
         height_nm: Option<i64>,
+        rotate_clockwise: bool,
     },
     CustomField {
         symbol: Uuid,
@@ -177,6 +178,7 @@ impl SchematicEditRequest {
                 field,
                 position,
                 height_nm,
+                rotate_clockwise,
             } => {
                 let mut params = serde_json::json!({"symbol": symbol, "instance_path": instance_path, "field": field});
                 if let Some(p) = position {
@@ -184,6 +186,9 @@ impl SchematicEditRequest {
                 }
                 if let Some(h) = height_nm {
                     params["height_nm"] = serde_json::json!(h);
+                }
+                if *rotate_clockwise {
+                    params["rotate_clockwise"] = true.into();
                 }
                 ("datum.schematic.set_symbol_field", params)
             }

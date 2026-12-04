@@ -353,8 +353,13 @@ default-on per Law 2. Rendered geometry is byte-identical to CAM (Law 1).
 **Placement & repositioning — a movable label with a tether.**
 - RefDes/value/label text is an **anchor + offset field owned by its component/net**:
   nine auto-position presets plus free manual drag; a drag switches the field to Manual.
-  Nudged off its default, a **tether line** shows what it belongs to (as in every EDA
-  tool).
+  For a selected footprint or schematic symbol Reference or Value, show a dashed
+  tether from the field frame to a dot at the owner origin, including at the default
+  position. Use the field's normal ink inside a tinted, rounded selection frame
+  with equal margins around the visible glyphs. Moving or rotating the field
+  updates both frame and tether live. Each R press turns the selected field 90°
+  clockwise in place about the center of its visible text. Deselecting clears
+  the frame, tether and origin dot. See the text placement study, section 03.
 - **Moving text is a presentation act.** It authors a journaled `MoveText` /
   `SetTextAnchor` typed op (undo, provenance, and — unlike screen-only selection — it is
   in the model and in CAM per Law 1), but it is **structurally incapable of changing the

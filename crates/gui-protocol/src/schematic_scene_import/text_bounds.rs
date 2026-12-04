@@ -73,3 +73,39 @@ pub(super) fn ink_bounds(geometry: &BoardTextGeometryPrimitive) -> Option<Bounds
     }
     bounds
 }
+
+/// Turn the captured glyph geometry in sheet coordinates while keeping the
+/// original field anchor available for relative drag and automatic placement.
+pub(super) fn turn_about_center(g: &mut BoardTextGeometryPrimitive, angle: i32) -> Option<Bounds> {
+    let b = ink_bounds(g)?;
+    let (cx, cy) = ((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2);
+    let turn = |x: i128, y: i128| match angle.rem_euclid(360) {
+        90 => (-y, x),
+        180 => (-x, -y),
+        270 => (y, -x),
+        _ => (x, y),
+    };
+    let coord = |x: i128| x.clamp(i64::MIN.into(), i64::MAX.into()) as i64;
+    let point = |x: i64, y: i64| {
+        let (dx, dy) = turn(i128::from(x) - cx, i128::from(y) - cy);
+        (coord(cx + dx), coord(cy + dy))
+    };
+    if let Some(t) = &mut g.world_transform_nm {
+        (t.tx_nm, t.ty_nm) = point(t.tx_nm, t.ty_nm);
+        for (x, y) in [
+            (&mut t.m11_ppm, &mut t.m21_ppm),
+            (&mut t.m12_ppm, &mut t.m22_ppm),
+        ] {
+            let (a, b) = turn((*x).into(), (*y).into());
+            (*x, *y) = (coord(a), coord(b));
+        }
+    }
+    let fill_points = g
+        .fills
+        .iter_mut()
+        .flat_map(|f| f.outer.iter_mut().chain(f.holes.iter_mut().flatten()));
+    for p in fill_points.chain(g.strokes.iter_mut().flat_map(|s| [&mut s.from, &mut s.to])) {
+        (p.x, p.y) = point(p.x, p.y);
+    }
+    ink_bounds(g)
+}

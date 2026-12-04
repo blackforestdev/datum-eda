@@ -150,7 +150,11 @@ fn existing_object_guard_target(operation: &Operation) -> Option<ObjectId> {
         | Operation::SetBoardOutline { board_id, .. }
         | Operation::SetBoardStackup { board_id, .. }
         | Operation::SetBoardName { board_id, .. } => Some(*board_id),
-        Operation::SetSchematicSheetName { sheet_id, .. } => Some(*sheet_id),
+        Operation::SetSchematicFieldPresentation(crate::substrate::SheetFieldLayout {
+            sheet_id,
+            ..
+        })
+        | Operation::SetSchematicSheetName { sheet_id, .. } => Some(*sheet_id),
         Operation::SetSchematicLabel { label_id, .. }
         | Operation::DeleteSchematicLabel { label_id, .. } => Some(*label_id),
         Operation::SetSchematicPort { port_id, .. }

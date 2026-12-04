@@ -52,6 +52,8 @@ pub(crate) mod library_asset_journal_ops;
 pub mod library_asset_operations;
 pub mod library_asset_resolver;
 mod operation;
+mod sheet_field_layout;
+pub use sheet_field_layout::SheetFieldLayout;
 mod operation_application;
 mod operation_application_batch;
 mod operation_application_board_payloads;

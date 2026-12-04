@@ -543,6 +543,7 @@ pub enum Operation {
         previous_instance: serde_json::Value,
         instance: serde_json::Value,
     },
+    SetSchematicFieldPresentation(super::SheetFieldLayout),
     SetSchematicSheetName {
         sheet_id: ObjectId,
         name: String,

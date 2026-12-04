@@ -390,7 +390,8 @@
       "review_note_portable_reference_organization": "2026-10-15 portable-link organization only. Reuse this route's recorded adequate baseline review and its exact7055cd6f artifact identities/digest; independent reviewer verified all listed member identities and read each affected consumer. Current delta is same-file relative href spelling only (seven replacements across three consumers in these three routes); narrative, labels, fragments, current/target limits and all other members unchanged. Independent href-equivalence review PASS. This is not a fresh complete semantic reread, qualification, product/visual change, new research integration or evidence reblessing.",
       "review_note_gold_top_copper": "Owner selected gold for the full Top Copper role in dat-tiv6. Synchronize the rendering and board token across its existing consumers.",
       "review_note_red_copper_qa": "Owner PCB QA selected red top copper and land depictions for mask and paste legibility. Active prototype colors and shared styles follow the red palette.",
-      "reviewed_digest": "928fd3708e8b6926807f3c9feb38cb06f585c92788c0878ac91a5af055b217c3",
+      "review_note_schematic_field_tether": "dat-7eja aligns schematic placement Reference and Value selection, movement and clockwise rotation with section 03 of the owner-updated text-placement study (2e9fef45) and the established PCB frame and tether. Individual field presentation belongs to the symbol. Review retained the separate parent, connectivity, theme, output and unrelated editor contracts.",
+      "reviewed_digest": "e8844502124ff6962d92e3f1d8bb11a70764b2dc63cd74b61806039672e5c789",
       "sources": [
         "research/airwire-rendering/AIRWIRE_RENDERING_RESEARCH.md",
         "research/copper-rendering/COPPER_RENDERING_RESEARCH.md",
@@ -796,7 +797,8 @@
       "review_note": "Typography, clearance, text-engine, and manufacturing compaction research are jointly governed by the Rendering Book. Product Mechanics 036 preserves typography and clearance semantics while resolving schematic foreground roles through one selected contrast theme.",
       "review_note_gold_top_copper": "Owner selected gold for the full Top Copper role in dat-tiv6. Synchronize the rendering and board token across its existing consumers.",
       "review_note_red_copper_qa": "Owner PCB QA selected red top copper and land depictions for mask and paste legibility. Active prototype colors and shared styles follow the red palette.",
-      "reviewed_digest": "62694a0bd15403014956e187d2b4afc88dc5af66236c32e9a4be97003ce0ffd1",
+      "review_note_schematic_field_tether": "dat-7eja aligns schematic placement Reference and Value selection, movement and clockwise rotation with section 03 of the owner-updated text-placement study (2e9fef45) and the established PCB frame and tether. Individual field presentation belongs to the symbol. Review retained the separate parent, connectivity, theme, output and unrelated editor contracts.",
+      "reviewed_digest": "2c9a79b8b5946ad1506f389478da1606cdcef5c0abf42e989ff9829066f0d52b",
       "sources": [
         "research/gui-typography/TEXT_PLACEMENT_CLEARSPACE_RESEARCH.md",
         "research/gui-typography/TYPE_COLOUR_GRAUWERT_RESEARCH.md",
@@ -930,7 +932,8 @@
       "review_note_red_copper_qa": "Owner PCB QA selected red top copper and land depictions for mask and paste legibility. Active prototype colors and shared styles follow the red palette.",
       "review_note_board_quarter_turn": "PCB layout tool contract sections 2 and 4 record the owner QA shortcut mapping, clockwise footprint pose, placement commit and Escape behavior (dat-55yf).",
       "review_note_pcb_reference_quarter_turn": "dat-nywy specifies field-only clockwise rotation about the placed text anchor and consistent cardinal glyphs, selection and picking in PCB layout section 2.",
-      "reviewed_digest": "78a3f68a9ca0e2bf55050c220f4a2bb0a85ba91950ae548bab0d95233fb11abb",
+      "review_note_schematic_field_tether": "dat-7eja aligns schematic placement Reference and Value selection, movement and clockwise rotation with section 03 of the owner-updated text-placement study (2e9fef45) and the established PCB frame and tether. Individual field presentation belongs to the symbol. Review retained the separate parent, connectivity, theme, output and unrelated editor contracts.",
+      "reviewed_digest": "65c0673ff6b020a6c46aeb95d5c1072b364d138b6321a08c726072bedc0d891c",
       "sources": [
         "docs/gui/prototypes/board-editor.html",
         "docs/gui/prototypes/schematic-editor.html",
@@ -1007,7 +1010,8 @@
       "review_note_addendum": " Status-marker normalization 2026-08-29 (164d39d): prototypes on this route received a uniform .statusmark banner with state approved/open/retired, replacing the overloaded .chip class that could not distinguish a status banner from an ordinary in-page label. No study content, candidate, or decision on this route was altered - the change is the status banner and its stylesheet only.",
       "review_note_gold_top_copper": "Owner selected gold for the full Top Copper role in dat-tiv6. Synchronize the rendering and board token across its existing consumers.",
       "review_note_red_copper_qa": "Owner PCB QA selected red top copper and land depictions for mask and paste legibility. Active prototype colors and shared styles follow the red palette.",
-      "reviewed_digest": "9c99fa496761adf59eff86d5893883eb4ead2bdebdd82a71ab35d27dfd2ac8b3",
+      "review_note_schematic_field_tether": "dat-7eja aligns schematic placement Reference and Value selection, movement and clockwise rotation with section 03 of the owner-updated text-placement study (2e9fef45) and the established PCB frame and tether. Individual field presentation belongs to the symbol. Review retained the separate parent, connectivity, theme, output and unrelated editor contracts.",
+      "reviewed_digest": "c84c9c0d790fde598d60ba4683fd20e63d5f6775b41e3455146469405ca0dd80",
       "sources": [
         "docs/gui/prototypes/canvas-background-decision.html",
         "docs/gui/prototypes/publish-composition-study.html",
@@ -1040,7 +1044,8 @@
       "review_note_pcb_reference_drag": "dat-bihj adds direct placement Reference selection and drag to the PCB workspace, retaining existing region qualification and library definition ownership.",
       "review_note_gold_top_copper": "Owner selected gold for the full Top Copper role in dat-tiv6. Synchronize the rendering and board token across its existing consumers.",
       "review_note_red_copper_qa": "Owner PCB QA selected red top copper and land depictions for mask and paste legibility. Active prototype colors and shared styles follow the red palette.",
-      "reviewed_digest": "57e59ba4970ade4b320af2aef042da41215cc713c90f7d58a037b4a30a31b948",
+      "review_note_schematic_field_tether": "dat-7eja aligns schematic placement Reference and Value selection, movement and clockwise rotation with section 03 of the owner-updated text-placement study (2e9fef45) and the established PCB frame and tether. Individual field presentation belongs to the symbol. Review retained the separate parent, connectivity, theme, output and unrelated editor contracts.",
+      "reviewed_digest": "95013ab08a38eab8f37016f657f1398c6c814f214714aaaef723f6f515770ea1",
       "sources": [
         "docs/gui/prototypes/selection-study.html"
       ],

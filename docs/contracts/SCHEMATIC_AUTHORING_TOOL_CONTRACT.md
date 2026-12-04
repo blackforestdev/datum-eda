@@ -1083,9 +1083,12 @@ Bus's source binding. No names or surviving-entry heuristics reconstruct binding
   canonical history.
 
   On a placed Symbol, Select over its displayed Reference or Value picks that
-  individual field. The highlight follows the selected text when selection
-  changes between the two fields. Dragging the field moves its presentation
-  anchor. The designer can change its text height independently. The placed
+  individual field. At its default or manual position, the selected field uses
+  the PCB field treatment from the Rendering Book §6. A dashed tether connects
+  the rounded selection frame to a dot at the symbol origin. The frame retains
+  equal clearance around the visible glyphs. Dragging moves the field, and
+  each press of R rotates it 90° clockwise about its visible center. Frame
+  and tether follow the field throughout the edit. Deselecting removes both. The designer can change its text height independently. The placed
   Symbol owns these overrides. Its pins, connectivity, library definition and
   field strings retain their identity and content during presentation edits.
   Selection and cancelled gestures are transient. Accepted changes participate

@@ -14,7 +14,7 @@ impl Runtime {
             .as_ref()
             .is_some_and(|field| field.board_reference_element.is_some())
         {
-            return self.turn_board_reference();
+            return self.turn_selected_field();
         }
         let component = match selected_board_footprint(self.workspace()) {
             Ok(id) => id,

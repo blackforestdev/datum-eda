@@ -41,60 +41,43 @@ pub(super) fn push(
             &mut glyphs,
             geometry,
             &assets,
-            design_tokens::content::SELECTION,
+            board_graphic_world_color(&text.layer_id, &scene.layers, false),
             &projection,
         );
     }
-    for mut quad in glyphs {
-        for point in &mut quad.points {
-            *point = projection.project_point(PointNm {
-                x: point.0.round() as i64,
-                y: point.1.round() as i64,
-            });
-        }
-        out.push(quad);
-    }
-    if let Some(symbol) = state
+    let Some(symbol) = state
         .schematic_authoring
         .source
         .as_ref()
         .and_then(|s| s.sheets.get(&field.basis.source))
         .and_then(|s| s.symbols.get(&field.symbol))
-    {
-        let layout = match field.role {
-            datum_gui_protocol::schematic_authoring::DisplayField::Reference => {
-                &symbol.field_presentation.reference
-            }
-            datum_gui_protocol::schematic_authoring::DisplayField::Value => {
-                &symbol.field_presentation.value
-            }
-        };
-        if layout.position.is_some() || state.schematic_authoring.display_field_preview.is_some() {
-            push_screen_line(
-                out,
-                projection.project_point(PointNm {
-                    x: symbol.position.x,
-                    y: symbol.position.y,
-                }),
-                projection.project_point(text.position),
-                design_tokens::content::SELECTION,
-                1.0,
-            );
-        }
+    else {
+        return;
+    };
+    if glyphs.is_empty() {
+        return;
     }
-    if let Some(bounds) = crate::interaction_overlay::schematic_hover_bounds(scene, &field.key) {
-        let rect = project_rect(bounds, &projection);
-        push_rect_border(
-            out,
-            RectPx {
-                x: rect.x - 2.,
-                y: rect.y - 2.,
-                width: rect.width + 4.,
-                height: rect.height + 4.,
-            },
-            design_tokens::content::SELECTION,
-            1.,
-        );
+    let mut min = (f32::INFINITY, f32::INFINITY);
+    let mut max = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for point in glyphs.iter_mut().flat_map(|q| &mut q.points) {
+        *point = projection.project_point(PointNm {
+            x: point.0.round() as i64,
+            y: point.1.round() as i64,
+        });
+        min = (min.0.min(point.0), min.1.min(point.1));
+        max = (max.0.max(point.0), max.1.max(point.1));
     }
+    let ink = RectPx {
+        x: min.0,
+        y: min.1,
+        width: max.0 - min.0,
+        height: max.1 - min.1,
+    };
+    let origin = projection.project_point(PointNm {
+        x: symbol.position.x,
+        y: symbol.position.y,
+    });
+    crate::native_selection_overlay::owned_field_frame::draw(out, ink, origin, viewport);
+    out.extend(glyphs);
     crate::hit_clipping::clip_content(out, &mut Vec::new(), &mut Vec::new(), start, 0, 0, viewport);
 }

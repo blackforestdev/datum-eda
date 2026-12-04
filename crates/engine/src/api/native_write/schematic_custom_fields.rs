@@ -37,6 +37,8 @@ struct Params {
     position: Option<Point>,
     height_nm: Option<i64>,
     #[serde(default)]
+    rotate_clockwise: bool,
+    #[serde(default)]
     clear: bool,
 }
 
@@ -53,9 +55,9 @@ fn set_symbol_field(
     if !matches!(params.field, Field::Custom) {
         return set_builtin_field(context, provenance, params);
     }
-    if params.height_nm.is_some() {
+    if params.height_nm.is_some() || params.rotate_clockwise {
         return Err(invalid(
-            "Text height is only supported for reference and value",
+            "Text height and rotation are only supported for reference and value",
         ));
     }
     let presentation = params.visible.is_some() || params.position.is_some();
@@ -170,7 +172,7 @@ fn set_builtin_field(
             "Reference and value edits forbid custom-field parameters",
         ));
     }
-    if params.position.is_some() || params.height_nm.is_some() {
+    if params.position.is_some() || params.height_nm.is_some() || params.rotate_clockwise {
         if params.value.is_some() || params.clear {
             return Err(invalid(
                 "A text layout edit cannot also change the field content",
@@ -234,19 +236,26 @@ fn set_field_appearance(
     if let Some(height) = params.height_nm {
         field["height_nm"] = json!(height);
     }
+    if params.rotate_clockwise {
+        let angle = field
+            .get("rotation_deg")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let next = (angle.rem_euclid(360) + 90) % 360;
+        field["rotation_deg"] = json!(next);
+    }
     if symbol == before {
         return Err(invalid("Field text layout is unchanged"));
     }
     BatchComposer::compose(context.model, provenance)
-        .push_op(Operation::SetSchematicSymbol {
-            sheet_id: sheet,
-            symbol_id: params.symbol,
-            symbol,
-        })
-        .push_ops(super::schematic_assignment::component::repin_field_symbols(
-            context.model,
-            std::slice::from_ref(original),
-        )?)
+        .push_op(Operation::SetSchematicFieldPresentation(
+            crate::substrate::SheetFieldLayout {
+                sheet_id: sheet,
+                symbol_id: params.symbol,
+                previous: before.get("field_presentation").cloned(),
+                presentation: symbol.get("field_presentation").cloned(),
+            },
+        ))
         .primary_object(params.symbol)
         .finish()
 }

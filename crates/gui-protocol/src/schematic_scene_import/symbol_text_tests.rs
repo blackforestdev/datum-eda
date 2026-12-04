@@ -172,3 +172,38 @@ fn native_fields_clear_the_resolved_pin_stub_and_clock_decoration() {
         ink.min[1] >= i128::from(far + schematic_stroke::PIN_LINE_NM / 2 + FIELD_HEIGHT_NM / 2)
     );
 }
+
+#[test]
+fn field_turns_keep_ink_center_and_sibling_fixed() {
+    let mut symbol = resistor();
+    symbol.value = "100 kΩ".into();
+    for role in 0..2 {
+        symbol.field_presentation = Default::default();
+        let mut baseline = None;
+        for angle in [0, 90, 180, 270, 0] {
+            if role == 0 {
+                symbol.field_presentation.reference.rotation_deg = Some(angle);
+            } else {
+                symbol.field_presentation.value.rotation_deg = Some(angle);
+            }
+            let mut sink = SchematicTextSink::default();
+            push_fields(
+                &mut sink,
+                &mut Vec::new(),
+                &symbol,
+                BodyBounds::at(point_nm(symbol.position)),
+            );
+            let (_, geometry, _) = sink.into_parts();
+            let b = super::super::text_bounds::ink_bounds(&geometry[role]).unwrap();
+            let center = [b.min[0] + b.max[0], b.min[1] + b.max[1]];
+            let size = [b.max[0] - b.min[0], b.max[1] - b.min[1]];
+            let (first, dims, sibling) =
+                baseline.get_or_insert_with(|| (center, size, geometry[1 - role].clone()));
+            assert_eq!(*sibling, geometry[1 - role]);
+            for i in 0..2 {
+                assert!((center[i] - first[i]).abs() <= 2);
+                assert_eq!(size[i], dims[if angle % 180 == 0 { i } else { 1 - i }]);
+            }
+        }
+    }
+}

@@ -9,11 +9,14 @@ pub struct FieldAppearance {
     pub position: Option<Point>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height_nm: Option<i64>,
+    /// Clockwise quarter-turn orientation on the sheet. Missing in legacy projects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation_deg: Option<i32>,
 }
 
 impl FieldAppearance {
     fn is_empty(&self) -> bool {
-        self.position.is_none() && self.height_nm.is_none()
+        self.position.is_none() && self.height_nm.is_none() && self.rotation_deg.is_none()
     }
 }
 

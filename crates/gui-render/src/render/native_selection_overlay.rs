@@ -10,6 +10,8 @@ pub(crate) mod lock_cue;
 mod lod;
 #[path = "native_selection_overlay/mask.rs"]
 pub(crate) mod mask;
+#[path = "owned_field_frame.rs"]
+pub(crate) mod owned_field_frame;
 use super::*;
 #[path = "native_selection_overlay/visual_lod.rs"]
 pub(crate) mod visual_lod;

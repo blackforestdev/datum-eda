@@ -88,7 +88,30 @@ impl DesignModel {
             if changes.len() > 1 {
                 return Err(invalid("placed transaction has ambiguous source changes"));
             }
-            if let Some(op) = changes.first() {
+            // Rewind sheet-owned layout before comparing earlier full symbol postimages.
+            for op in tx.operations.iter().rev() {
+                if let Operation::SetSchematicFieldPresentation(
+                    crate::substrate::SheetFieldLayout {
+                        sheet_id,
+                        symbol_id,
+                        previous,
+                        presentation,
+                    },
+                ) = op
+                    && *sheet_id == sheet
+                    && *symbol_id == placed
+                {
+                    super::super::sheet_field_layout::set_field_presentation(
+                        placed_raw
+                            .as_mut()
+                            .ok_or_else(|| invalid("layout owner missing"))?,
+                        presentation,
+                        previous,
+                    )?;
+                }
+                if changes.first().copied() != Some(op) {
+                    continue;
+                }
                 if let Operation::DeleteSchematicSymbol {
                     sheet_id,
                     symbol_id: _,

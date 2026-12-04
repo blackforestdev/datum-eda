@@ -124,6 +124,7 @@ impl SelectedDisplayField {
         &self,
         position: Option<PointNm>,
         height_nm: Option<i64>,
+        rotate_clockwise: bool,
     ) -> SchematicEditRequest {
         SchematicEditRequest::FieldPresentation {
             symbol: self.symbol,
@@ -136,6 +137,7 @@ impl SelectedDisplayField {
             field: self.role,
             position,
             height_nm,
+            rotate_clockwise,
         }
     }
 }
@@ -217,14 +219,14 @@ mod tests {
                 .destination(PointNm { x: -145, y: 180 }, PointNm { x: -120, y: 310 })
                 .unwrap();
             assert_eq!(at, PointNm { x: -125, y: 305 });
-            let (verb, params) = field.request(Some(at), None).verb_params();
+            let (verb, params) = field.request(Some(at), None, false).verb_params();
             assert_eq!(verb, "datum.schematic.set_symbol_field");
             assert_eq!(
                 params,
                 serde_json::json!({"symbol":owner,"instance_path":[Uuid::from_u128(4)],"field":selector,"position":at})
             );
             assert_eq!(
-                field.request(None, Some(1_250_000)).verb_params().1,
+                field.request(None, Some(1_250_000), false).verb_params().1,
                 serde_json::json!({"symbol":owner,"instance_path":[Uuid::from_u128(4)],"field":selector,"height_nm":1_250_000})
             );
             assert!(

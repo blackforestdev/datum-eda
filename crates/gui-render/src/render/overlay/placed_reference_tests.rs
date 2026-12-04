@@ -167,7 +167,12 @@ fn selected_reference_frame_preserves_strokes_and_tether_is_outside_hit() {
             .any(|q| q.color == design_tokens::chrome::ACCENT_TINT)
     );
     let mut dashes = Vec::new();
-    draw_tether(&mut dashes, (-1e10, 40.), (1e10, 40.), viewport);
+    crate::native_selection_overlay::owned_field_frame::draw_tether(
+        &mut dashes,
+        (-1e10, 40.),
+        (1e10, 40.),
+        viewport,
+    );
     assert!((16..=19).contains(&dashes.len()));
     assert!(
         dashes

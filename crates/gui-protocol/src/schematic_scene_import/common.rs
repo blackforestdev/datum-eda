@@ -228,6 +228,25 @@ impl SchematicTextSink {
         }
     }
 
+    pub(super) fn turn_field(&mut self, points: &mut Vec<PointNm>, start: usize, angle: i32) {
+        let (Some(text), Some(geometry)) = (self.texts.last_mut(), self.geometries.last_mut())
+        else {
+            return;
+        };
+        if geometry.text_uuid != text.text_uuid {
+            return;
+        }
+        if let Some(bounds) = super::text_bounds::turn_about_center(geometry, angle) {
+            text.rotation_degrees = angle.rem_euclid(360);
+            text.keep_upright = false;
+            points.truncate(start + 1);
+            points.extend([bounds.min, bounds.max].map(|[x, y]| PointNm {
+                x: x.clamp(i64::MIN.into(), i64::MAX.into()) as i64,
+                y: y.clamp(i64::MIN.into(), i64::MAX.into()) as i64,
+            }));
+        }
+    }
+
     pub(super) fn bind_last_source(&mut self, source: Uuid) {
         if let Some(text) = self.texts.last_mut() {
             text.source_object_uuid = Some(source.to_string());

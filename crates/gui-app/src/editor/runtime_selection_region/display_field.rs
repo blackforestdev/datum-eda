@@ -130,12 +130,18 @@ impl Runtime {
             .accepted_transaction_tip
             .as_deref()
             .and_then(|t| t.parse().ok());
-        self.select_display_field(field);
+        self.select_display_field(field.clone());
         if self.selection_gesture.is_some() && self.can_chain_reference_edit() {
-            self.session
-                .workspace_mut()
-                .schematic_authoring
-                .display_field_preview = held_preview;
+            if field.board_reference_element.is_none()
+                && let Some(at) = held_preview
+            {
+                self.show_schematic_field_drag(&field, at);
+            } else {
+                self.session
+                    .workspace_mut()
+                    .schematic_authoring
+                    .display_field_preview = held_preview;
+            }
         }
     }
 
@@ -203,38 +209,45 @@ impl Runtime {
             self.invalidate_frame();
             return;
         }
-        let base = self
-            .workspace()
-            .schematic_documents
-            .scene_for_pane_with_primary(
-                field.basis.pane,
-                self.workspace().schematic_scene.as_ref(),
-            )
-            .cloned();
-        let Some(base) = base else {
+        self.show_schematic_field_drag(&field, at);
+    }
+
+    fn show_schematic_field_drag(&mut self, field: &SelectedDisplayField, at: PointNm) {
+        let Some(mut scene) =
+            datum_gui_protocol::camera_scene_for_pane(self.workspace(), field.basis.pane).cloned()
+        else {
             return;
         };
-        let root = self
-            .workspace()
-            .backing
-            .as_ref()
-            .unwrap()
-            .request
-            .project_root
-            .clone();
-        let e = &mut self.session.workspace_mut().schematic_authoring;
-        e.circuit_basis = Some(field.basis.clone());
-        e.display_field_preview = Some(at);
-        match e.preview_scene(&base, &root) {
-            Ok(scene) => self.publish_schematic_preview_scene(scene),
-            Err(error) => {
-                self.clear_field_drag_preview();
-                self.log_console_refusal(ConsoleFeedbackSource::Tool, error.to_string());
-            }
+        if scene.preview_symbol_field(&field.key, Some(at)) {
+            let editor = &mut self.session.workspace_mut().schematic_authoring;
+            editor.circuit_basis = Some(field.basis.clone());
+            editor.display_field_preview = Some(at);
+            self.publish_schematic_preview_scene(scene);
         }
     }
 
     pub(super) fn clear_field_drag_preview(&mut self) {
+        if self.native_edit.pending()
+            && self.can_chain_reference_edit()
+            && let Some(field) = self
+                .workspace()
+                .schematic_authoring
+                .selected_display_field
+                .clone()
+            && field.board_reference_element.is_none()
+            && self
+                .workspace()
+                .schematic_authoring
+                .display_field_preview
+                .is_some()
+        {
+            self.show_schematic_field_drag(&field, field.position);
+            self.session
+                .workspace_mut()
+                .schematic_authoring
+                .display_field_preview = None;
+            return;
+        }
         let e = &mut self.session.workspace_mut().schematic_authoring;
         if e.display_field_preview.take().is_some() {
             if e.selected_display_field
@@ -263,7 +276,7 @@ impl Runtime {
         });
         self.clear_field_drag_preview();
         if let Some(at) = position.filter(|at| *at != field.position) {
-            self.submit_display_field(field, Some(at), None);
+            self.submit_display_field(field, Some(at), None, false);
         }
     }
 
@@ -273,8 +286,26 @@ impl Runtime {
         height: i64,
     ) -> bool {
         if field.board_reference_element.is_none() && height > 0 && height != field.height_nm {
-            self.submit_display_field(field, None, Some(height));
+            self.submit_display_field(field, None, Some(height), false);
         }
+        true
+    }
+
+    pub(crate) fn rotate_schematic_display_field(&mut self) -> bool {
+        let Some(field) = self
+            .workspace()
+            .schematic_authoring
+            .selected_display_field
+            .clone()
+        else {
+            return false;
+        };
+        if field.board_reference_element.is_some()
+            || field.basis.pane != self.workspace().ui.layout.focused
+        {
+            return false;
+        }
+        self.submit_display_field(&field, None, None, true);
         true
     }
 
@@ -283,6 +314,7 @@ impl Runtime {
         field: &SelectedDisplayField,
         at: Option<PointNm>,
         height: Option<i64>,
+        rotate_clockwise: bool,
     ) {
         if field.locked
             || !field.current(self.workspace())
@@ -294,6 +326,14 @@ impl Runtime {
                 .as_ref()
                 != Some(field)
         {
+            return;
+        }
+        if height.is_none() && self.can_chain_reference_edit() && self.native_edit.pending() {
+            if let Some(at) = at {
+                self.move_selected_field(at);
+            } else if rotate_clockwise {
+                self.turn_selected_field();
+            }
             return;
         }
         let verb = if field.board_reference_element.is_some() {
@@ -308,16 +348,19 @@ impl Runtime {
             self.log_console_refusal(ConsoleFeedbackSource::Tool, reason);
             return;
         }
-        if field.board_reference_element.is_some() {
+        if height.is_none() {
             if let Some(position) = at {
-                self.move_board_reference(position);
+                self.move_selected_field(position);
+            } else if rotate_clockwise {
+                self.turn_selected_field();
             }
             return;
         }
         let state = self.session.workspace_mut();
         state.authoring.gesture.view_basis = Some(field.basis.clone());
         state.schematic_authoring.circuit_basis = Some(field.basis.clone());
-        state.schematic_authoring.pending_request = Some(field.request(at, height));
+        state.schematic_authoring.pending_request =
+            Some(field.request(at, height, rotate_clockwise));
         self.queue_native_edit(datum_gui_protocol::native_edit_client::NativeEditAction::Schematic);
     }
 }

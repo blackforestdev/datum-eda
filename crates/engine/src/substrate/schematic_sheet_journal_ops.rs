@@ -10,6 +10,9 @@ pub(super) fn apply_schematic_sheet_operation(
     if let Some(applied) = super::schematic_net_declarations::apply(sheet_value, operation, None)? {
         return Ok(applied);
     }
+    if let Operation::SetSchematicFieldPresentation(edit) = operation {
+        return edit.apply(sheet_value, None);
+    }
     match operation {
         Operation::SetSchematicSheetName { sheet_id, name }
             if sheet_uuid(sheet_value) == Some(*sheet_id) =>
@@ -252,6 +255,9 @@ pub(super) fn inverse_schematic_sheet_operation(
         super::schematic_net_declarations::apply(sheet_value, operation, Some(inverse_operations))?
     {
         return Ok(applied);
+    }
+    if let Operation::SetSchematicFieldPresentation(edit) = operation {
+        return edit.apply(sheet_value, Some(inverse_operations));
     }
     match operation {
         Operation::SetSchematicSheetName { sheet_id, name }

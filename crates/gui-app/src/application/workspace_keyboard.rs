@@ -95,7 +95,7 @@ pub(super) fn apply(runtime: &mut Runtime, action: WorkspaceCharacterAction) -> 
                 winit::keyboard::ModifiersState::ALT
                     | winit::keyboard::ModifiersState::SUPER
                     | winit::keyboard::ModifiersState::CONTROL,
-            ) && runtime.rotate_board_footprint()
+            ) && (runtime.rotate_schematic_display_field() || runtime.rotate_board_footprint())
         }
         WorkspaceCharacterAction::SetTool(WorkspaceTool::DrawBoardTrack)
             if runtime.workspace().ui.layout.focused_content()

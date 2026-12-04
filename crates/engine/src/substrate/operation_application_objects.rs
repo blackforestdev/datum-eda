@@ -211,6 +211,10 @@ pub(super) fn apply_operation_to_objects(
             label_id: object_id,
             ..
         }
+        | Operation::SetSchematicFieldPresentation(crate::substrate::SheetFieldLayout {
+            sheet_id: object_id,
+            ..
+        })
         | Operation::SetSchematicSheetName {
             sheet_id: object_id,
             ..
