@@ -104,12 +104,12 @@ impl PreparedScene {
 
             let selection_hover =
                 prepared_scene_access::SelectionHover::capture(state, retained_scene)?;
-            let hover_pane = state.ui.cursor_pos.and_then(|cursor| {
+            let hover_pass = state.ui.cursor_pos.and_then(|cursor| {
                 surface_passes
                     .iter()
                     .find(|pass| pass.scene_viewport.contains(cursor.x, cursor.y))
-                    .map(|pass| pass.pane_id)
             });
+            let hover_pane = hover_pass.map(|pass| pass.pane_id);
             let board_hover_bounds = state.ui.hovered_object.as_ref().and_then(|hover| {
                 (hover.surface == datum_gui_protocol::PaneContent::Board
                     && !selection_hover.suppresses(
@@ -128,7 +128,13 @@ impl PreparedScene {
                         hover_pane,
                     ))
                 .then(|| {
-                    state.schematic_scene.as_ref().and_then(|scene| {
+                    let source = match hover_pass {
+                        Some(pass) if pass.surface == SceneSurface::Schematic => {
+                            datum_gui_protocol::camera_scene_for_pane(state, pass.pane_id)
+                        }
+                        _ => state.schematic_scene.as_ref(),
+                    };
+                    source.and_then(|scene| {
                         interaction_overlay::schematic_hover_bounds(scene, &hover.object_id)
                     })
                 })

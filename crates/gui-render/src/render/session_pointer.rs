@@ -67,19 +67,15 @@ impl RenderSession {
             self.clear_content();
             return false;
         }
-        let menu_hover = self
-            .prepared
-            .as_ref()
-            .expect("validated preparation")
-            .menu_hover;
-        let hover_pane = input.cursor.and_then(|cursor| {
-            self.prepared
-                .as_ref()?
+        let prepared = self.prepared.as_ref().expect("validated preparation");
+        let menu_hover = prepared.menu_hover;
+        let hover_pass = input.cursor.and_then(|cursor| {
+            prepared
                 .surface_passes
                 .iter()
                 .find(|pass| pass.scene_viewport.contains(cursor.x, cursor.y))
-                .map(|pass| pass.pane_id)
         });
+        let hover_pane = hover_pass.map(|pass| pass.pane_id);
         let bounds = |surface, source: Option<&RetainedScene>| {
             if let Some((board, schematic)) = menu_hover {
                 return match surface {
@@ -94,10 +90,7 @@ impl RenderSession {
                 PaneContent::Schematic => SceneSurface::Schematic,
                 _ => return None,
             };
-            if self
-                .prepared
-                .as_ref()
-                .expect("validated preparation")
+            if prepared
                 .selection_hover
                 .suppresses(scene_surface, &hover.object_id, hover_pane)
             {
@@ -106,7 +99,13 @@ impl RenderSession {
             crate::interaction_overlay::board_hover_bounds(source?, &hover.object_id)
         };
         let board_hover = bounds(PaneContent::Board, self.board.as_ref());
-        let schematic_hover = bounds(PaneContent::Schematic, self.schematic.as_ref());
+        let schematic_source = match hover_pass {
+            Some(pass) if pass.surface == SceneSurface::Schematic => {
+                prepared.schematic_for_pass(pass, self.schematic.as_ref())
+            }
+            _ => self.schematic.as_ref(),
+        };
+        let schematic_hover = bounds(PaneContent::Schematic, schematic_source);
         self.prepared
             .as_mut()
             .expect("validated preparation")
