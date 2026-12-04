@@ -551,6 +551,7 @@ pub(super) fn push_region(
     );
 }
 
+#[cfg(test)]
 pub(super) fn selection_beats_hover(
     state: &ReviewWorkspaceState,
     hover: &datum_gui_protocol::HoverTarget,

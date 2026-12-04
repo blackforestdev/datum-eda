@@ -102,15 +102,31 @@ impl PreparedScene {
                 coordinate_hit::build_surface_passes(&layout, state, camera, schematic_camera)
             };
 
+            let selection_hover =
+                prepared_scene_access::SelectionHover::capture(state, retained_scene)?;
+            let hover_pane = state.ui.cursor_pos.and_then(|cursor| {
+                surface_passes
+                    .iter()
+                    .find(|pass| pass.scene_viewport.contains(cursor.x, cursor.y))
+                    .map(|pass| pass.pane_id)
+            });
             let board_hover_bounds = state.ui.hovered_object.as_ref().and_then(|hover| {
                 (hover.surface == datum_gui_protocol::PaneContent::Board
-                    && !native_selection_overlay::selection_beats_hover(state, hover))
+                    && !selection_hover.suppresses(
+                        SceneSurface::Board,
+                        &hover.object_id,
+                        hover_pane,
+                    ))
                 .then(|| interaction_overlay::board_hover_bounds(retained_scene, &hover.object_id))
                 .flatten()
             });
             let schematic_hover_bounds = state.ui.hovered_object.as_ref().and_then(|hover| {
                 (hover.surface == datum_gui_protocol::PaneContent::Schematic
-                    && !native_selection_overlay::selection_beats_hover(state, hover))
+                    && !selection_hover.suppresses(
+                        SceneSurface::Schematic,
+                        &hover.object_id,
+                        hover_pane,
+                    ))
                 .then(|| {
                     state.schematic_scene.as_ref().and_then(|scene| {
                         interaction_overlay::schematic_hover_bounds(scene, &hover.object_id)
@@ -123,8 +139,7 @@ impl PreparedScene {
                 menu_hover.unwrap_or((board_hover_bounds, schematic_hover_bounds));
             let board_lock_anchors =
                 crate::native_selection_overlay::lock_cue::HoverAnchors::build(state);
-            let selection_hover =
-                prepared_scene_access::SelectionHover::capture(state, retained_scene)?;
+
             let crosshair_cursor_screen = state.ui.cursor_pos.map(|p| (p.x, p.y));
             let crosshair_style = state.ui.crosshair_style;
 

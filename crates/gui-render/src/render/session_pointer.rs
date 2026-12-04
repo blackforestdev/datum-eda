@@ -72,6 +72,14 @@ impl RenderSession {
             .as_ref()
             .expect("validated preparation")
             .menu_hover;
+        let hover_pane = input.cursor.and_then(|cursor| {
+            self.prepared
+                .as_ref()?
+                .surface_passes
+                .iter()
+                .find(|pass| pass.scene_viewport.contains(cursor.x, cursor.y))
+                .map(|pass| pass.pane_id)
+        });
         let bounds = |surface, source: Option<&RetainedScene>| {
             if let Some((board, schematic)) = menu_hover {
                 return match surface {
@@ -91,7 +99,7 @@ impl RenderSession {
                 .as_ref()
                 .expect("validated preparation")
                 .selection_hover
-                .suppresses(scene_surface, &hover.object_id)
+                .suppresses(scene_surface, &hover.object_id, hover_pane)
             {
                 return None;
             }

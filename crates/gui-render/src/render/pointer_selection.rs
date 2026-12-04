@@ -8,6 +8,7 @@ use std::sync::Arc;
 #[derive(Clone, Default)]
 pub(crate) struct SelectionHover(Option<Arc<Keys>>);
 struct Keys {
+    field_pane: Option<datum_gui_protocol::PaneId>,
     board: Box<[Box<str>]>,
     schematic: Box<[Box<str>]>,
     _charge: Option<crate::DocumentCpuCharge>,
@@ -22,7 +23,9 @@ impl std::fmt::Debug for SelectionHover {
 impl PartialEq for SelectionHover {
     fn eq(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
-            (Some(a), Some(b)) => a.board == b.board && a.schematic == b.schematic,
+            (Some(a), Some(b)) => {
+                a.field_pane == b.field_pane && a.board == b.board && a.schematic == b.schematic
+            }
             (None, None) => true,
             _ => false,
         }
@@ -33,6 +36,26 @@ impl SelectionHover {
         state: &ReviewWorkspaceState,
         retained: &RetainedScene,
     ) -> anyhow::Result<Self> {
+        if let Some(field) = &state.schematic_authoring.selected_display_field
+            && field.board_reference_element.is_none()
+            && field.current(state)
+        {
+            let bytes = container_bytes()
+                + heap::capacity_bytes::<Box<str>>(1)
+                + heap::capacity_bytes::<u8>(field.key.len());
+            let charge = retained
+                .geometry_observer()
+                .try_charge_document_storage(bytes)
+                .ok_or_else(|| {
+                    anyhow::anyhow!("selection hover keys exceed document CPU budget")
+                })?;
+            return Ok(Self(Some(Arc::new(Keys {
+                field_pane: Some(field.basis.pane),
+                board: Box::new([]),
+                schematic: Box::new([field.key.as_str().into()]),
+                _charge: Some(charge),
+            }))));
+        }
         let SelectionTarget::Native(view) = &state.selection else {
             return Ok(Self::default());
         };
@@ -72,13 +95,22 @@ impl SelectionHover {
             copied.into_boxed_slice()
         };
         Ok(Self(Some(Arc::new(Keys {
+            field_pane: None,
             board: copy(board),
             schematic: copy(schematic),
             _charge: Some(charge),
         }))))
     }
-    pub(crate) fn suppresses(&self, surface: SceneSurface, target: &str) -> bool {
+    pub(crate) fn suppresses(
+        &self,
+        surface: SceneSurface,
+        target: &str,
+        pane: Option<datum_gui_protocol::PaneId>,
+    ) -> bool {
         self.0.as_ref().is_some_and(|keys| {
+            if keys.field_pane.is_some() && keys.field_pane != pane {
+                return false;
+            }
             let keys = match surface {
                 SceneSurface::Board => &keys.board,
                 SceneSurface::Schematic => &keys.schematic,
@@ -95,6 +127,7 @@ fn container_bytes() -> usize {
     static BYTES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *BYTES.get_or_init(|| {
         heap::arc_bytes(Keys {
+            field_pane: None,
             board: Box::new([]),
             schematic: Box::new([]),
             _charge: None,
@@ -114,15 +147,15 @@ mod tests {
         let baseline = observer.document_cpu_payload_bytes();
         let keys = SelectionHover::capture(&state, &retained).unwrap();
         let target = &state.scene.tracks[0].object_id;
-        assert!(keys.suppresses(SceneSurface::Board, target));
-        assert!(!keys.suppresses(SceneSurface::Schematic, target));
-        assert!(!keys.suppresses(SceneSurface::Board, "foreign-source"));
+        assert!(keys.suppresses(SceneSurface::Board, target, None));
+        assert!(!keys.suppresses(SceneSurface::Schematic, target, None));
+        assert!(!keys.suppresses(SceneSurface::Board, "foreign-source", None));
         let charged = observer.document_cpu_payload_bytes();
         assert!(charged > baseline);
         let clone = keys.clone();
         assert_eq!(observer.document_cpu_payload_bytes(), charged);
         drop(keys);
-        assert!(clone.suppresses(SceneSurface::Board, target));
+        assert!(clone.suppresses(SceneSurface::Board, target, None));
         assert_eq!(observer.document_cpu_payload_bytes(), charged);
         drop(clone);
         assert_eq!(observer.document_cpu_payload_bytes(), baseline);
