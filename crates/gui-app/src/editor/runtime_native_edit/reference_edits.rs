@@ -20,6 +20,12 @@ pub(super) struct ReferenceEdits {
     queued: VecDeque<(SelectedDisplayField, Edit)>,
 }
 
+impl ReferenceEdits {
+    pub(super) fn remaining(&self) -> usize {
+        self.queued.len() + 1
+    }
+}
+
 impl Runtime {
     pub(crate) fn schematic_field_write_pending(&self) -> bool {
         self.native_edit.pending.is_some()

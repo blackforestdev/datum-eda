@@ -616,9 +616,10 @@ impl Runtime {
                 self.log_console_refusal(ConsoleFeedbackSource::Tool, message);
             }
         }
+        self.capture_due_saves();
         self.continue_reference_edits(applied);
-        self.continue_working_close();
         self.continue_footprint_poses(applied);
+        self.continue_working_close();
         self.invalidate_frame();
         true
     }

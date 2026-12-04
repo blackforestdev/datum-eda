@@ -12,19 +12,28 @@ struct CheckpointReceipt {
 pub(super) struct CheckpointWork {
     pending: Option<mpsc::Receiver<Result<CheckpointReceipt>>>,
     queued: std::collections::VecDeque<(PathBuf, WorkingSnapshot)>,
-    after_edit: bool,
+    /// Number of submitted gestures still preceding each explicit Save.
+    boundaries: std::collections::VecDeque<usize>,
 }
 
 impl CheckpointWork {
     pub(super) fn pending(&self) -> bool {
-        self.pending.is_some() || self.after_edit
+        self.pending.is_some() || !self.boundaries.is_empty()
     }
 }
 
 impl Runtime {
     pub(crate) fn save_working_project(&mut self) -> bool {
         if self.native_edit.pending() {
-            self.native_edit.checkpoint.after_edit = true;
+            let count = self
+                .native_edit
+                .reference_edits
+                .as_ref()
+                .map_or(1, |edits| edits.remaining())
+                .max(self.native_edit.footprint_poses.len());
+            if self.native_edit.checkpoint.boundaries.back() != Some(&count) {
+                self.native_edit.checkpoint.boundaries.push_back(count);
+            }
             return true;
         }
         let result = self.capture_checkpoint();
@@ -37,6 +46,16 @@ impl Runtime {
         }
         self.invalidate_frame();
         true
+    }
+
+    pub(super) fn capture_due_saves(&mut self) {
+        for count in &mut self.native_edit.checkpoint.boundaries {
+            *count = count.saturating_sub(1);
+        }
+        if self.native_edit.checkpoint.boundaries.front() == Some(&0) {
+            self.native_edit.checkpoint.boundaries.pop_front();
+            self.save_working_project();
+        }
     }
 
     fn capture_checkpoint(&mut self) -> Result<()> {
@@ -130,7 +149,10 @@ impl Runtime {
         if self.native_edit.pending() {
             return false;
         }
-        if std::mem::take(&mut self.native_edit.checkpoint.after_edit) {
+        // Auxiliary workers and refused gestures can retire without producing an
+        // edit answer. Every outstanding boundary then refers to this same head.
+        if !self.native_edit.checkpoint.boundaries.is_empty() {
+            self.native_edit.checkpoint.boundaries.clear();
             self.save_working_project();
             return true;
         }
@@ -184,12 +206,19 @@ impl Runtime {
             Ok(())
         });
         if let Err(error) = result {
-            self.native_edit.checkpoint.queued.clear();
             self.cancel_working_close();
             self.log_console_refusal(
                 ConsoleFeedbackSource::Workspace,
                 format!("Save failed: {error:#}"),
             );
+            if let Some((root, next)) = self.native_edit.checkpoint.queued.pop_front()
+                && let Err(error) = self.start_checkpoint(root, Some(next))
+            {
+                self.log_console_refusal(
+                    ConsoleFeedbackSource::Workspace,
+                    format!("Queued Save could not start: {error:#}"),
+                );
+            }
         } else {
             self.log_console_echo(ConsoleFeedbackSource::Workspace, "Project saved");
             self.continue_working_close();
