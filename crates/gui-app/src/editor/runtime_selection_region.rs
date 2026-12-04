@@ -91,8 +91,16 @@ impl Runtime {
                 && !self.modifiers.alt_key()
                 && !self.modifiers.super_key()
                 && self.can_chain_reference_edit()
-                && matches!(self.presented_hits.hit_test(x,y), Some(HitTarget::AuthoredObject(key))
-                    if self.workspace().schematic_authoring.selected_display_field.as_ref().is_some_and(|field| field.basis.pane == pane && &field.key == key))
+                && let Some(field) = &self.workspace().schematic_authoring.selected_display_field
+                && field.basis.pane == pane
+                && match surface {
+                    SceneSurface::Board => matches!(self.presented_hits.hit_test(x, y),
+                        Some(HitTarget::AuthoredObject(key)) if key == &field.key),
+                    SceneSurface::Schematic => self.renderer.render_session().schematic_for_pane(pane)
+                        .and_then(|scene| scene.hit_test_authored_world_eligible(world, self.workspace(),
+                            |target| matches!(target, HitTarget::AuthoredObject(key) if key == &field.key)))
+                        .is_some(),
+                }
             {
                 self.selection_gesture = Some(gesture);
                 return true;
