@@ -27,6 +27,8 @@ mod apply;
 mod drift;
 mod fixtures;
 mod generation;
+mod model_review;
+pub use model_review::review_model_route;
 mod revalidation;
 mod selection;
 

@@ -1,5 +1,7 @@
 //! Complete workspace refresh projects one fresh engine-owned model. The edit
 //! caller reuses that same immutable basis for selection before atomic publication.
+#[path = "workspace_loading/route_review.rs"]
+mod route_review;
 use super::*;
 pub use crate::check_runs::loading::{
     disposition_basis, refresh_disposition_report, retain_current_check_projection,
@@ -163,26 +165,6 @@ pub(super) fn load_workspace(
     let initial_load = resolved.is_none();
     let workspace_started = std::time::Instant::now();
     let cli = cli_prefix()?;
-    let review_started = std::time::Instant::now();
-    let review = if include_review && request.board_file.is_none() {
-        load_live_route_review(&cli, request)?
-    } else {
-        empty_route_review_payload(request)
-    };
-    trace_protocol_timing(format!(
-        "workspace review load {}ms",
-        review_started.elapsed().as_millis()
-    ));
-    let selected_path_started = std::time::Instant::now();
-    let selected_path_points = if include_review && request.board_file.is_none() {
-        load_selected_candidate_path(&cli, request, review.selected_candidate.as_deref())?
-    } else {
-        None
-    };
-    trace_protocol_timing(format!(
-        "workspace selected path load {}ms",
-        selected_path_started.elapsed().as_millis()
-    ));
     let basis_started = std::time::Instant::now();
     let model = if request.board_file.is_none() {
         Some(match resolved {
@@ -195,6 +177,34 @@ pub(super) fn load_workspace(
     trace_protocol_timing(format!(
         "workspace authoritative basis {}ms",
         basis_started.elapsed().as_millis()
+    ));
+    let review_started = std::time::Instant::now();
+    let attached = model
+        .as_deref()
+        .filter(|model| model.is_working_generation());
+    let mut review = match (include_review && request.board_file.is_none(), attached) {
+        (false, _) => empty_route_review_payload(request),
+        (true, Some(model)) if request.artifact_path.is_none() => {
+            route_review::from_model(request, model)?
+        }
+        (true, _) => load_live_route_review(&cli, request)?,
+    };
+    // The snapshot query already supplies each selected segment and its two
+    // endpoints. An explain subprocess would read a different (saved) Board.
+    let selected_path_points =
+        if attached.is_none() && include_review && request.board_file.is_none() {
+            load_selected_candidate_path(&cli, request, review.selected_candidate.as_deref())?
+        } else {
+            None
+        };
+    let show_review_geometry = request.artifact_path.is_none()
+        || attached.is_none_or(|model| route_review::artifact_matches(&review, model));
+    if !show_review_geometry {
+        review.explanation.push_str(". Overlay hidden because the artifact does not identify the displayed Project revision.");
+    }
+    trace_protocol_timing(format!(
+        "workspace review load {}ms",
+        review_started.elapsed().as_millis()
     ));
     let scene_started = std::time::Instant::now();
     let (scene, board_path, unrouted_warning, edge_warnings) =
@@ -213,7 +223,9 @@ pub(super) fn load_workspace(
     ));
     let mut scene = scene;
     let review_attach_started = std::time::Instant::now();
-    attach_review_primitives(&mut scene, &review, selected_path_points.as_deref());
+    if show_review_geometry {
+        attach_review_primitives(&mut scene, &review, selected_path_points.as_deref());
+    }
     trace_protocol_timing(format!(
         "workspace review attach {}ms",
         review_attach_started.elapsed().as_millis()

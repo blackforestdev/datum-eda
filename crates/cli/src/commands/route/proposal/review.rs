@@ -9,26 +9,18 @@ pub(super) fn review_selected_native_project_route_proposal(
     profile: NativeProjectRouteProposalProfileArg,
 ) -> Result<NativeProjectRouteProposalReviewView> {
     let model = ProjectResolver::new(root).resolve()?;
-    let selection = run_native_project_route_proposal_selection(
-        root,
+    let (selection, actions) = route_proposal::review_model_route(
+        &model,
         net_uuid,
         from_anchor_pad_uuid,
         to_anchor_pad_uuid,
-        profile,
+        engine_route_proposal_profile(profile),
     )?;
     let selected_spec = selection.selected_spec.ok_or_else(|| {
         anyhow::anyhow!(
             "route-proposal found no selectable route under current authored constraints"
         )
     })?;
-    let actions = build_route_proposal_actions_for_spec(
-        root,
-        net_uuid,
-        from_anchor_pad_uuid,
-        to_anchor_pad_uuid,
-        selected_spec,
-    )?;
-    super::super::apply::validate_route_proposal_actions(&actions)?;
     let first_action = actions.first().ok_or_else(|| {
         anyhow::anyhow!(
             "route proposal review candidate {} produced no actions",
@@ -65,7 +57,7 @@ pub(super) fn review_selected_native_project_route_proposal(
         from_anchor_pad_uuid: Some(from_anchor_pad_uuid.to_string()),
         to_anchor_pad_uuid: Some(to_anchor_pad_uuid.to_string()),
         selection_profile: Some(route_proposal_profile_name(profile).to_string()),
-        selection_rule: Some(selection.report.selection_rule),
+        selection_rule: Some(selection.selection_rule),
         selected_candidate: Some(route_proposal::candidate_name(selected_spec).to_string()),
         selected_policy: route_proposal::candidate_policy_name(selected_spec),
         contract: first_action.contract.clone(),
