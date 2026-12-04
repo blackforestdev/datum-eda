@@ -4,14 +4,14 @@ use std::{
     collections::BTreeMap,
     fs::{self, File},
     path::Path,
-    sync::Arc,
 };
 
 use super::super::{
     IntegrityGeneration, RevisionAuthorityStore, RevisionDesignCommitContext,
-    RevisionDesignCommitInput, StagedShardPostimage, canonical::canonical_bytes,
-    create_directory_durable, finalize_revision_design_commit_plan, prepare_revision_design_commit,
+    RevisionDesignCommitInput, canonical::canonical_bytes, create_directory_durable,
+    finalize_revision_design_commit_plan, prepare_revision_design_commit,
 };
+use super::WorkingShardChange;
 use super::publication::{put_new, refusal};
 use crate::{
     error::EngineError,
@@ -27,7 +27,9 @@ fn install(source: &Path, dest: &Path) -> Result<(), EngineError> {
     match fs::hard_link(source, dest) {
         Ok(()) => File::open(parent)?.sync_all()?,
         Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-            if !fs::symlink_metadata(dest)?.is_file() || fs::read(source)? != fs::read(dest)? {
+            if !fs::symlink_metadata(dest)?.is_file()
+                || !super::super::canonical::same_bytes(File::open(source)?, File::open(dest)?)?
+            {
                 return Err(refusal("immutable integrity object differs"));
             }
         }
@@ -101,8 +103,8 @@ impl History {
     pub(super) fn push(
         &mut self,
         record: &TransactionRecord,
-        images: &BTreeMap<String, Arc<serde_json::Value>>,
-    ) -> Result<(), EngineError> {
+        images: &BTreeMap<String, WorkingShardChange>,
+    ) -> Result<IntegrityGeneration, EngineError> {
         let context = match record.transaction_kind {
             TransactionKind::Normal => RevisionDesignCommitContext::Normal,
             TransactionKind::Undo => RevisionDesignCommitContext::Undo,
@@ -115,14 +117,16 @@ impl History {
         let plan = prepare_revision_design_commit(&self.private, self.project_id, context, &input)?;
         let authority =
             finalize_revision_design_commit_plan(plan, self.project_id, record.transaction_id)?;
-        let mut postimages = Vec::new();
-        for (path, value) in images {
-            postimages.push(StagedShardPostimage {
-                relative_path: path.clone(),
-                bytes: Some(canonical_bytes(value.as_ref())?),
-            });
-        }
-        let generation = self.private.stage_transaction(
+        let postimages = images.iter().map(|(path, change)| {
+            (
+                path.clone(),
+                change
+                    .value
+                    .as_deref()
+                    .map(super::super::store::IntegrityImage::Json),
+            )
+        });
+        let generation = self.private.stage_transaction_images(
             self.project_id,
             record,
             self.tip,
@@ -133,7 +137,10 @@ impl History {
         generation.promote()?;
         install_generation(&self.private, &self.live, &data)?;
         self.tip = Some(record.transaction_id);
-        Ok(())
+        Ok(data)
+    }
+    pub(super) fn blob(&self, hash: &super::super::AlgorithmQualifiedDigest) -> std::path::PathBuf {
+        self.live.blob_path(hash)
     }
     pub(super) fn head(&self) -> Result<Vec<u8>, EngineError> {
         Ok(fs::read(self.private.root.join("head.json"))?)

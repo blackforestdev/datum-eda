@@ -288,3 +288,201 @@ fn working_checkpoint_preserves_header_outside_the_typed_edit() {
     assert_eq!(reopened.journal, fixture.base.journal);
     assert_eq!(reopened.project, fixture.base.project);
 }
+
+#[test]
+fn working_checkpoint_creates_and_deletes_source_shards_with_history() {
+    const ROOT: &str = "DATUM_TEST_SHARD_CHECKPOINT_ROOT";
+    if let Some(root) = std::env::var_os(ROOT) {
+        save_lifecycle(PathBuf::from(root), false, false);
+        panic!("source lifecycle interruption did not fire");
+    }
+    save_lifecycle(
+        temp_project_root("working_checkpoint_lifecycle"),
+        true,
+        false,
+    );
+    save_lifecycle(
+        temp_project_root("working_checkpoint_transient_source"),
+        false,
+        true,
+    );
+    for point in [
+        "birth_projection",
+        "v2_prepared",
+        "v2_decided",
+        "deletion_projection",
+        "v2_installed",
+        "v2_retired",
+    ] {
+        let root = temp_project_root("working_checkpoint_lifecycle_kill");
+        let status=Command::new(std::env::current_exe().unwrap()).arg("--exact")
+            .arg("substrate::tests::revision_integrity::working_checkpoint::working_checkpoint_creates_and_deletes_source_shards_with_history")
+            .env(ROOT,&root).env("DATUM_TEST_CHECKPOINT_STOP",point).status().unwrap();
+        assert_eq!(status.signal(), Some(9), "{point}");
+        if matches!(point, "v2_decided" | "deletion_projection" | "v2_installed") {
+            assert!(
+                root.join(".datum/revision/write.lock/working-checkpoint-v2.json")
+                    .is_file()
+            );
+            assert!(
+                !root
+                    .join(".datum/revision/write.lock/working-checkpoint-v1.json")
+                    .exists()
+            );
+        }
+        if matches!(point, "v2_prepared" | "v2_retired") {
+            assert!(!root.join(".datum/revision/write.lock").exists());
+        }
+        let saved = ProjectResolver::new(&root).resolve().unwrap();
+        if point == "v2_prepared" {
+            assert_eq!(saved.journal.len(), 1);
+            assert!(root.join("schematic/sheets/child.json").is_file());
+            continue;
+        }
+        let reference = ProjectResolver::new(root.join("reference-fixture"))
+            .resolve()
+            .unwrap();
+        assert_eq!(saved.journal, reference.journal);
+        assert_eq!(saved.model_revision, reference.model_revision);
+        assert_eq!(
+            root.join("schematic/sheets/child.json").is_file(),
+            point == "birth_projection"
+        );
+    }
+}
+
+fn save_lifecycle(root: PathBuf, check_collision: bool, combined: bool) {
+    use crate::revision::working_checkpoint::WorkingShardChange;
+    let project = Uuid::new_v4();
+    let board = Uuid::new_v4();
+    let reference = root.join("reference-fixture");
+    for path in [&root, &reference] {
+        write_minimal_project(path, project, board);
+    }
+    let child = "schematic/sheets/child.json";
+    let sheet_id = Uuid::new_v4();
+    let schematic_id = Uuid::new_v5(&project, b"schematic");
+    let mut sheet = read_json_value(&root.join(SHEET)).unwrap();
+    sheet["uuid"] = serde_json::json!(sheet_id);
+    let path = "sheets/child.json";
+    let mut edited = ProjectResolver::new(&reference).resolve().unwrap();
+    let mut pending = Vec::new();
+    for op in [
+        Operation::CreateSchematicSheet {
+            schematic_id,
+            sheet_id,
+            relative_path: path.into(),
+            sheet: sheet.clone(),
+        },
+        Operation::DeleteSchematicSheet {
+            schematic_id,
+            sheet_id,
+            relative_path: path.into(),
+            sheet,
+        },
+    ] {
+        let base = ProjectResolver::new(&root).resolve().unwrap();
+        let create = matches!(&op, Operation::CreateSchematicSheet { .. });
+        edit(&mut edited, &reference, vec![op]);
+        let images = BTreeMap::from([
+            (
+                "schematic/schematic.json".into(),
+                WorkingShardChange {
+                    kind: SourceShardKind::SchematicRoot,
+                    value: Some(Arc::new(
+                        read_json_value(&reference.join("schematic/schematic.json")).unwrap(),
+                    )),
+                },
+            ),
+            (
+                child.into(),
+                WorkingShardChange {
+                    kind: SourceShardKind::SchematicSheet,
+                    value: create
+                        .then(|| Arc::new(read_json_value(&reference.join(child)).unwrap())),
+                },
+            ),
+        ]);
+        pending.push(images);
+        if combined && create {
+            continue;
+        }
+        let publish = || {
+            crate::revision::working_checkpoint::save_working_checkpoint_changes(
+                &root,
+                &base,
+                &edited,
+                edited.journal[base.journal.len()..]
+                    .iter()
+                    .zip(pending.iter().cloned())
+                    .map(Ok),
+            )
+        };
+        if create && check_collision {
+            std::fs::write(root.join(child), b"external bytes").unwrap();
+            assert!(publish().is_err());
+            assert_eq!(std::fs::read(root.join(child)).unwrap(), b"external bytes");
+            std::fs::remove_file(root.join(child)).unwrap();
+        }
+        publish().unwrap();
+        pending.clear();
+        let reopened = ProjectResolver::new(&root).resolve().unwrap();
+        assert_eq!(reopened.journal, edited.journal);
+        assert_eq!(root.join(child).exists(), create);
+        assert_eq!(
+            reopened
+                .source_shards
+                .iter()
+                .any(|s| s.relative_path == child),
+            create
+        );
+    }
+    let mut reopened = ProjectResolver::new(&root).resolve().unwrap();
+    reopened.commit_journal_undo(&root, provenance()).unwrap();
+    assert!(root.join(child).is_file());
+}
+
+#[test]
+fn working_checkpoint_releases_each_gesture_before_requesting_the_next() {
+    use crate::revision::working_checkpoint::{
+        WorkingShardChange, save_working_checkpoint_changes,
+    };
+    let fixture = Fixture::new(temp_project_root("working_checkpoint_stream"));
+    let mut last: std::sync::Weak<serde_json::Value> = std::sync::Weak::new();
+    let generations = fixture
+        .edited
+        .journal
+        .iter()
+        .zip(&fixture.images)
+        .map(|(tx, images)| {
+            assert!(
+                last.upgrade().is_none(),
+                "writer retained the previous gesture's source payload"
+            );
+            let mut changes = BTreeMap::new();
+            for (path, source) in images {
+                let value = Arc::new(source.as_ref().clone());
+                last = Arc::downgrade(&value);
+                let kind = fixture
+                    .edited
+                    .source_shards
+                    .iter()
+                    .find(|s| &s.relative_path == path)
+                    .unwrap()
+                    .kind
+                    .clone();
+                changes.insert(
+                    path.clone(),
+                    WorkingShardChange {
+                        kind,
+                        value: Some(value),
+                    },
+                );
+            }
+            Ok((tx, changes))
+        });
+    save_working_checkpoint_changes(&fixture.root, &fixture.base, &fixture.edited, generations)
+        .unwrap();
+    assert!(last.upgrade().is_none());
+    assert_captured(&fixture.root);
+}

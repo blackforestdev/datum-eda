@@ -400,7 +400,7 @@ pub(super) fn source_shard_taxon_for_path(
     }
 }
 
-pub(super) fn validate_source_shard_ownership_path(
+pub(crate) fn validate_source_shard_ownership_path(
     kind: &SourceShardKind,
     relative_path: &str,
 ) -> Result<(), EngineError> {

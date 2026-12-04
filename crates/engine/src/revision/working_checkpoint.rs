@@ -7,18 +7,25 @@
 //! On interruption, reopen with the checkpoint-aware engine once to finish the
 //! intent. After retirement, the Project is readable/writable by native v1
 //! clients using the original manifest, shard, journal, cursor and head formats.
+//! The staged intent stays v1 for its original set of write destinations. A
+//! deletion or a newly supported source family requires v2. Both versions use
+//! the same stable fence. A v1 reader refuses the v2-only intent by failing to
+//! find its required v1 manifest until a v2 reader completes publication.
+mod changes;
 mod history;
+mod io;
 mod publication;
+mod verify;
 
 use super::{
-    ProjectWriteLease,
-    canonical::{canonical_bytes, digest_bytes},
-    create_directory_durable, transaction_tip,
+    ProjectWriteLease, canonical::canonical_bytes, create_directory_durable, transaction_tip,
 };
 use crate::{
     error::EngineError,
     substrate::{DesignModel, JOURNAL_RELATIVE_PATH, ProjectResolver, TransactionRecord},
 };
+pub(crate) use changes::WorkingShardChange;
+use changes::{Changes, ShardChanges};
 use history::History;
 pub(crate) use publication::recover;
 use publication::{Publication, refusal};
@@ -53,10 +60,41 @@ pub(crate) fn save_working_checkpoint<'a>(
     model: &DesignModel,
     generations: impl Iterator<Item = (&'a TransactionRecord, &'a ShardImages)>,
 ) -> Result<(), EngineError> {
+    let changes = generations.map(|(record, images)| {
+        let mut changes = ShardChanges::new();
+        for (path, value) in images {
+            let head = model
+                .source_shards
+                .iter()
+                .find(|s| &s.relative_path == path)
+                .ok_or_else(|| refusal("unknown captured source"))?;
+            changes.insert(
+                path.clone(),
+                WorkingShardChange {
+                    kind: head.kind.clone(),
+                    value: Some(value.clone()),
+                },
+            );
+        }
+        Ok((record, changes))
+    });
+    save_working_checkpoint_changes(root, base, model, changes)
+}
+
+pub(crate) fn save_working_checkpoint_changes<'a>(
+    root: &Path,
+    base: &DesignModel,
+    model: &DesignModel,
+    generations: impl Iterator<Item = Result<(&'a TransactionRecord, ShardChanges), EngineError>>,
+) -> Result<(), EngineError> {
     let root = root.canonicalize()?;
     let lease = ProjectWriteLease::acquire(&root)?;
     let resolver = ProjectResolver::new(&root);
-    let fresh = resolver.resolve_for_write_with_lease(&lease)?;
+    let fresh = if io::framed_journal(&root)? {
+        resolver.resolve_with_lease(&lease)?
+    } else {
+        resolver.resolve_for_write_with_lease(&lease)?
+    };
     if fresh
         .diagnostics
         .iter()
@@ -88,6 +126,7 @@ pub(crate) fn save_working_checkpoint<'a>(
     {
         return Err(refusal("persisted Project changed before Save"));
     }
+    drop(fresh);
     let added = &model.journal[base.journal.len()..];
     let last = added
         .last()
@@ -106,17 +145,14 @@ pub(crate) fn save_working_checkpoint<'a>(
             model.project.project_id,
             transaction_tip(&base.journal),
         )?;
-        let journal_path = root.join(JOURNAL_RELATIVE_PATH);
-        let mut journal = match fs::read(journal_path) {
-            Ok(bytes) => bytes,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(err) => return Err(err.into()),
-        };
+        let mut journal = io::Journal::open(&root, &stage)?;
         let mut manifest = serde_json::from_slice(&fs::read(root.join("project.json"))?)?;
-        let mut latest_images = BTreeMap::new();
+        let mut latest = Changes::default();
         let mut expected = added.iter();
         let mut revision_before = &base.model_revision;
-        for (record, images) in generations {
+        for generation in generations {
+            let (record, images) = generation?;
+            latest.validate(&root, base, &images)?;
             if Some(record) != expected.next() || &record.before_model_revision != revision_before {
                 return Err(refusal("checkpoint history discontinuity"));
             }
@@ -126,7 +162,7 @@ pub(crate) fn save_working_checkpoint<'a>(
                 model.project.project_id,
                 &record.operations,
             )?;
-            if header.as_ref() != images.get("project.json").map(Arc::as_ref) {
+            if header.as_ref() != images.get("project.json").and_then(|s| s.value.as_deref()) {
                 return Err(refusal(
                     "manifest postimage differs from its typed header edits",
                 ));
@@ -134,26 +170,21 @@ pub(crate) fn save_working_checkpoint<'a>(
             if let Some(header) = header {
                 manifest = header;
             }
-            history.push(record, images)?;
-            latest_images.extend(images.iter());
-            journal.extend(canonical_bytes(record)?);
+            let staged = history.push(record, &images)?;
+            latest.record(&staged, &images);
+            journal.push(record)?;
         }
         if expected.next().is_some() {
             return Err(refusal("missing checkpoint history"));
         }
-        for (path, value) in latest_images {
-            let bytes = canonical_bytes(value.as_ref())?;
-            let shard = model
-                .source_shards
-                .iter()
-                .find(|s| s.relative_path == *path)
-                .ok_or_else(|| refusal("unknown captured shard"))?;
-            if digest_bytes(&bytes).0.strip_prefix("sha256:") != Some(shard.content_hash.as_str()) {
-                return Err(refusal("snapshot shard does not match captured model"));
-            }
-            intent.add(&root, &stage, path, &bytes)?;
-        }
-        intent.add(&root, &stage, JOURNAL_RELATIVE_PATH, &journal)?;
+        latest.stage(&root, &stage, base, model, &history, &mut intent)?;
+        intent.add_staged(
+            &root,
+            &stage,
+            JOURNAL_RELATIVE_PATH,
+            None,
+            Some(&journal.finish()?),
+        )?;
         intent.add(
             &root,
             &stage,

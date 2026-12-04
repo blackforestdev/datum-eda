@@ -17,6 +17,36 @@ pub(crate) fn digest_bytes(bytes: &[u8]) -> AlgorithmQualifiedDigest {
     AlgorithmQualifiedDigest(format!("sha256:{:x}", hasher.finalize()))
 }
 
+pub(super) fn digest_reader(
+    mut reader: impl std::io::Read,
+) -> Result<AlgorithmQualifiedDigest, EngineError> {
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut reader, &mut hasher)?;
+    Ok(AlgorithmQualifiedDigest(format!(
+        "sha256:{:x}",
+        hasher.finalize()
+    )))
+}
+
+pub(super) fn same_bytes(left: std::fs::File, right: std::fs::File) -> Result<bool, EngineError> {
+    use std::io::{BufRead, BufReader};
+    let mut left = BufReader::new(left);
+    let mut right = BufReader::new(right);
+    loop {
+        let a = left.fill_buf()?;
+        let b = right.fill_buf()?;
+        let common = a.len().min(b.len());
+        if common == 0 {
+            return Ok(a.is_empty() && b.is_empty());
+        }
+        if a[..common] != b[..common] {
+            return Ok(false);
+        }
+        left.consume(common);
+        right.consume(common);
+    }
+}
+
 pub(crate) fn validate_digest(value: &AlgorithmQualifiedDigest) -> Result<(), EngineError> {
     let Some(hex) = value.0.strip_prefix("sha256:") else {
         return Err(EngineError::Validation(format!(

@@ -25,6 +25,12 @@ use super::{
 };
 
 mod accepted_journal;
+mod streamed_image;
+
+pub(super) enum IntegrityImage<'a> {
+    Bytes(Vec<u8>),
+    Json(&'a serde_json::Value),
+}
 
 const STORE_RELATIVE_PATH: &str = ".datum/revision/v1";
 
@@ -79,6 +85,25 @@ impl RevisionAuthorityStore {
         postimages: Vec<StagedShardPostimage>,
         authority_snapshot: Option<&AuthoritySnapshot>,
     ) -> Result<StagedIntegrityGeneration, EngineError> {
+        self.stage_transaction_images(
+            project_id,
+            transaction,
+            parent_transaction_id,
+            postimages
+                .into_iter()
+                .map(|p| (p.relative_path, p.bytes.map(IntegrityImage::Bytes))),
+            authority_snapshot,
+        )
+    }
+
+    pub(super) fn stage_transaction_images<'a>(
+        &self,
+        project_id: Uuid,
+        transaction: &TransactionRecord,
+        parent_transaction_id: Option<Uuid>,
+        postimages: impl Iterator<Item = (String, Option<IntegrityImage<'a>>)>,
+        authority_snapshot: Option<&AuthoritySnapshot>,
+    ) -> Result<StagedIntegrityGeneration, EngineError> {
         let current_head = self.read_head().transpose()?;
         if let Some(head) = &current_head
             && Some(head.transaction_id) != parent_transaction_id
@@ -114,17 +139,21 @@ impl RevisionAuthorityStore {
         } else {
             None
         };
-        let mut affected_shards = Vec::with_capacity(postimages.len());
-        for postimage in postimages {
-            let (action, postimage_blob) = match postimage.bytes {
-                Some(bytes) => (
+        let mut affected_shards = Vec::new();
+        for (relative_path, image) in postimages {
+            let (action, postimage_blob) = match image {
+                Some(IntegrityImage::Bytes(bytes)) => (
                     AffectedShardAction::Write,
                     Some(self.stage_blob(&stage_root, &bytes)?),
+                ),
+                Some(IntegrityImage::Json(value)) => (
+                    AffectedShardAction::Write,
+                    Some(self.stage_source_value(&stage_root, value)?),
                 ),
                 None => (AffectedShardAction::Delete, None),
             };
             affected_shards.push(AffectedShard {
-                relative_path: postimage.relative_path,
+                relative_path,
                 action,
                 postimage_blob,
             });
@@ -364,8 +393,7 @@ impl RevisionAuthorityStore {
                 .filter_map(|entry| entry.postimage_blob.as_ref()),
         );
         for digest in digests {
-            let bytes = std::fs::read(self.blob_path(digest))?;
-            if digest_bytes(&bytes) != *digest {
+            if super::canonical::digest_reader(File::open(self.blob_path(digest))?)? != *digest {
                 return Err(EngineError::Validation(format!(
                     "revision blob {} is corrupt",
                     digest.0
@@ -407,12 +435,12 @@ impl RevisionAuthorityStore {
             )
         {
             let staged_path = stage_root.join("blobs/sha256").join(digest_hex(digest)?);
-            let bytes = std::fs::read(if staged_path.exists() {
+            let source = if staged_path.exists() {
                 staged_path
             } else {
                 self.blob_path(digest)
-            })?;
-            if digest_bytes(&bytes) != *digest {
+            };
+            if super::canonical::digest_reader(File::open(source)?)? != *digest {
                 return Err(EngineError::Validation(
                     "staged revision blob digest mismatch".to_string(),
                 ));
@@ -480,7 +508,7 @@ impl StagedIntegrityGeneration {
                 .join(digest_hex(digest)?);
             let destination = self.store.blob_path(digest);
             if !source.exists() && destination.exists() {
-                if digest_bytes(&std::fs::read(&destination)?) != *digest {
+                if super::canonical::digest_reader(File::open(&destination)?)? != *digest {
                     return Err(EngineError::Validation(format!(
                         "carried revision blob {} is corrupt",
                         digest.0
@@ -540,7 +568,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), EngineError> {
 
 fn promote_immutable(source: &Path, destination: &Path) -> Result<(), EngineError> {
     if destination.exists() {
-        if std::fs::read(source)? != std::fs::read(destination)? {
+        if !super::canonical::same_bytes(File::open(source)?, File::open(destination)?)? {
             return Err(EngineError::Validation(format!(
                 "immutable revision path conflict: {}",
                 destination.display()

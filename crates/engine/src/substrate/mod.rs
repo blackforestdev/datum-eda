@@ -177,6 +177,7 @@ pub struct ObjectRevision(pub u64);
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ModelRevision(pub String);
 
+pub(crate) use source_shard::validate_source_shard_ownership_path;
 pub use source_shard::{
     SourceShardAuthority, SourceShardDirtyState, SourceShardKind, SourceShardRef, SourceShardTaxon,
 };

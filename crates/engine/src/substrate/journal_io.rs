@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    io::Write,
+    io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -91,25 +91,30 @@ fn journal_cursor_path(project_root: &Path) -> PathBuf {
     project_root.join(".datum/journal/cursor.json")
 }
 
+fn journal_read_error(
+    path: &Path,
+    error: std::io::Error,
+) -> (Vec<TransactionRecord>, Vec<ResolveDiagnostic>) {
+    (
+        Vec::new(),
+        vec![ResolveDiagnostic {
+            code: "journal_read_error".into(),
+            message: error.to_string(),
+            path: Some(path.to_owned()),
+        }],
+    )
+}
+
 pub(crate) fn read_transaction_journal(
     project_root: &Path,
 ) -> (Vec<TransactionRecord>, Vec<ResolveDiagnostic>) {
     let path = transaction_journal_path(project_root);
-    let content = match std::fs::read_to_string(&path) {
-        Ok(content) => content,
+    let file = match std::fs::File::open(&path) {
+        Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return (Vec::new(), Vec::new());
         }
-        Err(error) => {
-            return (
-                Vec::new(),
-                vec![ResolveDiagnostic {
-                    code: "journal_read_error".to_string(),
-                    message: error.to_string(),
-                    path: Some(path),
-                }],
-            );
-        }
+        Err(error) => return journal_read_error(&path, error),
     };
 
     // Accepted records own the payload; retain only their index for duplicate
@@ -117,11 +122,16 @@ pub(crate) fn read_transaction_journal(
     let mut seen = BTreeMap::<Uuid, usize>::new();
     let mut transactions = Vec::<TransactionRecord>::new();
     let mut diagnostics = Vec::new();
-    for (line_index, line) in content.lines().enumerate() {
+    let mut lines = BufReader::new(file).lines();
+    for (line_index, line) in lines.by_ref().enumerate() {
+        let line = match line {
+            Ok(line) => line,
+            Err(error) => return journal_read_error(&path, error),
+        };
         if line.trim().is_empty() {
             continue;
         }
-        let transaction = match serde_json::from_str::<TransactionRecord>(line) {
+        let transaction = match serde_json::from_str::<TransactionRecord>(&line) {
             Ok(transaction) => transaction,
             Err(error) => {
                 diagnostics.push(ResolveDiagnostic {
@@ -175,6 +185,13 @@ pub(crate) fn read_transaction_journal(
         } else {
             seen.insert(transaction.transaction_id, transactions.len());
             transactions.push(transaction);
+        }
+    }
+    // Preserve whole-file read error precedence even when parsing already
+    // stopped on an invalid record before a damaged UTF-8 or unreadable tail.
+    for line in lines {
+        if let Err(error) = line {
+            return journal_read_error(&path, error);
         }
     }
     (transactions, diagnostics)

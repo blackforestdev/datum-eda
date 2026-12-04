@@ -48,7 +48,7 @@ mod store;
 mod test_support;
 #[allow(dead_code)]
 mod transaction;
-mod working_checkpoint;
+pub(crate) mod working_checkpoint;
 pub(crate) use working_checkpoint::save_working_checkpoint;
 mod writer;
 
