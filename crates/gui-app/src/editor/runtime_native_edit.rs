@@ -516,8 +516,8 @@ impl Runtime {
                     NativeEditAction::MoveBoardReference { component, reference_element, .. } | NativeEditAction::RotateBoardReference {component, reference_element} =>
                         field.symbol == component && field.board_reference_element == Some(reference_element),
                     NativeEditAction::Schematic => matches!(&answer.intent.schematic,
-                        Some(datum_gui_protocol::schematic_authoring::SchematicEditRequest::FieldPresentation { symbol, field: role, .. })
-                            if symbol == &field.symbol && role == &field.role && field.board_reference_element.is_none()),
+                        Some(datum_gui_protocol::schematic_authoring::SchematicEditRequest::FieldPresentation { .. })
+                            if field.board_reference_element.is_none()),
                     _ => false,
                 }
             }).cloned();

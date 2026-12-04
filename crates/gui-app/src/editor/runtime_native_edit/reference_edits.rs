@@ -17,10 +17,20 @@ pub(super) struct ReferenceEdits {
         Option<ObjectId>,
         datum_gui_protocol::schematic_authoring::DisplayField,
     ),
-    queued: VecDeque<Edit>,
+    queued: VecDeque<(SelectedDisplayField, Edit)>,
 }
 
 impl Runtime {
+    pub(crate) fn schematic_field_write_pending(&self) -> bool {
+        self.native_edit.pending.is_some()
+            && !self.native_edit.blocked
+            && self
+                .native_edit
+                .reference_edits
+                .as_ref()
+                .is_some_and(|edits| edits.owner.1.is_none())
+    }
+
     fn editable_reference(&self) -> Option<&SelectedDisplayField> {
         let field = self
             .workspace()
@@ -47,7 +57,8 @@ impl Runtime {
             && self.editable_reference().is_some_and(|f| {
                 self.application_focus()
                     == datum_gui_protocol::ApplicationFocus::Editor(f.basis.pane)
-                    && (f.symbol, f.board_reference_element, f.role) == edits.owner
+                    && ((f.board_reference_element.is_none() && edits.owner.1.is_none())
+                        || (f.symbol, f.board_reference_element, f.role) == edits.owner)
             })
     }
 
@@ -59,20 +70,24 @@ impl Runtime {
     }
 
     fn edit_reference(&mut self, edit: Edit) -> bool {
-        let Some(field) = self.editable_reference() else {
+        let Some(field) = self.editable_reference().cloned() else {
             return self.board_authoring_error("Select a current, visible, unlocked Reference");
         };
-        let owner = (field.symbol, field.board_reference_element, field.role);
         if self.native_edit.pending() && self.can_chain_reference_edit() {
             self.native_edit
                 .reference_edits
                 .as_mut()
                 .unwrap()
                 .queued
-                .push_back(edit);
-            self.preview_reference_edits(owner, [edit]);
+                .push_back((field.clone(), edit));
+            self.preview_reference_edit(&field, edit);
             return true;
         }
+        self.start_reference_edit(field, edit)
+    }
+
+    fn start_reference_edit(&mut self, field: SelectedDisplayField, edit: Edit) -> bool {
+        let owner = (field.symbol, field.board_reference_element, field.role);
         let basis = field.basis.clone();
         let action = if owner.1.is_none() {
             let request = match edit {
@@ -104,24 +119,13 @@ impl Runtime {
                 owner,
                 queued: VecDeque::new(),
             });
-            self.preview_reference_edits(owner, [edit]);
+            self.preview_reference_edit(&field, edit);
         }
         true
     }
 
-    fn preview_reference_edits(
-        &mut self,
-        owner: (
-            ObjectId,
-            Option<ObjectId>,
-            datum_gui_protocol::schematic_authoring::DisplayField,
-        ),
-        edits: impl IntoIterator<Item = Edit>,
-    ) {
-        let Some(element) = owner.1 else {
-            let Some(field) = self.editable_reference().cloned() else {
-                return;
-            };
+    fn preview_reference_edit(&mut self, field: &SelectedDisplayField, edit: Edit) {
+        let Some(element) = field.board_reference_element else {
             let Some(mut scene) =
                 datum_gui_protocol::camera_scene_for_pane(self.workspace(), field.basis.pane)
                     .cloned()
@@ -129,25 +133,24 @@ impl Runtime {
                 return;
             };
             let base = scene.clone();
-            let mut position = field.position;
-            for edit in edits {
-                let at = match edit {
-                    Edit::Turn => None,
-                    Edit::Place(p) => Some(p),
-                };
-                if !scene.preview_symbol_field(&field.key, at) {
-                    return;
-                }
-                if let Some(at) = at {
-                    position = at;
-                }
+            let at = match edit {
+                Edit::Turn => None,
+                Edit::Place(point) => Some(point),
+            };
+            if !scene.preview_symbol_field(&field.key, at) {
+                return;
             }
             if self.native_edit.pending_move_base.is_none() {
                 self.native_edit.pending_move_base = Some((true, base));
             }
             let editor = &mut self.session.workspace_mut().schematic_authoring;
-            editor.selected_display_field.as_mut().unwrap().position = position;
-            editor.circuit_basis = Some(field.basis);
+            if let Some(selected) = editor.selected_display_field.as_mut()
+                && selected.key == field.key
+                && let Some(at) = at
+            {
+                selected.position = at;
+            }
+            editor.circuit_basis = Some(field.basis.clone());
             self.set_move_scene(true, scene);
             return;
         };
@@ -155,11 +158,11 @@ impl Runtime {
         let Some(text) = scene
             .component_texts
             .iter_mut()
-            .find(|text| text.pcb_reference_owner() == Some((owner.0, element)))
+            .find(|text| text.pcb_reference_owner() == Some((field.symbol, element)))
         else {
             return;
         };
-        for edit in edits {
+        {
             match edit {
                 Edit::Turn => {
                     text.rotation_degrees = (text.rotation_degrees - 90.).rem_euclid(360.)
@@ -186,17 +189,27 @@ impl Runtime {
         let Some(mut edits) = self.native_edit.reference_edits.take() else {
             return;
         };
-        if !admitted {
+        if !applied || (!admitted && edits.owner.1.is_some()) {
             if self.selection_gesture.is_some() {
                 self.cancel_native_selection_gesture();
             }
             return;
         }
-        if let Some(next) = edits.queued.pop_front() {
-            self.edit_reference(next);
-            if self.native_edit.reference_edits.is_some() && !edits.queued.is_empty() {
-                self.preview_reference_edits(edits.owner, edits.queued.iter().copied());
-                self.native_edit.reference_edits = Some(edits);
+        // Selection can change while the journal commits. Each queued gesture
+        // carries its original target, independent of the current Inspector.
+        if let Some((field, next)) = edits.queued.pop_front() {
+            let Some(field) = self.refreshed_display_field(field) else {
+                self.board_authoring_error("Field edit target is no longer available");
+                return;
+            };
+            self.start_reference_edit(field, next);
+            if self.native_edit.reference_edits.is_some() {
+                for (field, edit) in &edits.queued {
+                    if let Some(field) = self.refreshed_display_field(field.clone()) {
+                        self.preview_reference_edit(&field, *edit);
+                    }
+                }
+                self.native_edit.reference_edits.as_mut().unwrap().queued = edits.queued;
             }
         }
     }

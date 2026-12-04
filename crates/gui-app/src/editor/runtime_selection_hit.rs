@@ -18,6 +18,11 @@ impl Runtime {
         surface: SceneSurface,
         pane: Option<datum_gui_protocol::PaneId>,
     ) -> anyhow::Result<Option<Arc<BindingBasis>>> {
+        // A field-layout write preserves electrical identity. Resolve clicks against
+        // the displayed revision until the worker publishes its replacement.
+        if surface == SceneSurface::Schematic && self.schematic_field_write_pending() {
+            return self.read_native_binding_basis(surface, pane);
+        }
         if !self.ensure_selection_authority()? {
             return Ok(None);
         }

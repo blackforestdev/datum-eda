@@ -82,42 +82,41 @@ impl Runtime {
         })
     }
 
-    pub(crate) fn restore_display_field_selection(
-        &mut self,
+    pub(crate) fn refreshed_display_field(
+        &self,
         mut field: SelectedDisplayField,
-        held_preview: Option<PointNm>,
-    ) {
-        // Only rebind the exact owner, role and occurrence after its own successful edit.
+    ) -> Option<SelectedDisplayField> {
+        // Bind the same field and occurrence against the refreshed project.
         let state = self.workspace();
         let Some(basis) = field.current_basis(state) else {
-            return;
+            return None;
         };
         if basis.project != field.basis.project
             || basis.source != field.basis.source
             || basis.document != field.basis.document
         {
-            return;
+            return None;
         }
         let Some(scene) = datum_gui_protocol::camera_scene_for_pane(state, basis.pane) else {
-            return;
+            return None;
         };
         let (position, height) = if let Some(element) = field.board_reference_element {
             let Some((text, owner, id)) = scene.pcb_reference_field(&field.key) else {
-                return;
+                return None;
             };
             if owner != field.symbol || element != id {
-                return;
+                return None;
             }
             (text.position, text.height_nm)
         } else {
             let Some(text) = scene.board_texts.iter().find(|t| t.object_id == field.key) else {
-                return;
+                return None;
             };
             if !text
                 .schematic_symbol_text_field()
                 .is_some_and(|(id, _)| id == field.symbol)
             {
-                return;
+                return None;
             }
             (text.position, text.height_nm)
         };
@@ -130,6 +129,17 @@ impl Runtime {
             .accepted_transaction_tip
             .as_deref()
             .and_then(|t| t.parse().ok());
+        Some(field)
+    }
+
+    pub(crate) fn restore_display_field_selection(
+        &mut self,
+        field: SelectedDisplayField,
+        held_preview: Option<PointNm>,
+    ) {
+        let Some(field) = self.refreshed_display_field(field) else {
+            return;
+        };
         self.select_display_field(field.clone());
         if self.selection_gesture.is_some() && self.can_chain_reference_edit() {
             if field.board_reference_element.is_none()

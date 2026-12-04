@@ -20,6 +20,7 @@ impl Runtime {
             || self.native_edit.pending()
                 && !self.can_chain_footprint_pose()
                 && !self.can_chain_reference_edit()
+                && !self.schematic_field_write_pending()
             || self.workspace().ui.active_menu.is_some()
             || self.workspace().schematic_authoring.active()
             || self.workspace().schematic_authoring.picker
@@ -86,7 +87,10 @@ impl Runtime {
         if pane != self.workspace().ui.layout.focused {
             self.swap_pane_focus(|l| l.focused = pane);
         }
-        if self.native_edit.pending() {
+        let switch_field_selection = surface == SceneSurface::Schematic
+            && gesture.mode == AcquisitionMode::Replace
+            && self.schematic_field_write_pending();
+        if self.native_edit.pending() && !switch_field_selection {
             if gesture.mode == AcquisitionMode::Replace
                 && !self.modifiers.alt_key()
                 && !self.modifiers.super_key()
