@@ -34,57 +34,36 @@ impl WorkingDesign {
                 .find(|s| s.kind == SourceShardKind::BoardRoot)
                 .ok_or_else(|| EngineError::Operation("Missing Board source".into()))?;
             let board = model.capture_source_shard_value(head.shard_id)?;
-            if super::super::journal::canonical_json_hash(&board)? != head.content_hash {
+            if board["schema_version"].as_u64() != Some(4)
+                || super::super::journal::canonical_json_hash(&board)? != head.content_hash
+            {
                 return Err(EngineError::Operation(
                     "Current canonical profile-4 board preimage required".into(),
                 ));
             }
         }
         let mut sources = BTreeMap::new();
-        let mut inverse = Vec::new();
+        let mut inverses = BTreeMap::new();
+        let mut membership = BTreeMap::new();
         for op in &batch.operations {
-            let id = edit_target(op)?;
-            let owning = model
-                .objects
-                .get(&id)
-                .ok_or(EngineError::NotFound {
-                    object_type: "working edit target",
-                    uuid: id,
-                })?
-                .source_shard_id;
-            let head = model
-                .source_shards
-                .iter()
-                .find(|s| s.shard_id == owning)
-                .ok_or_else(|| EngineError::Operation("Working edit source missing".into()))?;
+            let edit = super::edit::Edit::classify(op)?;
+            let owning = edit.source_id(model, &mut membership)?;
             let source = match sources.entry(owning) {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     entry.insert(model.capture_source_shard_value(owning)?)
                 }
             };
-            match op {
-                Operation::SetSchematicFieldPresentation(edit) => {
-                    if head.kind != SourceShardKind::SchematicSheet
-                        || !edit.apply(source, Some(&mut inverse))?
-                    {
-                        return Err(EngineError::Operation(
-                            "Field edit belongs to another Sheet".into(),
-                        ));
-                    }
-                }
-                _ if head.kind == SourceShardKind::BoardRoot => {
-                    super::super::board_list_journal_ops::BoardPass::new(source)
-                        .inverse(op, &mut inverse)?;
-                    super::super::board_source_profile::validate_native(source)?;
-                }
-                _ => {
-                    return Err(EngineError::Operation(
-                        "Working edit belongs to a different source".into(),
-                    ));
-                }
-            }
+            edit.apply(model, kind, source, op, inverses.entry(owning).or_default())?;
         }
+        // The durable journal orders inverses by source partition, then
+        // reverses each transaction. Keep the same order for mixed-pane batches.
+        let mut inverse: Vec<_> = model
+            .source_shards
+            .iter()
+            .filter_map(|head| inverses.remove(&head.shard_id))
+            .flatten()
+            .collect();
         inverse.reverse();
         let mut candidate = model.clone();
         let mut report = candidate.commit_without_direct_policy(batch)?;
@@ -138,17 +117,5 @@ impl WorkingDesign {
         self.snapshot.model = candidate;
         self.snapshot.postimages.push(Arc::new(images));
         Ok(report)
-    }
-}
-
-pub(super) fn edit_target(op: &Operation) -> Result<Uuid, EngineError> {
-    match op {
-        Operation::SetSchematicFieldPresentation(edit) => Ok(edit.sheet_id),
-        Operation::SetBoardPackagePosition { package_id, .. }
-        | Operation::SetBoardPackageRotation { package_id, .. } => Ok(*package_id),
-        Operation::SetBoardPad { pad_id, .. } => Ok(*pad_id),
-        _ => Err(EngineError::Operation(
-            "This operation requires the journaled Project workflow".into(),
-        )),
     }
 }

@@ -234,7 +234,21 @@ fn managed_project_field_and_footprint_edits_share_a_generation() {
     assert_eq!(angle(design.model(), id), before_angle);
     design.redo(provenance()).unwrap();
     assert_eq!(angle(design.model(), id), after_angle);
-    assert_eq!(design.generation(), 7);
+    let mut projected_board = board.clone();
+    eda_engine::pool::instance_delta::project_text(design.model(), &mut projected_board).unwrap();
+    let reference_element = projected_board["component_silkscreen_texts"][id.to_string()]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|row| row.get("placed_reference_element"))
+        .expect("R1 reference element");
+    let prepared = (eda_engine::api::native_write::registry::find_native_write_verb("datum.pcb.move_component").unwrap().build)(
+        &eda_engine::api::native_write::registry::NativeWriteContext{model:design.model(), project_root:&root},
+        eda_engine::api::native_write::WriteProvenance::new("tester", CommitSource::Manual, "rotate R1 reference"),
+        json!({"component":id,"reference_element":reference_element,"reference_transform":"rotate_clockwise"}),
+    ).unwrap();
+    design.edit(prepared.batch).unwrap();
+    assert_eq!(design.generation(), 8);
     let detached = ProjectResolver::new(&root).resolve().unwrap();
     assert_eq!(detached.journal, opened.model().journal);
     assert_eq!(detached.model_revision, opened.model().model_revision);
@@ -294,5 +308,217 @@ fn reopening_a_checkpoint_preserves_each_gesture_and_its_redo() {
         ProjectResolver::new(&root).resolve().unwrap().journal.len(),
         4
     );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn creating_and_deleting_a_sheet_note_and_track_keeps_each_gesture_undoable() {
+    let root = temp_project_root("working_creation");
+    let project = Uuid::new_v4();
+    let sheet_id = Uuid::new_v5(&project, b"sheet");
+    native_pose::write_minimal_project(&root, project, Uuid::new_v4());
+    let mut design = WorkingDesign::open(&root).unwrap();
+    let original = design.snapshot();
+    let gesture = |design: &mut WorkingDesign, op| {
+        design.edit(OperationBatch {
+            batch_id: Uuid::new_v4(),
+            expected_model_revision: Some(design.model().model_revision.clone()),
+            provenance: provenance(),
+            operations: vec![op],
+        })
+    };
+    let text_id = Uuid::new_v4();
+    let text = serde_json::json!({"uuid":text_id,"text":"Test point","position":{"x":0,"y":0},"rotation":0});
+    let note = Operation::CreateSchematicText {
+        sheet_id,
+        text_id,
+        text: text.clone(),
+    };
+    gesture(&mut design, note.clone()).unwrap();
+    assert!(gesture(&mut design, note).is_err());
+    let track_id = Uuid::new_v4();
+    let track = serde_json::json!({"uuid":track_id,"net":Uuid::new_v4(),"from":{"x":0,"y":0},"to":{"x":100,"y":0},"width":10,"layer":0});
+    gesture(
+        &mut design,
+        Operation::CreateBoardTrack {
+            track_id,
+            track: track.clone(),
+        },
+    )
+    .unwrap();
+    assert!(design.model().objects.contains_key(&text_id));
+    assert!(design.model().objects.contains_key(&track_id));
+    gesture(
+        &mut design,
+        Operation::DeleteSchematicText {
+            sheet_id,
+            text_id,
+            text,
+        },
+    )
+    .unwrap();
+    gesture(&mut design, Operation::DeleteBoardTrack { track_id, track }).unwrap();
+    assert!(!design.model().objects.contains_key(&track_id));
+    assert!(!design.model().objects.contains_key(&text_id));
+    design.undo(provenance()).unwrap();
+    assert!(design.model().objects.contains_key(&track_id));
+    design.undo(provenance()).unwrap();
+    assert!(design.model().objects.contains_key(&text_id));
+    design.redo(provenance()).unwrap();
+    assert!(!design.model().objects.contains_key(&text_id));
+    assert_eq!(design.generation(), 7);
+    assert_eq!(
+        ProjectResolver::new(&root)
+            .resolve()
+            .unwrap()
+            .model_revision,
+        original.model().model_revision
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn annotation_and_via_batches_restore_their_exact_updated_sources() {
+    use serde_json::json;
+    let root = temp_project_root("working_annotations");
+    let project = Uuid::new_v4();
+    let sheet_id = Uuid::new_v5(&project, b"sheet");
+    native_pose::write_minimal_project(&root, project, Uuid::new_v4());
+    let path = root.join("board/board.json");
+    let mut board: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    board["dimensions"] = json!([]);
+    board["texts"] = json!([]);
+    native_pose::write_json(&path, board);
+    let mut design = WorkingDesign::open(&root).unwrap();
+    let drawing_id = Uuid::new_v4();
+    let dimension_id = Uuid::new_v4();
+    let via_id = Uuid::new_v4();
+    let text_id = Uuid::new_v4();
+    let net = Uuid::new_v4();
+    let values = |n| {
+        (
+            json!({"Line":{"uuid":drawing_id,"from":{"x":0,"y":0},"to":{"x":n,"y":100}}}),
+            json!({"uuid":dimension_id,"from":{"x":0,"y":0},"to":{"x":n,"y":100},"text":null}),
+            json!({"uuid":via_id,"net":net,"position":{"x":n,"y":0},"drill":100,"diameter":300,"from_layer":0,"to_layer":1}),
+            json!({"uuid":text_id,"text":"Keep clear","position":{"x":n,"y":0},"rotation":0,"layer":0}),
+        )
+    };
+    let gesture = |design: &mut WorkingDesign, ops| {
+        design.edit(OperationBatch {
+            batch_id: Uuid::new_v4(),
+            expected_model_revision: Some(design.model().model_revision.clone()),
+            provenance: provenance(),
+            operations: ops,
+        })
+    };
+    let (drawing, dimension, via, text) = values(100);
+    gesture(
+        &mut design,
+        vec![
+            Operation::CreateSchematicDrawing {
+                sheet_id,
+                drawing_id,
+                drawing,
+            },
+            Operation::CreateBoardDimension {
+                dimension_id,
+                dimension,
+            },
+            Operation::CreateBoardVia { via_id, via },
+            Operation::CreateBoardText { text_id, text },
+        ],
+    )
+    .unwrap();
+    let (drawing, dimension, via, text) = values(200);
+    gesture(
+        &mut design,
+        vec![
+            Operation::SetSchematicDrawing {
+                sheet_id,
+                drawing_id,
+                drawing: drawing.clone(),
+            },
+            Operation::SetBoardDimension {
+                dimension_id,
+                dimension: dimension.clone(),
+            },
+            Operation::SetBoardVia {
+                via_id,
+                via: via.clone(),
+            },
+            Operation::SetBoardText {
+                text_id,
+                text: text.clone(),
+            },
+        ],
+    )
+    .unwrap();
+    let edited = design.snapshot();
+    let stale = Operation::DeleteBoardVia {
+        via_id,
+        via: values(100).2,
+    };
+    assert!(gesture(&mut design, vec![stale]).is_err());
+    gesture(
+        &mut design,
+        vec![
+            Operation::DeleteSchematicDrawing {
+                sheet_id,
+                drawing_id,
+                drawing,
+            },
+            Operation::DeleteBoardDimension {
+                dimension_id,
+                dimension,
+            },
+            Operation::DeleteBoardVia { via_id, via },
+            Operation::DeleteBoardText { text_id, text },
+        ],
+    )
+    .unwrap();
+    design.undo(provenance()).unwrap();
+    for kind in [SourceShardKind::SchematicSheet, SourceShardKind::BoardRoot] {
+        assert_eq!(
+            design
+                .model()
+                .materialized_source_shard_value(kind.clone())
+                .unwrap(),
+            edited
+                .model()
+                .materialized_source_shard_value(kind)
+                .unwrap()
+        );
+    }
+    // The production writer must calculate identical intermediate revisions,
+    // inverse ordering and gesture identities for a mixed-sheet/board edit.
+    let mut saved = ProjectResolver::new(&root).resolve().unwrap();
+    for tx in design.model().journal.iter().take(3) {
+        let canonical = saved
+            .commit_journaled(
+                &root,
+                OperationBatch {
+                    batch_id: tx.batch_id,
+                    expected_model_revision: Some(saved.model_revision.clone()),
+                    provenance: tx.provenance.clone(),
+                    operations: tx.operations.clone(),
+                },
+            )
+            .unwrap();
+        assert_eq!(canonical.transaction, *tx);
+    }
+    let mut reopened = ProjectResolver::new(&root).resolve().unwrap();
+    reopened.commit_journal_undo(&root, provenance()).unwrap();
+    for kind in [SourceShardKind::SchematicSheet, SourceShardKind::BoardRoot] {
+        assert_eq!(
+            reopened
+                .materialized_source_shard_value(kind.clone())
+                .unwrap(),
+            edited
+                .model()
+                .materialized_source_shard_value(kind)
+                .unwrap()
+        );
+    }
     std::fs::remove_dir_all(root).unwrap();
 }

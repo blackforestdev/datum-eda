@@ -3,6 +3,7 @@ use super::*;
 use std::sync::Arc;
 
 mod apply;
+mod edit;
 mod restore;
 type Postimages = BTreeMap<String, Arc<serde_json::Value>>;
 
@@ -195,7 +196,7 @@ impl WorkingDesign {
                 EngineError::Operation(format!("No transaction available for {kind:?}"))
             })?;
         for op in &target.operations {
-            apply::edit_target(op)?;
+            edit::Edit::classify(op)?;
         }
         let batch = OperationBatch {
             batch_id,
