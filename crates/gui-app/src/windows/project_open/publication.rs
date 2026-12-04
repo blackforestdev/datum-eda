@@ -138,8 +138,9 @@ impl Runtime {
         self.cancel_native_selection_gesture();
         self.selection_run.invalidate_project();
         self.native_edit.reset_project();
-        self.recovery_work.restored_from = None;
-        if let Some((design, previous)) = answer.recovered {
+        self.recovery_work.restored_from = answer.recovered_from;
+        if let Some(design) = answer.working {
+            workspace.working_dirty = design.is_dirty();
             let handle = self
                 .native_edit
                 .working
@@ -148,8 +149,6 @@ impl Runtime {
             *handle
                 .lock()
                 .map_err(|_| anyhow::anyhow!("Recovery session poisoned"))? = Some(design);
-            self.recovery_work.restored_from = Some(previous);
-            workspace.working_dirty = true;
         }
         self.schematic_navigation = Default::default();
         self.native_selection = None;

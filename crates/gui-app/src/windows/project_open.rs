@@ -37,7 +37,8 @@ struct Answer {
     prepared: PreparedProjectOpen,
     terminal: PreparedProjectTerminal,
     context: TerminalLaunchContext,
-    recovered: Option<(eda_engine::substrate::WorkingDesign, uuid::Uuid)>,
+    working: Option<eda_engine::substrate::WorkingDesign>,
+    recovered_from: Option<uuid::Uuid>,
     _admission: eda_engine::revision::ProjectWriteLease,
 }
 

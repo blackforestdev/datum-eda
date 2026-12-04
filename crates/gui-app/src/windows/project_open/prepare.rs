@@ -143,7 +143,8 @@ impl Runtime {
                     {
                         return Ok(OpenOutcome::Choice(std::sync::Arc::new(prepared)));
                     }
-                    let mut recovered = None;
+                    let mut working = None;
+                    let mut recovered_from = None;
                     if working_enabled {
                         if let Some(version) = recovery {
                             if copy {
@@ -152,13 +153,23 @@ impl Runtime {
                                 let design = eda_engine::substrate::WorkingDesign::restore(&prepared.root, &base.model_revision, base.journal.last().map(|r| r.transaction_id), base.project.project_id, records)?;
                                 let request = &prepared.workspace.backing.as_ref().context("Missing recovery origin")?.request;
                                 prepared.workspace = datum_gui_protocol::workspace_loading::project_board_editor_workspace(request, design.shared_model())?;
-                                recovered = Some((design, version.session));
+                                working = Some(design);
+                                recovered_from = Some(version.session);
                             }
                         } else if let Some(version) = crate::working_recovery::lookup(&prepared.root, prepared.model.project.project_id)? {
                             if version.remaining_after(&prepared.model) != Some(&[][..]) {
                                 return Ok(OpenOutcome::Recovery(std::sync::Arc::new(prepared),version));
                             }
                         }
+                    }
+                    if working_enabled && working.is_none() {
+                        let design = eda_engine::substrate::WorkingDesign::open(&prepared.root)?;
+                        let model = design.model();
+                        anyhow::ensure!(model.model_revision == prepared.model.model_revision
+                            && model.project.project_id == prepared.model.project.project_id
+                            && model.journal.last() == prepared.model.journal.last(),
+                            "Project changed while its working session was opening. Reopen it to continue.");
+                        working = Some(design);
                     }
                     let mut context =
                         crate::terminal_session::terminal_launch_context_from_state_with_cursor(
@@ -177,7 +188,8 @@ impl Runtime {
                         prepared,
                         terminal,
                         context,
-                        recovered,
+                        working,
+                        recovered_from,
                         _admission: admission,
                     })))
                 })()
