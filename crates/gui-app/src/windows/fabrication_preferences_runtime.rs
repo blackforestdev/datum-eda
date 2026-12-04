@@ -25,7 +25,7 @@ impl ProjectPreferencesCoordinator {
             .project_root
             .clone()
             .context("Project is unavailable")?;
-        let mut model = ProjectResolver::new(&root).resolve()?;
+        let model = self.preference_model(&root)?;
         if self.expected_revision.as_ref() != Some(&model.model_revision) {
             self.publish_model(&root, &model, dialog)?;
             anyhow::bail!(
@@ -41,10 +41,10 @@ impl ProjectPreferencesCoordinator {
             ),
             settings,
         )?;
-        commit_prepared(&mut model, &root, prepared)?;
-        self.publish_model(&root, &ProjectResolver::new(&root).resolve()?, dialog)?;
+        let model = self.apply_preference(&root, model, prepared)?;
+        self.publish_model(&root, &model, dialog)?;
         dialog.notice = Some(GlobalPreferencesNoticeUi::Polite(
-            "Fabrication settings saved. Project Undo restores the previous values.".into(),
+            "Fabrication settings applied. Project Undo restores the previous values.".into(),
         ));
         Ok(())
     }
@@ -71,7 +71,7 @@ impl Runtime {
         }
         if key == APPLY {
             let result = self.project_preferences.apply_fabrication(dialog);
-            if result.is_ok() {
+            if result.is_ok() && self.project_preferences.working.is_none() {
                 self.schedule_workspace_refresh();
             }
             return self.finish_project_preference_mutation(result);

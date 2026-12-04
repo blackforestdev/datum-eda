@@ -24,7 +24,9 @@ use eda_engine::ir::units::{
 use eda_engine::preferences::{
     DescriptorRegistry, PreferenceSurfaceCatalog, active_v1_registry, gp_f05_surface_catalog,
 };
-use eda_engine::substrate::{CommitSource, ModelRevision, ProjectResolver};
+#[cfg(test)]
+use eda_engine::substrate::ProjectResolver;
+use eda_engine::substrate::{CommitSource, ModelRevision};
 use serde_json::Value;
 
 use crate::Runtime;
@@ -41,9 +43,12 @@ mod keyboard;
 
 #[path = "project_preferences_read_cache.rs"]
 mod read_cache;
+#[path = "project_preferences_working.rs"]
+mod working;
 
 pub(super) struct ProjectPreferencesCoordinator {
     read_cache: read_cache::ReadCache,
+    working: Option<crate::runtime_native_edit::SharedDesign>,
     fabrication: Option<fabrication::Draft>,
     registry: DescriptorRegistry,
     surface: PreferenceSurfaceCatalog,
@@ -60,6 +65,7 @@ impl ProjectPreferencesCoordinator {
             .expect("the governed Preferences surface catalog must construct");
         Self {
             read_cache: Default::default(),
+            working: None,
             fabrication: None,
             registry,
             surface,
@@ -180,7 +186,7 @@ impl ProjectPreferencesCoordinator {
         root: &Path,
         dialog: &mut GlobalPreferencesDialogState,
     ) -> Result<()> {
-        let mut model = self.read_cache.resolve(root)?;
+        let mut model = self.preference_model(root)?;
         if model.project.project_display_units.is_none() {
             let PreFeatureProjectUnitsMigration::Create { profile, receipt } =
                 migrate_pre_feature_project_units(None)
@@ -198,10 +204,7 @@ impl ProjectPreferencesCoordinator {
                 profile,
                 &receipt,
             )?;
-            // Migration still uses the canonical commit path on an owned model.
-            // The next read observes its new bytes and rebuilds the snapshot.
-            commit_prepared(std::sync::Arc::make_mut(&mut model), root, prepared)?;
-            model = self.read_cache.resolve(root)?;
+            model = self.apply_preference(root, model, prepared)?;
         }
         self.publish_model(root, &model, dialog)
     }
@@ -328,7 +331,7 @@ impl ProjectPreferencesCoordinator {
             .project_root
             .clone()
             .context("Project Preferences has no Project root")?;
-        let mut model = ProjectResolver::new(&root).resolve()?;
+        let model = self.preference_model(&root)?;
         if self.expected_revision.as_ref() != Some(&model.model_revision) {
             self.publish_model(&root, &model, dialog)?;
             anyhow::bail!(
@@ -352,8 +355,7 @@ impl ProjectPreferencesCoordinator {
             ),
             profile,
         )?;
-        commit_prepared(&mut model, &root, prepared)?;
-        let model = ProjectResolver::new(&root).resolve()?;
+        let model = self.apply_preference(&root, model, prepared)?;
         // This write changes only Units. Keep a pending Fabrication draft while
         // advancing its revision basis, provided the board settings still match.
         let staged = self.fabrication.take();
@@ -435,44 +437,6 @@ impl Runtime {
         Some(handled)
     }
 
-    pub(super) fn open_project_preferences(&mut self) -> bool {
-        if self.native_edit.working.is_some() {
-            self.log_console_refusal(
-                datum_gui_protocol::ConsoleFeedbackSource::Workspace,
-                "Project Preferences require the saved Project editor during migration",
-            );
-            return true;
-        }
-        if self.workspace().ui.global_preferences.open {
-            self.close_global_preferences();
-        }
-        let invoker = self.application_focus();
-        let mut coordinator = std::mem::replace(
-            &mut self.project_preferences,
-            ProjectPreferencesCoordinator::new(),
-        );
-        let result = coordinator.open_dialog(self.session.workspace_mut(), invoker);
-        self.project_preferences = coordinator;
-        match result {
-            Ok(opened) => {
-                self.set_application_focus(ApplicationFocus::Overlay);
-                self.project_preferences_raise_requested = true;
-                if opened {
-                    self.announce_project_preferences(
-                        "Project Preferences opened. Units save immediately. Fabrication changes are saved with Apply to project.",
-                        AnnouncementPriority::Medium,
-                    );
-                }
-            }
-            Err(error) => self.log_console_refusal(
-                datum_gui_protocol::ConsoleFeedbackSource::Menu,
-                format!("Project Preferences unavailable: {error}"),
-            ),
-        }
-        self.invalidate_frame();
-        true
-    }
-
     pub(super) fn take_project_preferences_raise_request(&mut self) -> bool {
         std::mem::take(&mut self.project_preferences_raise_requested)
     }
@@ -487,6 +451,7 @@ impl Runtime {
             .ui
             .project_preferences
             .reset_transient_view();
+        self.project_preferences.working = None;
         self.set_application_focus(self.project_preferences.return_focus);
         self.invalidate_frame();
         true
@@ -540,7 +505,8 @@ impl Runtime {
     }
 
     fn finish_project_preference_mutation(&mut self, result: Result<()>) -> bool {
-        if let Err(error) = result {
+        let refresh = self.refresh_working_preferences();
+        if let Err(error) = result.and(refresh) {
             self.session.workspace_mut().ui.project_preferences.notice =
                 Some(GlobalPreferencesNoticeUi::Assertive(error.to_string()));
         }

@@ -39,7 +39,7 @@ mod move_scene;
 mod worker;
 #[path = "runtime_native_edit/working.rs"]
 mod working;
-pub(crate) use working::enabled as working_sessions_enabled;
+pub(crate) use working::{SharedDesign, enabled as working_sessions_enabled};
 #[path = "runtime_native_edit/working_close.rs"]
 mod working_close;
 #[path = "runtime_native_edit/working_save.rs"]

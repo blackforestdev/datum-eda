@@ -264,3 +264,38 @@ fn fabrication_draft_stages_exact_dimensions_and_rejects_stale_apply() {
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn attached_units_and_fabrication_reach_disk_together_only_on_save() {
+    let root = bootstrap("working_preferences");
+    let mut coordinator = ProjectPreferencesCoordinator::new();
+    coordinator.working = Some(Default::default());
+    let mut dialog = GlobalPreferencesDialogState::project_units_default();
+    coordinator.load_or_migrate(&root, &mut dialog).unwrap();
+    coordinator
+        .set_value(BOARD_LENGTH_KEY, Value::String("mil".into()), &mut dialog)
+        .unwrap();
+    coordinator.fabrication.as_mut().unwrap().mask = "0.06 mm".into();
+    coordinator.apply_fabrication(&mut dialog).unwrap();
+    let durable = ProjectResolver::new(&root).resolve().unwrap();
+    assert!(durable.journal.is_empty());
+    let guard = coordinator.working.as_ref().unwrap().lock().unwrap();
+    let design = guard.as_ref().unwrap();
+    assert!(design.is_dirty());
+    assert_eq!(design.model().journal.len(), 3);
+    design.snapshot().save(&root).unwrap();
+    let saved = ProjectResolver::new(&root).resolve().unwrap();
+    assert_eq!(saved.journal, design.model().journal);
+    assert_eq!(
+        project_display_units(&saved).unwrap().board.unit,
+        LengthUnitChoice::Explicit(LengthUnit::Mil)
+    );
+    let board = saved
+        .materialized_source_shard_value(eda_engine::substrate::SourceShardKind::BoardRoot)
+        .unwrap();
+    assert_eq!(
+        board["pad_expansion_setup"]["pad_to_mask_clearance_nm"],
+        60_000
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
