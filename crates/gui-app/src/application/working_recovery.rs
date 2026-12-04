@@ -5,6 +5,12 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct RecoveryState {
+    generation: u64,
+    dirty: bool,
+}
+
 #[derive(Default)]
 pub(super) struct RecoveryWork {
     pub(super) restored_from: Option<Uuid>,
@@ -12,7 +18,8 @@ pub(super) struct RecoveryWork {
     owner: std::sync::Arc<std::sync::OnceLock<std::fs::File>>,
     interval: Option<Duration>,
     next: Option<Instant>,
-    writing: Option<mpsc::Receiver<Result<()>>>,
+    completed: Option<RecoveryState>,
+    writing: Option<(Uuid, mpsc::Receiver<Result<Option<RecoveryState>>>)>,
 }
 
 fn store_directory() -> Result<PathBuf> {
@@ -93,23 +100,26 @@ impl Runtime {
         let work = &mut self.recovery_work;
         if work.session != Some(session) {
             work.owner = Default::default();
+            work.completed = None;
         }
         if work.session != Some(session) || work.interval != interval {
             work.session = Some(session);
             work.interval = interval;
             work.next = interval.map(|interval| now + interval);
         }
-        if let Some(rx) = &work.writing {
+        if let Some((writer_session, rx)) = &work.writing {
+            let writer_session = *writer_session;
             match rx.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => return Some(now + Duration::from_millis(200)),
                 result => {
                     work.writing = None;
-                    if let Err(error) = result.map_err(anyhow::Error::from).and_then(|saved| saved)
-                    {
-                        self.log_console_refusal(
+                    match result.map_err(anyhow::Error::from).and_then(|saved| saved) {
+                        Ok(state) if writer_session == session => work.completed = state,
+                        Ok(_) => {}
+                        Err(error) => self.log_console_refusal(
                             ConsoleFeedbackSource::Viewport,
                             format!("Project recovery failed: {error}"),
-                        );
+                        ),
                     }
                 }
             }
@@ -129,28 +139,33 @@ impl Runtime {
         let (tx, rx) = mpsc::channel();
         let owner = self.recovery_work.owner.clone();
         let restored_from = self.recovery_work.restored_from;
-        self.recovery_work.writing = Some(rx);
+        let completed = self.recovery_work.completed;
+        self.recovery_work.writing = Some((session, rx));
         std::thread::spawn(move || {
             let result = (|| -> Result<()> {
-                let (snapshot, generation) = {
+                let (snapshot, state) = {
                     let guard = handle
                         .lock()
                         .map_err(|_| anyhow::anyhow!("working session unavailable"))?;
                     let Some(design) = guard.as_ref() else {
-                        return Ok(());
+                        return Ok(None);
                     };
-                    (
-                        design.is_dirty().then(|| design.snapshot()),
-                        design.generation(),
-                    )
+                    let state = RecoveryState {
+                        generation: design.generation(),
+                        dirty: design.is_dirty(),
+                    };
+                    if completed == Some(state) {
+                        return Ok(completed);
+                    }
+                    (state.dirty.then(|| design.snapshot()), state)
                 };
                 let Some(snap) = snapshot else {
                     // Undo can return to the saved state after a dirty recovery
                     // version was published. Advance the timer watermark too.
                     if owner.get().is_some() || restored_from.is_some() {
-                        retire_saved(session, generation, restored_from)?;
+                        retire_saved(session, state.generation, restored_from)?;
                     }
-                    return Ok(());
+                    return Ok(Some(state));
                 };
                 let base = snap.base();
                 let records = snap
@@ -174,7 +189,7 @@ impl Runtime {
                     let _ = owner.set(lock);
                 }
                 store.publish(&root, &version, retained)?;
-                Ok(())
+                Ok(Some(state))
             })();
             let _ = tx.send(result);
         });
