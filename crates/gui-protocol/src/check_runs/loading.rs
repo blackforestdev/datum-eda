@@ -26,6 +26,9 @@ pub(crate) fn load_with_model(
     if request.board_file.is_some() {
         return Ok(CheckRunReviewState::default());
     }
+    if let Some(model) = model.filter(|m| m.is_working_generation()) {
+        return from_working_model(model);
+    }
     let project_root = request.project_root.display().to_string();
     if let Ok(context) = run_cli_json::<Value>(
         cli,
@@ -46,6 +49,33 @@ pub(crate) fn load_with_model(
         cli,
         &["check", "show", &project_root, "--check-run", &candidate.id],
     )?;
+    admit_record(empty, &candidate, &record)
+}
+
+// Historical runs belong to their recorded revision. Use the working
+// revision to qualify their findings even while a detached client sees older files.
+fn from_working_model(model: &eda_engine::substrate::DesignModel) -> Result<CheckRunReviewState> {
+    let mut runs: Vec<_> = model.check_runs.values().collect();
+    runs.sort_by_key(|r| (&r.model_revision.0, &r.profile_id, r.check_run_id));
+    let rows: Vec<_> = runs
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "check_run_id":r.check_run_id, "project_id":r.project_id,
+                "model_revision":r.model_revision, "profile_id":r.profile_id,
+            })
+        })
+        .collect();
+    let history = serde_json::json!({"contract":"check_run_list_v1","project_id":model.project.project_id,
+        "model_revision":model.model_revision,"check_runs":rows});
+    let (empty, candidate) = history_candidate_with_model(&history, Some(model));
+    let Some(candidate) = candidate else {
+        return Ok(empty);
+    };
+    let id = uuid::Uuid::parse_str(&candidate.id)?;
+    let run = &model.check_runs[&id];
+    let record = serde_json::json!({"contract":"check_run_record_v1","project_id":model.project.project_id,
+        "model_revision":model.model_revision,"check_run":run});
     admit_record(empty, &candidate, &record)
 }
 

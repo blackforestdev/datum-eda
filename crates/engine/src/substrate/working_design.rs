@@ -83,6 +83,13 @@ impl WorkingSnapshot {
     }
 }
 
+impl DesignModel {
+    /// An attached editor projects this immutable generation, including any edits since Save.
+    pub fn is_working_generation(&self) -> bool {
+        self.working_sources.is_some()
+    }
+}
+
 pub struct WorkingDesign {
     snapshot: WorkingSnapshot,
     library: Option<super::library_asset_resolver::LibraryAssetSnapshot>,
