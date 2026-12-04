@@ -58,8 +58,10 @@ pub(super) fn prepare_from_model(
                 == next.supervision.journal.accepted_transaction_tip,
         "Selection source changed during edit refresh"
     );
-    let authority =
-        Arc::new(NativeSelectionResolution::capture(&model).map_err(|e| anyhow::anyhow!("{e:?}"))?);
+    let authority = Arc::new(
+        NativeSelectionResolution::capture_shared(model.clone())
+            .map_err(|e| anyhow::anyhow!("{e:?}"))?,
+    );
     next.ui.filters = inputs.filters.clone();
     next.ui.layout = inputs.layout.clone();
     if inputs.navigation.project().is_some() {

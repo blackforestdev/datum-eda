@@ -39,6 +39,7 @@ struct Answer {
     terminal: PreparedProjectTerminal,
     context: TerminalLaunchContext,
     working: Option<eda_engine::substrate::WorkingDesign>,
+    selection: Option<runtime_selection::NativeSelectionSession>,
     recovered_from: Option<uuid::Uuid>,
     _admission: eda_engine::revision::ProjectWriteLease,
 }

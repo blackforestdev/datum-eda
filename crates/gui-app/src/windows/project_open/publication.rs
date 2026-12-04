@@ -158,7 +158,7 @@ impl Runtime {
                 .map_err(|_| anyhow::anyhow!("Recovery session poisoned"))? = Some(design);
         }
         self.schematic_navigation = Default::default();
-        self.native_selection = None;
+        self.native_selection = answer.selection;
         self.selection_read_cache = Default::default();
         self.selection_gesture = None;
         self.selection_evaluation = None;

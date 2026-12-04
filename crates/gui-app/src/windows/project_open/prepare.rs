@@ -185,6 +185,13 @@ impl Runtime {
                             "Project changed while its working session was opening. Reopen it to continue.");
                         working = Some(design);
                     }
+                    let selection = working.as_ref().and_then(|design| {
+                        let model = design.shared_model();
+                        prepared.workspace.library.basis = Some(model.clone());
+                        // Partial projects can open even when picking lacks a complete electrical basis.
+                        let authority = datum_gui_protocol::selection_resolution::NativeSelectionResolution::capture_shared(model.clone()).ok()?;
+                        Some(runtime_selection::NativeSelectionSession::prepared(model, std::sync::Arc::new(authority), None))
+                    });
                     let mut context =
                         crate::terminal_session::terminal_launch_context_from_state_with_cursor(
                             &prepared.root,
@@ -204,6 +211,7 @@ impl Runtime {
                         terminal,
                         context,
                         working,
+                        selection,
                         recovered_from,
                         _admission: admission,
                     })))
