@@ -65,7 +65,8 @@ pub(super) fn put_new(path: &Path, bytes: &[u8]) -> Result<(), EngineError> {
 fn destination(root: &Path, relative: &str) -> Result<PathBuf, EngineError> {
     let allowed = matches!(
         relative,
-        "board/board.json"
+        "project.json"
+            | "board/board.json"
             | ".datum/revision/v1/head.json"
             | ".datum/journal/cursor.json"
             | JOURNAL_RELATIVE_PATH
@@ -175,6 +176,12 @@ pub(crate) fn recover(root: &Path) -> Result<(), EngineError> {
         if digest_bytes(&bytes) != item.after {
             return Err(refusal("damaged staged postimage"));
         }
+        if item.relative == "project.json" {
+            let captured: serde_json::Value = serde_json::from_slice(&bytes)?;
+            if captured.get("uuid") != manifest.get("uuid") {
+                return Err(refusal("manifest postimage changes Project identity"));
+            }
+        }
         let path = destination(root, &item.relative)?;
         let current = read_regular(&path)?.as_deref().map(digest_bytes);
         if current != item.before && current.as_ref() != Some(&item.after) {
@@ -191,8 +198,13 @@ pub(crate) fn recover(root: &Path) -> Result<(), EngineError> {
         }
         File::open(parent)?.sync_all()?;
         #[cfg(test)]
-        if index == 0 {
-            super::interrupt_writer("first_projection");
+        {
+            if index == 0 {
+                super::interrupt_writer("first_projection");
+            }
+            if item.relative == "project.json" {
+                super::interrupt_writer("manifest_projection");
+            }
         }
     }
     #[cfg(test)]

@@ -77,6 +77,7 @@ mod pool_journal_ops;
 pub mod process_operations;
 mod production_journal_ops;
 mod project_manifest_journal_ops;
+pub(crate) use project_manifest_journal_ops::working_manifest_postimage;
 mod project_read_cache;
 mod project_resolver;
 mod proposal;

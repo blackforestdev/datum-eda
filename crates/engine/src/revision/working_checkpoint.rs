@@ -70,6 +70,7 @@ pub(crate) fn save_working_checkpoint<'a>(
         matches!(
             s.kind,
             crate::substrate::SourceShardKind::BoardRoot
+                | crate::substrate::SourceShardKind::ProjectManifest
                 | crate::substrate::SourceShardKind::SchematicSheet
         ) && s.dirty_state != crate::substrate::SourceShardDirtyState::Clean
     }) {
@@ -111,6 +112,7 @@ pub(crate) fn save_working_checkpoint<'a>(
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(err) => return Err(err.into()),
         };
+        let mut manifest = serde_json::from_slice(&fs::read(root.join("project.json"))?)?;
         let mut latest_images = BTreeMap::new();
         let mut expected = added.iter();
         let mut revision_before = &base.model_revision;
@@ -119,6 +121,19 @@ pub(crate) fn save_working_checkpoint<'a>(
                 return Err(refusal("checkpoint history discontinuity"));
             }
             revision_before = &record.after_model_revision;
+            let header = crate::substrate::working_manifest_postimage(
+                &manifest,
+                model.project.project_id,
+                &record.operations,
+            )?;
+            if header.as_ref() != images.get("project.json").map(Arc::as_ref) {
+                return Err(refusal(
+                    "manifest postimage differs from its typed header edits",
+                ));
+            }
+            if let Some(header) = header {
+                manifest = header;
+            }
             history.push(record, images)?;
             latest_images.extend(images.iter());
             journal.extend(canonical_bytes(record)?);

@@ -1,6 +1,7 @@
 use super::*;
 use std::{os::unix::process::ExitStatusExt, process::Command, sync::Arc};
 
+const MANIFEST: &str = "project.json";
 const BOARD: &str = "board/board.json";
 const SHEET: &str = "schematic/sheets/main.json";
 
@@ -57,6 +58,13 @@ impl Fixture {
                 BOARD,
             ),
             (
+                vec![Operation::SetProjectName {
+                    project_id: project,
+                    name: "Renamed".into(),
+                }],
+                MANIFEST,
+            ),
+            (
                 vec![Operation::CreateSchematicText {
                     sheet_id: Uuid::new_v5(&project, b"sheet"),
                     text_id: text,
@@ -98,7 +106,7 @@ fn assert_captured(root: &Path) -> DesignModel {
     assert_eq!(reopened.journal, expected.journal);
     assert_eq!(reopened.journal_cursor, expected.journal_cursor);
     assert_eq!(reopened.model_revision, expected.model_revision);
-    for relative in [BOARD, SHEET] {
+    for relative in [BOARD, MANIFEST, SHEET] {
         assert_eq!(
             std::fs::read(root.join(relative)).unwrap(),
             std::fs::read(reference.join(relative)).unwrap()
@@ -124,7 +132,7 @@ fn working_checkpoint_reopens_with_each_captured_gesture() {
         .unwrap();
     assert_eq!(
         undo.transaction.undo_of,
-        Some(fixture.edited.journal[1].transaction_id)
+        Some(fixture.edited.journal.last().unwrap().transaction_id)
     );
     assert!(
         read_json_value(&fixture.root.join(SHEET)).unwrap()["texts"]
@@ -174,7 +182,12 @@ fn working_checkpoint_process_interruption() {
         fixture.publish().unwrap();
         panic!("writer passed the requested interruption point");
     }
-    for point in ["prepared", "first_projection", "all_projections"] {
+    for point in [
+        "prepared",
+        "first_projection",
+        "manifest_projection",
+        "all_projections",
+    ] {
         let root = temp_project_root("working_checkpoint_kill");
         let status = Command::new(std::env::current_exe().unwrap())
             .arg("--exact")
@@ -187,6 +200,7 @@ fn working_checkpoint_process_interruption() {
         if point == "prepared" {
             let old = ProjectResolver::new(&root).resolve().unwrap();
             assert!(old.journal.is_empty());
+            assert_eq!(old.project.name, "resolver-test");
             assert!(
                 read_json_value(&root.join(SHEET)).unwrap()["texts"]
                     .as_object()
@@ -252,4 +266,25 @@ fn working_checkpoint_retries_after_unavailable_history_directory() {
     std::fs::remove_file(blobs).unwrap();
     fixture.publish().unwrap();
     assert_captured(&fixture.root);
+}
+
+#[test]
+fn working_checkpoint_preserves_header_outside_the_typed_edit() {
+    let mut fixture = Fixture::new(temp_project_root("working_manifest_mismatch"));
+    let captured = fixture
+        .images
+        .iter_mut()
+        .find_map(|images| images.get_mut(MANIFEST))
+        .unwrap();
+    Arc::make_mut(captured)["schematic"] = serde_json::json!("schematic/other.json");
+    assert!(
+        fixture
+            .publish()
+            .unwrap_err()
+            .to_string()
+            .contains("manifest postimage differs")
+    );
+    let reopened = ProjectResolver::new(&fixture.root).resolve().unwrap();
+    assert_eq!(reopened.journal, fixture.base.journal);
+    assert_eq!(reopened.project, fixture.base.project);
 }

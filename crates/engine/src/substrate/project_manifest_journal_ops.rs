@@ -252,3 +252,30 @@ fn delete_project_pool_ref(
     pools.retain(|pool| pool.get("path").and_then(serde_json::Value::as_str) != Some(path));
     Ok(())
 }
+
+/// Reconstruct the interactive header delta without granting a working edit
+/// authority to change the Project identity, routing or library profile.
+pub(crate) fn working_manifest_postimage(
+    before: &serde_json::Value,
+    project: uuid::Uuid,
+    operations: &[Operation],
+) -> Result<Option<serde_json::Value>, EngineError> {
+    let mut after = None;
+    for operation in operations {
+        let target = match operation {
+            Operation::SetProjectName { project_id, .. }
+            | Operation::InitializeProjectDisplayUnits { project_id, .. }
+            | Operation::SetProjectDisplayUnits { project_id, .. }
+            | Operation::RemoveProjectDisplayUnits { project_id } => project_id,
+            _ => continue,
+        };
+        if *target != project || before.get("uuid") != Some(&serde_json::json!(project)) {
+            return Err(EngineError::Validation(
+                "working manifest operation targets a different Project".into(),
+            ));
+        }
+        let value = after.get_or_insert_with(|| before.clone());
+        apply_project_manifest_operation(value, operation)?;
+    }
+    Ok(after)
+}
