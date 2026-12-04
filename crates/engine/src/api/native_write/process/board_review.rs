@@ -28,13 +28,13 @@ use uuid::Uuid;
 mod display;
 mod replay;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    mask_expansion_nm: i64,
-    paste_reduction_nm: i64,
-    basis: String,
-    capability: ProcessSourceCapability,
+    pub mask_expansion_nm: i64,
+    pub paste_reduction_nm: i64,
+    pub basis: String,
+    pub capability: ProcessSourceCapability,
 }
 impl Settings {
     fn declared(&self) -> Result<ConcreteProcessBasis, EngineError> {
@@ -83,6 +83,11 @@ struct Plan {
     result: Value,
     board_id: Uuid,
     changes: Vec<PadProcessChange>,
+}
+
+/// Inspect or preview mask and paste openings on the supplied generation.
+pub fn review(model: &DesignModel, settings: Option<&Settings>) -> Result<Value, EngineError> {
+    Ok(make_plan(model, settings)?.result)
 }
 
 fn make_plan(model: &DesignModel, settings: Option<&Settings>) -> Result<Plan, EngineError> {

@@ -61,6 +61,11 @@ impl Runtime {
         }
         let pane = form.basis.pane;
         self.set_application_focus(ApplicationFocus::Editor(pane));
+        let working_model = self
+            .native_edit
+            .working
+            .as_ref()
+            .map(|_| self.workspace().library.basis.clone());
         let form = self
             .session
             .workspace_mut()
@@ -120,6 +125,20 @@ impl Runtime {
             .name("datum-board-process-review".into())
             .spawn(move || {
                 let result = (|| -> Result<_> {
+                    if let Some(model) = working_model {
+                        let model = model.context("Working board is unavailable")?;
+                        let settings = match &action {
+                            ProcessAction::Inspect => None,
+                            ProcessAction::Preview { settings } => Some(settings),
+                            _ => {
+                                anyhow::bail!("Board process review requires inspection or preview")
+                            }
+                        };
+                        let result = eda_engine::api::native_write::process::board_review::review(
+                            &model, settings,
+                        )?;
+                        return Ok(serde_json::from_value(result)?);
+                    }
                     let mut owner = owner
                         .lock()
                         .map_err(|_| anyhow::anyhow!("Native editor worker unavailable"))?;

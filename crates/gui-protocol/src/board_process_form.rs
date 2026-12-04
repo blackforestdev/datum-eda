@@ -3,7 +3,7 @@ use super::{AuthoringViewBasis, board_authoring_controls::BoardFieldBuffer};
 use crate::{PaneContent, ReviewWorkspaceState};
 use eda_engine::ir::units::{LengthUnit, parse_fixed_length};
 use eda_engine::pool::process::ProcessSourceCapability;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,13 +22,7 @@ pub enum ProcessControl {
     Apply,
     Cancel,
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProcessSettings {
-    pub mask_expansion_nm: i64,
-    pub paste_reduction_nm: i64,
-    pub basis: String,
-    pub capability: ProcessSourceCapability,
-}
+pub use eda_engine::api::native_write::process::board_review::Settings as ProcessSettings;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct ProcessLayer {
     pub id: i32,
