@@ -82,6 +82,7 @@ fn selected_board_reference_uses_the_scaled_authored_run_once() {
     });
     state.scene.components.push(part);
     let scale = 1.05;
+    let mut upright_center = None;
     for (bearing, rotation) in [
         (0.0, TextRotation::Upright),
         (270.0, TextRotation::Right),
@@ -129,6 +130,13 @@ fn selected_board_reference_uses_the_scaled_authored_run_once() {
         );
         assert_eq!(run.rotation, rotation);
         assert_eq!(authored.rotation, rotation);
+        let ink = crate::text_metrics::component_run_ink_bounds(run, run.size).unwrap();
+        let center = (ink.x + ink.width * 0.5, ink.y + ink.height * 0.5);
+        let first = upright_center.get_or_insert(center);
+        assert!(
+            (center.0 - first.0).abs() <= 1.0 && (center.1 - first.1).abs() <= 1.0,
+            "reference ink center moved from {first:?} to {center:?} at {bearing} degrees"
+        );
     }
 }
 

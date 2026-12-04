@@ -37,6 +37,45 @@ impl TextRotation {
         });
     }
 
+    pub(super) fn about_ink_center(self, run: &mut super::TextRun, scale: f32) {
+        if self == Self::Upright {
+            return;
+        }
+        let Some(ink) =
+            super::text_metrics::component_run_ink_bounds(run, run.surface_font_size(scale))
+        else {
+            return;
+        };
+        let center = (ink.x + ink.width * 0.5, ink.y + ink.height * 0.5);
+        let (dx, dy) = self.offset(run.x - center.0, run.y - center.1);
+        // Translate in whole pixels so glyph hinting and sampling keep their phase.
+        run.x += (center.0 + dx - run.x).round();
+        run.y += (center.1 + dy - run.y).round();
+        run.rotation = match (run.rotation as u8 + self as u8) % 4 {
+            0 => Self::Upright,
+            1 => Self::Right,
+            2 => Self::Inverted,
+            _ => Self::Left,
+        };
+    }
+
+    pub(super) fn rotate_strokes(self, strokes: &mut [super::Quad]) {
+        if self == Self::Upright || strokes.is_empty() {
+            return;
+        }
+        let mut min = (f32::INFINITY, f32::INFINITY);
+        let mut max = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for &(x, y) in strokes.iter().flat_map(|q| &q.points) {
+            min = (min.0.min(x), min.1.min(y));
+            max = (max.0.max(x), max.1.max(y));
+        }
+        let center = ((min.0 + max.0) * 0.5, (min.1 + max.1) * 0.5);
+        for point in strokes.iter_mut().flat_map(|q| &mut q.points) {
+            let (dx, dy) = self.offset(point.0 - center.0, point.1 - center.1);
+            *point = (center.0 + dx, center.1 + dy);
+        }
+    }
+
     pub(crate) fn from_board_bearing(degrees: f32) -> Option<Self> {
         match degrees.rem_euclid(360.0) {
             0.0 => Some(Self::Upright),

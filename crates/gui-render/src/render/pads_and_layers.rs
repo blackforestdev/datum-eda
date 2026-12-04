@@ -618,14 +618,15 @@ fn push_component_text_world(
     out: &mut impl Output<Quad>,
     text_runs: &mut Vec<TextRun>,
     text: &ComponentTextPrimitive,
-    scene_layers: &[datum_gui_protocol::SceneLayer],
+    scene: &BoardReviewSceneV1,
     projection: &Projection,
     clip_bounds: RectPx,
+    text_scale: f32,
     selected: bool,
     related: bool,
     dimmed: bool,
 ) {
-    let color = component_text_color(text, scene_layers, selected, related, dimmed);
+    let color = component_text_color(text, &scene.layers, selected, related, dimmed);
     if !text.cached_polygons.is_empty() {
         for polygon in &text.cached_polygons {
             if polygon.len() >= 3 {
@@ -639,10 +640,24 @@ fn push_component_text_world(
         return;
     }
 
-    let rotation = text.rotation_degrees.round() as i32;
-    let reference_rotation = text
-        .pcb_reference_owner()
-        .and_then(|_| TextRotation::from_board_bearing(text.rotation_degrees));
+    let reference = text.pcb_reference_owner();
+    let mut bearing = text.rotation_degrees;
+    let mut turn = TextRotation::Upright;
+    if reference.is_some()
+        && let Some(owner) = scene
+            .components
+            .iter()
+            .find(|part| part.component_uuid == text.component_uuid)
+    {
+        // Keep the unturned field attached to the footprint. Independent field
+        // quarter-turns pivot around its visible ink after that placement.
+        let local = (bearing + owner.rotation_degrees).rem_euclid(360.);
+        let quarters = (local / 90.).floor() * 90.;
+        turn = TextRotation::from_board_bearing(quarters).unwrap_or_default();
+        bearing -= quarters;
+    }
+    let rotation = bearing.round() as i32;
+    let reference_rotation = reference.and_then(|_| TextRotation::from_board_bearing(bearing));
     if rotation.rem_euclid(180) == 0 || reference_rotation.is_some() {
         reference_rotation.unwrap_or_default().push_component_run(
             text_runs,
@@ -651,9 +666,12 @@ fn push_component_text_world(
             clip_bounds,
             color,
         );
+        if let Some(run) = text_runs.last_mut() {
+            turn.about_ink_center(run, text_scale);
+        }
         return;
     }
-
+    let start = out.len();
     let normalized = text.text.to_uppercase();
     let board_text = BoardText {
         uuid: Uuid::nil(),
@@ -693,14 +711,20 @@ fn push_component_text_world(
                 push_polyline_segments(out, &path, projection, color, thickness_px);
             }
         }
-        _ => TextRotation::Upright.push_component_run(
-            text_runs,
-            text,
-            projection,
-            clip_bounds,
-            color,
-        ),
+        _ => {
+            TextRotation::Upright.push_component_run(
+                text_runs,
+                text,
+                projection,
+                clip_bounds,
+                color,
+            );
+            if let Some(run) = text_runs.last_mut() {
+                turn.about_ink_center(run, text_scale);
+            }
+        }
     }
+    turn.rotate_strokes(&mut out[start..]);
 }
 
 fn board_surface_color(role: BoardSurfaceRole) -> [f32; 3] {
