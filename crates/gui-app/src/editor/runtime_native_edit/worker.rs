@@ -15,11 +15,15 @@ impl EditWork {
         let (sender, receiver) = mpsc::sync_channel(1);
         let client = self.client.clone();
         let wake = self.wake.clone();
+        let working = self.working.clone();
         std::thread::Builder::new()
             .name("datum-native-edit".into())
             .spawn(move || {
                 let mut observed_proposal=None;
                 let prepared = (|| -> Result<Answer> {
+                    if let Some(working) = &working {
+                        return working::apply(working, &intent, &request, inputs);
+                    }
                     let mut owner = client.lock().map_err(|_|anyhow::anyhow!("Native editor worker unavailable"))?;
                     if owner.is_none() {*owner=Some(NativeProjectClient::spawn()?);}
                     let client=owner.as_ref().unwrap();

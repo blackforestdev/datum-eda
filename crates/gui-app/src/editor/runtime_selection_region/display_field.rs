@@ -116,7 +116,9 @@ impl Runtime {
             };
             if !text
                 .schematic_symbol_text_field()
-                .is_some_and(|(id, _)| id == field.symbol)
+                .is_some_and(|(id, role)| {
+                    id == field.symbol && role.eq_ignore_ascii_case(field.role.label())
+                })
             {
                 return None;
             }

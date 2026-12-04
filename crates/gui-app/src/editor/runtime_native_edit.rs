@@ -37,6 +37,13 @@ mod move_preview;
 mod move_scene;
 #[path = "runtime_native_edit/worker.rs"]
 mod worker;
+#[path = "runtime_native_edit/working.rs"]
+mod working;
+#[path = "runtime_native_edit/working_close.rs"]
+mod working_close;
+#[path = "runtime_native_edit/working_save.rs"]
+mod working_save;
+pub(crate) use working_close::Destination as WorkingCloseDestination;
 
 struct Answer {
     board_process: Option<datum_gui_protocol::native_edit_client::board_process::AdoptedReview>,
@@ -80,6 +87,9 @@ impl Runtime {
         datum_gui_protocol::gui_menu_model::native_project_edit_available(self.workspace())
     }
     pub(super) fn queue_native_edit(&mut self, action: NativeEditAction) -> bool {
+        if matches!(action, NativeEditAction::Save) && self.native_edit.working.is_some() {
+            return self.save_working_project();
+        }
         self.queue_native_edit_for_field(action, None)
     }
 
@@ -398,7 +408,10 @@ impl Runtime {
         true
     }
     pub(super) fn poll_native_edit(&mut self) -> bool {
-        if self.poll_board_process() || self.poll_library_revision_preview() {
+        if self.poll_working_checkpoint()
+            || self.poll_board_process()
+            || self.poll_library_revision_preview()
+        {
             return true;
         }
         let Some(receiver) = &self.native_edit.pending else {
@@ -603,6 +616,7 @@ impl Runtime {
             }
         }
         self.continue_reference_edits(applied);
+        self.continue_working_close();
         self.continue_footprint_poses(applied);
         self.invalidate_frame();
         true

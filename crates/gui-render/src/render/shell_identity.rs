@@ -66,6 +66,11 @@ pub(super) fn render_shell_identity_logical(
             short_rev
         )
     };
+    let rev_label = if state.working_dirty {
+        format!("{rev_label} · Unsaved")
+    } else {
+        rev_label
+    };
     let rev_text_w = estimated_text_run_width_px(
         &rev_label,
         design_tokens::typography::DATA_SIZE,

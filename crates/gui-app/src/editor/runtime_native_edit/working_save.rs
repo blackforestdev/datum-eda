@@ -1,0 +1,169 @@
+//! Explicit checkpoints use a separate worker from edit/selection projection.
+use super::*;
+use eda_engine::substrate::{WorkingDesign, WorkingSnapshot};
+
+struct CheckpointReceipt {
+    snapshot: WorkingSnapshot,
+    result: Result<()>,
+}
+
+#[derive(Default)]
+pub(super) struct CheckpointWork {
+    pending: Option<mpsc::Receiver<Result<CheckpointReceipt>>>,
+    queued: std::collections::VecDeque<(PathBuf, WorkingSnapshot)>,
+    after_edit: bool,
+}
+
+impl CheckpointWork {
+    pub(super) fn pending(&self) -> bool {
+        self.pending.is_some() || self.after_edit
+    }
+}
+
+impl Runtime {
+    pub(crate) fn save_working_project(&mut self) -> bool {
+        if self.native_edit.pending() {
+            self.native_edit.checkpoint.after_edit = true;
+            return true;
+        }
+        let result = self.capture_checkpoint();
+        if let Err(error) = result {
+            self.log_console_refusal(
+                ConsoleFeedbackSource::Workspace,
+                format!("Save failed: {error:#}"),
+            );
+        }
+        self.invalidate_frame();
+        true
+    }
+
+    fn capture_checkpoint(&mut self) -> Result<()> {
+        let root = self
+            .workspace()
+            .backing
+            .as_ref()
+            .context("Open a native Project to save")?
+            .request
+            .project_root
+            .clone();
+        let shared = self
+            .native_edit
+            .working
+            .clone()
+            .context("Working Project unavailable")?;
+        let snapshot = shared
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Working Project unavailable"))?
+            .as_ref()
+            .map(WorkingDesign::snapshot);
+        if self.native_edit.checkpoint.pending.is_some() {
+            if let Some(snapshot) = snapshot {
+                self.native_edit
+                    .checkpoint
+                    .queued
+                    .push_back((root, snapshot));
+            }
+            return Ok(());
+        }
+        self.start_checkpoint(root, snapshot)?;
+        self.log_console_echo(ConsoleFeedbackSource::Workspace, "Saving Project…");
+        Ok(())
+    }
+
+    fn start_checkpoint(&mut self, root: PathBuf, snapshot: Option<WorkingSnapshot>) -> Result<()> {
+        let shared = self
+            .native_edit
+            .working
+            .clone()
+            .context("Working Project unavailable")?;
+        let wake = self.native_edit.wake.clone();
+        let (send, recv) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("datum-project-save".into())
+            .spawn(move || {
+                let result = (|| -> Result<_> {
+                    let snapshot = match snapshot {
+                        Some(snapshot) => snapshot,
+                        None => {
+                            let mut guard = shared
+                                .lock()
+                                .map_err(|_| anyhow::anyhow!("Working Project unavailable"))?;
+                            if guard.is_none() {
+                                *guard = Some(WorkingDesign::open(&root)?);
+                            }
+                            guard
+                                .as_ref()
+                                .context("Working Project unavailable")?
+                                .snapshot()
+                        }
+                    };
+                    let result = snapshot.save(&root).map_err(anyhow::Error::from);
+                    Ok(CheckpointReceipt { snapshot, result })
+                })();
+                let _ = send.send(result);
+                let _ = wake.send_event(());
+            })?;
+        self.native_edit.checkpoint.pending = Some(recv);
+        Ok(())
+    }
+
+    pub(super) fn poll_working_checkpoint(&mut self) -> bool {
+        if !self.native_edit.pending()
+            && std::mem::take(&mut self.native_edit.checkpoint.after_edit)
+        {
+            self.save_working_project();
+            return true;
+        }
+        let Some(receiver) = &self.native_edit.checkpoint.pending else {
+            return false;
+        };
+        let receipt = match receiver.try_recv() {
+            Err(mpsc::TryRecvError::Empty) => return false,
+            Err(_) => Err(anyhow::anyhow!(
+                "Save worker stopped; verify the saved Project before closing"
+            )),
+            Ok(receipt) => receipt,
+        };
+        self.native_edit.checkpoint.pending = None;
+        let completed = receipt.and_then(|receipt| {
+            receipt.result?;
+            let shared = self
+                .native_edit
+                .working
+                .as_ref()
+                .context("Working Project closed during Save")?;
+            let mut guard = shared
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Working Project unavailable"))?;
+            let design = guard
+                .as_mut()
+                .context("Working Project closed during Save")?;
+            design.acknowledge_saved(&receipt.snapshot)?;
+            Ok((receipt.snapshot, design.is_dirty()))
+        });
+        let result = completed.and_then(|(saved, dirty)| {
+            self.session.workspace_mut().working_dirty = dirty;
+            self.retire_saved_recovery(saved.generation());
+            for (_, queued) in &mut self.native_edit.checkpoint.queued {
+                *queued = queued.after_saved(&saved)?;
+            }
+            if let Some((root, next)) = self.native_edit.checkpoint.queued.pop_front() {
+                self.start_checkpoint(root, Some(next))?;
+            }
+            Ok(())
+        });
+        if let Err(error) = result {
+            self.native_edit.checkpoint.queued.clear();
+            self.cancel_working_close();
+            self.log_console_refusal(
+                ConsoleFeedbackSource::Workspace,
+                format!("Save failed: {error:#}"),
+            );
+        } else {
+            self.log_console_echo(ConsoleFeedbackSource::Workspace, "Project saved");
+            self.continue_working_close();
+        }
+        self.invalidate_frame();
+        true
+    }
+}

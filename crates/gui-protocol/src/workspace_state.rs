@@ -5,6 +5,7 @@ use crate::*;
 pub struct ReviewWorkspaceState {
     /// Explicit application state; unbacked review fixtures remain loaded.
     pub project_unopened: bool,
+    pub working_dirty: bool,
     pub library: library_browser::LibraryBrowser,
     pub schematic_authoring: schematic_authoring::SchematicAuthoring,
     pub scene: BoardReviewSceneV1,
@@ -51,6 +52,7 @@ impl ReviewWorkspaceState {
             .unwrap_or_else(|| "no-proposal-action".to_string());
         Self {
             project_unopened: false,
+            working_dirty: false,
             scene,
             schematic_scene: None,
             schematic_documents: Default::default(),

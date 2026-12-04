@@ -40,6 +40,18 @@ impl Runtime {
     }
 
     fn start_open_worker(&mut self, directory: std::path::PathBuf, copy: bool) {
+        if !self.request_working_close(
+            crate::runtime_native_edit::WorkingCloseDestination::Replace(directory.clone(), copy),
+        ) {
+            self.start_confirmed_project_open(directory, copy);
+        }
+    }
+
+    pub(crate) fn start_confirmed_project_open(
+        &mut self,
+        directory: std::path::PathBuf,
+        copy: bool,
+    ) {
         if self.project_open.pending() {
             return;
         }

@@ -4,6 +4,7 @@ use datum_gui_protocol::WorkspaceTool;
 pub use datum_gui_viewport::CameraState;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HitTarget {
+    ProjectClose(datum_gui_protocol::ProjectCloseChoice),
     BoardAuthoring(datum_gui_protocol::board_authoring_controls::BoardControl),
     BoardAuthoringNavigation {
         basis: datum_gui_protocol::AuthoringViewBasis,
