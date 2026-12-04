@@ -54,11 +54,11 @@ impl WorkingDesign {
             let source = match sources.entry(owning) {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    let value = if self.library.is_some() && edit.is_manifest() {
+                    let value = if self.snapshot.library.is_some() && edit.is_manifest() {
                         let limits = super::super::library_asset_resolver::server_policy()?;
                         model
                             .capture_source_shard_value_bounded(
-                                &self.root,
+                                &self.snapshot.root,
                                 owning,
                                 limits.metadata_bytes,
                             )?
