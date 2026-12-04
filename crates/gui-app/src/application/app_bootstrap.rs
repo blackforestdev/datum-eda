@@ -344,7 +344,8 @@ impl GuiArgs {
             && !self.window_visual_test
             && !self.visual_test
             && let Ok(canonical) = root.canonicalize()
-            && crate::project_open::upgrade_available(&canonical)?
+            && (crate::runtime_native_edit::working_sessions_enabled()
+                || crate::project_open::upgrade_available(&canonical)?)
         {
             let mut launch = self.unopened_launch_state(terminal_event_proxy)?;
             launch.state.ui.project_open.directory = root

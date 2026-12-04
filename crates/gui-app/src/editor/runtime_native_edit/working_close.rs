@@ -27,6 +27,15 @@ impl Runtime {
             && !self.native_edit.pending()
             && !self.native_edit.checkpoint.pending()
         {
+            if self.has_session_recovery()
+                && let Err(error) = self.discard_working_recovery()
+            {
+                self.log_console_refusal(
+                    ConsoleFeedbackSource::Workspace,
+                    format!("Could not retire recovery before closing: {error:#}"),
+                );
+                return true;
+            }
             return false;
         }
         self.native_edit.closing = Some(CloseRequest {

@@ -32,27 +32,27 @@ pub(super) fn lookup(root: &Path, project: Uuid) -> Result<Option<RecoveryVersio
     Ok(RecoveryStore::open(&directory)?.latest(root, project)?)
 }
 
+/// Runs on the checkpoint worker after publication. A late timer write must
+/// observe the saved watermark even when it is still opening its database.
+pub(super) fn retire_saved(
+    session: Uuid,
+    generation: u64,
+    restored_from: Option<Uuid>,
+) -> Result<()> {
+    let directory = store_directory()?;
+    let mut store = RecoveryStore::open(&directory)?;
+    store.retire_saved(session, generation)?;
+    if let Some(old) = restored_from {
+        store.discard(old)?;
+    }
+    Ok(())
+}
+
 impl Runtime {
-    pub(super) fn retire_saved_recovery(&mut self, generation: u64) {
-        let session = self.native_edit.recovery_session_id;
-        if let Err(error) = (|| -> Result<()> {
-            let directory = store_directory()?;
-            // An already-started recovery worker may still be creating its database.
-            if self.recovery_work.writing.is_some() || directory.exists() {
-                let mut store = RecoveryStore::open(&directory)?;
-                store.retire_saved(session, generation)?;
-                if let Some(old) = self.recovery_work.restored_from {
-                    store.discard(old)?;
-                    self.recovery_work.restored_from = None;
-                }
-            }
-            Ok(())
-        })() {
-            self.log_console_refusal(
-                ConsoleFeedbackSource::Viewport,
-                format!("Saved Project. Could not retire its recovery copy: {error}"),
-            );
-        }
+    pub(super) fn has_session_recovery(&self) -> bool {
+        self.recovery_work.owner.get().is_some()
+            || self.recovery_work.writing.is_some()
+            || self.recovery_work.restored_from.is_some()
     }
 
     pub(super) fn discard_working_recovery(&mut self) -> Result<()> {

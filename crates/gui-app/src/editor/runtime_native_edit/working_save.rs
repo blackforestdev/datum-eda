@@ -5,6 +5,7 @@ use eda_engine::substrate::{WorkingDesign, WorkingSnapshot};
 struct CheckpointReceipt {
     snapshot: WorkingSnapshot,
     result: Result<()>,
+    recovery_warning: Option<String>,
 }
 
 #[derive(Default)]
@@ -77,6 +78,8 @@ impl Runtime {
             .clone()
             .context("Working Project unavailable")?;
         let wake = self.native_edit.wake.clone();
+        let session = self.native_edit.recovery_session_id;
+        let restored = self.recovery_work.restored_from;
         let (send, recv) = mpsc::sync_channel(1);
         std::thread::Builder::new()
             .name("datum-project-save".into())
@@ -98,7 +101,22 @@ impl Runtime {
                         }
                     };
                     let result = snapshot.save(&root).map_err(anyhow::Error::from);
-                    Ok(CheckpointReceipt { snapshot, result })
+                    let recovery_warning = if result.is_ok() {
+                        crate::working_recovery::retire_saved(
+                            session,
+                            snapshot.generation(),
+                            restored,
+                        )
+                        .err()
+                        .map(|error| error.to_string())
+                    } else {
+                        None
+                    };
+                    Ok(CheckpointReceipt {
+                        snapshot,
+                        result,
+                        recovery_warning,
+                    })
                 })();
                 let _ = send.send(result);
                 let _ = wake.send_event(());
@@ -108,9 +126,10 @@ impl Runtime {
     }
 
     pub(super) fn poll_working_checkpoint(&mut self) -> bool {
-        if !self.native_edit.pending()
-            && std::mem::take(&mut self.native_edit.checkpoint.after_edit)
-        {
+        if self.native_edit.pending() {
+            return false;
+        }
+        if std::mem::take(&mut self.native_edit.checkpoint.after_edit) {
             self.save_working_project();
             return true;
         }
@@ -139,11 +158,22 @@ impl Runtime {
                 .as_mut()
                 .context("Working Project closed during Save")?;
             design.acknowledge_saved(&receipt.snapshot)?;
-            Ok((receipt.snapshot, design.is_dirty()))
+            Ok((
+                receipt.snapshot,
+                design.is_dirty(),
+                receipt.recovery_warning,
+            ))
         });
-        let result = completed.and_then(|(saved, dirty)| {
+        let result = completed.and_then(|(saved, dirty, warning)| {
             self.session.workspace_mut().working_dirty = dirty;
-            self.retire_saved_recovery(saved.generation());
+            if let Some(error) = warning {
+                self.log_console_refusal(
+                    ConsoleFeedbackSource::Workspace,
+                    format!("Project saved. Recovery cleanup failed: {error}"),
+                );
+            } else {
+                self.recovery_work.restored_from = None;
+            }
             for (_, queued) in &mut self.native_edit.checkpoint.queued {
                 *queued = queued.after_saved(&saved)?;
             }
