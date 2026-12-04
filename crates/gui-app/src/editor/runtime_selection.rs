@@ -108,7 +108,7 @@ impl Runtime {
         // The worker owns the next qualified selection basis. A concurrent cold
         // resolver here can contend with its post-write refresh and recovery.
         anyhow::ensure!(
-            !self.native_edit.pending(),
+            self.native_edit.working.is_some() || !self.native_edit.pending(),
             "Wait for the pending Project action before changing selection"
         );
         let Some(backing) = &self.workspace().backing else {
@@ -119,9 +119,14 @@ impl Runtime {
         }
         let project_root = backing.request.project_root.clone();
         crate::append_gui_verbose_diagnostic_line(|| "selection resolve begin");
-        let model = match (&self.native_edit.working, &self.native_selection) {
-            (Some(_), Some(session)) => session.model.clone(),
-            _ => self.selection_read_cache.resolve(&project_root)?,
+        let model = if self.native_edit.working.is_some() {
+            self.workspace()
+                .library
+                .basis
+                .clone()
+                .context("Displayed Project model unavailable")?
+        } else {
+            self.selection_read_cache.resolve(&project_root)?
         };
         crate::append_gui_verbose_diagnostic_line(|| "selection resolve end");
         let model = if let Some(session) = &mut self.native_selection {
