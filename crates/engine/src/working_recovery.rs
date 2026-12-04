@@ -76,6 +76,8 @@ impl RecoveryStore {
              (SELECT sequence FROM versions WHERE session=?1 ORDER BY generation DESC LIMIT ?2)",
             params![session, retained.max(1)],
         )?;
+        #[cfg(test)]
+        crash_tests::interrupt_pending_recovery(version.session);
         tx.commit()?;
         Ok(())
     }
@@ -196,3 +198,7 @@ impl RecoveryVersion {
         (revision == &saved.model_revision).then(|| &self.records[covered.len()..])
     }
 }
+
+#[cfg(test)]
+#[path = "working_recovery_crash_tests.rs"]
+mod crash_tests;
