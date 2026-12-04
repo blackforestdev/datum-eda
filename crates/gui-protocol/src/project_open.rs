@@ -175,6 +175,7 @@ pub struct ProjectOpenDialogState {
     pub open: bool,
     pub directory: String,
     pub upgrade_choice: bool,
+    pub recovery_choice: bool,
     pub copy_pending: bool,
     pub created_root: Option<PathBuf>,
     pub busy: bool,
@@ -183,6 +184,31 @@ pub struct ProjectOpenDialogState {
     pub focus: ProjectOpenFocus,
 }
 impl ProjectOpenDialogState {
+    pub const RECOVERY_MESSAGE: &'static str = "A recovery copy contains edits since the last Save. Open the saved Project or restore those edits for review.";
+    pub fn offers_choice(&self) -> bool {
+        self.upgrade_choice || self.recovery_choice
+    }
+    pub fn original_label(&self) -> &'static str {
+        if self.recovery_choice {
+            "Open saved"
+        } else {
+            "Open original"
+        }
+    }
+    pub fn alternative_label(&self) -> &'static str {
+        if self.recovery_choice {
+            "Recover edits"
+        } else {
+            "Open upgraded copy"
+        }
+    }
+    pub fn choice_message(&self) -> &'static str {
+        if self.recovery_choice {
+            Self::RECOVERY_MESSAGE
+        } else {
+            Self::UPGRADE_MESSAGE
+        }
+    }
     pub const UPGRADE_MESSAGE: &'static str = "This project uses the earlier library format. Open the original to keep using it, or create a separate upgraded copy to use managed library assets.";
 
     pub fn opening_created(&self) -> bool {
@@ -199,15 +225,15 @@ impl ProjectOpenDialogState {
         let mut nodes=vec![
             Node{id:"open-project-dialog".into(),name:if self.created_root.is_some() {"Open created project"} else {"Open Project"}.into(),role:Role::Dialog,value:None,description:if self.created_root.is_some() {"Retry loading the project that was already created."} else {"Location is the Project directory as typed. Browse reveals navigation in this same dialog; Open validates the current candidate."}.into(),available:true,focused:false},
             Node{id:"open-project-cancel".into(),name:"Cancel".into(),role:Role::Button,value:None,description:"Cancel without replacing the current Project.".into(),available:!self.copy_pending,focused:self.focus==ProjectOpenFocus::Cancel},
-            Node{id:"open-project-submit".into(),name:if self.upgrade_choice {"Open original"} else if self.created_root.is_some() {"Retry Open"} else {"Open"}.into(),role:Role::Button,value:None,description:if self.host_action_pending {crate::FolderBrowserMode::Open.host_action_wait_reason()}else{"Validate source/history and publish this Project."}.into(),available:self.open_enabled(),focused:self.focus==ProjectOpenFocus::Open},
+            Node{id:"open-project-submit".into(),name:if self.offers_choice() {self.original_label()} else if self.created_root.is_some() {"Retry Open"} else {"Open"}.into(),role:Role::Button,value:None,description:if self.host_action_pending {crate::FolderBrowserMode::Open.host_action_wait_reason()}else{"Validate source/history and publish this Project."}.into(),available:self.open_enabled(),focused:self.focus==ProjectOpenFocus::Open},
         ];
-        if self.upgrade_choice {
+        if self.offers_choice() {
             nodes.push(Node {
                 id: "open-project-upgrade".into(),
-                name: "Open upgraded copy".into(),
+                name: self.alternative_label().into(),
                 role: Role::Button,
                 value: Some(self.directory.clone()),
-                description: Self::UPGRADE_MESSAGE.into(),
+                description: self.choice_message().into(),
                 available: self.open_enabled(),
                 focused: self.focus == ProjectOpenFocus::UpgradeCopy,
             });
@@ -254,7 +280,7 @@ impl ProjectOpenDialogState {
         if self.copy_pending {
             return;
         }
-        let mut order = if self.busy || self.created_root.is_some() || self.upgrade_choice {
+        let mut order = if self.busy || self.created_root.is_some() || self.offers_choice() {
             vec![]
         } else {
             crate::folder_navigation_focus_order(expanded)
@@ -265,7 +291,7 @@ impl ProjectOpenDialogState {
         order.push(ProjectOpenFocus::Cancel);
         if self.open_enabled() {
             order.push(ProjectOpenFocus::Open);
-            if self.upgrade_choice {
+            if self.offers_choice() {
                 order.push(ProjectOpenFocus::UpgradeCopy);
             }
         }

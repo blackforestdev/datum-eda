@@ -51,8 +51,8 @@ fn actor(kind: PreferenceActorKindV1) -> PreferenceActorV1 {
 #[test]
 fn product_catalog_and_active_only_search_have_exact_inventory() {
     let (_locations, service) = service("catalog");
-    assert_eq!(service.context().active_descriptor_count, 11);
-    assert_eq!(service.context().reserved_descriptor_count, 45);
+    assert_eq!(service.context().active_descriptor_count, 12);
+    assert_eq!(service.context().reserved_descriptor_count, 44);
     let PreferenceQueryResultV1::Describe(describe) =
         service.query(PreferenceQueryV1::Describe).unwrap()
     else {
@@ -64,9 +64,9 @@ fn product_catalog_and_active_only_search_have_exact_inventory() {
             .iter()
             .map(|section| section.id.as_str())
             .collect::<Vec<_>>(),
-        ["appearance", "units"]
+        ["appearance", "units", "files_projects"]
     );
-    assert_eq!(describe.controls.len(), 11);
+    assert_eq!(describe.controls.len(), 12);
 
     let PreferenceQueryResultV1::Search(alias) = service
         .query(PreferenceQueryV1::Search {

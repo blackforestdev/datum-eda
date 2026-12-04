@@ -49,6 +49,8 @@ impl Runtime {
         );
         let choice = self.project_open.choice.clone();
         let copied = self.project_open.copied.clone();
+        let recovery = self.project_open.recovery.clone();
+        let working_enabled = self.native_edit.working.is_some();
         let check_upgrade =
             choice.is_none() && self.workspace().ui.project_open.created_root.is_none();
         let request = (|| -> Result<(ProjectOpenOrigin, ProjectTerminalReservation)> {
@@ -99,8 +101,8 @@ impl Runtime {
             .name("datum-project-open".into())
             .spawn(move || {
                 let result = (|| -> Result<OpenOutcome> {
-                    let prepared = match choice {
-                        Some(basis) if copy => {
+                    let mut prepared = match choice {
+                        Some(basis) if copy && recovery.is_none() => {
                             return Ok(OpenOutcome::Copied(upgrade::upgrade_copy(
                                 &directory, &basis,
                             )?));
@@ -129,6 +131,23 @@ impl Runtime {
                     {
                         return Ok(OpenOutcome::Choice(std::sync::Arc::new(prepared)));
                     }
+                    let mut recovered = None;
+                    if working_enabled {
+                        if let Some(version) = recovery {
+                            if copy {
+                                let base = &prepared.model;
+                                let records = version.remaining_after(base).context("Recovery base changed. Open saved to keep the recovery copy available.")?;
+                                let design = eda_engine::substrate::WorkingDesign::restore(&prepared.root, &base.model_revision, base.journal.last().map(|r| r.transaction_id), base.project.project_id, records)?;
+                                let request = &prepared.workspace.backing.as_ref().context("Missing recovery origin")?.request;
+                                prepared.workspace = datum_gui_protocol::workspace_loading::project_board_editor_workspace(request, std::sync::Arc::new(design.model().clone()))?;
+                                recovered = Some((design, version.session));
+                            }
+                        } else if let Some(version) = crate::working_recovery::lookup(&prepared.root, prepared.model.project.project_id)? {
+                            if version.remaining_after(&prepared.model) != Some(&[][..]) {
+                                return Ok(OpenOutcome::Recovery(std::sync::Arc::new(prepared),version));
+                            }
+                        }
+                    }
                     let mut context =
                         crate::terminal_session::terminal_launch_context_from_state_with_cursor(
                             &prepared.root,
@@ -146,6 +165,7 @@ impl Runtime {
                         prepared,
                         terminal,
                         context,
+                        recovered,
                         _admission: admission,
                     })))
                 })()

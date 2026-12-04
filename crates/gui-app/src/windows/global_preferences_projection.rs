@@ -176,6 +176,31 @@ pub(super) fn control_value_projection(
             value: effective_value.and_then(Value::as_str).map(str::to_owned),
             placeholder: placeholder.clone(),
         },
+        PreferenceControlPresentation::StructuredEditor { .. } if key == "datum.files.autosave" => {
+            let interval = effective_value
+                .and_then(|v| v.get("interval"))
+                .and_then(Value::as_str);
+            let enabled = effective_value
+                .and_then(|v| v.get("recovery"))
+                .and_then(Value::as_bool);
+            GlobalPreferenceControlUi::SingleChoice {
+                value: if enabled == Some(false) {
+                    "off"
+                } else {
+                    interval.unwrap_or("10m")
+                }
+                .to_owned(),
+                choices: [
+                    ("off", "Off — recover from the last Save"),
+                    ("5m", "Every 5 minutes"),
+                    ("10m", "Every 10 minutes"),
+                    ("30m", "Every 30 minutes"),
+                ]
+                .into_iter()
+                .map(|(value, label)| (value.into(), label.into()))
+                .collect(),
+            }
+        }
         PreferenceControlPresentation::StructuredEditor { action_label } => {
             GlobalPreferenceControlUi::Structured {
                 value_summary: effective_value

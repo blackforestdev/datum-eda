@@ -136,7 +136,7 @@ fn paint_form(
         height: logical.status_bar.y + logical.status_bar.height,
     };
     if let FormData::Open(dialog) = form
-        && dialog.upgrade_choice
+        && dialog.offers_choice()
     {
         return open::paint_upgrade_choice(
             dialog,

@@ -55,6 +55,7 @@ fn projection_preserves_the_accepted_slice_while_full_catalog_work_remains_stage
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     let filters = datum_gui_protocol::WorkspaceFilterState {
         show_authored: true,
@@ -83,8 +84,8 @@ fn projection_preserves_the_accepted_slice_while_full_catalog_work_remains_stage
         .collect();
     assert_eq!(appearance_rows.len(), 3);
     assert_eq!(units_rows.len(), 8);
-    assert_eq!(ui.global_preferences.rows.len(), 11);
-    assert_eq!(ui.global_preferences.sections.len(), 2);
+    assert_eq!(ui.global_preferences.rows.len(), 12);
+    assert_eq!(ui.global_preferences.sections.len(), 3);
     assert_eq!(
         ui.global_preferences.rows[0].key,
         "datum.console.feedback_duration"
@@ -165,6 +166,7 @@ fn edits_and_resets_cannot_mutate_project_shards_or_journal() {
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     let filters = datum_gui_protocol::WorkspaceFilterState {
         show_authored: true,
@@ -219,6 +221,7 @@ fn edits_and_resets_cannot_mutate_project_shards_or_journal() {
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     restarted.publish_projection(&mut ui);
     std::fs::write(base.join("repository/head.json"), b"{corrupt-head").unwrap();
@@ -234,6 +237,7 @@ fn edits_and_resets_cannot_mutate_project_shards_or_journal() {
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     corrupt.publish_projection(&mut ui);
     assert!(ui.global_preferences.rows.iter().all(|row| !row.writable));
@@ -276,6 +280,7 @@ fn every_visible_value_updates_its_declared_live_consumer() {
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     let filters = datum_gui_protocol::WorkspaceFilterState {
         show_authored: true,
@@ -396,6 +401,7 @@ fn keyboard_focus_has_no_trap_and_escape_closes_innermost_first() {
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     let filters = datum_gui_protocol::WorkspaceFilterState {
         show_authored: true,
@@ -547,6 +553,7 @@ fn projected_default_ui(name: &str) -> WorkspaceUiState {
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     let mut ui = WorkspaceUiState::new(datum_gui_protocol::WorkspaceFilterState {
         show_authored: true,
@@ -579,6 +586,7 @@ fn dialog_is_unique_and_restores_the_original_invoker_focus() {
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     let mut ui = projected_default_ui("unique-dialog-state");
     let invoker = ApplicationFocus::Editor(ui.layout.focused);

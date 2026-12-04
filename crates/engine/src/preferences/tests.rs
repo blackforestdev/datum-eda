@@ -10,6 +10,7 @@ fn active_registry_contains_only_consumer_ready_product_rows() {
         "datum.console.feedback_duration",
         "datum.accessibility.reduced_motion",
         "datum.accessibility.high_contrast_noncolor",
+        "datum.files.autosave",
         "datum.units.system",
         "datum.units.board_length",
         "datum.units.board_length_precision",

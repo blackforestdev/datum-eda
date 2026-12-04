@@ -166,6 +166,7 @@ impl Runtime {
             window_focused: true,
             application_shutdown_started: None,
             application_shutdown_blocked: false,
+            recovery_work: Default::default(),
             global_preferences_raise_requested: open_global_preferences,
             global_preferences,
             project_preferences_raise_requested: false,

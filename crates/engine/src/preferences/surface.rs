@@ -71,6 +71,7 @@ pub enum PreferenceLiveConsumer {
     ReducedMotion,
     HighContrastNonColor,
     FutureProjectUnits,
+    ProjectRecovery,
     /// Registered descriptor whose declared subsystem effect is not connected
     /// to the preferences service. Catalog metadata may retain it for planning,
     /// but a product surface must not activate the entry in this state.
@@ -180,6 +181,7 @@ impl PreferenceSurfaceCatalog {
                     &["GUI renderer", "terminal renderer"]
                 }
                 PreferenceLiveConsumer::FutureProjectUnits => &["ProjectDisplayUnits"],
+                PreferenceLiveConsumer::ProjectRecovery => &["document persistence"],
                 PreferenceLiveConsumer::Unwired => &[],
             };
             if expected_consumers
@@ -325,11 +327,17 @@ fn validate_control(
 pub fn gp_f05_surface_catalog(
     registry: &DescriptorRegistry,
 ) -> Result<PreferenceSurfaceCatalog, SurfaceCatalogRefusal> {
+    let files = PreferenceSectionId::parse("files_projects")?;
     let appearance = PreferenceSectionId::parse("appearance")?;
     let units = PreferenceSectionId::parse("units")?;
     PreferenceSurfaceCatalog::new(
         registry,
         vec![
+            PreferenceSection {
+                id: files.clone(),
+                label: "Files & Projects".to_owned(),
+                order: 30,
+            },
             PreferenceSection {
                 id: appearance.clone(),
                 label: "Appearance".to_owned(),
@@ -342,6 +350,16 @@ pub fn gp_f05_surface_catalog(
             },
         ],
         [
+            PreferenceSurfaceEntry {
+                key: PreferenceKey::parse("datum.files.autosave")
+                    .expect("registered recovery policy"),
+                section: files,
+                row_order: 10,
+                control: PreferenceControlPresentation::StructuredEditor {
+                    action_label: "Recovery interval".into(),
+                },
+                live_consumer: PreferenceLiveConsumer::ProjectRecovery,
+            },
             PreferenceSurfaceEntry {
                 key: PreferenceKey::parse("datum.console.feedback_duration")
                     .expect("registered GP-F05 key"),
@@ -507,7 +525,7 @@ mod tests {
     fn gp_f05_inventory_is_exact_ordered_and_searchable_by_alias() {
         let registry = active_v1_registry();
         let catalog = gp_f05_surface_catalog(&registry).unwrap();
-        assert_eq!(catalog.sections().len(), 2);
+        assert_eq!(catalog.sections().len(), 3);
         assert_eq!(catalog.sections()[0].id.as_str(), "appearance");
         assert_eq!(catalog.sections()[1].id.as_str(), "units");
         assert_eq!(
@@ -528,6 +546,7 @@ mod tests {
                 "datum.units.schematic_geometry",
                 "datum.units.schematic_geometry_precision",
                 "datum.units.angle_precision",
+                "datum.files.autosave",
             ]
         );
         assert_eq!(catalog.search(&registry, "console_duration").len(), 1);

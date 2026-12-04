@@ -27,3 +27,4 @@ pub mod schematic;
 pub mod session;
 pub mod substrate;
 pub mod text;
+pub mod working_recovery;

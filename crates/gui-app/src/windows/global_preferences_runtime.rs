@@ -40,6 +40,7 @@ pub(super) struct GlobalPreferencesCoordinator {
     service: GlobalPreferencesProductService,
     return_focus: ApplicationFocus,
     new_project_source: Option<ProjectUnitsSourceV1>,
+    pub(super) recovery_policy: Option<Value>,
     terminal_theme_before_high_contrast: Option<datum_gui_protocol::TerminalTheme>,
 }
 
@@ -55,6 +56,7 @@ impl GlobalPreferencesCoordinator {
             service,
             return_focus: ApplicationFocus::default(),
             new_project_source: None,
+            recovery_policy: None,
             terminal_theme_before_high_contrast: None,
         })
     }
@@ -66,6 +68,10 @@ impl GlobalPreferencesCoordinator {
         let open_choice_key = ui.global_preferences.open_choice_key.clone();
         let focus = ui.global_preferences.focus.clone();
         let rows = self.service.rows();
+        self.recovery_policy = rows
+            .iter()
+            .find(|row| row.key.as_str() == "datum.files.autosave")
+            .and_then(|row| row.effective_value.clone());
         let unit_values: BTreeMap<_, _> = rows
             .iter()
             .filter(|row| ACTIVE_UNITS_KEYS.contains(&row.key.as_str()))
@@ -261,7 +267,7 @@ impl Runtime {
         self.global_preferences_raise_requested = true;
         if opened {
             self.announce_global_preferences(
-                "Global Preferences opened. Appearance and Units, eleven settings. Units are defaults for new Projects; open Projects are unaffected.",
+                "Global Preferences opened. Appearance, Units, and Files & Projects. Units are defaults for new Projects; open Projects are unaffected.",
                 AnnouncementPriority::Medium,
             );
             self.announce_current_global_preferences_notice();
@@ -348,11 +354,19 @@ impl Runtime {
         let before = crate::global_preferences_window::GlobalPreferenceRenderState::capture(
             &self.workspace().ui,
         );
-        let _ = self.global_preferences.set_value(
-            key,
-            Value::String(value.to_owned()),
-            &mut self.session.workspace_mut().ui,
-        );
+        let proposed = if key == "datum.files.autosave" {
+            let Some(mut policy) = self.global_preferences.recovery_policy.clone() else {
+                return false;
+            };
+            policy["interval"] = Value::String(value.to_owned());
+            policy["recovery"] = Value::Bool(value != "off");
+            policy
+        } else {
+            Value::String(value.to_owned())
+        };
+        let _ =
+            self.global_preferences
+                .set_value(key, proposed, &mut self.session.workspace_mut().ui);
         self.session
             .workspace_mut()
             .ui

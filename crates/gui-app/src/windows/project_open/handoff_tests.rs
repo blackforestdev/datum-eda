@@ -36,6 +36,7 @@ fn prepared_answer(runtime: &Runtime, root: &std::path::Path) -> Answer {
         prepared,
         terminal,
         context,
+        recovered: None,
         _admission: admission,
     }
 }

@@ -32,6 +32,19 @@ impl Runtime {
                 self.open_created_destination(receipt.path.clone(), Some(receipt));
                 Ok(())
             }
+            OpenOutcome::Recovery(basis, version) => {
+                self.folder_browser.cancel();
+                let ui = &mut self.session.workspace_mut().ui;
+                ui.recent_open = None;
+                ui.project_open.open = true;
+                ui.project_open.directory = basis.root.display().to_string();
+                ui.project_open.upgrade_choice = false;
+                ui.project_open.recovery_choice = true;
+                ui.project_open.focus = ProjectOpenFocus::Open;
+                self.project_open.choice = Some(basis);
+                self.project_open.recovery = Some(version);
+                Ok(())
+            }
             OpenOutcome::Choice(basis) => {
                 self.folder_browser.cancel();
                 let ui = &mut self.session.workspace_mut().ui;
@@ -51,7 +64,8 @@ impl Runtime {
         if let Err(reason) = result {
             self.refuse_project_open(reason);
         }
-        if self.workspace().ui.project_open.open && !self.workspace().ui.project_open.upgrade_choice
+        if self.workspace().ui.project_open.open
+            && !self.workspace().ui.project_open.offers_choice()
         {
             self.refresh_folder_browser();
         } else {
@@ -124,6 +138,19 @@ impl Runtime {
         self.cancel_native_selection_gesture();
         self.selection_run.invalidate_project();
         self.native_edit.reset_project();
+        self.recovery_work.restored_from = None;
+        if let Some((design, previous)) = answer.recovered {
+            let handle = self
+                .native_edit
+                .working
+                .as_ref()
+                .context("Recovery session unavailable")?;
+            *handle
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Recovery session poisoned"))? = Some(design);
+            self.recovery_work.restored_from = Some(previous);
+            workspace.working_dirty = true;
+        }
         self.schematic_navigation = Default::default();
         self.native_selection = None;
         self.selection_read_cache = Default::default();
@@ -163,6 +190,7 @@ impl Runtime {
         self.session = LiveDesignSession::new(workspace);
         self.terminal_launch_context = Some(answer.context);
         self.project_open.choice = None;
+        self.project_open.recovery = None;
         let upgrade_warning = self
             .project_open
             .copied

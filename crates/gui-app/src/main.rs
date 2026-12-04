@@ -21,6 +21,8 @@ mod runtime_schematic_navigation;
 mod runtime_sheet_creation;
 #[path = "application/runtime_state.rs"]
 mod runtime_state;
+#[path = "application/working_recovery.rs"]
+mod working_recovery;
 use anyhow::{Context, Result};
 use arboard::{Clipboard, GetExtLinux, LinuxClipboardKind, SetExtLinux};
 use clap::Parser;

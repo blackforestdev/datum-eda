@@ -75,6 +75,7 @@ pub(super) struct Runtime {
     pub(super) window_focused: bool,
     pub(super) application_shutdown_started: Option<std::time::Instant>,
     pub(super) application_shutdown_blocked: bool,
+    pub(super) recovery_work: working_recovery::RecoveryWork,
     pub(super) global_preferences_raise_requested: bool,
     pub(super) global_preferences: global_preferences_runtime::GlobalPreferencesCoordinator,
     pub(super) project_preferences_raise_requested: bool,

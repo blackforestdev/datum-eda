@@ -153,6 +153,8 @@ impl App {
             changed |= runtime.poll_native_run();
             changed |= runtime.poll_native_catalog();
             changed |= runtime.poll_native_edit();
+            self.frames
+                .wake_at(runtime.poll_working_recovery(Instant::now()));
             changed |= runtime.poll_library_acquisition();
             changed |= runtime.poll_library_database();
             changed |= runtime.poll_check_job();

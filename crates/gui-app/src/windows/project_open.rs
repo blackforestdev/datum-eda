@@ -21,6 +21,10 @@ mod upgrade;
 pub(crate) use upgrade::upgrade_available;
 
 enum OpenOutcome {
+    Recovery(
+        std::sync::Arc<PreparedProjectOpen>,
+        eda_engine::working_recovery::RecoveryVersion,
+    ),
     MissingRecent(String),
     Copied(upgrade::UpgradedCopy),
     Choice(std::sync::Arc<PreparedProjectOpen>),
@@ -33,6 +37,7 @@ struct Answer {
     prepared: PreparedProjectOpen,
     terminal: PreparedProjectTerminal,
     context: TerminalLaunchContext,
+    recovered: Option<(eda_engine::substrate::WorkingDesign, uuid::Uuid)>,
     _admission: eda_engine::revision::ProjectWriteLease,
 }
 
@@ -43,6 +48,7 @@ pub(super) struct OpenWork {
     recent_pointer_down: bool,
     recent_pressed_control: Option<HitTarget>,
     choice: Option<std::sync::Arc<PreparedProjectOpen>>,
+    recovery: Option<eda_engine::working_recovery::RecoveryVersion>,
     copied: Option<upgrade::UpgradedCopy>,
     pending: Option<mpsc::Receiver<Result<OpenOutcome, String>>>,
     wake: winit::event_loop::EventLoopProxy<()>,
@@ -60,6 +66,7 @@ impl OpenWork {
             recent_pointer_down: false,
             recent_pressed_control: None,
             choice: None,
+            recovery: None,
             copied: None,
             pending: None,
             wake,
@@ -71,6 +78,7 @@ impl OpenWork {
         self.locating_recent = None;
         self.choice = None;
         self.copied = None;
+        self.recovery = None;
     }
 }
 
@@ -191,7 +199,7 @@ impl Runtime {
         if event.state != winit::event::ElementState::Pressed {
             return true;
         }
-        if !self.workspace().ui.project_open.upgrade_choice
+        if !self.workspace().ui.project_open.offers_choice()
             && (self.handle_folder_actions_key(event)
                 || self.handle_shared_editor_key(event)
                 || self.handle_folder_browser_key(event))

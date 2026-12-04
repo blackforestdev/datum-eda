@@ -653,8 +653,9 @@ pub(super) fn bootstrap_error(message: String) -> PreferenceErrorV1 {
             repository_status: PreferenceRepositoryStatusV1::DefaultsOnly,
             generation: None,
             active_catalog_digest: "sha256:unavailable".to_owned(),
-            active_descriptor_count: 11,
-            reserved_descriptor_count: 45,
+            active_descriptor_count: active_v1_registry().len() as u32,
+            reserved_descriptor_count: (reserved_v1_registry().len() - active_v1_registry().len())
+                as u32,
         }),
         preserved_draft: None,
         preserved_proposal: None,

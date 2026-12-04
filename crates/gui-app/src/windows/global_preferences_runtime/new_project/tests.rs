@@ -196,6 +196,7 @@ fn fixture() -> (
         return_focus: ApplicationFocus::default(),
         new_project_source: None,
         terminal_theme_before_high_contrast: None,
+        recovery_policy: None,
     };
     let filters = datum_gui_protocol::WorkspaceFilterState {
         show_authored: true,

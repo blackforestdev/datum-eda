@@ -48,7 +48,9 @@ pub(super) fn paint_created_refusal(
         height: (window.height - 110.).max(1.),
     };
     draw_text(
-        if dialog.upgrade_choice {
+        if dialog.recovery_choice {
+            "Recover unsaved Project edits"
+        } else if dialog.upgrade_choice {
             "Open earlier project format"
         } else {
             "Open created project"
@@ -61,18 +63,15 @@ pub(super) fn paint_created_refusal(
         text,
     );
     let mut lines = Vec::new();
-    if dialog.upgrade_choice {
-        for caption in [
-            &dialog.directory[..],
-            datum_gui_protocol::ProjectOpenDialogState::UPGRADE_MESSAGE,
-        ] {
+    if dialog.offers_choice() {
+        for caption in [&dialog.directory[..], dialog.choice_message()] {
             lines.extend(navigation::wrap_text(caption, body.width)?);
             lines.push(String::new());
         }
     }
     if let Some(reason) = &dialog.refusal {
         lines.extend(navigation::wrap_text(reason, body.width)?);
-    } else if !dialog.upgrade_choice || dialog.busy {
+    } else if !dialog.offers_choice() || dialog.busy {
         lines.push(
             if dialog.copy_pending {
                 "Creating the upgraded copy…"
@@ -123,14 +122,14 @@ pub(super) fn paint_upgrade_choice(
             !dialog.copy_pending,
         ),
         (
-            "Open original",
+            dialog.original_label(),
             ProjectOpenFocus::Open,
             HitTarget::ProjectOpenConfirm,
             102.,
             dialog.open_enabled(),
         ),
         (
-            "Open upgraded copy",
+            dialog.alternative_label(),
             ProjectOpenFocus::UpgradeCopy,
             HitTarget::ProjectOpenUpgradeCopy,
             150.,

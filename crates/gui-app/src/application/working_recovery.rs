@@ -1,0 +1,165 @@
+//! The recovery clock is independent of input and production Save.
+use super::*;
+use eda_engine::working_recovery::{RecoveryStore, RecoveryVersion};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+use uuid::Uuid;
+
+#[derive(Default)]
+pub(super) struct RecoveryWork {
+    pub(super) restored_from: Option<Uuid>,
+    session: Option<Uuid>,
+    owner: std::sync::Arc<std::sync::OnceLock<std::fs::File>>,
+    interval: Option<Duration>,
+    next: Option<Instant>,
+    writing: Option<mpsc::Receiver<Result<()>>>,
+}
+
+fn store_directory() -> Result<PathBuf> {
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))
+        .context("Recovery needs a user state directory")?;
+    Ok(state.join("datum-eda/recovery"))
+}
+
+pub(super) fn lookup(root: &Path, project: Uuid) -> Result<Option<RecoveryVersion>> {
+    let directory = store_directory()?;
+    if !directory.join("working-recovery-v1.sqlite").try_exists()? {
+        return Ok(None);
+    }
+    Ok(RecoveryStore::open(&directory)?.latest(root, project)?)
+}
+
+impl Runtime {
+    pub(super) fn retire_saved_recovery(&mut self, generation: u64) {
+        let session = self.native_edit.recovery_session_id;
+        if let Err(error) = (|| -> Result<()> {
+            let directory = store_directory()?;
+            // An already-started recovery worker may still be creating its database.
+            if self.recovery_work.writing.is_some() || directory.exists() {
+                let mut store = RecoveryStore::open(&directory)?;
+                store.retire_saved(session, generation)?;
+                if let Some(old) = self.recovery_work.restored_from {
+                    store.discard(old)?;
+                    self.recovery_work.restored_from = None;
+                }
+            }
+            Ok(())
+        })() {
+            self.log_console_refusal(
+                ConsoleFeedbackSource::Viewport,
+                format!("Saved Project. Could not retire its recovery copy: {error}"),
+            );
+        }
+    }
+
+    pub(super) fn discard_working_recovery(&mut self) -> Result<()> {
+        let directory = store_directory()?;
+        if self.recovery_work.writing.is_some() || directory.exists() {
+            let mut store = RecoveryStore::open(&directory)?;
+            store.discard(self.native_edit.recovery_session_id)?;
+            if let Some(old) = self.recovery_work.restored_from {
+                store.discard(old)?;
+                self.recovery_work.restored_from = None;
+            }
+        }
+        self.recovery_work.next = None;
+        Ok(())
+    }
+
+    pub(super) fn poll_working_recovery(&mut self, now: Instant) -> Option<Instant> {
+        let handle = self.native_edit.working.as_ref()?.clone();
+        let session = self.native_edit.recovery_session_id;
+        let policy = self.global_preferences.recovery_policy.as_ref()?;
+        let interval = if policy.get("recovery")?.as_bool()? {
+            match policy.get("interval")?.as_str()? {
+                "5m" => Some(Duration::from_secs(300)),
+                "10m" => Some(Duration::from_secs(600)),
+                "30m" => Some(Duration::from_secs(1800)),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let retained = policy.get("retained_versions")?.as_u64()?.try_into().ok()?;
+        let work = &mut self.recovery_work;
+        if work.session != Some(session) {
+            work.owner = Default::default();
+        }
+        if work.session != Some(session) || work.interval != interval {
+            work.session = Some(session);
+            work.interval = interval;
+            work.next = interval.map(|interval| now + interval);
+        }
+        if let Some(rx) = &work.writing {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => return Some(now + Duration::from_millis(200)),
+                result => {
+                    work.writing = None;
+                    if let Err(error) = result.map_err(anyhow::Error::from).and_then(|saved| saved)
+                    {
+                        self.log_console_refusal(
+                            ConsoleFeedbackSource::Viewport,
+                            format!("Project recovery failed: {error}"),
+                        );
+                    }
+                }
+            }
+        }
+        let next = self.recovery_work.next?;
+        if now < next {
+            return Some(next);
+        }
+        self.recovery_work.next = Some(now + interval?);
+        let root = self
+            .workspace()
+            .backing
+            .as_ref()?
+            .request
+            .project_root
+            .clone();
+        let (tx, rx) = mpsc::channel();
+        let owner = self.recovery_work.owner.clone();
+        self.recovery_work.writing = Some(rx);
+        std::thread::spawn(move || {
+            let result = (|| -> Result<()> {
+                let snap = {
+                    let guard = handle
+                        .lock()
+                        .map_err(|_| anyhow::anyhow!("working session unavailable"))?;
+                    let Some(design) = guard.as_ref().filter(|design| design.is_dirty()) else {
+                        return Ok(());
+                    };
+                    design.snapshot()
+                };
+                let base = snap.base();
+                let records = snap
+                    .model()
+                    .journal
+                    .get(base.journal.len()..)
+                    .context("Recovery history does not extend its saved base")?;
+                let version = RecoveryVersion {
+                    session,
+                    generation: snap.generation(),
+                    project: base.project.project_id,
+                    base_revision: base.model_revision.clone(),
+                    base_tip: base.journal.last().map(|tx| tx.transaction_id),
+                    records: records.to_vec(),
+                };
+                let mut store = RecoveryStore::open(&store_directory()?)?;
+                if owner.get().is_none() {
+                    let lock = store
+                        .try_own(session)?
+                        .context("Recovery session already in use")?;
+                    let _ = owner.set(lock);
+                }
+                store.publish(&root, &version, retained)?;
+                Ok(())
+            })();
+            let _ = tx.send(result);
+        });
+        Some(now + Duration::from_millis(200))
+    }
+}

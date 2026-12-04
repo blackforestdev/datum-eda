@@ -155,6 +155,7 @@ pub fn active_v1_registry() -> DescriptorRegistry {
         "datum.console.feedback_duration",
         "datum.accessibility.reduced_motion",
         "datum.accessibility.high_contrast_noncolor",
+        "datum.files.autosave",
         "datum.units.system",
         "datum.units.board_length",
         "datum.units.board_length_precision",
