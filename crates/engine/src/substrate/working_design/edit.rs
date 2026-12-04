@@ -5,6 +5,7 @@ use serde_json::Value;
 enum Partition {
     Manifest(Uuid),
     Board,
+    Rules,
     Sheet(Uuid),
 }
 enum Change<'a> {
@@ -30,6 +31,11 @@ impl<'a> Edit<'a> {
             | RemoveProjectDisplayUnits { project_id } => {
                 (Manifest(*project_id), Set(*project_id, None))
             }
+            SetProjectRules { rules_root_id, .. }
+            | CreateProjectRule { rules_root_id, .. }
+            | SetProjectRule { rules_root_id, .. }
+            | DeleteProjectRule { rules_root_id, .. } => (Rules, Set(*rules_root_id, None)),
+            SetSchematicSheetName { sheet_id, .. } => (Sheet(*sheet_id), Set(*sheet_id, None)),
             SetSchematicFieldPresentation(edit) => (Sheet(edit.sheet_id), Set(edit.sheet_id, None)),
             CreateSchematicText {
                 sheet_id,
@@ -61,6 +67,9 @@ impl<'a> Edit<'a> {
                 drawing_id: id,
                 drawing: value,
             } => (Sheet(*sheet_id), Delete(*id, value)),
+            SetBoardName { board_id, .. }
+            | SetBoardOutline { board_id, .. }
+            | SetBoardStackup { board_id, .. } => (Board, Set(*board_id, None)),
             CreateBoardTrack {
                 track_id: id,
                 track: value,
@@ -143,6 +152,10 @@ impl<'a> Edit<'a> {
             Partition::Manifest(id) => model.source_shards.iter().find(|s| {
                 s.kind == SourceShardKind::ProjectManifest && id == model.project.project_id
             }),
+            Partition::Rules => model
+                .source_shards
+                .iter()
+                .find(|s| s.kind == SourceShardKind::RulesRoot),
             Partition::Board => model
                 .source_shards
                 .iter()
@@ -214,6 +227,9 @@ impl<'a> Edit<'a> {
                     ));
                 }
             }
+            Partition::Rules => {
+                super::super::rules_journal_ops::inverse_rules_operation(value, op, inverse)?;
+            }
             Partition::Sheet(_) => {
                 if !super::super::schematic_sheet_journal_ops::inverse_schematic_sheet_operation(
                     value, op, inverse,
@@ -224,6 +240,19 @@ impl<'a> Edit<'a> {
                 }
             }
             Partition::Board => {
+                if let Operation::SetBoardName { board_id, .. }
+                | Operation::SetBoardOutline { board_id, .. }
+                | Operation::SetBoardStackup { board_id, .. } = op
+                    && value
+                        .get("uuid")
+                        .and_then(Value::as_str)
+                        .and_then(|id| id.parse::<Uuid>().ok())
+                        != Some(*board_id)
+                {
+                    return Err(EngineError::Validation(
+                        "Board header edit targets another object".into(),
+                    ));
+                }
                 if kind == TransactionKind::Normal
                     && let Operation::SetFootprintElementOverride {
                         package_id,

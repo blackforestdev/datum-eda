@@ -432,7 +432,19 @@ pub(in crate::substrate) fn validate_working_edit(
     snapshot: &LibraryAssetSnapshot,
     operations: &[Operation],
 ) -> Result<(), EngineError> {
+    let edits_rules = operations.iter().any(|op| {
+        matches!(
+            op,
+            Operation::SetProjectRules { .. }
+                | Operation::CreateProjectRule { .. }
+                | Operation::SetProjectRule { .. }
+                | Operation::DeleteProjectRule { .. }
+        )
+    });
     let protected = |head: &&crate::substrate::SourceShardRef| {
+        if head.kind == SourceShardKind::RulesRoot && edits_rules {
+            return false;
+        }
         !matches!(
             head.kind,
             SourceShardKind::BoardRoot
