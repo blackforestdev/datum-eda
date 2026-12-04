@@ -128,17 +128,29 @@ impl Runtime {
             .clone();
         let (tx, rx) = mpsc::channel();
         let owner = self.recovery_work.owner.clone();
+        let restored_from = self.recovery_work.restored_from;
         self.recovery_work.writing = Some(rx);
         std::thread::spawn(move || {
             let result = (|| -> Result<()> {
-                let snap = {
+                let (snapshot, generation) = {
                     let guard = handle
                         .lock()
                         .map_err(|_| anyhow::anyhow!("working session unavailable"))?;
-                    let Some(design) = guard.as_ref().filter(|design| design.is_dirty()) else {
+                    let Some(design) = guard.as_ref() else {
                         return Ok(());
                     };
-                    design.snapshot()
+                    (
+                        design.is_dirty().then(|| design.snapshot()),
+                        design.generation(),
+                    )
+                };
+                let Some(snap) = snapshot else {
+                    // Undo can return to the saved state after a dirty recovery
+                    // version was published. Advance the timer watermark too.
+                    if owner.get().is_some() || restored_from.is_some() {
+                        retire_saved(session, generation, restored_from)?;
+                    }
+                    return Ok(());
                 };
                 let base = snap.base();
                 let records = snap
