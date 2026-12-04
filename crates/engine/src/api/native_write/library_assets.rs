@@ -480,6 +480,14 @@ pub fn inspect_library_assets(
         &std::collections::BTreeMap::new(),
         limits,
     )?;
+    Ok(inspect_captured_library(context, &snapshot, limits))
+}
+
+fn inspect_captured_library(
+    context: &NativeWriteContext<'_>,
+    snapshot: &crate::substrate::library_asset_resolver::LibraryAssetSnapshot,
+    limits: LibraryAssetLimits,
+) -> Value {
     let assets: Vec<_> = snapshot
         .lock()
         .assets
@@ -527,8 +535,7 @@ pub fn inspect_library_assets(
                 "contribution":contribution})
         })
         .collect();
-    Ok(
-        json!({"managed":true,"project_id":context.model.project.project_id,
+    json!({"managed":true,"project_id":context.model.project.project_id,
         "model_revision":&context.model.model_revision,
         "catalog_manifest":snapshot.catalog().manifest_ref,
         "catalog_roots":snapshot.manifest().roots,
@@ -539,8 +546,21 @@ pub fn inspect_library_assets(
             "release_id":snapshot.manifest().release_id,
             "publisher_record":snapshot.manifest().publisher,
             "publication_record_refs":snapshot.manifest().publication_record_refs},
-        "publication_status":"not_inferred","legacy_coverage":"not_inferred"}),
-    )
+        "publication_status":"not_inferred","legacy_coverage":"not_inferred"})
+}
+
+pub(crate) fn inspect_working_library(
+    context: &NativeWriteContext<'_>,
+    snapshot: Option<&crate::substrate::library_asset_resolver::LibraryAssetSnapshot>,
+) -> Result<Value, EngineError> {
+    match snapshot {
+        Some(snapshot) => Ok(inspect_captured_library(
+            context,
+            snapshot,
+            server_policy()?,
+        )),
+        None => Ok(legacy_inspection(context)),
+    }
 }
 
 #[cfg(test)]

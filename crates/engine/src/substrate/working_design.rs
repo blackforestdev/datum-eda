@@ -19,6 +19,7 @@ pub struct WorkingSnapshot {
     base: Arc<DesignModel>,
     model: Arc<DesignModel>,
     postimages: Vec<Arc<Postimages>>,
+    library: Option<Arc<super::library_asset_resolver::LibraryAssetSnapshot>>,
 }
 
 impl WorkingSnapshot {
@@ -30,6 +31,16 @@ impl WorkingSnapshot {
     }
     pub fn base(&self) -> &DesignModel {
         &self.base
+    }
+    pub fn inspect_library(&self) -> Result<serde_json::Value, EngineError> {
+        use crate::api::native_write::{
+            library_assets::inspect_working_library, registry::NativeWriteContext,
+        };
+        let context = NativeWriteContext {
+            model: self.model(),
+            project_root: &self.root,
+        };
+        inspect_working_library(&context, self.library.as_deref())
     }
     /// Publish this capture to the Project that supplied its saved base.
     pub fn save(&self, root: &Path) -> Result<(), EngineError> {
@@ -92,7 +103,6 @@ impl DesignModel {
 
 pub struct WorkingDesign {
     snapshot: WorkingSnapshot,
-    library: Option<super::library_asset_resolver::LibraryAssetSnapshot>,
     saved_state: Option<Uuid>,
     // A compensating transaction returns to the state immediately before its target.
     previous_states: BTreeMap<Uuid, Option<Uuid>>,
@@ -132,8 +142,8 @@ impl WorkingDesign {
                 base: model.clone(),
                 model,
                 postimages: Vec::new(),
+                library: library.map(Arc::new),
             },
-            library,
             saved_state: state,
             previous_states,
         })

@@ -13,6 +13,13 @@ pub(super) fn attachment() -> Option<SharedDesign> {
     enabled().then(|| Arc::new(Mutex::new(None)))
 }
 
+pub(super) fn write_verbs() -> std::collections::BTreeSet<String> {
+    eda_engine::api::native_write::registry::native_write_verbs()
+        .iter()
+        .map(|verb| verb.id.to_owned())
+        .collect()
+}
+
 pub(super) fn apply(
     shared: &SharedDesign,
     intent: &NativeEditIntent,
@@ -55,10 +62,7 @@ pub(super) fn apply(
     };
     let mut next = project_board_editor_workspace(request, model.clone())?;
     if let Some(backing) = &mut next.backing {
-        backing.native_write_verbs = eda_engine::api::native_write::registry::native_write_verbs()
-            .iter()
-            .map(|verb| verb.id.to_owned())
-            .collect();
+        backing.native_write_verbs = write_verbs();
     }
     next.working_dirty = dirty;
     let selection = native_edit_selection::prepare_from_model(

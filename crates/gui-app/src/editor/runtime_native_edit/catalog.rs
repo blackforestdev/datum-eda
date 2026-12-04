@@ -54,6 +54,7 @@ impl EditWork {
             project_id: project_id.clone(),
             generation,
         });
+        let working = self.working.clone();
         let client = self.client.clone();
         let wake = self.wake.clone();
         let (sender, receiver) = mpsc::sync_channel(1);
@@ -63,6 +64,21 @@ impl EditWork {
                 let started = std::time::Instant::now();
                 let mut library = None;
                 let result = (|| -> Result<BTreeSet<String>> {
+                    if let Some(shared) = &working {
+                        let captured = shared.lock().map_err(|_| anyhow::anyhow!("Working Project unavailable"))?
+                            .as_ref().map(|design| design.snapshot());
+                        if let Some(design) = captured {
+                            let model = design.model();
+                            anyhow::ensure!(model.project.project_id.to_string() == project_id, "Working Project changed during capability discovery");
+                            library = design.inspect_library().ok().map(|inspection| serde_json::json!({
+                                "project_id": model.project.project_id,
+                                "model_revision": model.model_revision,
+                                "transaction_tip": eda_engine::revision::transaction_tip(&model.journal),
+                                "library": inspection
+                            }));
+                            return Ok(working::write_verbs());
+                        }
+                    }
                     let mut owner = client
                         .lock()
                         .map_err(|_| anyhow::anyhow!("Native editor worker unavailable"))?;

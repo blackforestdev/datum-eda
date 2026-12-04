@@ -121,7 +121,7 @@ impl WorkingDesign {
         super::super::commit::refresh_journaled_report_revision(&mut candidate, &mut report, None)?;
         candidate.journal_cursor.applied_transaction_count = candidate.journal.len();
         let candidate = Arc::new(candidate);
-        if let Some(library) = &self.library {
+        if let Some(library) = &self.snapshot.library {
             super::super::library_asset_journal_ops::admission::validate_working_layout(
                 &self.snapshot.root,
                 model,
