@@ -38,11 +38,6 @@ impl ProjectWriteLease {
         create_directory_durable(&datum)?;
         let directory = datum.join("revision");
         create_directory_durable(&directory)?;
-        if std::fs::symlink_metadata(directory.join("write.lock")).is_ok() {
-            return Err(refusal(
-                "legacy write.lock requires reconciliation; mixed writers unsupported",
-            ));
-        }
         let path = directory.join("writer.lock");
         if let Ok(metadata) = std::fs::symlink_metadata(&path)
             && !metadata.is_file()
@@ -66,6 +61,7 @@ impl ProjectWriteLease {
         }
         let lease = Self { root, path, file };
         lease.validate(project_root)?;
+        super::working_checkpoint::recover(&lease.root)?;
         lease.file.sync_all()?;
         File::open(directory)?.sync_all()?;
         Ok(lease)

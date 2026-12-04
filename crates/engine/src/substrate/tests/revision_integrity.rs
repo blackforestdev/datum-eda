@@ -1,3 +1,6 @@
+#[path = "working_checkpoint.rs"]
+mod working_checkpoint;
+
 use super::*;
 use crate::revision::{
     IntegrityCommitFaultPoint, IntegrityGeneration, ProjectWriteLease, RevisionAuthorityStore,
