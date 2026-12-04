@@ -20,6 +20,18 @@ pub(super) struct CheckpointWork {
 }
 
 impl CheckpointWork {
+    fn enqueue(&mut self, root: PathBuf, snapshot: WorkingSnapshot) {
+        let last = self
+            .queued
+            .back()
+            .map(|(_, capture)| capture)
+            .or(self.in_flight.as_ref())
+            .or(self.unconfirmed.as_ref());
+        if last.is_none_or(|capture| capture.generation() != snapshot.generation()) {
+            self.queued.push_back((root, snapshot));
+        }
+    }
+
     pub(super) fn needs_confirmation(&self) -> bool {
         self.unconfirmed.is_some()
     }
@@ -86,10 +98,7 @@ impl Runtime {
             .map(WorkingDesign::snapshot);
         if self.native_edit.checkpoint.pending.is_some() {
             if let Some(snapshot) = snapshot {
-                self.native_edit
-                    .checkpoint
-                    .queued
-                    .push_back((root, snapshot));
+                self.native_edit.checkpoint.enqueue(root, snapshot);
             }
             return Ok(());
         }
@@ -97,10 +106,7 @@ impl Runtime {
             if let Some(next) = snapshot
                 && prior.generation() != next.generation()
             {
-                self.native_edit
-                    .checkpoint
-                    .queued
-                    .push_back((root.clone(), next));
+                self.native_edit.checkpoint.enqueue(root.clone(), next);
             }
             self.start_checkpoint(root, Some(prior))?;
         } else {
