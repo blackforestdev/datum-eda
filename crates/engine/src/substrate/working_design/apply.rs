@@ -42,6 +42,9 @@ impl WorkingDesign {
                 ));
             }
         }
+        if kind == TransactionKind::Normal {
+            super::super::process_operations::fabrication::validate_batch(model, &batch)?;
+        }
         let mut sources = BTreeMap::new();
         let mut inverses = BTreeMap::new();
         let mut membership = BTreeMap::new();

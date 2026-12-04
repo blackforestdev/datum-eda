@@ -97,6 +97,13 @@ impl<'a> Edit<'a> {
                 pad_id: id,
                 pad: value,
             } => (Board, Set(*id, Some(value))),
+            Process {
+                operation:
+                    super::super::process_operations::ProcessOperation::SetFabricationSettings {
+                        board_id,
+                        ..
+                    },
+            } => (Board, Set(*board_id, None)),
             SetFootprintElementOverride { package_id: id, .. }
             | SetBoardPackagePosition { package_id: id, .. }
             | SetBoardPackageRotation { package_id: id, .. } => (Board, Set(*id, None)),
