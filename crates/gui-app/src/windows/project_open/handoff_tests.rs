@@ -31,6 +31,7 @@ fn prepared_answer(runtime: &Runtime, root: &std::path::Path) -> Answer {
         .unwrap();
     let admission = prepared.admit().unwrap();
     Answer {
+        origin_working_generation: runtime.origin_working_generation().unwrap(),
         origin,
         ticket: runtime.project_open.generation,
         prepared,

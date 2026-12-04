@@ -39,6 +39,16 @@ impl Runtime {
         }
     }
 
+    pub(super) fn origin_working_generation(&self) -> Result<Option<u64>> {
+        let Some(handle) = &self.native_edit.working else {
+            return Ok(None);
+        };
+        let owner = handle
+            .try_lock()
+            .map_err(|_| anyhow::anyhow!("Current Project edit became busy; retry Open"))?;
+        Ok(owner.as_ref().map(|design| design.generation()))
+    }
+
     fn start_open_worker(&mut self, directory: std::path::PathBuf, copy: bool) {
         if !self.request_working_close(
             crate::runtime_native_edit::WorkingCloseDestination::Replace(directory.clone(), copy),
@@ -65,7 +75,7 @@ impl Runtime {
         let working_enabled = self.native_edit.working.is_some();
         let check_upgrade =
             choice.is_none() && self.workspace().ui.project_open.created_root.is_none();
-        let request = (|| -> Result<(ProjectOpenOrigin, ProjectTerminalReservation)> {
+        let request = (|| -> Result<_> {
             anyhow::ensure!(
                 !self.folder_host_actions_pending(),
                 "Wait for the submitted folder action to finish before opening a Project"
@@ -94,9 +104,13 @@ impl Runtime {
                     .project_root;
                 ProjectOpenOrigin::capture(root, self.project_open.session_generation)?
             };
-            Ok((origin, self.terminal_sessions.reserve_project_terminal()?))
+            Ok((
+                origin,
+                self.origin_working_generation()?,
+                self.terminal_sessions.reserve_project_terminal()?,
+            ))
         })();
-        let (origin, reservation) = match request {
+        let (origin, origin_working_generation, reservation) = match request {
             Ok(request) => request,
             Err(error) => {
                 self.refuse_project_open(format!("{error:#}"));
@@ -184,6 +198,7 @@ impl Runtime {
                     let admission = prepared.admit()?;
                     Ok(OpenOutcome::Ready(Box::new(Answer {
                         origin,
+                        origin_working_generation,
                         ticket,
                         prepared,
                         terminal,

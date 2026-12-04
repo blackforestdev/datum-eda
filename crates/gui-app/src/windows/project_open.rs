@@ -1,7 +1,7 @@
 //! Transactional native Project replacement. Preparation and source
 //! revalidation run off the event thread; publication is origin-qualified.
 use super::*;
-use crate::terminal_session::{PreparedProjectTerminal, ProjectTerminalReservation};
+use crate::terminal_session::PreparedProjectTerminal;
 use datum_gui_protocol::{
     PreparedProjectOpen, ProjectOpenFocus, ProjectOpenOrigin, RecentOpenState,
 };
@@ -33,6 +33,7 @@ enum OpenOutcome {
 
 struct Answer {
     origin: ProjectOpenOrigin,
+    origin_working_generation: Option<u64>,
     ticket: u64,
     prepared: PreparedProjectOpen,
     terminal: PreparedProjectTerminal,

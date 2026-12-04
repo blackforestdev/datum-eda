@@ -112,6 +112,10 @@ impl Runtime {
                 self.native_edit.pending() || self.check_work.pending(),
             )?;
         }
+        anyhow::ensure!(
+            self.origin_working_generation()? == answer.origin_working_generation,
+            "Current Project was edited while opening its replacement. Retry Open to keep or discard those edits."
+        );
         self.terminal_sessions.project_terminal_ready_to_publish()?;
         if self.has_session_recovery() {
             self.discard_working_recovery()?;
