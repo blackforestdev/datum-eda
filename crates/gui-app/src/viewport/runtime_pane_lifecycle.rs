@@ -81,7 +81,10 @@ impl Runtime {
     }
 
     pub(super) fn pane_close_focused(&mut self) {
-        if self.native_edit.working.is_some() && self.workspace().ui.layout.leaves().len() == 1 {
+        if self.workspace().backing.is_some()
+            && self.native_edit.working.is_some()
+            && self.workspace().ui.layout.leaves().len() == 1
+        {
             if !self
                 .request_working_close(crate::runtime_native_edit::WorkingCloseDestination::Quit)
             {
