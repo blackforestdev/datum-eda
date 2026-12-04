@@ -119,6 +119,10 @@ impl Runtime {
             self.origin_working_generation()? == answer.origin_working_generation,
             "Current Project was edited while opening its replacement. Retry Open to keep or discard those edits."
         );
+        anyhow::ensure!(
+            !self.native_edit.checkpoint_unsettled(),
+            "The current Project has a pending or unconfirmed Save. Confirm its Save before switching Projects."
+        );
         self.terminal_sessions.project_terminal_ready_to_publish()?;
         if self.has_session_recovery() {
             self.discard_working_recovery()?;

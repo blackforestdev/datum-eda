@@ -91,6 +91,9 @@ impl EditWork {
         self.library_pending = None;
         self.database_pending = None;
     }
+    pub(crate) fn checkpoint_unsettled(&self) -> bool {
+        self.checkpoint.pending() || self.checkpoint.needs_confirmation()
+    }
     pub fn pending(&self) -> bool {
         self.pending.is_some()
             || self.preference_projection.is_some()
