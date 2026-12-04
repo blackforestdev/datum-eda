@@ -812,6 +812,11 @@ On a private copy of the amplifier, the designer selected and dragged R2 and
 preserved the complete net list across Undo, Redo and cold reopen. The first
 click from the focused Board into the Schematic also selected either field
 independently, with its own highlight and Inspector controls (`dat-w5n3`).
+The schematic Reference and Value now share the PCB field frame and tether
+(`dat-7eja`). Desktop checks on a private copy of `today_project01` selected,
+dragged and rotated R3 and 10K independently. Both turned clockwise about
+their visible centers. The four layout edits survived a cold reopen with
+identical board and net data.
 [The consolidated delivery record](../docs/reviews/workflow-delivery-rollout/native-schematic/ordinary-circuit-authoring-delivery.json)
 retains the earlier integrated source, build and review evidence; later task
 records bind the individual corrections. Broader owner usability QA, repeated or

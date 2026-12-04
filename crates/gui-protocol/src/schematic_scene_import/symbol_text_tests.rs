@@ -176,7 +176,7 @@ fn native_fields_clear_the_resolved_pin_stub_and_clock_decoration() {
 #[test]
 fn field_turns_keep_ink_center_and_sibling_fixed() {
     let mut symbol = resistor();
-    symbol.value = "100 kΩ".into();
+    symbol.value = "100 kOhm".into();
     for role in 0..2 {
         symbol.field_presentation = Default::default();
         let mut baseline = None;
