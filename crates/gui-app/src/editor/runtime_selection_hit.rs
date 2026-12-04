@@ -13,6 +13,19 @@ pub(super) struct SelectionWorldHit {
     pub basis: Option<Arc<BindingBasis>>,
 }
 impl Runtime {
+    /// A field is picked from the geometry already on screen. Reuse its
+    /// published selection authority while it matches that scene revision.
+    pub(super) fn display_field_bindings(
+        &mut self,
+        surface: SceneSurface,
+        pane: datum_gui_protocol::PaneId,
+    ) -> anyhow::Result<Option<Arc<BindingBasis>>> {
+        if let Ok(Some(basis)) = self.read_native_binding_basis(surface, Some(pane)) {
+            return Ok(Some(basis));
+        }
+        self.native_binding_basis(surface, Some(pane))
+    }
+
     pub(super) fn native_binding_basis(
         &mut self,
         surface: SceneSurface,

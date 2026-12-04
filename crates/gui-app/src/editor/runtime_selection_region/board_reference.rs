@@ -55,7 +55,7 @@ impl Runtime {
             locked: package.locked,
         };
         let bindings = self
-            .native_binding_basis(SceneSurface::Board, Some(pane))
+            .display_field_bindings(SceneSurface::Board, pane)
             .ok()??;
         let identity = &bindings.bindings.get(&package_key)?.acquired;
         (identity.class == AuthoredSelectionClass::Footprint

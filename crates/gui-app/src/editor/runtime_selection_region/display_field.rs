@@ -12,7 +12,7 @@ impl Runtime {
         pane: PaneId,
     ) -> Option<SelectedDisplayField> {
         let bindings = self
-            .native_binding_basis(SceneSurface::Schematic, Some(pane))
+            .display_field_bindings(SceneSurface::Schematic, pane)
             .ok()??;
         let basis = AuthoringViewBasis::capture_qualified_schematic(self.workspace(), pane).ok()?;
         // Focusing the clicked pane invalidates composition. Rebuild its pass
