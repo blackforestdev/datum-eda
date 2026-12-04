@@ -145,6 +145,28 @@ impl RecoveryStore {
         Ok(diverged)
     }
 
+    /// Claim the exact version offered by a chooser. Its previous owner may
+    /// have restored, retired or superseded it while the chooser was open.
+    pub fn claim_version(
+        &self,
+        root: &Path,
+        version: &RecoveryVersion,
+    ) -> Result<File, EngineError> {
+        let owner = self.try_own(version.session)?.ok_or_else(|| {
+            EngineError::Operation("This recovery copy is already open in another editor".into())
+        })?;
+        let root = root.canonicalize()?;
+        let current: Option<Vec<u8>> = self.0.query_row(
+            "SELECT payload FROM versions WHERE root=?1 AND project=?2 AND session=?3 ORDER BY generation DESC LIMIT 1",
+            params![root.as_os_str().as_encoded_bytes(), version.project.to_string(), version.session.to_string()],
+            |row| row.get(0),
+        ).optional()?;
+        if current.as_deref() != Some(&serde_json::to_vec(version)?[..]) {
+            return Err(EngineError::Operation("The offered recovery copy changed. Reopen the Project to refresh recovery choices.".into()));
+        }
+        Ok(owner)
+    }
+
     /// An open editor keeps this descriptor alive while its recovery versions are eligible.
     /// Process exit releases it, including abnormal termination.
     pub fn try_own(&self, session: Uuid) -> Result<Option<File>, EngineError> {

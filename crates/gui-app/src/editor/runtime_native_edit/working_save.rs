@@ -126,7 +126,7 @@ impl Runtime {
             .context("Working Project unavailable")?;
         let wake = self.native_edit.wake.clone();
         let session = self.native_edit.recovery_session_id;
-        let restored = self.recovery_work.restored_from;
+        let restored = self.recovery_work.restored_from.as_ref().map(|(id, _)| *id);
         let in_flight = snapshot.clone();
         let (send, recv) = mpsc::sync_channel(1);
         std::thread::Builder::new()

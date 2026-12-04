@@ -13,7 +13,7 @@ struct RecoveryState {
 
 #[derive(Default)]
 pub(super) struct RecoveryWork {
-    pub(super) restored_from: Option<Uuid>,
+    pub(super) restored_from: Option<(Uuid, std::fs::File)>,
     session: Option<Uuid>,
     owner: std::sync::Arc<std::sync::OnceLock<std::fs::File>>,
     interval: Option<Duration>,
@@ -40,6 +40,10 @@ pub(super) fn lookup(
         return Ok(None);
     }
     Ok(RecoveryStore::open(&directory)?.latest_for_model(root, model)?)
+}
+
+pub(super) fn claim(root: &Path, version: &RecoveryVersion) -> Result<std::fs::File> {
+    Ok(RecoveryStore::open(&store_directory()?)?.claim_version(root, version)?)
 }
 
 /// Runs on the checkpoint worker after publication. A late timer write must
@@ -70,8 +74,8 @@ impl Runtime {
         if self.recovery_work.writing.is_some() || directory.exists() {
             let mut store = RecoveryStore::open(&directory)?;
             store.discard(self.native_edit.recovery_session_id)?;
-            if let Some(old) = self.recovery_work.restored_from {
-                store.discard(old)?;
+            if let Some((old, _)) = &self.recovery_work.restored_from {
+                store.discard(*old)?;
                 self.recovery_work.restored_from = None;
             }
         }
@@ -141,7 +145,7 @@ impl Runtime {
             .clone();
         let (tx, rx) = mpsc::channel();
         let owner = self.recovery_work.owner.clone();
-        let restored_from = self.recovery_work.restored_from;
+        let restored_from = self.recovery_work.restored_from.as_ref().map(|(id, _)| *id);
         let completed = self.recovery_work.completed;
         self.recovery_work.writing = Some((session, rx));
         std::thread::spawn(move || {

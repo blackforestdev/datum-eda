@@ -40,7 +40,7 @@ struct Answer {
     context: TerminalLaunchContext,
     working: Option<eda_engine::substrate::WorkingDesign>,
     selection: Option<runtime_selection::NativeSelectionSession>,
-    recovered_from: Option<eda_engine::substrate::ObjectId>,
+    recovered_from: Option<(eda_engine::substrate::ObjectId, std::fs::File)>,
     _admission: eda_engine::revision::ProjectWriteLease,
 }
 
