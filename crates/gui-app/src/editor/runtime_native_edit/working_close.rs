@@ -83,7 +83,7 @@ impl Runtime {
         true
     }
 
-    pub(super) fn continue_working_close(&mut self) {
+    pub(crate) fn continue_working_close(&mut self) {
         let Some(choice) = self
             .native_edit
             .closing

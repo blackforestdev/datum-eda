@@ -410,7 +410,6 @@ impl Runtime {
     }
     pub(super) fn poll_native_edit(&mut self) -> bool {
         if self.poll_preference_projection() {
-            self.continue_working_close();
             return true;
         }
         if self.poll_working_checkpoint()
@@ -623,7 +622,6 @@ impl Runtime {
         self.capture_due_saves();
         self.continue_reference_edits(applied);
         self.continue_footprint_poses(applied);
-        self.continue_working_close();
         self.invalidate_frame();
         true
     }

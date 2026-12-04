@@ -265,7 +265,6 @@ impl Runtime {
             }
         } else {
             self.log_console_echo(ConsoleFeedbackSource::Workspace, "Project saved");
-            self.continue_working_close();
         }
         self.invalidate_frame();
         true

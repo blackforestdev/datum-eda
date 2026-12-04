@@ -158,6 +158,7 @@ impl App {
             changed |= runtime.poll_library_acquisition();
             changed |= runtime.poll_library_database();
             changed |= runtime.poll_check_job();
+            runtime.continue_working_close();
             browser_changed = runtime.poll_folder_browser();
             project_open_changed = runtime.poll_project_open();
             changed |= project_open_changed;
