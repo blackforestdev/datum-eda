@@ -6,4 +6,6 @@ PM060's immediate cold-reopen durability rule applies to detached write commands
 
 Use a crash-recoverable checkpoint across production shards, the journal and the undo cursor. Preserve the last complete saved revision during interruption and refuse conflicting publication. Qualify reopening and undo/redo with existing native projects before enabling the new default. Keep the existing save path available during migration. A change to the on-disk format or old-writer compatibility requires an explicit version boundary.
 
+An explicit Save stages a versioned redo intent (`datum-project-save-checkpoint-v1`) within the existing legacy writer fence. Interrupted publication requires a checkpoint-aware engine to finish recovery under the writer lease. Earlier writers refuse while that fence exists. Once publication completes, earlier readers and writers can use the ordinary native v1 journal and integrity records.
+
 See [Native Project editing, Save and recovery](../../specs/PROJECT_SAVE_MIGRATION_SPEC.md) for close choices, recovery preferences, cross-editor ownership and acceptance scenarios.

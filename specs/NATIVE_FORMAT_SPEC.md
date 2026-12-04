@@ -1,5 +1,8 @@
 # Native Format Specification
 
+Interactive production checkpoints and compatibility after interrupted Save follow [PM072](../docs/decisions/PRODUCT_MECHANICS_072_PROJECT_WORKING_SESSION_SAVE.md). Timed recovery lives in user state.
+
+
 ## 1. Purpose
 
 Defines the on-disk representation for native projects introduced in `M4`.

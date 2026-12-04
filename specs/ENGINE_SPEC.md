@@ -100,7 +100,7 @@ Target shard classes:
 - Manufacturing plans and output jobs: authored production and artifact
   generation recipes.
 - Import Map: imported-source provenance keyed by `import_key`.
-- Transactions: append-only journal and durable undo/redo cursors.
+- Transactions: append-only journal and durable undo/redo cursors. In an attached native Project editor the engine accepts each gesture into working history. Explicit Save publishes the captured history and cursor under [PM072](../docs/decisions/PRODUCT_MECHANICS_072_PROJECT_WORKING_SESSION_SAVE.md).
 - Artifact metadata: generated-output manifests keyed to revisions.
 - Derived caches: resolved connectivity, relationship status, zone fills,
   check runs, and manufacturing projections. These are cache/report state, not

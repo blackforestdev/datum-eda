@@ -207,3 +207,7 @@ execution proceeds under the retained owner grant. Preserve reviewer watchpoints
 on fresh validation, nonrecursive guards, directory durability, uncertain
 outcomes, cache contention and restore inode preservation. Specification PASS
 is not implementation acceptance; all broader qualification remains unpassed.
+
+## Amendment for attached Project editors
+
+[PM072](PRODUCT_MECHANICS_072_PROJECT_WORKING_SESSION_SAVE.md) governs working edits, explicit Save and timed recovery in attached native Project editors. PM060 continues to govern detached writes and exclusive publication.
