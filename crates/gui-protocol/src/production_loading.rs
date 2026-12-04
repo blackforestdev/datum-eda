@@ -3,7 +3,7 @@
 use super::*;
 use eda_engine::api::native_write::forward_annotation::proposal_render_deltas;
 use eda_engine::substrate::{
-    DesignModel, preview_proposal_diff_journaled, validate_proposal_apply,
+    DesignModel, preview_proposal_diff, preview_proposal_diff_journaled, validate_proposal_apply,
 };
 
 pub(super) fn load_production_status(
@@ -142,9 +142,15 @@ fn attach_model_proposal_details(
         let validation = validate_proposal_apply(model, id)?;
         proposal.can_apply = Some(validation.can_apply);
         proposal.blocker_codes = validation.blockers.into_iter().map(|b| b.code).collect();
-        // Match the CLI's optional preview exactly: use the same journaled
-        // prediction and render-delta functions, including their refusals.
-        if let Ok(preview) = preview_proposal_diff_journaled(model, root, id)
+        // The durable predictor stages source files under the Project root.
+        // A working view uses the pure predictor, which refuses proposals
+        // requiring source admission it cannot prove in memory.
+        let preview = if model.is_working_generation() {
+            preview_proposal_diff(model, id)
+        } else {
+            preview_proposal_diff_journaled(model, root, id)
+        };
+        if let Ok(preview) = preview
             && let Ok(deltas) = proposal_render_deltas(&model.proposals[&id].batch)
         {
             proposal.preview = Some(ProductionProposalPreviewSummary {
