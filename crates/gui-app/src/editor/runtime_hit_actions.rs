@@ -42,6 +42,7 @@ impl Runtime {
             return handled;
         }
         match target {
+            HitTarget::ProjectClose(choice) => self.choose_working_close(*choice),
             HitTarget::BoardAuthoringNavigation { .. } => true,
             HitTarget::BoardAuthoring(control) => self.handle_board_control(*control),
             HitTarget::BoardTransfer(action) => self.handle_board_transfer(*action),

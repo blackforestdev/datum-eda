@@ -2,6 +2,10 @@
 use super::*;
 
 pub(crate) struct EditWork {
+    pub(crate) working: Option<working::SharedDesign>,
+    pub(crate) recovery_session_id: uuid::Uuid,
+    pub(super) closing: Option<working_close::CloseRequest>,
+    pub(super) checkpoint: working_save::CheckpointWork,
     pub preview: Option<NativeMovePreview>,
     pub(super) previous_context_tool: Option<WorkspaceTool>,
     pub(super) preview_tip: Option<String>,
@@ -31,6 +35,10 @@ pub(crate) struct EditWork {
 impl EditWork {
     pub fn new(wake: winit::event_loop::EventLoopProxy<()>) -> Self {
         Self {
+            working: working::attachment(),
+            recovery_session_id: uuid::Uuid::new_v4(),
+            closing: None,
+            checkpoint: Default::default(),
             preview: None,
             previous_context_tool: None,
             preview_tip: None,
@@ -56,7 +64,11 @@ impl EditWork {
         }
     }
     pub(crate) fn reset_project(&mut self) {
-        debug_assert!(!self.pending());
+        debug_assert!(!self.pending() && !self.checkpoint.pending());
+        if self.working.is_some() {
+            self.working = Some(Arc::new(Mutex::new(None)));
+        }
+        self.recovery_session_id = uuid::Uuid::new_v4();
         self.preview = None;
         self.previous_context_tool = None;
         self.preview_tip = None;
@@ -90,6 +102,7 @@ impl EditWork {
     ) -> Result<()> {
         let (sender, receiver) = mpsc::sync_channel(1);
         let client = self.client.clone();
+        let working = self.working.clone();
         let wake = self.wake.clone();
         std::thread::Builder::new()
             .name("datum-edit-selection".into())
@@ -109,6 +122,20 @@ impl EditWork {
                         model,
                         prepared.cache,
                     )?);
+                    if let Some(shared) = &working {
+                        let owner = shared
+                            .lock()
+                            .map_err(|_| anyhow::anyhow!("Working Project unavailable"))?;
+                        let model = owner.as_ref().context("Working Project closed")?.model();
+                        anyhow::ensure!(
+                            next.scene.source_revision == model.model_revision.0
+                                && next.supervision.journal.accepted_transaction_tip
+                                    == eda_engine::revision::transaction_tip(&model.journal)
+                                        .map(|id| id.to_string()),
+                            "Working Project changed during selection preparation"
+                        );
+                        return Ok(());
+                    }
                     let owner = client
                         .lock()
                         .map_err(|_| anyhow::anyhow!("Native writer owner unavailable"))?;

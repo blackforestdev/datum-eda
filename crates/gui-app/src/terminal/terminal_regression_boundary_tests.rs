@@ -24,7 +24,7 @@ use winit::event::ElementState;
 /// focus only when the resulting behavior expects terminal typing).
 fn expected_terminal_entry(target: &HitTarget) -> bool {
     match target {
-        HitTarget::BoardAuthoring(_)
+        HitTarget::ProjectClose(_) | HitTarget::BoardAuthoring(_)
         | HitTarget::BoardAuthoringNavigation { .. }
         | HitTarget::BoardTransfer(_)
         | HitTarget::InspectorSectionToggle { .. }

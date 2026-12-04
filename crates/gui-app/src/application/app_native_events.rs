@@ -212,11 +212,9 @@ impl App {
         {
             return;
         }
-        if self
-            .runtime
-            .as_mut()
-            .is_some_and(|runtime| runtime.handle_recent_open_event(&event))
-        {
+        if self.runtime.as_mut().is_some_and(|runtime| {
+            runtime.handle_working_close_event(&event) || runtime.handle_recent_open_event(&event)
+        }) {
             if matches!(
                 event,
                 WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. }

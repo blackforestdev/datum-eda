@@ -98,6 +98,10 @@ impl Runtime {
     pub(super) fn start_check_job(&mut self, profile: CheckProducerProfile) -> bool {
         let result = (|| -> Result<()> {
             anyhow::ensure!(
+                self.native_edit.working.is_none(),
+                "Persisted checks require the saved Project editor during migration"
+            );
+            anyhow::ensure!(
                 self.application_shutdown_started.is_none(),
                 "Datum is closing"
             );

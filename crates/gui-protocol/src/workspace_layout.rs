@@ -66,6 +66,7 @@ pub struct WorkspaceFilterState {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkspaceUiState {
+    pub project_close: Option<ProjectCloseChoice>,
     pub selection_region: Option<SelectionRegionFeedback>,
     pub board_transfer: Option<crate::board_transfer::BoardTransferReview>,
     pub selection_inspector: crate::selection_view::inspector_state::SelectionInspectorState,
@@ -125,12 +126,20 @@ pub struct WorkspaceUiState {
     pub layout: WorkspaceLayout,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectCloseChoice {
+    Save,
+    Discard,
+    Cancel,
+}
+
 impl WorkspaceUiState {
     /// Construct the session-owned UI shell around the caller's scene filter
     /// projection. Focus begins at the primary editor pane; terminal cells are
     /// empty until the owned PTY/core path supplies bytes.
     pub fn new(filters: WorkspaceFilterState) -> Self {
         Self {
+            project_close: None,
             selection_region: None,
             board_transfer: None,
             selection_inspector: Default::default(),

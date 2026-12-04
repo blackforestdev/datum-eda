@@ -81,6 +81,14 @@ impl Runtime {
     }
 
     pub(super) fn pane_close_focused(&mut self) {
+        if self.native_edit.working.is_some() && self.workspace().ui.layout.leaves().len() == 1 {
+            if !self
+                .request_working_close(crate::runtime_native_edit::WorkingCloseDestination::Quit)
+            {
+                self.begin_application_terminal_shutdown();
+            }
+            return;
+        }
         self.cancel_native_selection_gesture();
         self.swap_pane_focus(|layout| layout.close_focused());
         let live = self.workspace().ui.layout.leaves();

@@ -436,6 +436,13 @@ impl Runtime {
     }
 
     pub(super) fn open_project_preferences(&mut self) -> bool {
+        if self.native_edit.working.is_some() {
+            self.log_console_refusal(
+                datum_gui_protocol::ConsoleFeedbackSource::Workspace,
+                "Project Preferences require the saved Project editor during migration",
+            );
+            return true;
+        }
         if self.workspace().ui.global_preferences.open {
             self.close_global_preferences();
         }

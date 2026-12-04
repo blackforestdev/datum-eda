@@ -65,7 +65,11 @@ impl App {
     pub(super) fn request_controlled_close(&mut self, event_loop: &ActiveEventLoop) {
         append_gui_diagnostic_line("close requested");
         if let Some(runtime) = &mut self.runtime {
-            runtime.begin_application_terminal_shutdown();
+            if !runtime
+                .request_working_close(crate::runtime_native_edit::WorkingCloseDestination::Quit)
+            {
+                runtime.begin_application_terminal_shutdown();
+            }
             self.request_redraw_if_needed();
         } else {
             event_loop.exit();

@@ -119,7 +119,10 @@ impl Runtime {
         }
         let project_root = backing.request.project_root.clone();
         crate::append_gui_verbose_diagnostic_line(|| "selection resolve begin");
-        let model = self.selection_read_cache.resolve(&project_root)?;
+        let model = match (&self.native_edit.working, &self.native_selection) {
+            (Some(_), Some(session)) => session.model.clone(),
+            _ => self.selection_read_cache.resolve(&project_root)?,
+        };
         crate::append_gui_verbose_diagnostic_line(|| "selection resolve end");
         let model = if let Some(session) = &mut self.native_selection {
             match session.refresh_same_revision(model) {

@@ -326,3 +326,30 @@ fn board_clearance_setup_refuses_out_of_journal_board_net_changes() {
     assert!(board_rule::BoardClearanceRule::capture(&model, net, 200000, 0).is_ok());
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn working_field_edit_retains_occurrence_role_and_gesture_id() {
+    use crate::schematic_authoring::{DisplayField, SchematicEditRequest};
+    let symbol = Uuid::new_v4();
+    let occurrence = Uuid::new_v4();
+    let mut intent = NativeEditIntent::new(
+        PathBuf::new(),
+        Uuid::new_v4(),
+        "basis".into(),
+        None,
+        NativeEditAction::Schematic,
+    );
+    intent.schematic = Some(SchematicEditRequest::FieldPresentation {
+        symbol,
+        instance_path: vec![occurrence],
+        field: DisplayField::Value,
+        position: None,
+        height_nm: None,
+        rotate_clockwise: true,
+    });
+    let write = intent.write_request().unwrap();
+    assert_eq!(write.batch_id, intent.request_id);
+    assert_eq!(write.params["symbol"], json!(symbol));
+    assert_eq!(write.params["instance_path"], json!([occurrence]));
+    assert_eq!(write.params["field"], json!("value"));
+}

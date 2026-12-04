@@ -297,6 +297,13 @@ impl Runtime {
             next.library,
             acquire_succeeded,
         );
+        workspace.working_dirty = self
+            .native_edit
+            .working
+            .as_ref()
+            .and_then(|shared| shared.try_lock().ok())
+            .and_then(|guard| guard.as_ref().map(|design| design.is_dirty()))
+            .unwrap_or(next.working_dirty);
         workspace.library = library;
         workspace.board_edge_warnings = next.board_edge_warnings;
         if !same_world {

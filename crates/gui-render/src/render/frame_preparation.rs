@@ -5,6 +5,8 @@ use crate::resource_consumers::{Consumer, FrameConsumers, Stream};
 mod board_transfer;
 #[path = "preparation_diagnostics.rs"]
 pub(crate) mod preparation_diagnostics;
+#[path = "project_close.rs"]
+mod project_close;
 #[path = "recent_open.rs"]
 mod recent_open;
 
@@ -553,6 +555,15 @@ impl PreparedScene {
                 &mut menu_overlay_text_runs,
                 &mut hit_regions,
             )?;
+            project_close::render(
+                state,
+                &layout,
+                controls,
+                scale,
+                &mut menu_overlay_quads,
+                &mut menu_overlay_text_runs,
+                &mut hit_regions,
+            );
             consumers.note(
                 Stream::Overlay,
                 modal_consumer,
