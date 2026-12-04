@@ -1,5 +1,7 @@
 //! Shared typed chrome action routing, extracted without changing entry ownership.
 use super::*;
+#[path = "../terminal/production_handoff.rs"]
+mod production_handoff;
 impl Runtime {
     pub(super) fn select_hit_target_inner(&mut self, target: &HitTarget) -> bool {
         if let HitTarget::BoardAuthoring(control) = target {
@@ -453,60 +455,10 @@ impl Runtime {
                 handled
             }
             HitTarget::ProductionOutputJobRun(handoff) => {
-                self.set_active_dock(DockTab::Terminal);
-                let command = prepare_terminal_command_execution(
-                    self.terminal_sessions.active(),
-                    "production_output_job_run",
-                    handoff,
-                )
-                .unwrap_or_else(|err| {
-                    self.log_terminal_event(format!("terminal handoff prepare failed: {err}"));
-                    handoff.command.clone()
-                });
-                let mut bytes = command.into_bytes();
-                bytes.push(b'\r');
-                if self.write_foreign_shell_bytes(&bytes) {
-                    self.log_console_echo_for_action(
-                        ConsoleFeedbackSource::Production,
-                        &handoff.command,
-                        "Production output command sent to Terminal",
-                    );
-                } else {
-                    self.log_console_critical_refusal_for_action(
-                        ConsoleFeedbackSource::Production,
-                        &handoff.command,
-                        "Production output command could not be sent to Terminal",
-                    );
-                }
-                true
+                self.dispatch_production_handoff(handoff, true)
             }
             HitTarget::ProductionTerminalCommand(handoff) => {
-                self.set_active_dock(DockTab::Terminal);
-                let command = prepare_terminal_command_execution(
-                    self.terminal_sessions.active(),
-                    "production_terminal_command",
-                    handoff,
-                )
-                .unwrap_or_else(|err| {
-                    self.log_terminal_event(format!("terminal handoff prepare failed: {err}"));
-                    handoff.command.clone()
-                });
-                let mut bytes = command.into_bytes();
-                bytes.push(b'\r');
-                if self.write_foreign_shell_bytes(&bytes) {
-                    self.log_console_echo_for_action(
-                        ConsoleFeedbackSource::Production,
-                        &handoff.command,
-                        "Production command sent to Terminal",
-                    );
-                } else {
-                    self.log_console_critical_refusal_for_action(
-                        ConsoleFeedbackSource::Production,
-                        &handoff.command,
-                        "Production command could not be sent to Terminal",
-                    );
-                }
-                true
+                self.dispatch_production_handoff(handoff, false)
             }
             HitTarget::ArtifactPreviewZoomIn
             | HitTarget::ArtifactPreviewZoomOut

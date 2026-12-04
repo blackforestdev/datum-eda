@@ -14,7 +14,15 @@ pub(super) fn update_active_context_commands(object: &mut Map<String, Value>) {
         .get("focused_artifact_file_path")
         .and_then(Value::as_str);
     let previous_artifact_id = object.get("previous_artifact_id").and_then(Value::as_str);
-    let output_job_id = object.get("latest_output_job_id").and_then(Value::as_str);
+    let working_dirty = object
+        .get("production_input")
+        .and_then(|input| input.get("working_dirty"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    let output_job_id = object
+        .get("latest_output_job_id")
+        .and_then(Value::as_str)
+        .filter(|_| !working_dirty);
     let output_job_run_id = object
         .get("latest_output_job_run_id")
         .and_then(Value::as_str);

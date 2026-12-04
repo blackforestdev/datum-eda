@@ -6,7 +6,8 @@ use crate::terminal_check_context::profile_latest_check_runs_context;
 use crate::terminal_context_contract::{
     TerminalAgentCommands, TerminalAgentDiscovery, TerminalCheckCommands, TerminalContextCommands,
     TerminalContextEnvelope, TerminalContextStorage, TerminalJournalCommands,
-    TerminalLibraryCommands, TerminalProductionCommands, TerminalProposalCommands,
+    TerminalLibraryCommands, TerminalProductionCommands, TerminalProductionInput,
+    TerminalProposalCommands,
 };
 use crate::terminal_context_io::{atomic_write_text, atomic_write_texts};
 use crate::terminal_proposal_context::{latest_proposal_id, visible_proposal_ids};
@@ -149,7 +150,10 @@ fn write_terminal_context_files_scoped(
             .or(production_visibility.latest_artifact_id.as_deref()),
         production_visibility.previous_artifact_id.as_deref(),
         production_visibility.focused_artifact_file_path.as_deref(),
-        production_visibility.latest_output_job_id.as_deref(),
+        production_visibility
+            .latest_output_job_id
+            .as_deref()
+            .filter(|_| !context.working_dirty),
         production_visibility.latest_output_job_run_id.as_deref(),
         latest_proposal_id.as_deref(),
         accepted_transaction_tip.as_deref(),
@@ -325,6 +329,11 @@ fn write_terminal_context_files_scoped(
             apply: "datum-eda proposal apply \"$DATUM_PROJECT_ROOT\" --proposal <uuid>",
         },
         production_status: context.production_status.clone(),
+        production_input: TerminalProductionInput {
+            source: "saved_project_at_execution",
+            working_dirty: context.working_dirty,
+            save_guidance: "Output Jobs and manufacturing exports read the saved Project. To include working edits, choose File > Save and wait for Save to finish before running the command. The artifact metadata records the model_revision used.",
+        },
         production_commands: TerminalProductionCommands {
             query_output_jobs: "datum-eda query output-jobs \"$DATUM_PROJECT_ROOT\"",
             create_gerber_output_job: "datum-eda proposal create-output-job \"$DATUM_PROJECT_ROOT\" --prefix <prefix> --include gerber-set [--name <name>] [--manufacturing-plan <uuid>] [--output-dir <dir>] [--rationale <text>]",

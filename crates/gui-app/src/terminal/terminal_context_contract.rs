@@ -80,6 +80,7 @@ pub(super) struct TerminalContextEnvelope {
     pub(super) proposal_commands: TerminalProposalCommands,
     pub(super) production_status: ProductionStatus,
     pub(super) production_commands: TerminalProductionCommands,
+    pub(super) production_input: TerminalProductionInput,
     pub(super) journal_commands: TerminalJournalCommands,
     pub(super) query_commands: serde_json::Value,
 }
@@ -182,6 +183,13 @@ pub(super) struct TerminalProposalCommands {
     pub(super) reject: &'static str,
     pub(super) accept_apply: &'static str,
     pub(super) apply: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct TerminalProductionInput {
+    pub(super) source: &'static str,
+    pub(super) working_dirty: bool,
+    pub(super) save_guidance: &'static str,
 }
 
 #[derive(Debug, Serialize)]

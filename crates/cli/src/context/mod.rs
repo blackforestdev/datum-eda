@@ -301,6 +301,15 @@ fn enrich_context_envelope(context_path: &Path, args: &ContextGetArgs, value: &m
                     .map(|transaction| Value::String(transaction.transaction_id.to_string()))
                     .unwrap_or(Value::Null),
             );
+            if let Some(input) = object
+                .get_mut("production_input")
+                .and_then(Value::as_object_mut)
+            {
+                input.insert(
+                    "observed_saved_revision".into(),
+                    Value::String(model.model_revision.0.clone()),
+                );
+            }
             update_production_visibility(object, &model);
             object.insert(
                 "visible_proposal_ids".to_string(),

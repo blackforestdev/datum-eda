@@ -119,6 +119,7 @@ fn context_for_root(root: &std::path::Path) -> TerminalLaunchContext {
         board_name: None,
         scene_id: None,
         source_revision: None,
+        working_dirty: false,
         accepted_transaction_tip: None,
         production_status: ProductionStatus::default(),
         source_shard_status: datum_gui_protocol::SourceShardStatusSummary::default(),
@@ -416,6 +417,37 @@ fn terminal_context_projects_active_artifact_and_check_commands() {
     assert_eq!(
         envelope["library_commands"]["show_object"],
         "datum-eda query pool-library-objects \"$DATUM_PROJECT_ROOT\" --pool pool --kind <kind> --object <uuid> --include-payload"
+    );
+    context.working_dirty = true;
+    write_terminal_context_files(&terminal_context, &context)
+        .expect("publish unsaved working context");
+    let dirty: serde_json::Value =
+        serde_json::from_slice(&fs::read(&terminal_context.context_path).unwrap()).unwrap();
+    assert_eq!(
+        dirty["production_input"]["source"],
+        "saved_project_at_execution"
+    );
+    assert_eq!(dirty["production_input"]["working_dirty"], true);
+    assert!(
+        dirty["production_input"]["save_guidance"]
+            .as_str()
+            .unwrap()
+            .contains("File > Save")
+    );
+    assert!(dirty["active_context_commands"]["output_job_generate"].is_null());
+    assert!(dirty["active_context_commands"]["output_job_start_run"].is_null());
+    assert_eq!(
+        dirty["active_context_commands"]["artifact_show"],
+        envelope["active_context_commands"]["artifact_show"]
+    );
+    context.working_dirty = false;
+    write_terminal_context_files(&terminal_context, &context)
+        .expect("publish saved working context");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&fs::read(&terminal_context.context_path).unwrap()).unwrap();
+    assert_eq!(
+        saved["active_context_commands"]["output_job_generate"],
+        envelope["active_context_commands"]["output_job_generate"]
     );
     let empty_context = context_for_root(&root);
     write_terminal_context_files(&terminal_context, &empty_context)

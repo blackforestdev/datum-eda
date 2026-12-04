@@ -20,7 +20,8 @@ impl Runtime {
         }
         let state = self.workspace();
         let selection = datum_gui_protocol::DatumSelectionContext::from_workspace(state);
-        if origin.selection_context == selection
+        if origin.working_dirty == state.working_dirty
+            && origin.selection_context == selection
             && origin.project_id.as_deref() == Some(state.scene.project_uuid.as_str())
             && origin.source_revision.as_deref() == Some(state.scene.source_revision.as_str())
             && origin.accepted_transaction_tip == state.supervision.journal.accepted_transaction_tip

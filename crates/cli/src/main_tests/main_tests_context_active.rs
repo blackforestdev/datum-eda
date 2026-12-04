@@ -255,6 +255,7 @@ fn context_refresh_projects_selected_check_finding_active_commands() {
   "context_id": "context-finding",
   "terminal_session_id": "terminal-finding",
   "datum_cli": "datum-eda",
+  "production_input": {"working_dirty": true},
   "previous_artifact_id": "artifact-previous",
   "focused_artifact_id": "artifact-gerber",
   "focused_artifact_file_path": "build/fab/doa2526.gbr"
@@ -274,6 +275,13 @@ fn context_refresh_projects_selected_check_finding_active_commands() {
     .expect("context refresh without finding should succeed");
     let empty: serde_json::Value =
         serde_json::from_str(&output).expect("context refresh output should be JSON");
+    assert_eq!(
+        empty["production_input"]["observed_saved_revision"],
+        empty["model_revision"]
+    );
+    assert!(empty["production_input"]["observed_saved_revision"].is_string());
+    assert!(empty["active_context_commands"]["output_job_generate"].is_null());
+    assert!(empty["active_context_commands"]["output_job_start_run"].is_null());
     assert_eq!(
         empty["active_context_commands"]["artifact_list"],
         format!("datum-eda artifact list {root_arg}"),

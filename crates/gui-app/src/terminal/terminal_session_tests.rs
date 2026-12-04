@@ -37,6 +37,7 @@ impl TerminalLaunchContext {
             board_name: None,
             scene_id: None,
             source_revision: None,
+            working_dirty: false,
             accepted_transaction_tip: None,
             production_status: ProductionStatus::default(),
             source_shard_status: datum_gui_protocol::SourceShardStatusSummary::default(),
