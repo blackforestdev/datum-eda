@@ -370,6 +370,31 @@ mod tests {
     }
 
     #[test]
+    fn unfilled_working_zone_replays_after_save() {
+        use crate::substrate::WorkingDesign;
+        let (root, _, net, _) = resolved_model_with_net_and_zone("working_zone");
+        let mut working = WorkingDesign::open(&root).unwrap();
+        let saved = std::fs::read(root.join("board/board.json")).unwrap();
+        let mut zone = test_zone(net.uuid);
+        let create = build_place_board_zone(working.model(), test_provenance(), &zone).unwrap();
+        working.edit(create.batch).unwrap();
+        zone.priority = 7;
+        let change = build_set_board_zone(working.model(), test_provenance(), &zone).unwrap();
+        working.edit(change.batch).unwrap();
+        assert_eq!(std::fs::read(root.join("board/board.json")).unwrap(), saved);
+        let value = serde_json::to_value(&zone).unwrap();
+        let delete =
+            build_delete_board_zone(working.model(), test_provenance(), zone.uuid, value).unwrap();
+        working.edit(delete.batch).unwrap();
+        working.snapshot().save(&root).unwrap();
+        let mut reopened = WorkingDesign::open(&root).unwrap();
+        assert!(!reopened.model().objects.contains_key(&zone.uuid));
+        reopened.undo(test_provenance().into()).unwrap();
+        assert!(reopened.model().objects.contains_key(&zone.uuid));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn delete_threads_stored_payload_raw_and_guards() {
         let (_root, model, net, _zone) =
             resolved_model_with_net_and_zone("board_routing_delete_net");

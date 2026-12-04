@@ -70,7 +70,11 @@ impl<'a> Edit<'a> {
             SetBoardName { board_id, .. }
             | SetBoardOutline { board_id, .. }
             | SetBoardStackup { board_id, .. } => (Board, Set(*board_id, None)),
-            CreateBoardTrack {
+            CreateBoardZone {
+                zone_id: id,
+                zone: value,
+            }
+            | CreateBoardTrack {
                 track_id: id,
                 track: value,
             }
@@ -86,7 +90,11 @@ impl<'a> Edit<'a> {
                 dimension_id: id,
                 dimension: value,
             } => (Board, Create(*id, value)),
-            SetBoardTrack {
+            SetBoardZone {
+                zone_id: id,
+                zone: value,
+            }
+            | SetBoardTrack {
                 track_id: id,
                 track: value,
             }
@@ -116,7 +124,11 @@ impl<'a> Edit<'a> {
             SetFootprintElementOverride { package_id: id, .. }
             | SetBoardPackagePosition { package_id: id, .. }
             | SetBoardPackageRotation { package_id: id, .. } => (Board, Set(*id, None)),
-            DeleteBoardTrack {
+            DeleteBoardZone {
+                zone_id: id,
+                zone: value,
+            }
+            | DeleteBoardTrack {
                 track_id: id,
                 track: value,
             }
