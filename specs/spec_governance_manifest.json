@@ -2463,8 +2463,9 @@
       "progress_anchor": "PROJECT-PREFERENCES-SPEC"
     },
     "specs/PROJECT_SAVE_MIGRATION_SPEC.md": {
-      "class": "pending",
-      "reason": "Owner-requested design proposal dat-br4w for interactive working sessions, explicit production saves and timed recovery. Ratification precedes implementation."
+      "class": "governed",
+      "notes": "PM072 ratifies interactive working sessions, explicit checkpoints and timed recovery.",
+      "progress_anchor": "Native Project Save migration"
     },
     "specs/PUBLISH_SPACE_SPEC.md": {
       "class": "governed",
@@ -2790,6 +2791,11 @@
       "class": "governed",
       "notes": "Owner-directed 2026-11-29 (directive conversation recorded verbatim on dat-dbv2-library-delivery-lyco): Datum's memory use is proportional to the operation's working set, never to database size -- the on-disk store is the authority, queried on demand, like Allegro/Altium/SolidWorks/Revit; no engine path may require whole-store residency. Whole-store materialization at commit/validation carried no requirement (verified absent from all specs/dbv2/ children) and is classified implementer-introduced; corrections are defect-class, first target the commit/validation re-resolve (measured: forward 11.8 G peak, undo OOM at 12 G, for ~155 MB of payload). Acceptance bars are scaling-shaped, fixed outside the work, numbers derived at unit start per PM051. Validation semantics unchanged; A4 raw-bytes authority stands; ratifies no new size threshold.",
       "progress_anchor": "Working-set memory correction; dat-dbv2-library-delivery-lyco (owner directive 2026-11-29)"
+    },
+    "docs/decisions/PRODUCT_MECHANICS_072_PROJECT_WORKING_SESSION_SAVE.md": {
+      "class": "doctrine",
+      "notes": "Ratifies the durability boundary for interactive native Project editing.",
+      "progress_anchor": "Native Project Save migration"
     }
   },
   "tracked_docs": [

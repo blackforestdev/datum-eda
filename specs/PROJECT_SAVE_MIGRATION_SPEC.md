@@ -1,10 +1,10 @@
 # Native Project editing, Save and recovery
 
-**Status: proposed for owner review, 4 December 2026.** This is the migration target for native Project design files. PM060 governs the shipping writer until a numbered decision amends it. Implementation and cutover follow that decision.
+**Status: approved for implementation, 4 December 2026.** [PM072](../docs/decisions/PRODUCT_MECHANICS_072_PROJECT_WORKING_SESSION_SAVE.md) amends PM060 for interactive native Project editing. Production cutover requires the qualification below.
 
 ## What changes for the designer
 
-Today an accepted design transaction goes through journal fsync, shard publication and a refreshed Project scene. File → Save already exists and acknowledges durable work. Under this proposal a designer edits one engine-owned working Project shared by its schematic, board, footprint, symbol and BOM views. Each completed edit updates that model and the affected views immediately. **Ctrl+S saves the working Project to its production files.** Timed autosave writes a separate recovery copy.
+Today an accepted design transaction goes through journal fsync, shard publication and a refreshed Project scene. File → Save already exists and acknowledges durable work. Under PM072 a designer edits one engine-owned working Project shared by its schematic, board, footprint, symbol and BOM views. Each completed edit updates that model and the affected views immediately. **Ctrl+S saves the working Project to its production files.** Timed autosave writes a separate recovery copy.
 
 In the December cross-pane QA sequence, four rotations took about 20 seconds to commit and refresh. The corrected release allowed board selection during that interval. This measurement includes more than disk I/O. The migration acceptance test deliberately delays storage so that correctness is independent of the test machine. The structural review at revision `8021fcd6` identified two related problems: resolving a placed field across refresh and tracking a footprint drag through a completed write. A field gesture must retain its original object, field role and occurrence or PCB text element even after the Inspector follows another selection.
 
@@ -26,7 +26,7 @@ If Close overlaps a production Save, identify the generation already submitted a
 
 ## Recovery and failure
 
-Use the reserved Global Preferences setting `datum.files.autosave`. The proposed factory setting is **on, every 10 minutes**, with Off, 5, 10 and 30 minutes available. A changed working Project is eligible when the interval expires even during continuous editing. Capture a consistent generation in the background. Recovery does not overwrite production files, clear the unsaved indicator, or add an undo step. Turning recovery off stops future scheduled writes; disclose that the last explicit save is then the guaranteed recovery point.
+Use the reserved Global Preferences setting `datum.files.autosave`. The factory setting is **on, every 10 minutes**, with Off, 5, 10 and 30 minutes available. A changed working Project is eligible when the interval expires even during continuous editing. Capture a consistent generation in the background. Recovery does not overwrite production files, clear the unsaved indicator, or add an undo step. Turning recovery off stops future scheduled writes; disclose that the last explicit save is then the guaranteed recovery point.
 
 Bind recovery data to the Project identity, saved base and working generation. Publish a complete recovery version before retiring its predecessor. A failed recovery write leaves the last valid version usable and reports the failure. After an abnormal exit, offer the last complete applicable version and the last saved Project. Opening recovery produces a dirty working session. If the saved base has changed externally, preserve the recovery copy for inspection or separate restoration; never overwrite that newer base implicitly. A successful save retires only recovery versions it covers. Explicit Discard retires recovery belonging to discarded work.
 
@@ -47,7 +47,7 @@ All panes attached to a working session, including checks and previews, read its
 
 ## Acceptance scenarios
 
-- Open a saved Project, rotate R3 Reference once, R3 Value twice and R2 Reference once, then click PCB R1 once. All four edits target their original fields. R1 stays selected. Before Save, a detached reader sees the original design; after Save, cold reopen sees all four turns with their individual history.
+- Open a saved Project, rotate R3 Reference once, R3 Value twice and R2 Reference once, then click PCB R1 once. All four edits target their original fields. R1 stays selected. Before Save, a detached reader sees the original design; after Save, cold reopen sees all four turns with their individual history. Undo all four turns individually after reopening, then redo them in order and verify each field and the final saved state.
 - Hold a save after its snapshot is captured. Rotate a footprint, start dragging it, and let the save finish while the button is down. Pickup point, angle and selection stay stable. Drop, verify dirty status, undo and redo, then save again. Cold reopen after each save matches exactly the generation that save captured.
 - Repeat under continuous edits with timed recovery on and off. Kill the test process during recovery and during production publication. Verify complete recoverable versions and the last saved files independently. Recover an unsaved design, then explicitly Save it.
 - Exercise disk-full, unavailable target, external change, repeated Save, edit during close, and each close choice with multiple panes and Projects. Hold a production save and a recovery write across Close, exercise Discard and Cancel, then reopen. Verify the last completed explicit Save and confirm that no discarded session reappears as recoverable.
