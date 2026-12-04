@@ -68,6 +68,14 @@ fn open_editors_and_copies_of_a_project_have_separate_recovery() {
         version.session
     );
     assert!(store.latest(&copy, version.project).unwrap().is_none());
+    assert!(store.claim_version(&copy, &version).is_err());
+    let other_editor = RecoveryStore::open(&dir).unwrap();
+    let claim = store.claim_version(&dir, &version).unwrap();
+    assert!(other_editor.claim_version(&dir, &version).is_err());
+    store.discard(version.session).unwrap();
+    drop(claim);
+    assert!(other_editor.claim_version(&dir, &version).is_err());
+    drop(other_editor);
     drop(store);
     std::fs::remove_dir_all(dir).unwrap();
 }
