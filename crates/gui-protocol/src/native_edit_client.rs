@@ -364,7 +364,7 @@ impl NativeProjectClient {
             .is_some_and(|ts| {
                 ts.iter().any(|t| {
                     t.get("reason").and_then(Value::as_str) == Some(reason.as_str())
-                        && (revision_reason.is_none()
+                        && (intent.library_revision_reason().is_none()
                             || t.get("batch_id") == Some(&json!(batch_id)))
                 })
             });

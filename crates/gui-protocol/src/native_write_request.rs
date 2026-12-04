@@ -14,6 +14,16 @@ pub(super) struct WriteRequest {
 }
 
 impl NativeEditIntent {
+    pub(super) fn library_revision_reason(&self) -> Option<&str> {
+        if matches!(self.action, NativeEditAction::Library) {
+            self.library
+                .as_ref()
+                .and_then(NativeLibraryEdit::revision_reason)
+        } else {
+            None
+        }
+    }
+
     pub fn validate_working_basis(&self, model: &DesignModel) -> Result<()> {
         anyhow::ensure!(
             model.project.project_id == self.project_id
@@ -222,14 +232,7 @@ impl NativeEditIntent {
                 bail!("This action has a separate Project handler")
             }
         };
-        let revision_reason = matches!(intent.action, NativeEditAction::Library)
-            .then(|| {
-                intent
-                    .library
-                    .as_ref()
-                    .and_then(NativeLibraryEdit::revision_reason)
-            })
-            .flatten();
+        let revision_reason = intent.library_revision_reason();
         if let Some(reason) = revision_reason {
             anyhow::ensure!(
                 !reason.is_empty(),
