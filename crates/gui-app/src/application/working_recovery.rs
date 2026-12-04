@@ -65,6 +65,9 @@ impl Runtime {
                 self.recovery_work.restored_from = None;
             }
         }
+        // If a subsequent handoff fails, further edits in this Project need a
+        // fresh session identity: Discard permanently fences the previous one.
+        self.native_edit.recovery_session_id = Uuid::new_v4();
         self.recovery_work.next = None;
         Ok(())
     }

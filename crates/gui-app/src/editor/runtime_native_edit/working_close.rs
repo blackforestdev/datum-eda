@@ -27,7 +27,8 @@ impl Runtime {
             && !self.native_edit.pending()
             && !self.native_edit.checkpoint.pending()
         {
-            if self.has_session_recovery()
+            if matches!(target, Destination::Quit)
+                && self.has_session_recovery()
                 && let Err(error) = self.discard_working_recovery()
             {
                 self.log_console_refusal(
@@ -87,7 +88,14 @@ impl Runtime {
             self.save_working_project();
             return;
         }
+        // Replacement can still fail or be canceled in the destination chooser.
+        // Retire its origin only once the replacement is ready to publish.
         if choice == Choice::Discard
+            && self
+                .native_edit
+                .closing
+                .as_ref()
+                .is_some_and(|c| matches!(c.target, Destination::Quit))
             && let Err(error) = self.discard_working_recovery()
         {
             self.cancel_working_close();

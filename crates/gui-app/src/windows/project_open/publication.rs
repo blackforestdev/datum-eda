@@ -113,6 +113,9 @@ impl Runtime {
             )?;
         }
         self.terminal_sessions.project_terminal_ready_to_publish()?;
+        if self.has_session_recovery() {
+            self.discard_working_recovery()?;
+        }
         if let Some(backing) = &self.workspace().backing {
             let root = backing.request.project_root.clone();
             let origin_workspace = self.workspace().clone();
