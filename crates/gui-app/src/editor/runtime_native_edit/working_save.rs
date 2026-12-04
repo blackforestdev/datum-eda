@@ -43,7 +43,9 @@ impl CheckpointWork {
 
 impl Runtime {
     pub(crate) fn save_working_project(&mut self) -> bool {
-        if self.native_edit.pending() {
+        // Only submitted edits can still change the generation this Save covers.
+        // Read-only projection may continue after the engine has accepted a change.
+        if self.native_edit.pending.is_some() {
             let count = self
                 .native_edit
                 .reference_edits

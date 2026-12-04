@@ -203,6 +203,27 @@ impl App {
             self.frames.redraw_received(window_id);
             return;
         }
+        // The close decision belongs to the whole Project, including its owned
+        // edit dialogs. Keep lifecycle events flowing while it owns input.
+        if self
+            .window
+            .as_ref()
+            .is_some_and(|main| main.id() != window_id)
+            && self.runtime.as_ref().is_some_and(|runtime| {
+                runtime.workspace().ui.project_close.is_some()
+                    || runtime.application_shutdown_started.is_some()
+            })
+            && matches!(
+                &event,
+                WindowEvent::KeyboardInput { .. }
+                    | WindowEvent::MouseInput { .. }
+                    | WindowEvent::MouseWheel { .. }
+                    | WindowEvent::Ime(_)
+                    | WindowEvent::Touch(_)
+            )
+        {
+            return;
+        }
         let Some(event) = self.dispatch_owned_product_window_event(event_loop, window_id, event)
         else {
             return;
