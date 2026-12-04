@@ -163,6 +163,10 @@ pub(crate) fn recover(root: &Path) -> Result<(), EngineError> {
     {
         return Err(refusal("unknown intent or different Project identity"));
     }
+    // The publisher may have died between renaming the intent and syncing its
+    // parent. Make the decision durable before any recovery installation, even
+    // when this process is itself interrupted and the machine loses power.
+    File::open(&revision)?.sync_all()?;
     // Verify the complete intent before installing any remaining postimage.
     for (index, item) in intent.files.iter().enumerate() {
         validate_digest(&item.after)?;
