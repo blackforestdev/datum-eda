@@ -69,6 +69,29 @@ fn fresh_native_workspace_preserves_existing_projections() {
 }
 
 #[test]
+#[ignore = "requires DATUM_FIRST_EDIT_PROJECT private copy and matching CLI"]
+fn attached_production_status_reads_the_captured_design() {
+    let root = PathBuf::from(std::env::var("DATUM_FIRST_EDIT_PROJECT").unwrap());
+    let request = LiveReviewRequest {
+        project_root: root.clone(),
+        board_file: None,
+        kicad_board_source: None,
+        artifact_path: None,
+        net_uuid: None,
+        from_anchor_pad_uuid: None,
+        to_anchor_pad_uuid: None,
+        profile: None,
+    };
+    eda_engine::api::native_write::library_assets::initialize_library_service_from_environment()
+        .unwrap();
+    let working = eda_engine::substrate::WorkingDesign::open(&root).unwrap();
+    let cli = cli_prefix().unwrap();
+    let saved = production_loading::load(&cli, &request, None).unwrap();
+    let attached = production_loading::load(&cli, &request, Some(working.model())).unwrap();
+    assert_eq!(attached, saved);
+}
+
+#[test]
 fn native_board_scene_loads_resolver_materialized_board_state() {
     let root = unique_project_root("datum-gui-engine-scene");
     let project_id = Uuid::new_v4();
