@@ -422,6 +422,45 @@ impl PreparedLibraryAdmission {
     }
 }
 
+/// Working layout and pose operations cannot edit the manifest, pool, managed
+/// lock, or catalog. Retain their already verified closure from open and check
+/// every final occurrence and materialization against it on the edited model.
+pub(in crate::substrate) fn validate_working_layout(
+    root: &Path,
+    before: &DesignModel,
+    candidate: std::sync::Arc<DesignModel>,
+    snapshot: &LibraryAssetSnapshot,
+) -> Result<(), EngineError> {
+    let managed_heads = |m: &DesignModel| {
+        m.source_shards
+            .iter()
+            .filter(|h| {
+                !matches!(
+                    h.kind,
+                    SourceShardKind::BoardRoot | SourceShardKind::SchematicSheet
+                )
+            })
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    if before.project != candidate.project || managed_heads(before) != managed_heads(&candidate) {
+        return Err(refusal("working layout changed a managed source"));
+    }
+    let manifest = before
+        .source_shards
+        .iter()
+        .find(|h| h.kind == SourceShardKind::ProjectManifest)
+        .ok_or_else(|| refusal("missing managed project manifest"))?;
+    verify_metadata_heads(&candidate, snapshot, &manifest.content_hash)?;
+    let limits = crate::substrate::library_asset_resolver::server_policy()?;
+    let sources = ElectricalSelectionSnapshot::capture_working(root, candidate.clone(), limits)
+        .map_err(query_error)?;
+    if !snapshot.lock().assets.is_empty() || !snapshot.lock().bindings.is_empty() {
+        validate_frame(&candidate, snapshot, &sources, &BTreeSet::new(), limits)?;
+    }
+    Ok(())
+}
+
 /// Cold resolution uses the same managed projection and occurrence checks after
 /// integrity recovery. This is not an assertion that legacy assets were migrated.
 pub(in crate::substrate) fn validate_resolved(

@@ -517,7 +517,9 @@ fn parse_agent_commit_provenance(value: &str) -> Result<AgentCommitProvenance, E
     Ok(provenance)
 }
 
-fn validate_agent_commit_provenance(provenance: &AgentCommitProvenance) -> Result<(), EngineError> {
+pub(super) fn validate_agent_commit_provenance(
+    provenance: &AgentCommitProvenance,
+) -> Result<(), EngineError> {
     for (field, value) in [
         ("agent_identity", provenance.agent_identity.as_str()),
         ("agent_launch_id", provenance.agent_launch_id.as_str()),
@@ -576,7 +578,7 @@ pub(super) fn refresh_journaled_report_revision(
     Ok(())
 }
 
-fn validate_direct_commit_proposal_policy(
+pub(super) fn validate_direct_commit_proposal_policy(
     batch: &OperationBatch,
     transaction_kind: TransactionKind,
     policy_context: CommitPolicyContext,

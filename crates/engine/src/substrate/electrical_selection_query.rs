@@ -92,18 +92,55 @@ impl ElectricalSelectionSnapshot {
     /// Share immutable model authority while freshly validating and capturing
     /// every source. This never reuses source values from an earlier capture.
     pub fn capture_shared(model: Arc<DesignModel>) -> Result<Self, ElectricalQueryFailure> {
+        Self::capture_with(model, |model, shard| {
+            super::super::journal::capture_shard_value(model, shard)
+        })
+    }
+
+    pub(in crate::substrate) fn capture_working(
+        root: &std::path::Path,
+        model: Arc<DesignModel>,
+        limits: crate::substrate::library_asset_resolver::LibraryAssetLimits,
+    ) -> Result<Self, ElectricalQueryFailure> {
+        let mut remaining = limits.total_bytes;
+        let mut count = 0;
+        let sources = Self::capture_with(model, |model, shard| {
+            count += 1;
+            if count > limits.files {
+                return Err(EngineError::Validation(
+                    "Working source inventory exceeds library policy".into(),
+                ));
+            }
+            let (value, size) = model.capture_source_shard_value_bounded(
+                root,
+                shard.shard_id,
+                remaining.min(limits.metadata_bytes.max(limits.blob_bytes)),
+            )?;
+            remaining -= size;
+            Ok(value)
+        })?;
+        source_frame::validate_basis(&sources)?;
+        Ok(sources)
+    }
+
+    fn capture_with(
+        model: Arc<DesignModel>,
+        mut read: impl FnMut(
+            &DesignModel,
+            &crate::substrate::SourceShardRef,
+        ) -> Result<serde_json::Value, EngineError>,
+    ) -> Result<Self, ElectricalQueryFailure> {
         let mut values = BTreeMap::new();
         let mut source_basis = vec![];
         for shard in &model.source_shards {
             if !source_frame::needed(&shard.kind) {
                 continue;
             }
-            let value = super::super::journal::capture_shard_value(&model, shard).map_err(|e| {
-                ElectricalQueryFailure::UnavailableBasis {
+            let value =
+                read(&model, shard).map_err(|e| ElectricalQueryFailure::UnavailableBasis {
                     sources: vec![shard.shard_id],
                     reason: e.to_string(),
-                }
-            })?;
+                })?;
             values.insert(shard.shard_id, value);
             source_basis.push(SelectionSourceBasis {
                 shard_id: shard.shard_id,

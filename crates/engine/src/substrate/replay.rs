@@ -477,6 +477,7 @@ fn apply_transaction_operations_to_objects(
         project: ProjectManifestSummary::replay_placeholder(*project_id),
         model_revision: compute_model_revision(project_id, shards, objects),
         source_shards: shards.to_vec(),
+        working_sources: Default::default(),
         objects: objects.clone(),
         electrical_identities: BTreeMap::new(),
         component_instances: BTreeMap::new(),

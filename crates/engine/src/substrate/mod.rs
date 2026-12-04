@@ -109,6 +109,7 @@ mod transaction;
 mod transaction_links;
 mod undo_redo;
 mod variant;
+mod working_design;
 mod zone_fill;
 use board_batch_basis::compute_model_revision;
 pub(crate) use board_batch_basis::project_board_basis;
@@ -151,6 +152,7 @@ pub use rules_journal_ops::validate_native_project_rule_payload;
 pub use schematic_marker_kind::SchematicMarkerKind;
 pub use transaction::*;
 pub use variant::{VARIANT_OVERLAY_SHARD_SCHEMA_VERSION, VariantOverlayShard};
+pub use working_design::{WorkingDesign, WorkingSnapshot};
 use zone_fill::derive_model_zone_fills;
 pub use zone_fill::{
     ZONE_FILL_SCHEMA_VERSION, ZoneFill, ZoneFillCopperContext, ZoneFillState,
@@ -381,6 +383,9 @@ impl ProjectManifestSummary {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DesignModel {
+    /// Captured by an attached session. Detached wire/disk models resolve ordinary sources.
+    #[serde(skip)]
+    working_sources: Option<working_design::WorkingSources>,
     pub project: ProjectManifestSummary,
     pub model_revision: ModelRevision,
     pub source_shards: Vec<SourceShardRef>,
