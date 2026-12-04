@@ -73,7 +73,9 @@ pub(super) fn paint_created_refusal(
         lines.extend(navigation::wrap_text(reason, body.width)?);
     } else if !dialog.offers_choice() || dialog.busy {
         lines.push(
-            if dialog.copy_pending {
+            if dialog.copy_pending && dialog.recovery_choice {
+                "Recovering edits…"
+            } else if dialog.copy_pending {
                 "Creating the upgraded copy…"
             } else {
                 "Opening project…"

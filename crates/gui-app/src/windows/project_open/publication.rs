@@ -40,6 +40,9 @@ impl Runtime {
                 ui.project_open.directory = basis.root.display().to_string();
                 ui.project_open.upgrade_choice = false;
                 ui.project_open.recovery_choice = true;
+                ui.project_open.refusal = version.remaining_after(&basis.model).is_none().then(||
+                    "The saved Project changed after this recovery copy was captured. Open saved to continue. Datum will retain the recovery copy for separate restoration.".into()
+                );
                 ui.project_open.focus = ProjectOpenFocus::Open;
                 self.project_open.choice = Some(basis);
                 self.project_open.recovery = Some(version);
