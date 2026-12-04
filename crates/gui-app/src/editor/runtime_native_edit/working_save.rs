@@ -29,6 +29,7 @@ impl Runtime {
         }
         let result = self.capture_checkpoint();
         if let Err(error) = result {
+            self.cancel_working_close();
             self.log_console_refusal(
                 ConsoleFeedbackSource::Workspace,
                 format!("Save failed: {error:#}"),

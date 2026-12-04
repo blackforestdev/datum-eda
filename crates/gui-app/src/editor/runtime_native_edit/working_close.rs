@@ -16,6 +16,16 @@ pub(super) struct CloseRequest {
 }
 
 impl Runtime {
+    fn working_close_needs_save(&self) -> bool {
+        // Projection can fail after the engine has accepted an edit. An
+        // unavailable owner must also keep the designer in the close workflow.
+        self.native_edit.working.as_ref().is_some_and(|handle| {
+            handle.try_lock().map_or(true, |working| {
+                working.as_ref().is_some_and(|design| design.is_dirty())
+            })
+        })
+    }
+
     pub(crate) fn request_working_close(&mut self, target: Destination) -> bool {
         if self.native_edit.working.is_none() {
             return false;
@@ -23,7 +33,7 @@ impl Runtime {
         if self.native_edit.closing.is_some() {
             return true;
         }
-        if !self.workspace().working_dirty
+        if !self.working_close_needs_save()
             && !self.native_edit.pending()
             && !self.native_edit.checkpoint.pending()
         {
@@ -84,7 +94,7 @@ impl Runtime {
         if self.native_edit.pending() || self.native_edit.checkpoint.pending() {
             return;
         }
-        if choice == Choice::Save && self.workspace().working_dirty {
+        if choice == Choice::Save && self.working_close_needs_save() {
             self.save_working_project();
             return;
         }
