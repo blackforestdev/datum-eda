@@ -73,6 +73,9 @@ impl Runtime {
     }
 
     pub(super) fn poll_working_recovery(&mut self, now: Instant) -> Option<Instant> {
+        if self.application_shutdown_started.is_some() {
+            return None;
+        }
         let handle = self.native_edit.working.as_ref()?.clone();
         let session = self.native_edit.recovery_session_id;
         let policy = self.global_preferences.recovery_policy.as_ref()?;

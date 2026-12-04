@@ -303,6 +303,15 @@ impl Runtime {
         if Instant::now() < due {
             return false;
         }
+        if self.native_edit.working.is_some() && !self.workspace().project_unopened {
+            // Detached terminal commands operate on saved files. Only the
+            // working engine can publish the model displayed by attached panes.
+            self.terminal_production_refresh_pending = false;
+            self.terminal_workspace_refresh_pending = false;
+            self.terminal_production_refresh_due = None;
+            self.terminal_production_refresh_attempts = 0;
+            return false;
+        }
         self.terminal_production_refresh_attempts =
             self.terminal_production_refresh_attempts.saturating_add(1);
         match refresh_after_terminal_output(
