@@ -88,8 +88,10 @@ impl Runtime {
     ) -> Option<SelectedDisplayField> {
         // Bind the same field and occurrence against the refreshed project.
         let state = self.workspace();
-        let Some(basis) = field.current_basis(state) else {
-            return None;
+        let basis = if field.board_reference_element.is_none() {
+            AuthoringViewBasis::resolve_qualified_schematic(state, field.basis.pane).ok()?
+        } else {
+            field.current_basis(state)?
         };
         if basis.project != field.basis.project
             || basis.source != field.basis.source

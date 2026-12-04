@@ -70,6 +70,13 @@ fn child_circuit_preview_requests_and_tool_admission() {
             .collect(),
     });
     let basis = AuthoringViewBasis::capture_qualified_schematic(&state, PaneId(1)).unwrap();
+    state.ui.layout.focused = PaneId(0);
+    assert!(AuthoringViewBasis::capture_qualified_schematic(&state, PaneId(1)).is_err());
+    assert_eq!(
+        AuthoringViewBasis::resolve_qualified_schematic(&state, PaneId(1)).unwrap(),
+        basis
+    );
+    state.ui.layout.focused = PaneId(1);
     assert_eq!(basis.document, Some(key.clone()));
     assert!(AuthoringViewBasis::capture(&state, PaneId(1)).is_err());
     assert!(AuthoringViewBasis::capture_unique_root_schematic(&state, PaneId(1)).is_err());

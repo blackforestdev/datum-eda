@@ -80,6 +80,14 @@ impl Runtime {
         datum_gui_protocol::gui_menu_model::native_project_edit_available(self.workspace())
     }
     pub(super) fn queue_native_edit(&mut self, action: NativeEditAction) -> bool {
+        self.queue_native_edit_for_field(action, None)
+    }
+
+    fn queue_native_edit_for_field(
+        &mut self,
+        action: NativeEditAction,
+        field: Option<&datum_gui_protocol::schematic_authoring::SelectedDisplayField>,
+    ) -> bool {
         if !self.board_authoring_admits(action) {
             return true;
         }
@@ -117,6 +125,7 @@ impl Runtime {
         if !creating
             && (!self.native_edit.pending() || followup.is_some())
             && (action.is_move() || matches!(action, NativeEditAction::Schematic))
+            && field.is_none()
             && !self.guard_native_authoring_view(Some(self.workspace().ui.layout.focused))
         {
             return true;
@@ -272,7 +281,9 @@ impl Runtime {
             intent.expected_tip = draft.tip;
         }
         if matches!(action, NativeEditAction::Schematic)
-            && let Some((basis, tip)) = self.selected_schematic_edit_basis()
+            && let Some((basis, tip)) = field
+                .map(|f| (&f.basis, f.tip))
+                .or_else(|| self.selected_schematic_edit_basis())
         {
             intent.expected_revision = basis.revision.clone();
             intent.expected_tip = tip;
@@ -516,8 +527,7 @@ impl Runtime {
                     NativeEditAction::MoveBoardReference { component, reference_element, .. } | NativeEditAction::RotateBoardReference {component, reference_element} =>
                         field.symbol == component && field.board_reference_element == Some(reference_element),
                     NativeEditAction::Schematic => matches!(&answer.intent.schematic,
-                        Some(datum_gui_protocol::schematic_authoring::SchematicEditRequest::FieldPresentation { .. })
-                            if field.board_reference_element.is_none()),
+                        Some(datum_gui_protocol::schematic_authoring::SchematicEditRequest::FieldPresentation { .. })),
                     _ => false,
                 }
             }).cloned();

@@ -113,7 +113,9 @@ impl Runtime {
         };
         let idle = !self.native_edit.pending();
         self.session.workspace_mut().authoring.gesture.view_basis = Some(basis);
-        self.queue_native_edit(action);
+        // This field was checked at gesture admission or rebound to its original
+        // source on replay. Focus and the Inspector may now belong to the board.
+        self.queue_native_edit_for_field(action, owner.1.is_none().then_some(&field));
         if idle && self.native_edit.pending.is_some() {
             self.native_edit.reference_edits = Some(ReferenceEdits {
                 owner,

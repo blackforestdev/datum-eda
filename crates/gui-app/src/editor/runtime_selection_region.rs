@@ -87,8 +87,9 @@ impl Runtime {
         if pane != self.workspace().ui.layout.focused {
             self.swap_pane_focus(|l| l.focused = pane);
         }
-        let switch_field_selection = surface == SceneSurface::Schematic
-            && gesture.mode == AcquisitionMode::Replace
+        let switch_field_selection = gesture.mode == AcquisitionMode::Replace
+            && (surface == SceneSurface::Schematic
+                || matches!(self.presented_hits.hit_test(x,y), Some(HitTarget::AuthoredObject(key)) if self.workspace().scene.pcb_reference_field(key).is_some()))
             && self.schematic_field_write_pending();
         if self.native_edit.pending() && !switch_field_selection {
             if gesture.mode == AcquisitionMode::Replace

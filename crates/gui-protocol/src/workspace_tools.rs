@@ -55,10 +55,20 @@ impl AuthoringViewBasis {
         state: &ReviewWorkspaceState,
         pane: PaneId,
     ) -> Result<Self, String> {
+        Self::require_focused(state, pane)?;
         Self::capture_document(state, pane, false)
     }
     /// Explicit unique-occurrence basis; callers retain their tool admission limits.
     pub fn capture_qualified_schematic(
+        state: &ReviewWorkspaceState,
+        pane: PaneId,
+    ) -> Result<Self, String> {
+        Self::require_focused(state, pane)?;
+        Self::resolve_qualified_schematic(state, pane)
+    }
+
+    /// Revalidate the originating pane of an already admitted field gesture.
+    pub fn resolve_qualified_schematic(
         state: &ReviewWorkspaceState,
         pane: PaneId,
     ) -> Result<Self, String> {
@@ -91,12 +101,18 @@ impl AuthoringViewBasis {
         }
         Ok(basis)
     }
+    fn require_focused(state: &ReviewWorkspaceState, pane: PaneId) -> Result<(), String> {
+        if state.ui.layout.focused != pane {
+            return Err("Focus the supported native source pane before authoring".into());
+        }
+        Ok(())
+    }
     fn capture_document(
         state: &ReviewWorkspaceState,
         pane: PaneId,
         qualified: bool,
     ) -> Result<Self, String> {
-        if state.project_unopened || state.ui.layout.focused != pane {
+        if state.project_unopened {
             return Err("Focus the supported native source pane before authoring".into());
         }
         let model = state
