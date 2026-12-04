@@ -17,6 +17,7 @@ pub fn saved_state(state: &ReviewWorkspaceState) -> &'static str {
         }
         Some(InspectorActivity::Unconfirmed) => "Unavailable — last edit outcome is unconfirmed",
         None => "Unavailable — live editor activity was not captured",
+        Some(InspectorActivity::Quiet) if state.working_dirty => "Unsaved Project edits",
         Some(InspectorActivity::Quiet) => {
             let qualified = state
                 .backing

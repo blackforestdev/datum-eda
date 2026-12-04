@@ -265,6 +265,9 @@ fn persisted_journal_over_stale_shard_is_saved_but_editor_activity_is_not() {
         crate::workspace_loading::project_board_editor_workspace(&request, model.clone()).unwrap();
     assert!(state.source_shards.dirty > 0);
     state.inspector_context.activity = Some(InspectorActivity::Quiet);
+    state.working_dirty = true;
+    assert_eq!(saved_state(&state), "Unsaved Project edits");
+    state.working_dirty = false;
     assert_eq!(saved_state(&state), "Saved captured canonical basis");
     assert!(materialization_state(&state).contains("differences do not imply unsaved edits"));
     let header = pane_header(
