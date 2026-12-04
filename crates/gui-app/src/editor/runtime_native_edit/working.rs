@@ -51,7 +51,7 @@ pub(super) fn apply(
             }
             Ok(())
         })();
-        (Arc::new(design.model().clone()), design.is_dirty(), result)
+        (design.shared_model(), design.is_dirty(), result)
     };
     let mut next = project_board_editor_workspace(request, model.clone())?;
     if let Some(backing) = &mut next.backing {

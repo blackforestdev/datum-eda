@@ -134,6 +134,10 @@ impl WorkingDesign {
     pub fn model(&self) -> &DesignModel {
         self.snapshot.model()
     }
+    /// Share the immutable accepted generation with an editor or background reader.
+    pub fn shared_model(&self) -> Arc<DesignModel> {
+        self.snapshot.model.clone()
+    }
     pub fn snapshot(&self) -> WorkingSnapshot {
         self.snapshot.clone()
     }

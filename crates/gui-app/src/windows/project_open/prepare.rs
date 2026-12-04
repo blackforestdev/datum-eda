@@ -151,7 +151,7 @@ impl Runtime {
                                 let records = version.remaining_after(base).context("Recovery base changed. Open saved to keep the recovery copy available.")?;
                                 let design = eda_engine::substrate::WorkingDesign::restore(&prepared.root, &base.model_revision, base.journal.last().map(|r| r.transaction_id), base.project.project_id, records)?;
                                 let request = &prepared.workspace.backing.as_ref().context("Missing recovery origin")?.request;
-                                prepared.workspace = datum_gui_protocol::workspace_loading::project_board_editor_workspace(request, std::sync::Arc::new(design.model().clone()))?;
+                                prepared.workspace = datum_gui_protocol::workspace_loading::project_board_editor_workspace(request, design.shared_model())?;
                                 recovered = Some((design, version.session));
                             }
                         } else if let Some(version) = crate::working_recovery::lookup(&prepared.root, prepared.model.project.project_id)? {
