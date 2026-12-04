@@ -409,6 +409,10 @@ impl Runtime {
         true
     }
     pub(super) fn poll_native_edit(&mut self) -> bool {
+        if self.poll_preference_projection() {
+            self.continue_working_close();
+            return true;
+        }
         if self.poll_working_checkpoint()
             || self.poll_board_process()
             || self.poll_library_revision_preview()

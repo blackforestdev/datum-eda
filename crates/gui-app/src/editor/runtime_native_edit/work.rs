@@ -27,7 +27,8 @@ pub(crate) struct EditWork {
     pub(super) catalog_project: Option<catalog::CatalogProject>,
     pub(super) catalog_failure: Option<String>,
     pub(super) client: Arc<Mutex<Option<NativeProjectClient>>>,
-    pub(super) wake: winit::event_loop::EventLoopProxy<()>,
+    pub(crate) preference_projection: Option<crate::project_preferences_runtime::Projection>,
+    pub(crate) wake: winit::event_loop::EventLoopProxy<()>,
     pub(super) footprint_poses: std::collections::VecDeque<footprint_pose_queue::Pose>,
     pub(super) reference_edits: Option<reference_edits::ReferenceEdits>,
     pub blocked: bool,
@@ -39,6 +40,7 @@ impl EditWork {
             recovery_session_id: eda_engine::substrate::ObjectId::new_v4(),
             closing: None,
             checkpoint: Default::default(),
+            preference_projection: None,
             preview: None,
             previous_context_tool: None,
             preview_tip: None,
@@ -91,6 +93,7 @@ impl EditWork {
     }
     pub fn pending(&self) -> bool {
         self.pending.is_some()
+            || self.preference_projection.is_some()
             || self.library_pending.is_some()
             || self.database_pending.is_some()
             || self.process_pending.is_some()

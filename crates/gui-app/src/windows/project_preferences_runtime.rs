@@ -41,10 +41,13 @@ mod fabrication_runtime;
 #[path = "project_preferences_keyboard.rs"]
 mod keyboard;
 
+#[path = "project_preferences_projection.rs"]
+mod projection;
 #[path = "project_preferences_read_cache.rs"]
 mod read_cache;
 #[path = "project_preferences_working.rs"]
 mod working;
+pub(crate) use projection::Projection;
 
 pub(super) struct ProjectPreferencesCoordinator {
     read_cache: read_cache::ReadCache,
