@@ -471,6 +471,9 @@
    *Dependencies:* `dat-library-sql-core-migration-b3av`. *Unblocks:* none. *Governing:* `docs/decisions/PRODUCT_MECHANICS_066_SHARED_ENGINEERING_LIBRARY.md`, `specs/SHARED_LIBRARY_ASSET_SPEC.md`, `specs/NATIVE_FORMAT_SPEC.md`, `docs/contracts/LIBRARY_AUTHORING_TOOL_CONTRACT.md`.
 <!-- ACTIVE FRONTIER:END -->
 
+**Native Project Save migration** (`dat-br4w`, proposal for review). Current interactive edits persist individually. The [working-session and Save specification](PROJECT_SAVE_MIGRATION_SPEC.md) orders the proposed work from durability decision through engine proof, cross-pane delivery and cutover qualification. Implementation awaits the PM060 amendment and scheduling.
+
+
 **PCB layer visibility and colors** (`dat-4181`). A fresh amplifier board
 view shows all five listed layers, including the silkscreen references. The
 Layers panel uses distinct colors for copper, mask, paste, silk and mechanical
