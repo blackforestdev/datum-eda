@@ -1,4 +1,5 @@
 use crate::*;
+use eda_engine::api::production_queries::{NativeProjectArtifactsView, artifacts};
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
@@ -17,8 +18,6 @@ mod command_project_artifact_drill;
 mod command_project_artifact_evidence;
 #[path = "include.rs"]
 mod command_project_artifact_include;
-#[path = "latest.rs"]
-mod command_project_artifact_latest;
 #[path = "output_runs.rs"]
 mod command_project_artifact_output_runs;
 #[path = "preview.rs"]
@@ -33,7 +32,6 @@ pub(super) use command_project_artifact_evidence::{
     commit_unlinked_artifact_evidence,
 };
 use command_project_artifact_include::parse_artifact_generate_include;
-use command_project_artifact_latest::latest_artifact_id;
 use command_project_artifact_output_runs::generic_output_job_run;
 use command_project_artifact_preview::{
     MAX_PREVIEW_PRIMITIVES, NativeProjectArtifactPreviewPrimitive, inspect_artifact_preview_file,
@@ -51,22 +49,6 @@ use crate::{
     export_native_project_manufacturing_set_without_output_run, export_native_project_pnp,
     find_native_project_output_job_for_scope, load_native_project_with_resolved_board,
 };
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct NativeProjectArtifactsView {
-    pub(crate) contract: &'static str,
-    pub(crate) project_id: String,
-    pub(crate) model_revision: String,
-    pub(crate) artifact_count: usize,
-    pub(crate) artifact_run_count: usize,
-    pub(crate) output_job_run_count: usize,
-    pub(crate) latest_artifact_id: Option<Uuid>,
-    pub(crate) latest_artifact_run_id: Option<Uuid>,
-    pub(crate) latest_output_job_run_id: Option<Uuid>,
-    pub(crate) artifacts: Vec<ArtifactMetadata>,
-    pub(crate) artifact_runs: Vec<ArtifactRun>,
-    pub(crate) output_job_runs: Vec<OutputJobRun>,
-}
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct NativeProjectArtifactView {
@@ -460,58 +442,7 @@ fn artifact_kind_name(kind: ArtifactKind) -> &'static str {
 }
 
 pub(crate) fn query_native_project_artifacts(root: &Path) -> Result<NativeProjectArtifactsView> {
-    let model = ProjectResolver::new(root).resolve()?;
-    let artifacts = model
-        .artifact_metadata
-        .values()
-        .cloned()
-        .collect::<Vec<_>>();
-    let mut artifact_runs = model.artifact_runs.values().cloned().collect::<Vec<_>>();
-    artifact_runs.sort_by(compare_artifact_runs);
-    let mut output_job_runs = model
-        .output_job_runs
-        .values()
-        .filter(|run| run.artifact_id.is_some())
-        .cloned()
-        .collect::<Vec<_>>();
-    output_job_runs.sort_by(compare_linked_output_job_runs);
-    let latest_artifact_id = latest_artifact_id(&model, &artifacts);
-    let latest_artifact_run_id = latest_artifact_run_id(&artifact_runs);
-    let latest_output_job_run_id = latest_output_job_run_id(&output_job_runs);
-    Ok(NativeProjectArtifactsView {
-        contract: "artifact_metadata_list_v1",
-        project_id: model.project.project_id.to_string(),
-        model_revision: model.model_revision.0,
-        artifact_count: artifacts.len(),
-        artifact_run_count: artifact_runs.len(),
-        output_job_run_count: output_job_runs.len(),
-        latest_artifact_id,
-        latest_artifact_run_id,
-        latest_output_job_run_id,
-        artifacts,
-        artifact_runs,
-        output_job_runs,
-    })
-}
-
-fn latest_artifact_run_id(runs: &[ArtifactRun]) -> Option<Uuid> {
-    runs.iter()
-        .max_by(|a, b| {
-            a.run_sequence
-                .cmp(&b.run_sequence)
-                .then_with(|| a.run_id.cmp(&b.run_id))
-        })
-        .map(|run| run.run_id)
-}
-
-fn latest_output_job_run_id(runs: &[OutputJobRun]) -> Option<Uuid> {
-    runs.iter()
-        .max_by(|a, b| {
-            a.run_sequence
-                .cmp(&b.run_sequence)
-                .then_with(|| a.run_id.cmp(&b.run_id))
-        })
-        .map(|run| run.run_id)
+    Ok(artifacts(&ProjectResolver::new(root).resolve()?))
 }
 
 pub(crate) fn query_native_project_artifact(

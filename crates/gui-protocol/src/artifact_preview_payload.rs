@@ -1,6 +1,7 @@
 use serde::Deserialize;
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub(super) struct ArtifactFilePreviewPayload {
+    pub(super) expected_sha256: Option<String>,
     pub(super) file: std::path::PathBuf,
     pub(super) preview_kind: String,
     pub(super) hash_matches_metadata: bool,

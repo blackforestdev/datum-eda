@@ -22,28 +22,63 @@ pub(super) fn load(
         return Ok(ProductionStatus::default());
     }
     let project_root = request.project_root.display().to_string();
-    let output_jobs: OutputJobsPayload =
-        match run_cli_json(cli, &["project", "query", &project_root, "output-jobs"]) {
-            Ok(payload) => payload,
-            Err(_) => return Ok(ProductionStatus::default()),
+    let working = model.filter(|model| model.is_working_generation());
+    let (output_jobs, artifact_list, proposals, manufacturing_plans, panel_projections) =
+        if let Some(model) = working {
+            use eda_engine::api::production_queries;
+            use serde_json::{from_value, json, to_value};
+            (
+                from_value(to_value(production_queries::output_jobs(model))?)?,
+                from_value(to_value(production_queries::artifacts(model))?)?,
+                from_value(
+                    json!({"proposal_count":model.proposals.len(),"proposals":model.proposals}),
+                )?,
+                ManufacturingPlansPayload {
+                    manufacturing_plan_count: model.manufacturing_plans.len(),
+                    manufacturing_plans: from_value(to_value(
+                        model.manufacturing_plans.values().collect::<Vec<_>>(),
+                    )?)?,
+                },
+                PanelProjectionsPayload {
+                    panel_projection_count: model.panel_projections.len(),
+                    panel_projections: from_value(to_value(
+                        model.panel_projections.values().collect::<Vec<_>>(),
+                    )?)?,
+                },
+            )
+        } else {
+            let output_jobs: OutputJobsPayload =
+                match run_cli_json(cli, &["project", "query", &project_root, "output-jobs"]) {
+                    Ok(payload) => payload,
+                    Err(_) => return Ok(ProductionStatus::default()),
+                };
+            let manufacturing_plans = run_cli_json(
+                cli,
+                &["project", "query", &project_root, "manufacturing-plans"],
+            )
+            .unwrap_or_default();
+            let panel_projections = run_cli_json(
+                cli,
+                &["project", "query", &project_root, "panel-projections"],
+            )
+            .unwrap_or_default();
+            let artifact_list =
+                run_cli_json(cli, &["artifact", "list", &project_root]).unwrap_or_default();
+            let proposals = if let Some(model) = model {
+                serde_json::from_value(
+                    serde_json::json!({"proposal_count":model.proposals.len(),"proposals":model.proposals}),
+                )?
+            } else {
+                run_cli_json(cli, &["proposal", "list", &project_root]).unwrap_or_default()
+            };
+            (
+                output_jobs,
+                artifact_list,
+                proposals,
+                manufacturing_plans,
+                panel_projections,
+            )
         };
-    let manufacturing_plans = run_cli_json(
-        cli,
-        &["project", "query", &project_root, "manufacturing-plans"],
-    )
-    .unwrap_or_default();
-    let panel_projections = run_cli_json(
-        cli,
-        &["project", "query", &project_root, "panel-projections"],
-    )
-    .unwrap_or_default();
-    let artifact_list = run_cli_json(cli, &["artifact", "list", &project_root]).unwrap_or_default();
-    let proposals = match model {
-        Some(model) => serde_json::from_value(serde_json::json!({
-            "proposal_count": model.proposals.len(), "proposals": model.proposals,
-        }))?,
-        None => run_cli_json(cli, &["proposal", "list", &project_root]).unwrap_or_default(),
-    };
     let mut status = production_payloads_to_production_status(
         output_jobs,
         artifact_list,
@@ -57,19 +92,39 @@ pub(super) fn load(
         production_proposals::attach_proposal_validation(cli, &project_root, &mut status);
     }
     if let Some(artifact_id) = focused_artifact_id(&status) {
-        let args = vec![
-            "artifact".to_string(),
-            "files".to_string(),
-            project_root.clone(),
-            "--artifact".to_string(),
-            artifact_id,
-        ];
-        if let Ok(payload) = run_cli_json_owned::<ArtifactFilesPayload>(cli, &args) {
+        let payload = if let Some(model) = working {
+            let id = artifact_id.parse()?;
+            model
+                .artifact_metadata
+                .get(&id)
+                .map(|record| {
+                    serde_json::from_value::<ArtifactFilesPayload>(serde_json::to_value(record)?)
+                })
+                .transpose()?
+        } else {
+            run_cli_json(
+                cli,
+                &[
+                    "artifact",
+                    "files",
+                    &project_root,
+                    "--artifact",
+                    &artifact_id,
+                ],
+            )
+            .ok()
+        };
+        if let Some(payload) = payload {
             let mut detail = artifact_files_payload_to_detail(payload);
             if let Some(file) = detail.focused_file.as_ref() {
-                detail.focused_preview =
-                    load_artifact_file_preview(cli, &project_root, &detail.artifact_id, &file.path)
-                        .ok();
+                detail.focused_preview = load_artifact_file_preview(
+                    cli,
+                    &project_root,
+                    &detail.artifact_id,
+                    &file.path,
+                    working.map(|_| file.sha256.as_str()),
+                )
+                .ok();
             }
             status.focused_artifact = Some(detail);
         }

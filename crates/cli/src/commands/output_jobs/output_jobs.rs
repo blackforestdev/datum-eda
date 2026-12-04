@@ -1,3 +1,4 @@
+use eda_engine::api::production_queries::{NativeProjectOutputJobsView, output_jobs};
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -7,9 +8,9 @@ use eda_engine::api::native_write::output_jobs::{
 };
 use eda_engine::api::native_write::{WriteProvenance, commit_prepared};
 use eda_engine::substrate::{
-    ArtifactKind, ArtifactMetadata, OUTPUT_JOB_RUN_SCHEMA_VERSION, ObjectRevision, OutputJob,
-    OutputJobLogEntry, OutputJobLogLevel, OutputJobRun, OutputJobRunStatus,
-    PRODUCTION_RECORD_SCHEMA_VERSION, ProjectResolver,
+    ArtifactKind, OUTPUT_JOB_RUN_SCHEMA_VERSION, ObjectRevision, OutputJob, OutputJobLogEntry,
+    OutputJobLogLevel, OutputJobRun, OutputJobRunStatus, PRODUCTION_RECORD_SCHEMA_VERSION,
+    ProjectResolver,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -46,25 +47,6 @@ fn cli_provenance(reason: &str) -> Result<WriteProvenance> {
         cli_commit_source()?,
         reason,
     ))
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct NativeProjectOutputJobsView {
-    pub(crate) contract: &'static str,
-    pub(crate) project_id: String,
-    pub(crate) model_revision: String,
-    pub(crate) output_job_count: usize,
-    pub(crate) output_jobs: Vec<NativeProjectOutputJobStatusView>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct NativeProjectOutputJobStatusView {
-    #[serde(flatten)]
-    pub(crate) output_job: OutputJob,
-    pub(crate) status: &'static str,
-    pub(crate) execution_count: usize,
-    pub(crate) latest_run: Option<OutputJobRun>,
-    pub(crate) artifacts: Vec<ArtifactMetadata>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -109,53 +91,7 @@ pub(crate) struct NativeProjectOutputJobRunLifecycleView {
 }
 
 pub(crate) fn query_native_project_output_jobs(root: &Path) -> Result<NativeProjectOutputJobsView> {
-    let model = ProjectResolver::new(root).resolve()?;
-    let output_jobs = model
-        .output_jobs
-        .values()
-        .map(|job| {
-            let mut runs = model
-                .output_job_runs
-                .values()
-                .filter(|run| run.output_job == job.id)
-                .cloned()
-                .collect::<Vec<_>>();
-            runs.sort_by(compare_output_job_runs);
-            let latest_run = runs.last().cloned();
-            let artifacts = model
-                .artifact_metadata
-                .values()
-                .filter(|artifact| artifact.output_job == Some(job.id))
-                .cloned()
-                .collect::<Vec<_>>();
-            NativeProjectOutputJobStatusView {
-                output_job: job.clone(),
-                status: latest_run
-                    .as_ref()
-                    .map(output_job_run_status_name)
-                    .unwrap_or("never_run"),
-                execution_count: runs.len(),
-                latest_run,
-                artifacts,
-            }
-        })
-        .collect::<Vec<_>>();
-    Ok(NativeProjectOutputJobsView {
-        contract: "output_job_list_v1",
-        project_id: model.project.project_id.to_string(),
-        model_revision: model.model_revision.0,
-        output_job_count: output_jobs.len(),
-        output_jobs,
-    })
-}
-
-fn output_job_run_status_name(run: &OutputJobRun) -> &'static str {
-    match run.status {
-        OutputJobRunStatus::Running => "running",
-        OutputJobRunStatus::Succeeded => "succeeded",
-        OutputJobRunStatus::Failed => "failed",
-        OutputJobRunStatus::Canceled => "canceled",
-    }
+    Ok(output_jobs(&ProjectResolver::new(root).resolve()?))
 }
 
 pub(crate) fn create_native_project_gerber_set_output_job(
@@ -406,12 +342,6 @@ pub(crate) fn next_output_job_run_sequence(
         .max()
         .unwrap_or(0)
         + 1
-}
-
-fn compare_output_job_runs(a: &OutputJobRun, b: &OutputJobRun) -> std::cmp::Ordering {
-    a.run_sequence
-        .cmp(&b.run_sequence)
-        .then_with(|| a.run_id.cmp(&b.run_id))
 }
 
 pub(crate) fn start_native_project_output_job_run(

@@ -795,6 +795,7 @@ fn load_artifact_file_preview(
     project_root: &str,
     artifact_id: &str,
     file: &str,
+    expected_sha256: Option<&str>,
 ) -> Result<ProductionArtifactFilePreviewSummary> {
     let args = vec![
         "artifact".to_string(),
@@ -806,6 +807,10 @@ fn load_artifact_file_preview(
         file.to_string(),
     ];
     let payload = run_cli_json_owned::<ArtifactFilePreviewPayload>(cli, &args)?;
+    anyhow::ensure!(
+        expected_sha256.is_none_or(|expected| payload.expected_sha256.as_deref() == Some(expected)),
+        "Artifact metadata changed during preview"
+    );
     Ok(artifact_preview_payload_to_summary(payload))
 }
 

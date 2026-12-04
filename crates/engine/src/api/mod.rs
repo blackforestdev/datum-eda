@@ -16,6 +16,7 @@ pub mod native_write;
 mod ops_helpers_geometry;
 mod ops_helpers_landpattern;
 mod ops_helpers_pin_pad_map;
+pub mod production_queries;
 use ops_helpers_pin_pad_map::*;
 mod persistence_helpers;
 use persistence_helpers::{
