@@ -6,7 +6,7 @@ use eda_engine::substrate::{CommitProvenance, CommitSource, WorkingDesign};
 pub(crate) type SharedDesign = Arc<Mutex<Option<WorkingDesign>>>;
 
 pub(crate) fn enabled() -> bool {
-    std::env::var_os("DATUM_NATIVE_WORKING_SESSION").as_deref() == Some(std::ffi::OsStr::new("1"))
+    std::env::var_os("DATUM_NATIVE_WORKING_SESSION").as_deref() != Some(std::ffi::OsStr::new("0"))
 }
 
 pub(super) fn attachment() -> Option<SharedDesign> {
